@@ -65,8 +65,8 @@ De arriba abajo:
    `~/.dllm/templates.json` y van en las copias de seguridad.
 3. **Modelos en memoria**: una fila por modelo (qué es el «slot»: una ranura de memoria; el 0 es el principal).
    Muestra estado, **dónde corre** (nodo, GPU/CPU, GiB), uso y rendimiento (peticiones, errores, media, p95, tok/s).
-   Se puede **Cancelar** una carga en curso, **Descargar** el principal o **Eliminar** cualquier otro, también si está
-   en error. Si falla, enlaza con su registro.
+   Se puede **Cancelar** una carga en curso, **Descargar** el principal o **Eliminar** cualquier otro (los dos piden
+   confirmación), también si está en error. Si falla, enlaza con su registro.
 
 ### Registros
 
