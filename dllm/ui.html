@@ -196,6 +196,9 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
         </div>
         <div id="ne_autob" class="row" style="margin-top:10px"><button onclick="saveLimits()">Guardar</button><button class="sec" onclick="saveLimits(true)">Usar recomendado</button><span id="ne_msg2" class="mut"></span></div>
         <div class="mut" style="margin-top:8px;font-size:12px">Los hilos son un límite real de <code>rpc-server</code>; la memoria la respeta el reparto. Si el nodo está en uso, los cambios se aplican al recargar el modelo.</div>
+        <div id="ne_llama" style="margin-top:14px"><b>llama.cpp</b> <span class="mut" id="ne_llcur"></span>
+          <div class="row" style="margin-top:6px"><label class="mut">Backend <select id="ne_llbk" class="notr"></select></label><button class="sec" onclick="setBackend()">Instalar y cambiar</button><span id="ne_msg3" class="mut"></span></div>
+          <div class="mut" style="font-size:12px;margin-top:4px">Descarga la misma versión de llama.cpp que el orquestador para esa tecnología (paquete oficial, sha256 verificado) y vuelve a detectar la GPU. CUDA es lo más rápido en NVIDIA (driver con CUDA ≥ 12.4); Vulkan sirve para AMD, Intel y NVIDIA. El nodo no debe tener modelos cargados. En el propio orquestador, el modo directo pasa también a usarlo.</div></div>
       </fieldset>
     </div>
   </section>
@@ -606,6 +609,7 @@ function scanRows(sc){return '<table><tbody>'+(sc.found||[]).map(f=>{const hp=`'
   return `<tr><td>${esc(f.host)}:${f.port}</td><td>${esc(f.name||'')}</td><td>${lab}</td><td style="text-align:right">${act}</td></tr>`}).join('')+'</tbody></table>'}
 function renderNodes(){const s=S;if(!s)return;
   $('nodes').innerHTML=s.nodes.map(nodeCard).join('');
+  if(editing&&!$('nedit').classList.contains('hide')){const en=s.nodes.find(x=>x.id===editing);if(en)llamaBox(en)}
   $('upd_all').classList.toggle('hide',!s.nodes.some(n=>n.up&&n.version&&n.version!==s.version&&n.pyz));
   renderJobs();
   $('nonodes').style.display=s.nodes.length?'none':'block';
@@ -635,10 +639,11 @@ async function forgetNode(id){const n=S.nodes.find(x=>x.id===id)||{};
 function setAdv(v){document.body.classList.toggle('advanced',!!v);const c=$('advsw');if(c)c.checked=!!v;try{localStorage.setItem('dllm_adv',v?'1':'0')}catch(e){}}
 function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)return;editing=id;const s=n.settings||{},l=n.limits||{};
   $('ne_title').textContent='Configurar '+n.name;
-  $('ne_hw').textContent=`${n.cores??'?'} hilos · ${gib(n.ram_total)} RAM${n.gpu?' · '+n.gpu.name+' '+gib(n.gpu.total):''} · recomendado: ${gib(n.recommended&&n.recommended.mem_bytes)} y ${n.recommended?n.recommended.threads:'?'} hilos · máximo: ${gib(n.ceiling)}`;
+  $('ne_hw').textContent=`${n.cores??'?'} hilos · ${gib(n.ram_total)} RAM${n.gpu?' · '+n.gpu.name+' '+gib(n.gpu.total):''} · recomendado: ${gib(n.gpu&&n.cap_eff?Math.max(n.cap_eff,(n.recommended||{}).mem_bytes||0):n.recommended&&n.recommended.mem_bytes)} y ${n.recommended?n.recommended.threads:'?'} hilos · máximo: ${gib(n.ceiling)}`;
   $('ne_enabled').checked=s.enabled!==false;$('ne_direct').checked=s.direct_local!==false;$('ne_layers').value=s.layers??'';$('ne_bw').value=s.bw_gbps??'';
   $('ne_prio').value=s.priority??'';$('ne_useram').checked=s.use_ram!==false;$('ne_dllmupd').checked=s.dllm_update!==false;$('ne_ramgb').value=s.ram_gb??'';
   const man=n.limits_mode==='manual';$('ne_manual').classList.toggle('hide',!man);$('ne_auto').classList.toggle('hide',man);$('ne_autob').classList.toggle('hide',man);
+  llamaBox(n);
   const devs=(n.devices||[]);$('ne_dev').innerHTML='<option value="">Automático (el de más memoria)</option>'+devs.map(d=>`<option value="${esc(d.name)}">${esc(d.name)} · ${esc(d.desc)} (${gib(d.total)})</option>`).join('')+(devs.some(d=>/^cpu/i.test(d.name))?'':'<option value="CPU">CPU (no prestar GPU)</option>');
   $('ne_dev').value=n.backend==='cpu'&&n.device==null&&devs.length?'CPU':'';if(n.device&&devs.some(d=>d.name===n.device))$('ne_dev').value=n.device;
   $('ne_share').value=l.share||50;$('ne_sharev').textContent=l.share||50;$('ne_mem').value=l.mem_gb??'';$('ne_thr').value=l.threads??'';
@@ -647,6 +652,14 @@ async function updDllm(id){if(!confirm(id==='all'?'¿Enviar esta versión de DLL
   try{const r=await api('POST','/api/nodes/update-dllm',{node:id});const bad=r.results.filter(x=>!x.ok);
     alert(r.results.length?(r.results.filter(x=>x.ok).map(x=>'✅ '+x.node).concat(bad.map(x=>'❌ '+x.node+': '+x.error)).join('\n')):'No hay nodos con otra versión.');refresh()}catch(e){alert(e.message)}}
 async function rollDllm(id){if(!confirm('¿Volver a la versión anterior de DLLM en este nodo? Su agente se reinicia.'))return;try{await api('POST','/api/nodes/rollback-dllm',{node:id});refresh()}catch(e){alert(e.message)}}
+function llamaBox(n){const bks=n.llama_backends||[],u=n.update||{};
+  $('ne_llama').classList.toggle('hide',!bks.length);
+  $('ne_llcur').textContent=`· ${n.llama_backend||'?'} · ${n.rpc_build||'?'}`+(u.state==='descargando'?` · instalando ${u.backend||''} ${u.progress||0} %`:u.state==='error'?` · error: ${u.error||''}`:'');
+  if(document.activeElement!==$('ne_llbk')&&$('ne_llbk').dataset.k!==bks.join()+n.llama_backend){$('ne_llbk').dataset.k=bks.join()+n.llama_backend;
+    $('ne_llbk').innerHTML=bks.map(b=>`<option value="${esc(b)}" ${b===n.llama_backend?'selected':''}>${esc(b)}${b===n.llama_backend_suggested?' ★':''}${b===n.llama_backend?' ✓':''}</option>`).join('')}}
+async function setBackend(){const b=$('ne_llbk').value,m=$('ne_msg3');if(!editing||!b)return;
+  if(!confirm(`¿Instalar llama.cpp con ${b} en este nodo? Se reinicia su rpc-server.`))return;
+  try{await api('POST','/api/nodes/backend',{node:editing,backend:b});m.className='ok';m.textContent='Instalando… sigue el progreso aquí o en Registros.';refresh()}catch(e){m.className='err';m.textContent=e.message}}
 function closeNode(){editing=null;$('nedit').classList.add('hide')}
 async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing,enabled:true,direct_local:true,layers:null,bw_gbps:null,priority:null,use_ram:true,ram_gb:null,dllm_update:true}:{node:editing,enabled:$('ne_enabled').checked,direct_local:$('ne_direct').checked,layers:$('ne_layers').value||null,bw_gbps:$('ne_bw').value||null,priority:$('ne_prio').value===''?null:+$('ne_prio').value,use_ram:$('ne_useram').checked,ram_gb:$('ne_ramgb').value||null,dllm_update:$('ne_dllmupd').checked};
   try{const r=await api('POST','/api/node/settings',b);$('ne_msg1').className='ok';$('ne_msg1').textContent='Guardado'+(r.in_use?' · se aplica al recargar el modelo':'');if(reset){$('ne_enabled').checked=true;$('ne_direct').checked=true;$('ne_layers').value='';$('ne_bw').value='';$('ne_prio').value='';$('ne_useram').checked=true;$('ne_ramgb').value=''}refresh()}

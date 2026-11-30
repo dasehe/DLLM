@@ -167,39 +167,64 @@ class Agent:
                 self._kill_one(r)
 
     # ------------------------------------------------------------ actualización de llama.cpp
-    def install_llama(self, tag):
+    def backends(self):
+        """(sugerido, [backends de llama.cpp posibles en este equipo]) — se calcula una vez."""
+        if getattr(self, "_backends", None) is None:
+            from . import installer
+            try:
+                self._backends = installer.suggest_backends(installer.platform_info())
+            except Exception:
+                self._backends = (None, [])
+        return self._backends
+
+    def install_llama(self, tag, backend=None):
+        """Instala la versión `tag` de llama.cpp; con `backend` (cuda, vulkan, cpu…) cambia además de tecnología."""
         if not self.auto_update:
             raise PermissionError("este nodo tiene desactivada la actualización automática de llama.cpp")
         if not re.fullmatch(r"b\d{1,7}", tag or ""):
             raise ValueError("etiqueta de llama.cpp no válida (formato bNNNN)")
+        if backend is not None:
+            opts = self.backends()[1]
+            if backend not in opts:
+                raise ValueError(f"backend no disponible en este equipo: {backend} (posibles: {', '.join(opts) or '-'})")
         with self.lock:
             if self.update.get("state") == "descargando":
                 return self.update
-            self.update = {"state": "descargando", "tag": tag, "progress": 0, "detail": ""}
-        threading.Thread(target=self._install_worker, args=(tag,), daemon=True).start()
+            self.update = {"state": "descargando", "tag": tag, "backend": backend or self.llama_backend,
+                           "progress": 0, "detail": ""}
+        threading.Thread(target=self._install_worker, args=(tag, backend), daemon=True).start()
         return self.update
 
-    def _install_worker(self, tag):
+    def _install_worker(self, tag, want=None):
         from . import installer
         try:
             info = installer.platform_info()
-            backend = self.llama_backend or installer.suggest_backends(info)[0]
+            backend = want or self.llama_backend or installer.suggest_backends(info)[0]
 
             def progress(pct, msg):
                 self.update.update(progress=pct, detail=msg)
 
             log(f"actualizando llama.cpp a {tag} ({backend}) por orden del orquestador")
             res = installer.install_llama(config.llama_dir({"install_dir": self.a.install_dir}), tag, backend, info, progress, need=("rpc-server",))
+            old_dev = getattr(self.a, "device", None)
             with self.lock:
                 self._kill_all()
                 self.rpc_bin = hw.find_bin("rpc-server", res["bin_dir"])
                 self.build = res["build"]
                 self.a.bin_dir = res["bin_dir"]
+                self.llama_backend = backend
+                if want and old_dev and old_dev.upper() != "CPU":
+                    self.a.device = None  # p. ej. «Vulkan0» ya no existe con CUDA: vuelve a elegir solo la GPU
+                if want and self.a.backend == "cpu" and backend != "cpu":
+                    self.a.backend = "auto"
             self.detect_devices()
+            self.multi_device = devices.rpc_multi_device(self.rpc_bin)
             if self.config_file:
                 cfg = config.load()
                 if cfg:
                     cfg["bin_dir"], cfg["llama_tag"], cfg["llama_backend"] = res["bin_dir"], res["tag"], backend
+                    if want:
+                        cfg.setdefault("agent", {})["device"] = self.a.device
                     config.save(cfg)
             self.update = {"state": "completada", "tag": res["tag"], "build": res["build"], "progress": 100}
             log(f"llama.cpp actualizado: {res['build']}")
@@ -460,6 +485,7 @@ class Agent:
                   "auto_update": self.auto_update, "dllm_update": self.dllm_update,
                   "pyz": selfupdate.current_pyz() is not None, "dllm_backup": selfupdate.has_backup(),
                   "dllm_last": self.dllm_last, "llama_backend": self.llama_backend, "update": self.update,
+                  "llama_backends": self.backends()[1], "llama_backend_suggested": self.backends()[0],
                   "telemetry": self.sampler.latest})
         return s
 
@@ -579,7 +605,8 @@ def make_handler(agent):
                         self._send(400, {"error": str(e)})
                 elif p.path == "/llama/install" and self.command == "POST":
                     try:
-                        self._send(202, agent.install_llama(json.loads(body or b"{}").get("tag")))
+                        req = json.loads(body or b"{}")
+                        self._send(202, agent.install_llama(req.get("tag"), req.get("backend")))
                     except PermissionError as e:
                         self._send(403, {"error": str(e)})
                     except ValueError as e:

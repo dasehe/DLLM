@@ -186,6 +186,7 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 | Fixed layers | Orchestrator | How many model layers this node holds; the rest is split automatically. Useful for manual tuning |
 | Memory bandwidth | Orchestrator | Ranks nodes by speed (faster ones fill first). E.g.: RTX 3060 = 360, RX 7600 XT = 288 GB/s |
 | Device | Node | Which GPU it lends (or CPU). Automatic = the one with most memory |
+| llama.cpp backend | Node | Changes the technology of the node's llama.cpp (e.g. **Vulkan → CUDA** on an NVIDIA card): *Install and switch* downloads the same version as the orchestrator for that backend (official package, sha256), restarts its `rpc-server` and detects the GPU again. Only the backends possible on that computer are offered (★ = suggested). The node must not have models loaded. On the orchestrator's own computer, direct mode switches to it too |
 | Percentage / memory / threads | Node | How much it contributes (see [Managing what each node contributes](#managing-what-each-node-contributes)) |
 
 "Node" settings can only be changed from the panel if the node is in automatic mode. Everything applies to the next
