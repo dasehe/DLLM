@@ -58,7 +58,7 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .think{align-self:flex-start;max-width:80%;font-size:12px;color:var(--mut);border-left:3px solid var(--bd);padding:2px 10px;margin:0 0 4px}
 .think summary{cursor:pointer}.think div{white-space:pre-wrap;word-wrap:break-word;margin-top:4px}.chat:not(.det) .think{display:none}
 #chat_det{font-size:12px;margin-top:8px;border:1px solid var(--bd);border-radius:8px;padding:8px 10px}#chat_det table{width:100%;font-size:12px}
-#chat_det th{text-align:left;color:var(--mut);font-weight:normal}#chat_det td,#chat_det th{padding:2px 6px 2px 0}
+#chat_det th{text-align:left;color:var(--mut);font-weight:normal}#chat_det .dm{margin-right:12px;white-space:nowrap;color:var(--mut)}#chat_det .dm b{color:var(--fg);font-weight:600}#chat_det td,#chat_det th{padding:2px 6px 2px 0}
 .ncard .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .m{display:grid;grid-template-columns:96px 1fr auto;gap:4px 10px;align-items:center;margin:6px 0;font-size:13px}
 .m .lb{color:var(--mut)}.m .val{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -313,7 +313,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar en esta pestaña" onchange="chatModel(this.value)"></select></label><label class="switch" title="Muestra el razonamiento del modelo y, en directo, dónde se ejecuta (GPU/VRAM, RAM, CPU), los tokens y el consumo"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Detalles</label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
+  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar en esta pestaña" onchange="chatModel(this.value)"></select></label><label class="switch" title="Muestra el razonamiento del modelo y, en directo, dónde se ejecuta (GPU/VRAM, RAM, CPU), los tokens y el consumo"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Detalles</label><label class="switch" title="Pide al modelo que responda sin razonar antes (más rápido). Funciona con los modelos cuya plantilla lo admite (p. ej. Qwen3 o GLM; gpt-oss razona menos); los demás lo ignoran"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> Sin razonamiento</label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
     <div class="ctabs" id="chat_tabs"></div>
     <div id="chatwrap" style="margin-top:6px"></div>
     <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
@@ -1017,7 +1017,7 @@ async function initTok(){try{const r=await api('GET','/api/hf/token');$('hftok')
 let CH=[],CA=0,CHN=0;
 function chatNew(model){const el=document.createElement('div');el.className='chat notr';el.innerHTML='<div class="mut">Disponible cuando el estado sea READY. Se aplican los parámetros del modelo.</div>';
   $('chatwrap').appendChild(el);CH.push({id:++CHN,model:model||$('chat_model').value||'',hist:[],el,busy:false,stats:[],det:false,live:null});chatShow(CH.length-1)}
-function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c)$('chat_detck').checked=c.det;chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
+function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c){$('chat_detck').checked=c.det;$('chat_nothink').checked=!!c.nothink}chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
 function chatClose(i,e){e.stopPropagation();if(CH.length<2)return newChat();CH[i].el.remove();CH.splice(i,1);chatShow(Math.min(CA>i?CA-1:CA,CH.length-1))}
 function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs()}
 function chatTabs(){$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Cerrar pestaña">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Abrir otra pestaña de chat (p. ej. para probar otro modelo a la vez)">＋</button>';
@@ -1037,15 +1037,15 @@ let CT=null;
 function chatDet(on){const c=CH[CA];if(!c)return;c.det=on;c.el.classList.toggle('det',on);chatDetRender();if(on)chatPoll()}
 async function chatPoll(){if(document.hidden||!(GEN.size||(cur==='chat'&&CH.some(c=>c.det))))return;
   try{CT=await api('GET','/api/telemetry?since='+(Date.now()/1000+1e6));if(GEN.size)genSample(CT);chatDetRender()}catch(e){}}
-function devKind(a){const d=String(a.device||'');return /^cpu|#ram/i.test(d)?'RAM':d?'GPU '+d:'—'}
+function devKind(a){const d=String(a.device||'');return /^cpu|#ram/i.test(d)?'ram':d?'gpu':''}
 const pct=v=>v==null?'—':Math.round(v)+' %',watt=v=>v==null?'—':Math.round(v)+' W';
 function chatDetRender(){const box=$('chat_det'),c=CH[CA];if(!c||!c.det){box.classList.add('hide');return}box.classList.remove('hide');
   const sl=((S&&S.slots)||[]).find(x=>x.model===c.model)||((S&&S.slots)||[])[0];
   if(!sl){box.innerHTML='<span class="mut">No hay ningún modelo cargado.</span>';return}
   const mt=sl.metrics||{},tn={};((CT&&CT.nodes)||[]).forEach(n=>tn[n.name]=n);
   const byId={};((CT&&CT.nodes)||[]).forEach(n=>byId[n.id]=n);
-  let rows=(sl.assignments||[]).map(a=>({n:tn[a.name],name:a.name,where:devKind(a),layers:a.layers,bytes:a.bytes}));
-  if(!rows.length)rows=(sl.nodes||[]).map(id=>({n:byId[id],name:(byId[id]||{}).name||id,where:'—'}));
+  let rows=(sl.assignments||[]).map(a=>({n:tn[a.name],name:a.name,kind:devKind(a),layers:a.layers,bytes:a.bytes}));
+  if(!rows.length)rows=(sl.nodes||[]).map(id=>({n:byId[id],name:(byId[id]||{}).name||id,kind:''}));
   let h=`<div><b class="notr">${esc(shortName(sl.model))}</b> · <span class="notr">${esc(sl.state)}</span> · ctx <span class="notr">${sl.ctx||'?'}</span>`+
     (mt.kv_usage!=null?` · <span>contexto en uso</span> <span class="notr">${pct(mt.kv_usage*100)}</span>`:'')+
     ` · <span>peticiones activas</span> <span class="notr">${sl.active_requests||0}</span>`+(sl.direct?` · <span>modo directo</span>`:'')+`</div>`;
@@ -1054,11 +1054,19 @@ function chatDetRender(){const box=$('chat_det'),c=CH[CA];if(!c||!c.det){box.cla
     h+=`<div style="margin-top:4px">⏳ <span>${lv.phase==='razonando'?'razonando':'generando'}</span> · <span class="notr">${lv.out} tok${lv.reason?' + '+lv.reason+' tok':''}</span>`+
       (gt>0.5?` · <span class="notr">${(lv.out/gt).toFixed(1)} tok/s</span>`:'')+` · <span class="notr">${el.toFixed(1)} s</span></div>`}
   else if(mt.tok_s)h+=`<div style="margin-top:4px"><span>llama.cpp ahora</span>: <span class="notr">${mt.tok_s.toFixed(1)} tok/s</span></div>`;
-  h+=`<table style="margin-top:6px"><thead><tr><th>Nodo</th><th>Dónde</th><th>Capas</th><th>Memoria</th><th>CPU</th><th>RAM</th><th>GPU</th><th>VRAM</th><th>Potencia</th></tr></thead><tbody>`+
-    rows.map(r=>{const nw=(r.n||{}).now||{},g=nw.gpu||{};
-      return `<tr><td class="notr">${esc(r.name)}</td><td class="notr">${esc(r.where)}</td><td class="notr">${r.layers??'—'}</td><td class="notr">${r.bytes?gib(r.bytes):'—'}</td>`+
-        `<td class="notr">${pct(nw.cpu)}</td><td class="notr">${nw.ram_total?gib(nw.ram_used)+' / '+gib(nw.ram_total):'—'}</td>`+
-        `<td class="notr">${g.unused?'—':pct(g.util)}</td><td class="notr">${!g.unused&&g.vram_total?gib(g.vram_used)+' / '+gib(g.vram_total):'—'}</td><td class="notr">${g.unused?'—':watt(g.power)}</td></tr>`}).join('')+'</tbody></table>';
+  // en cada fila solo lo que pinta según dónde se ejecuta: GPU → uso, VRAM, reloj, temperatura y potencia de la GPU;
+  // RAM/CPU → uso de CPU, RAM, frecuencia y potencia de la CPU (si el equipo la informa)
+  const mx=(lab,v)=>v==null?'':`<span class="dm"><span>${lab}</span> <b class="notr">${v}</b></span>`;
+  h+=`<table style="margin-top:6px"><thead><tr><th>Nodo</th><th>Dónde</th><th>Capas</th><th>Memoria</th><th>En directo</th></tr></thead><tbody>`+
+    rows.map(r=>{const nw=(r.n||{}).now||{},g=nw.gpu&&!nw.gpu.unused?nw.gpu:{};
+      const gpu=r.kind==='gpu'||(!r.kind&&g.vram_total),cpu=r.kind!=='gpu';
+      const where=r.kind==='gpu'?'GPU'+(g.name?' · '+g.name:''):r.kind==='ram'?'RAM (CPU)':'—';
+      let live='';
+      if(gpu)live+=mx('GPU',g.util!=null?pct(g.util):null)+mx('VRAM',g.vram_total?gib(g.vram_used)+' / '+gib(g.vram_total):null)+
+        mx('reloj',g.clock_mhz!=null?Math.round(g.clock_mhz)+' MHz':null)+mx('temp.',g.temp!=null?Math.round(g.temp)+' °C':null)+mx('potencia',g.power!=null?watt(g.power):null);
+      if(cpu)live+=mx('CPU',nw.cpu!=null?pct(nw.cpu):null)+mx('RAM',nw.ram_total?gib(nw.ram_used)+' / '+gib(nw.ram_total):null)+
+        mx('frecuencia',nw.cpu_mhz?nw.cpu_mhz+' MHz':null)+mx('potencia CPU',nw.cpu_power!=null?watt(nw.cpu_power):null);
+      return `<tr><td class="notr">${esc(r.name)}</td><td class="notr">${esc(where)}</td><td class="notr">${r.layers??'—'}</td><td class="notr">${r.bytes?gib(r.bytes):'—'}</td><td>${live||'<span class="mut">sin datos</span>'}</td></tr>`}).join('')+'</tbody></table>';
   if(!CT)h+='<div class="mut">Midiendo…</div>';
   const st=c.stats;if(st.length){const tin=st.reduce((a,x)=>a+(x.inp||0),0),tout=st.reduce((a,x)=>a+(x.out||0),0),wh=st.reduce((a,x)=>a+(x.wh||0),0);
     h+=`<div class="mut" style="margin-top:4px"><span>Esta pestaña</span>: <span class="notr">${st.length}</span> <span>respuestas</span> · prompt <span class="notr">${tin} tok</span> · <span>generados</span> <span class="notr">${tout} tok</span>`+(wh?` · GPU <span class="notr">≈ ${wh.toFixed(3)} Wh</span>`:'')+`</div>`}
@@ -1079,7 +1087,8 @@ async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if
   const model=C.model||$('chat_model').value||'';C.busy=true;chatTabs();
   const g={model,p:[]};GEN.add(g);const t0=performance.now();C.live={t0,out:0,reason:0,tfirst:null,phase:'generando'};chatPoll();
   const h={'Content-Type':'application/json'};if(key())h['Authorization']='Bearer '+key();
-  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:model||undefined,messages:hist,stream:true,stream_options:{include_usage:true}})});
+  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify(Object.assign({model:model||undefined,messages:hist,stream:true,stream_options:{include_usage:true}},
+      C.nothink?{chat_template_kwargs:{enable_thinking:false,reasoning_effort:'low'}}:{}))});
     if(!r.ok){out.textContent='Error: '+(await r.text());hist.pop();return}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
