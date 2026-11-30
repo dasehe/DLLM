@@ -168,7 +168,8 @@ package of the latest release and checks the sha256 of `dllm.pyz` against its `S
 the newest code here, to test before it is published; there is no published sha256 for the branch). **⬆ Update now**
 tests the new package (`--version`), keeps the previous one (`dllm.pyz.bak`), stops the models and restarts DLLM; if the
 new version does not keep running it goes back to the previous one by itself. With *Also update the nodes afterwards*,
-when it starts again it sends the new version to the nodes (see below). The panel reloads on its own when it is back.
+when it starts again it sends the new version to each node as soon as it reconnects (for up to 5 minutes); meanwhile
+the node shows **Queued** and then **Updating…** (see below). The panel reloads on its own when it is back.
 Only for installations with `dllm.pyz` and with Internet access from the orchestrator. API: `GET /api/update/check
 ?channel=release|main`, `POST /api/update/apply {channel, nodes}`, `GET /api/update/status` (permission `system`).
 
