@@ -97,7 +97,8 @@ publishes it) and active nodes with the total VRAM in use. Below, one card per n
 same order and at the same height** in every node, so they can be compared at a glance: **GPU** (usage, VRAM), **Power
 and temperature** (power, temperature, fan, clock), **CPU**, **RAM**, **Network (RPC traffic)** and **Models**. When a
 value is missing it says why instead of leaving a gap: *Offline*, *No GPU*, *Not in use*, *No data* (the system does
-not provide it, see the table) or *Error*.
+not provide it, see the table) or *Error*. With many nodes, **View → ☰ List** shows one summary row per node (state,
+GPU, VRAM, CPU, RAM, models) that expands into the full card; the view and the open rows are remembered.
 
 | Data | NVIDIA (Windows/Linux) | AMD on Linux | AMD/Intel on Windows | Apple | No GPU |
 |---|---|---|---|---|---|
@@ -173,7 +174,8 @@ Only for installations with `dllm.pyz` and with Internet access from the orchest
 
 ### Updating DLLM on the nodes
 
-When a node has another DLLM version than the orchestrator, its card says so with an **Update DLLM** button, and
+When a node has another DLLM version than the orchestrator, its card says so with an **Update DLLM** button (while it
+updates, the card shows *Updating…* and, when it comes back with the new version, a notice and a green mark), and
 *Nodes* shows **⬆ Update DLLM on the nodes** for all of them at once. The orchestrator sends its own `dllm.pyz`; the
 node verifies it (sha256 and a test run), keeps the previous one and restarts its agent (models using it recover on
 their own). If the new version does not keep running, the node goes back to the previous one by itself; in advanced

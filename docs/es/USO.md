@@ -95,7 +95,9 @@ publica) y nodos activos con la VRAM total en uso. Debajo, una tarjeta por nodo,
 bloques en el mismo orden y a la misma altura** en todos los nodos, para compararlos de un vistazo: **GPU** (uso, VRAM),
 **Consumo y temperatura** (consumo, temperatura, ventilador, reloj), **CPU**, **RAM**, **Red (tráfico RPC)** y
 **Modelos**. Si falta un dato se dice por qué en lugar de dejar un hueco: *Sin conexión*, *Sin GPU*, *No está en uso*,
-*Sin datos* (el sistema no lo ofrece, ver la tabla) o *Error*.
+*Sin datos* (el sistema no lo ofrece, ver la tabla) o *Error*. Con muchos nodos, **Vista → ☰ Lista** muestra una fila
+resumen por nodo (estado, GPU, VRAM, CPU, RAM, modelos) que se despliega con la tarjeta completa; la vista y las filas
+abiertas se recuerdan.
 
 | Dato | NVIDIA (Windows/Linux) | AMD en Linux | AMD/Intel en Windows | Apple | Sin GPU |
 |---|---|---|---|---|---|
@@ -170,7 +172,8 @@ nodes}`, `GET /api/update/status` (permiso `system`).
 
 ### Actualizar DLLM en los nodos
 
-Cuando un nodo tiene otra versión de DLLM que el orquestador, su tarjeta lo dice con un botón **Actualizar DLLM**, y
+Cuando un nodo tiene otra versión de DLLM que el orquestador, su tarjeta lo dice con un botón **Actualizar DLLM** (mientras
+se actualiza, la tarjeta muestra *Actualizando…* y, cuando vuelve con la versión nueva, un aviso y una marca verde), y
 *Nodos* muestra **⬆ Actualizar DLLM en los nodos** para todos a la vez. El orquestador envía su propio `dllm.pyz`; el nodo
 lo verifica (sha256 y una ejecución de prueba), guarda el anterior y reinicia su agente (los modelos que lo usen se
 recuperan solos). Si la versión nueva no aguanta en marcha, el nodo vuelve solo a la anterior; en modo avanzado,

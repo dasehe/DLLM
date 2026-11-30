@@ -100,6 +100,8 @@
  "{0} hilos · {1} RAM{2} · recomendado: {3} y {4} hilos · máximo: {5}": "{0} threads · {1} RAM{2} · recommended: {3} and {4} threads · maximum: {5}",
  "{0} libres": "{0} free",
  "{0} listo en {1} nodo(s)": "{0} ready on {1} node(s)",
+ "{0} modelo(s)": "{0} model(s)",
+ "{0} modelos{1} ▾": "{0} models{1} ▾",
  "{0} peticiones{1}": "{0} requests{1}",
  "{0} tiene modelos cargados: descárgalos antes de cambiar de backend": "{0} has models loaded: unload them before changing the backend",
  "{0} → {1} · rol {2} · se conserva la configuración": "{0} → {1} · role {2} · the configuration is kept",
@@ -124,8 +126,14 @@
  "¿Eliminar {0} ({1}) del disco?": "Delete {0} ({1}) from disk?",
  "¿Instalar llama.cpp con {0} en este nodo? Se reinicia su rpc-server.": "Install llama.cpp with {0} on this node? Its rpc-server restarts.",
  "Última actualización de DLLM fallida: {0}": "Last DLLM update failed: {0}",
+ "… el agente se reinicia ({0} s)": "… the agent restarts ({0} s)",
+ "⏳ Actualizando DLLM a {0}… el agente se reinicia ({1} s)": "⏳ Updating DLLM to {0}… the agent restarts ({1} s)",
  "⏳ Explorando… {0}/{1} direcciones": "⏳ Scanning… {0}/{1} addresses",
+ "⏳ {0}: actualizando DLLM a {1}…": "⏳ {0}: updating DLLM to {1}…",
+ "✅ DLLM actualizado a {0}": "✅ DLLM updated to {0}",
  "✅ DLLM actualizado a {0}. Recargando el panel…": "✅ DLLM updated to {0}. Reloading the panel…",
  "✅ responde ({0} ms) · {1} modelo(s)": "✅ responds ({0} ms) · {1} model(s)",
- "✅ {0} añadido": "✅ {0} added"
+ "✅ {0} añadido": "✅ {0} added",
+ "✅ {0}: DLLM actualizado a {1}": "✅ {0}: DLLM updated to {1}",
+ "❌ {0}: no ha vuelto con DLLM {1} en 4 minutos (si no arrancó, vuelve solo a la anterior)": "❌ {0}: has not come back with DLLM {1} in 4 minutes (if it did not start, it goes back to the previous one by itself)"
 }
