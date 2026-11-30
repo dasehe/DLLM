@@ -377,6 +377,27 @@ class Targets(unittest.TestCase):
         self.api("POST", "/api/cluster/settings", {"auto_rebalance": False})
         self._clear()
 
+    def test_12_redistribute_that_does_not_fit_suggests_and_changes_nothing(self):
+        self._clear()
+        self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "targets": [{"node": "gpu1", "device": "gpu"}]})
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "cargado")
+        tight = [{"node": "gpu1", "device": "gpu", "vram_gb": 0.5}]
+        st, p = self.api("POST", "/api/plan", {"model": "small.gguf", "ctx": 2048, "slot": 0, "targets": tight})
+        self.assertFalse(p["ok"])
+        sug = p["suggest"]
+        self.assertEqual([a["node"] for a in sug["added"]], ["cpu1"])
+        gb = sug["added"][0]["gb"]
+        self.assertTrue(gb and 0.5 < gb < 2.0, sug)          # solo lo necesario, no los 6 GiB que aporta cpu1
+        st, p2 = self.api("POST", "/api/plan", {"model": "small.gguf", "ctx": 2048, "slot": 0, "targets": sug["targets"]})
+        self.assertTrue(p2["ok"], p2)
+        st, r = self.api("POST", "/api/redistribute", {"slot": 0, "targets": tight})
+        self.assertEqual(st, 400)
+        self.assertIn("cpu1", str(r))
+        time.sleep(1)
+        sl = self.slots()[0]
+        self.assertEqual((sl["state"], sl["reloading"], sl["targets"]), ("READY", False, [{"node": "gpu1", "device": "gpu"}]))
+        self._clear()
+
 
 if __name__ == "__main__":
     unittest.main()

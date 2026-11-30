@@ -317,7 +317,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar en esta pestaña" onchange="chatModel(this.value)"></select></label><label class="switch" title="Muestra el razonamiento del modelo y, en directo, dónde se ejecuta (GPU/VRAM, RAM, CPU), los tokens y el consumo"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Detalles</label><label class="switch" title="Pide al modelo que responda sin razonar antes (más rápido). Funciona con los modelos cuya plantilla lo admite (p. ej. Qwen3 o GLM; gpt-oss razona menos); los demás lo ignoran"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> Sin razonamiento</label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
+  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar en esta pestaña" onchange="chatModel(this.value)"></select></label><label class="switch" title="Muestra el razonamiento del modelo y, en directo, dónde se ejecuta (GPU/VRAM, RAM, CPU), los tokens y el consumo"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Detalles</label><label class="switch hide" id="nothink_l" title="Pide al modelo que responda sin razonar antes (más rápido). Funciona con los modelos cuya plantilla lo admite (p. ej. Qwen3 o GLM; gpt-oss razona menos); los demás lo ignoran"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> Sin razonamiento</label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
     <div class="ctabs" id="chat_tabs"></div>
     <div id="chatwrap" style="margin-top:6px"></div>
     <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
@@ -529,7 +529,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   const rd=(s.slots||[]).filter(x=>x.model&&x.state==='READY'),cs=$('chat_model'),key=rd.map(x=>x.model).join('|');
   if(cs.dataset.k!==key){const v=cs.value;cs.innerHTML=rd.length?rd.map(x=>`<option value="${esc(x.model)}">${esc(shortName(x.model))}</option>`).join(''):`<option value="">${esc(L('(ninguno cargado)'))}</option>`;
     if(rd.some(x=>x.model===v))cs.value=v;cs.dataset.k=key}
-  if(!CH.length&&cs.value)chatNew(cs.value);
+  if(!CH.length&&cs.value)chatNew(cs.value);thinkVis();
   const csel=rd.find(x=>x.model===cs.value);
   $('attb').classList.toggle('hide',!(csel&&csel.multimodal!=null?csel.multimodal:s.multimodal));
   $('k_state').textContent=s.state;$('k_model').textContent=s.model||'sin modelo';
@@ -755,6 +755,8 @@ function planOfSelected(s){s=s||S;if(!s)return;const m=$('models').value,sl=(s.s
 function renderPlan(p){if(!p){$('plan').innerHTML='';return}
   let h=`<div class="mut" style="margin-top:10px">${esc(p.model)} · necesita ${gib(p.need_bytes)} (KV ${gib(p.kv_bytes)}${p.kv_types&&(p.kv_types[0]!=='f16'||p.kv_types[1]!=='f16')?' en '+p.kv_types.join('/'):''})</div>`;
   if(!p.ok)h+=`<div class="err">✗ ${esc(p.reason)}</div>`;
+  if(!p.ok&&p.suggest){SUG=p.suggest;h+=`<div class="okbox" style="margin-top:6px">💡 <span>Para que quepa</span>: `+p.suggest.added.map(a=>`<span>añadir</span> <b class="notr">${esc(a.node)}</b> (<span class="notr">${a.device==='gpu'?'GPU':'RAM'}</span>${a.gb?`, <span class="notr">${a.gb} GiB</span>`:`, <span>toda la que aporta</span>`})`).join(' + ')+
+    (p.suggest.est_tok_s?` · <span class="notr">≈ ${p.suggest.est_tok_s} tok/s</span>`:'')+` <button class="sm" onclick="useSug()">Usar esta sugerencia</button><div class="mut" style="font-size:12px">Solo la memoria necesaria; luego puedes darle más con los deslizantes.</div></div>`}
   else{h+='<div class="bar">'+p.assignments.map((a,i)=>`<div style="width:${a.share*100}%;background:${colors[i%6]}" title="${esc(a.name)}">${esc(a.name)}${a.entry&&a.entry.endsWith('#ram')?' RAM':a.device==='gpu'?' GPU':''} ${(a.share*100).toFixed(0)}%</div>`).join('')+'</div>';
     h+='<table>'+p.assignments.map(a=>`<tr><td>${esc(a.name)}</td><td><span class="badge ${a.device==='cpu'?'b-off':'b-use'}">${a.entry&&a.entry.endsWith('#ram')?'<span data-en="RAM (CPU)">RAM (CPU)</span>':dev(a.device)||esc(a.backend)}</span>${a.priority?` <span class="mut" title="Prioridad del nodo">★${a.priority}</span>`:''}</td><td>${gib(a.bytes)}</td><td>${a.layers} capas${a.fixed?' (fijas)':''}</td><td>${a.mbps==null?'local':a.mbps+' Mbps · '+a.rtt_ms+' ms'}</td></tr>`).join('')+'</table>';
     h+=p.est_tok_s?`<div style="margin-top:6px">≈ <b>${p.est_tok_s} tok/s</b> <span class="mut">(estimación gruesa)</span></div>`:`<div class="mut" style="margin-top:6px">${esc(p.policy||'')} · sin estimación de velocidad</div>`}
@@ -762,6 +764,9 @@ function renderPlan(p){if(!p){$('plan').innerHTML='';return}
   h+=(p.excluded||[]).map(e=>`<div class="mut">✗ ${esc(e.node)}: ${esc(e.reason)}</div>`).join('');
   h+=(p.warnings||[]).map(w=>`<div class="warn">! ${esc(w)}</div>`).join('');$('plan').innerHTML=h}
 
+let SUG=null;
+function useSug(){if(!SUG)return;WSEL={};SUG.targets.forEach(g=>{WSEL[g.node]={device:g.device||'gpu',vram:g.vram_gb!=null?g.vram_gb*GB:null,ram:g.ram_gb!=null?g.ram_gb*GB:null,prio:g.priority??null}});
+  $('wh').value='manual';whChange(true);PROJ=null;renderRes();plan()}
 /* ---------- recursos del clúster y dónde ejecutar ---------- */
 let R=null,PROJ=null,WSEL={};
 async function loadRes(){try{R=await api('GET','/api/resources');renderRes();renderWhere()}catch(e){}}
@@ -778,7 +783,7 @@ function renderRes(){if(!R)return;const X=PROJ||R,t=X.totals,K=R.totals;
     <td class="mut">${o.net&&o.net.mbps!=null?o.net.mbps+' Mbps · '+o.net.rtt_ms+' ms':'—'}</td></tr>`}).join('');
   const h=X.host;$('res_nodes').innerHTML=rows+(R.host.shared_with_node?'':`<tr><td><b>Orquestador</b><br><span class="mut">RAM local (modelos solo CPU)</span></td><td><span class="mut">—</span></td><td>${rcell(h.ram_reserved,h.ram_after,R.host.ram_total)}</td><td>${R.host.cores}</td><td class="mut">local</td></tr>`);
   $('res_note').textContent=PROJ?'Simulación: las barras naranjas muestran lo que añadiría el modelo. Pulsa «Cargar» para aplicarlo.':''}
-function whChange(){$('wh_box').classList.toggle('hide',$('wh').value!=='manual');renderWhere()}
+function whChange(){$('wh_box').classList.toggle('hide',$('wh').value!=='manual');renderWhere(true)}
 const GB=2**30;
 function wslider(key,kind,max){const w=WSEL[key]||{},v=w[kind]==null?max:Math.min(w[kind],max);const lbl=kind==='vram'?'VRAM':'RAM';
   return `<label class="mut wsl">${lbl} <input type="range" min="0" max="${(max/GB).toFixed(1)}" step="0.5" value="${(v/GB).toFixed(1)}" oninput="wset('${esc(key)}','${kind}',this.value*${GB});this.nextElementSibling.textContent=gib(this.value*${GB})+' / '+gib(${max})"><span>${gib(v)} / ${gib(max)}</span></label>`}
@@ -786,18 +791,20 @@ function wset(k,kind,v){const w=WSEL[k];if(!w)return;w[kind]=v===null?null:+v;PR
 // al redistribuir, la memoria que ya ocupa ese modelo también está disponible para su nuevo reparto
 function rdOwn(n){if(!n)return {vram:0,ram:0};const x=RD!=null&&n?((S&&S.slots)||[]).find(y=>y.slot===RD):null,r=(x&&x.reserved)||{};
   return {vram:((r.vram||{})[n.id])||0,ram:((r.ram||{})[n.id])||0}}
-function renderWhere(){if($('wh').value!=='manual'||!R)return;
+function renderWhere(force){if($('wh').value!=='manual'||!R)return;
+  // no se redibuja mientras se usa (un desplegable abierto o un deslizante se cerraban con el refresco cada 2 s)
+  if(!force&&$('wh_box').contains(document.activeElement))return;
   const row=(key,label,info,opts,n)=>{const on=key in WSEL,w=WSEL[key]||{},d=w.device||opts[0][0];
     const own=rdOwn(n),fv=n?Math.max(0,n.vram_cap-n.vram_reserved+own.vram):0,fr=n?Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved+own.ram):0;
     const sl=on&&n?((d==='gpu'||d==='both')&&n.gpu?wslider(key,'vram',fv):'')+((d==='cpu'||d==='both')?wslider(key,'ram',fr):'')+`<label class="mut">Prioridad <input type="number" min="0" max="10" style="width:56px" value="${w.prio??''}" placeholder="0" onchange="wset('${esc(key)}','prio',this.value===''?null:this.value)"></label>`:'';
     return `<label><input type="checkbox" ${on?'checked':''} onchange="wsel('${esc(key)}',this.checked,'${opts[0][0]}')"> <b>${esc(label)}</b></label>
-    <select ${on?'':'disabled'} onchange="WSEL['${esc(key)}'].device=this.value;PROJ=null;renderWhere();renderRes()">${opts.map(o=>`<option value="${o[0]}" ${o[0]===d?'selected':''}>${o[1]}</option>`).join('')}</select><span class="mut">${info}</span>${sl?`<div class="wsls">${sl}</div>`:''}`};
+    <select ${on?'':'disabled'} onchange="WSEL['${esc(key)}'].device=this.value;PROJ=null;renderWhere(true);renderRes()">${opts.map(o=>`<option value="${o[0]}" ${o[0]===d?'selected':''}>${o[1]}</option>`).join('')}</select><span class="mut">${info}</span>${sl?`<div class="wsls">${sl}</div>`:''}`};
   let h='<div class="mut" style="margin-top:8px;font-size:12px">Marca los nodos donde puede ejecutarse y qué usar de cada uno: su <b>GPU</b>, su <b>GPU + RAM</b> (lo que no cabe en la VRAM va a la RAM del mismo equipo) o solo su <b>CPU (RAM)</b>. Con los deslizantes limitas cuánta VRAM y RAM de cada nodo puede usar este modelo, y con la prioridad decides qué nodo se llena primero.</div><div class="wn">';
   h+=R.nodes.filter(n=>n.up).map(n=>{const o=[];if(n.gpu)o.push(['gpu','GPU']);if(n.gpu&&n.cpu_device&&n.multi_device)o.push(['both','GPU + RAM']);if(!n.gpu||n.cpu_device)o.push(['cpu','CPU (RAM)']);
     const ow=rdOwn(n),info=(n.gpu?`VRAM libre ${gib(Math.max(0,n.vram_cap-n.vram_reserved+ow.vram))} · `:'')+`RAM libre ${gib(Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved+ow.ram))} · ${n.cores} núcleos`;return row(n.name,n.name,info,o,n)}).join('');
   h+=row('@host','Orquestador (RAM local)',`RAM libre ${gib(Math.max(0,R.host.ram_total-R.host.ram_reserved))} · ${R.host.cores} núcleos · no se combina con nodos`,[['cpu','CPU (RAM)']]);
   $('wh_box').innerHTML=h+'</div>'}
-function wsel(k,on,d){if(on){if(k==='@host')WSEL={'@host':{device:'cpu'}};else{delete WSEL['@host'];WSEL[k]={device:d}}}else delete WSEL[k];PROJ=null;renderWhere();renderRes()}
+function wsel(k,on,d){if(on){if(k==='@host')WSEL={'@host':{device:'cpu'}};else{delete WSEL['@host'];WSEL[k]={device:d}}}else delete WSEL[k];PROJ=null;renderWhere(true);renderRes()}
 function targets(){if($('wh').value!=='manual')return [];const t=Object.entries(WSEL).map(([node,w])=>{const o={node,device:w.device};
     if(w.vram!=null&&(w.device==='gpu'||w.device==='both'))o.vram_gb=Math.round(w.vram/GB*10)/10;if(w.ram!=null&&(w.device==='cpu'||w.device==='both'))o.ram_gb=Math.round(w.ram/GB*10)/10;if(w.prio!=null)o.priority=+w.prio;return o});
   if(!t.length)throw new Error('Marca al menos un nodo (o elige «Automático»).');return t}
@@ -825,7 +832,7 @@ function redist(slot,auto){const x=((S&&S.slots)||[]).find(y=>y.slot===slot);if(
   if(!auto){const by={};(x.assignments||[]).forEach(a=>{const k=a.name,cpu=/^cpu|#ram/i.test(String(a.device||''));const w=by[k]||(by[k]={gpu:0,ram:0});w[cpu?'ram':'gpu']+=a.bytes||0});
     (x.targets&&x.targets.length?x.targets.map(g=>[g.node,{device:g.device||'gpu',vram:g.vram_gb!=null?g.vram_gb*GB:null,ram:g.ram_gb!=null?g.ram_gb*GB:null,prio:g.priority??null}]):
       Object.entries(by).map(([k,w])=>[k,{device:w.gpu&&w.ram?'both':w.gpu?'gpu':'cpu',vram:w.gpu||null,ram:w.ram||null,prio:null}])).forEach(([k,v])=>WSEL[k]=v)}
-  $('wh').value=auto||!Object.keys(WSEL).length?'auto':'manual';whChange();PROJ=null;renderRes();
+  $('wh').value=auto||!Object.keys(WSEL).length?'auto':'manual';whChange();renderWhere(true);PROJ=null;renderRes();
   $('loadbtn').textContent=L('Aplicar la redistribución');$('rdcancel').classList.remove('hide');
   const n=$('rdnote');n.classList.remove('hide');n.textContent=L(`Redistribuyendo ${shortName(x.model)} (hueco ${slot}): ajusta dónde se ejecuta (p. ej. menos VRAM en una GPU para dejar sitio a otro modelo; el resto va a su RAM), pulsa Simular para ver el resultado y después Aplicar.`);
   $('loadbtn').scrollIntoView({behavior:'smooth',block:'center'});if(auto)plan()}
@@ -836,7 +843,12 @@ async function redistApply(slot,tg){const x=((S&&S.slots)||[]).find(y=>y.slot===
   try{await api('POST','/api/redistribute',{slot,targets:tg});toast(`⚖ ${shortName(x.model)}: redistribuyendo…`);if(RD===slot)redistEnd();refresh()}catch(e){alert(e.message)}}
 async function setAutoRb(on){if(on&&!confirm(L('¿Activar la redistribución automática? Cuando se libere memoria más rápida, los modelos en reparto automático se recargarán solos (las peticiones esperan en cola mientras tanto).'))){$('autorb').checked=false;return}
   try{await api('POST','/api/cluster/settings',{auto_rebalance:on});refresh()}catch(e){alert(e.message);$('autorb').checked=!on}}
-async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}return redistApply(RD,tg)}
+async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}
+    // primero se comprueba que cabe (y, si no, se propone cómo completarlo) sin tocar el modelo
+    try{const x=((S&&S.slots)||[]).find(y=>y.slot===RD)||{};$('plan').dataset.manual='1';
+      const p=await api('POST','/api/plan',{model:x.model,ctx:+$('ctx').value,slot:RD,targets:tg});PROJ=p.ok?p.resources:null;renderPlan(p);renderRes();
+      if(!p.ok){$('plan').scrollIntoView({behavior:'smooth',block:'center'});return}}catch(e){return alert(e.message)}
+    return redistApply(RD,tg)}
   delete $('plan').dataset.manual;PROJ=null;try{const tg=targets(),sl=$('slotsel').value;await api('POST','/api/load',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':+sl,pinned:$('pinned').checked,targets:tg});refresh();loadRes()}catch(e){alert(e.message)}}
 
 /* ---------- modelos en memoria ---------- */
@@ -1055,9 +1067,12 @@ async function initTok(){try{const r=await api('GET','/api/hf/token');$('hftok')
 let CH=[],CA=0,CHN=0;
 function chatNew(model){const el=document.createElement('div');el.className='chat notr';el.innerHTML='<div class="mut">Disponible cuando el estado sea READY. Se aplican los parámetros del modelo.</div>';
   $('chatwrap').appendChild(el);CH.push({id:++CHN,model:model||$('chat_model').value||'',hist:[],el,busy:false,stats:[],det:false,live:null});chatShow(CH.length-1)}
-function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c){$('chat_detck').checked=c.det;$('chat_nothink').checked=!!c.nothink}chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
+function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c){$('chat_detck').checked=c.det;$('chat_nothink').checked=!!c.nothink}thinkVis();chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
 function chatClose(i,e){e.stopPropagation();if(CH.length<2)return newChat();CH[i].el.remove();CH.splice(i,1);chatShow(Math.min(CA>i?CA-1:CA,CH.length-1))}
-function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs()}
+function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs();thinkVis()}
+// «Sin razonamiento» solo si la plantilla del modelo de esta pestaña lo admite
+function thinkVis(){const c=CH[CA],sl=c&&((S&&S.slots)||[]).find(x=>x.model===c.model),ok=!!(sl&&sl.thinking_toggle);
+  $('nothink_l').classList.toggle('hide',!ok);if(!ok&&c)c.nothink=false}
 function chatTabs(){$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Cerrar pestaña">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Abrir otra pestaña de chat (p. ej. para probar otro modelo a la vez)">＋</button>';
   const c=CH[CA],st=c?c.stats:[];if(!st.length){$('chat_sum').textContent='';return}
   const tps=st.filter(x=>x.tps).map(x=>x.tps),wh=st.reduce((a,x)=>a+(x.wh||0),0);
@@ -1126,7 +1141,7 @@ async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if
   const g={model,p:[]};GEN.add(g);const t0=performance.now();C.live={t0,out:0,reason:0,tfirst:null,phase:'generando'};chatPoll();
   const h={'Content-Type':'application/json'};if(key())h['Authorization']='Bearer '+key();
   try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify(Object.assign({model:model||undefined,messages:hist,stream:true,stream_options:{include_usage:true}},
-      C.nothink?{chat_template_kwargs:{enable_thinking:false,reasoning_effort:'low'}}:{}))});
+      C.nothink&&!$('nothink_l').classList.contains('hide')?{chat_template_kwargs:{enable_thinking:false,reasoning_effort:'low'}}:{}))});
     if(!r.ok){out.textContent='Error: '+(await r.text());hist.pop();return}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});

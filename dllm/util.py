@@ -121,6 +121,7 @@ class Tunnel:
         self.srv.listen(8)
         self.port = self.srv.getsockname()[1]
         self.failures = 0
+        self.sent = 0  # bytes enviados al nodo (al cargar, los pesos): sirve para el progreso de la carga
 
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
@@ -146,7 +147,11 @@ class Tunnel:
             log(f"túnel → {self.host}:{self.remote_port} falló: {e}")
             c.close()
             return
-        pipe(c, r)
+        pipe(c, r, count=self._count)
+
+    def _count(self, direction, n):
+        if direction == "rx":  # de llama-server hacia el rpc-server del nodo
+            self.sent += n
 
     def stop(self):
         try:
