@@ -40,9 +40,18 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .nst{display:inline-block;font-size:12px;color:var(--mut);border:1px dashed var(--bd);border-radius:6px;padding:2px 8px}.nst.err{color:var(--bad,#ef4444);border-color:currentColor}
 .b-gpu{height:122px}.b-pow{height:126px}.b-cpu{height:68px}.b-ram{height:68px}.b-net{height:56px}.b-mod{min-height:56px}.b-gpu,.b-pow,.b-cpu,.b-ram,.b-net{overflow:hidden;box-sizing:border-box}.mwarn{min-height:0}
 .ncard.down .mblk{opacity:.7}
+.top{position:relative}.pop{position:absolute;top:100%;left:160px;z-index:60;min-width:320px;max-width:min(520px,calc(100vw - 32px));background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.popr{padding:6px 0;border-top:1px solid var(--bd)}.popr:first-of-type{border-top:0}
 #toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:min(460px,calc(100vw - 32px))}
 .toast{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--ac);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}
 .toast.ok{border-left-color:var(--ok)}.toast.warn{border-left-color:var(--warn)}.toast.err{border-left-color:var(--bad)}
+.seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button.on{background:var(--ac);color:#fff}
+.nlist{display:flex;flex-direction:column;gap:8px}.nrow{padding:0}.nrow>summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 14px;cursor:pointer;list-style:none}
+.nrow>summary::-webkit-details-marker{display:none}.nrow>summary::before{content:'▸';color:var(--mut)}.nrow[open]>summary::before{content:'▾'}
+.nrow .nm{min-width:180px}.nrow .ms{display:flex;flex-wrap:wrap;gap:6px 16px;flex:1;justify-content:flex-end}.mi{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.mbar{display:inline-block;width:60px;height:6px;border-radius:3px;background:var(--bd);overflow:hidden}.mbar i{display:block;height:100%;background:var(--ac)}
+.nrow>.ncard{border:0;border-top:1px solid var(--bd);border-radius:0;margin:0}
+.okbox{border:1px solid var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px}
 .ncard .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .m{display:grid;grid-template-columns:96px 1fr auto;gap:4px 10px;align-items:center;margin:6px 0;font-size:13px}
 .m .lb{color:var(--mut)}.m .val{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -96,7 +105,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <body>
 <header>
   <div class="top"><div class="logo">DLLM <span>·</span> Distributed LLM</div>
-    <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span>
+    <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
     <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('sys')" title="Hay una versión nueva de DLLM: ver en Sistema"></button><label class="advsw" title="Muestra todos los parámetros técnicos (reparto, caché, muestreo, versiones…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Modo avanzado</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="Mi cuenta">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
     <button data-t="mon" class="on">📊 Monitor</button><button data-t="nod">🖥️ Nodos</button><button data-t="mod">🧠 Modelos</button>
@@ -140,7 +149,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="card kpi"><div class="l">Peticiones en curso</div><div class="v" id="k_req">—</div><div class="mut" id="k_kv"></div></div>
     <div class="card kpi"><div class="l">Nodos</div><div class="v" id="k_nodes">—</div><div class="mut" id="k_vram"></div></div>
   </div>
-  <div class="grid" id="ncards" style="margin-top:14px"></div>
+  <div class="row" style="margin-top:14px;justify-content:flex-end"><span class="mut">Vista</span><div class="seg"><button class="sec sm" id="mv_cards" onclick="setMonView('cards')">▦ Tarjetas</button><button class="sec sm" id="mv_list" onclick="setMonView('list')">☰ Lista</button></div></div>
+  <div class="grid" id="ncards" style="margin-top:8px"></div>
   <div class="mut" id="nomon" style="display:none">Sin nodos todavía. Instala el agente en otros equipos con el código de unión (<code>dllm join-code</code>).</div>
 </div>
 
@@ -492,8 +502,11 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
   $('state').textContent=top;$('state').className='badge '+top;$('ver').textContent='v'+s.version;
-  $('model').innerHTML=sl.length>1?sl.map(x=>`${esc(shortName(x.model||''))}${x.state!=='READY'?` <span class="badge ${esc(x.state)}">${esc(x.state)}</span>`:''}`).join(' · '):
-    esc((s.model||'')+(s.error?' — '+s.error:'')+(s.recoveries?` · recuperaciones: ${s.recoveries}`:''));
+  // con varios modelos: un botón «N modelos ▾» que abre la lista con el estado de cada uno (no cabe en la cabecera)
+  if(sl.length>1){const cnt={};sl.forEach(x=>cnt[x.state]=(cnt[x.state]||0)+1);
+    $('model').innerHTML=`<button class="sec sm" onclick="slotPop(event)" title="Estado de cada modelo">${sl.length} modelos${Object.entries(cnt).filter(([k])=>k!=='READY').map(([k,v])=>` · ${v} ${k}`).join('')} ▾</button>`}
+  else $('model').textContent=(s.model||'')+(s.error?' — '+s.error:'')+(s.recoveries?` · recuperaciones: ${s.recoveries}`:'');
+  if(!$('slotpop').classList.contains('hide'))slotPopFill();
   // chat: elegir el modelo cuando hay varios cargados
   const rd=(s.slots||[]).filter(x=>x.model&&x.state==='READY'),cs=$('chat_model'),key=rd.map(x=>x.model).join('|');
   if(cs.dataset.k!==key){const v=cs.value;cs.innerHTML=rd.length?rd.map(x=>`<option value="${esc(x.model)}">${esc(shortName(x.model))}</option>`).join(''):`<option value="">${esc(L('(ninguno cargado)'))}</option>`;
@@ -522,9 +535,21 @@ async function tele(){if(cur!=='mon'||document.hidden)return;try{const t=await a
   $('k_vram').textContent=(used.length?`${used.length} en uso · `:'')+(vt?`VRAM ${gib(vu)} / ${gib(vt)}`:'');
   $('toks').classList.toggle('hide',!l.tok_s);$('toks').textContent=l.tok_s!=null?`${l.tok_s.toFixed(1)} tok/s`:'';
   $('nomon').style.display=t.nodes.length?'none':'block';
-  $('ncards').innerHTML=t.nodes.map((n,i)=>ncard(n,i)).join('');
+  const list=MONV==='list';$('ncards').classList.toggle('grid',!list);$('ncards').classList.toggle('nlist',list);
+  $('mv_cards').classList.toggle('on',!list);$('mv_list').classList.toggle('on',list);
+  $('ncards').innerHTML=list?t.nodes.map((n,i)=>nrow(n,i)).join(''):t.nodes.map((n,i)=>ncard(n,i)).join('');
   t.nodes.forEach((n,i)=>{const h=n.hist;spark('sg'+i,h.map(x=>x[1]),100);spark('sp'+i,h.map(x=>x[3]),null,'var(--warn)');spark('sr'+i,h.map(x=>x[6]),null,'var(--ok)')});
 }catch(e){}}
+// Vista en lista: una fila resumen por nodo que se despliega con la tarjeta completa (para muchos nodos)
+let MONV='cards';const MOPEN=new Set();try{MONV=localStorage.getItem('dllm_monview')||'cards';JSON.parse(localStorage.getItem('dllm_monopen')||'[]').forEach(x=>MOPEN.add(x))}catch(e){}
+function setMonView(v){MONV=v;try{localStorage.setItem('dllm_monview',v)}catch(e){}tele()}
+function monToggle(id,el){if(el.open)MOPEN.add(id);else MOPEN.delete(id);try{localStorage.setItem('dllm_monopen',JSON.stringify([...MOPEN]))}catch(e){}}
+function nrow(n,i){const t=n.now||{},g=t.gpu,down=!n.up,off=(n.settings||{}).enabled===false;
+  const st=down?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
+  const pct=(v)=>v==null?'—':v.toFixed(0)+' %',rp=t.ram_total?100*(t.ram_used||0)/t.ram_total:null,vp=g&&g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
+  const mini=(lb,v,txt)=>`<span class="mi"><span class="mut">${lb}</span> <span class="mbar"><i style="width:${Math.min(100,Math.max(0,v||0))}%"></i></span> <b>${txt}</b></span>`;
+  const sum=down?'<span class="nst">Sin conexión</span>':(g?mini('GPU',g.util,pct(g.util))+mini('VRAM',vp,pct(vp)):'<span class="mi mut">Sin GPU</span>')+mini('CPU',t.cpu,pct(t.cpu))+mini('RAM',rp,pct(rp))+`<span class="mi mut">${(n.models||[]).length?(n.models||[]).length+' modelo(s)':'sin modelos'}</span>`;
+  return `<details class="nrow card" ${MOPEN.has(n.id)?'open':''} ontoggle="monToggle('${esc(n.id)}',this)"><summary><span class="nm"><span class="dot ${n.up?'up':''}"></span><b>${esc(n.name)}</b> <span class="mut">${esc(n.device_desc||'')}</span></span>${st}<span class="ms">${sum}</span></summary>${ncard(n,i)}</details>`}
 // Monitor: cada nodo con los mismos bloques, en el mismo orden y a la misma altura (GPU, consumo, CPU, RAM, red,
 // modelos). Si un dato falta se dice por qué: sin conexión, sin GPU, no está en uso, sin datos o error.
 const ST={off:'<span class="nst">Sin conexión</span>',nogpu:'<span class="nst">Sin GPU</span>',idle:'<span class="nst">No está en uso</span>',
@@ -586,7 +611,10 @@ function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(
   if(slow&&!forced)h+=`<div class="slowbox">⚠️ Red lenta (${n.net.mbps} Mbps, el mínimo es ${S.min_mbps}). No se usa en los repartos. <button class="sm" onclick="allowSlow('${esc(n.id)}',true)">Usar igualmente (pruebas)</button></div>`;
   if(slow&&forced)h+=`<div class="slowbox forced">🧪 Modo forzado: se usa aunque su red sea lenta (${n.net.mbps} Mbps). <button class="sec sm" onclick="allowSlow('${esc(n.id)}',false)">Dejar de forzar</button></div>`;
   if(n.error&&!n.up)h+=`<div class="err" style="font-size:12px">${esc(n.error)}</div>`;
-  if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'su versión es anterior a la 0.19 y no admite actualizarse desde el orquestador; actualízalo una vez con el instalador (opción «Actualizar», conserva la configuración)':!n.pyz?'ejecuta DLLM desde el código fuente':n.dllm_update===false?'el nodo no lo permite (--no-dllm-update)':st.dllm_update===false?'desactivado en Configurar':'';
+  const nu=NUPD[n.name];
+  if(nu)h+=`<div class="slowbox">⏳ Actualizando DLLM a <b class="notr">${esc(nu.to)}</b>… el agente se reinicia (${Math.round((Date.now()-nu.t0)/1000)} s)</div>`;
+  else if(NDONE[n.name]&&Date.now()-NDONE[n.name]<60000)h+=`<div class="okbox">✅ DLLM actualizado a <b class="notr">${esc(n.version)}</b></div>`;
+  else if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'su versión es anterior a la 0.19 y no admite actualizarse desde el orquestador; actualízalo una vez con el instalador (opción «Actualizar», conserva la configuración)':!n.pyz?'ejecuta DLLM desde el código fuente':n.dllm_update===false?'el nodo no lo permite (--no-dllm-update)':st.dllm_update===false?'desactivado en Configurar':'';
     h+=`<div class="slowbox">⬆ Este nodo tiene DLLM <b class="notr">${esc(n.version)}</b> y el orquestador <b class="notr">${esc(S.version)}</b>. ${why?'<span class="mut">No se puede actualizar desde aquí: '+why+'.</span>':`<button class="sm" onclick="updDllm('${esc(n.id)}')">Actualizar DLLM</button>`}</div>`}
   const dl=n.dllm_last;if(dl&&dl.ok===false)h+=`<div class="err" style="font-size:12px">Última actualización de DLLM fallida: ${esc(dl.error||'')}</div>`;
   h+=`<div class="adv mut" style="font-size:12px;margin-top:6px">${devcell(n)}<br>${contrib(n)}<br>${repcell(n)} · DLLM <span class="notr">${esc(n.version||'?')}</span> · llama.cpp ${n.rpc_bin?esc(n.rpc_build||'?'):'sin rpc-server'}${n.static?' · añadido a mano':''}</div>`;
@@ -617,6 +645,7 @@ function scanRows(sc){return '<table><tbody>'+(sc.found||[]).map(f=>{const hp=`'
    otro:['<span class="pill w">emparejado</span> <span class="mut">¿de tu clúster?</span>',`<button class="sec sm" onclick="addNode(${hp})">Añadir</button>`]}[f.state]||['',''];
   return `<tr><td>${esc(f.host)}:${f.port}</td><td>${esc(f.name||'')}</td><td>${lab}</td><td style="text-align:right">${act}</td></tr>`}).join('')+'</tbody></table>'}
 function renderNodes(){const s=S;if(!s)return;
+  nupdCheck(s.nodes);
   $('nodes').innerHTML=s.nodes.map(nodeCard).join('');
   if(editing&&!$('nedit').classList.contains('hide')){const en=s.nodes.find(x=>x.id===editing);if(en)llamaBox(en)}
   $('upd_all').classList.toggle('hide',!s.nodes.some(n=>n.up&&n.version&&n.version!==s.version&&n.pyz));
@@ -658,8 +687,17 @@ function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)retu
   $('ne_share').value=l.share||50;$('ne_sharev').textContent=l.share||50;$('ne_mem').value=l.mem_gb??'';$('ne_thr').value=l.threads??'';
   $('ne_msg1').textContent=$('ne_msg2').textContent='';$('nedit').classList.remove('hide');$('nedit').scrollIntoView({behavior:'smooth',block:'nearest'})}
 async function updDllm(id){if(!confirm(id==='all'?'¿Enviar esta versión de DLLM a todos los nodos con otra versión? Su agente se reinicia (los modelos que usen esos nodos se recuperan solos).':'¿Actualizar DLLM en este nodo? Su agente se reinicia (si hay modelos usándolo, se recuperan solos).'))return;
-  try{const r=await api('POST','/api/nodes/update-dllm',{node:id});const bad=r.results.filter(x=>!x.ok);
-    alert(r.results.length?(r.results.filter(x=>x.ok).map(x=>'✅ '+x.node).concat(bad.map(x=>'❌ '+x.node+': '+x.error)).join('\n')):'No hay nodos con otra versión.');refresh()}catch(e){alert(e.message)}}
+  try{const r=await api('POST','/api/nodes/update-dllm',{node:id});
+    if(!r.results.length)toast('No hay nodos con otra versión.');
+    r.results.forEach(x=>{if(x.ok){NUPD[x.node]={to:r.version,t0:Date.now()};toast(`⏳ ${x.node}: actualizando DLLM a ${r.version}…`)}else toast(`❌ ${x.node}: ${x.error}`,'err')});
+    nupdSave();refresh()}catch(e){toast(e.message,'err')}}
+// seguimiento de las actualizaciones de DLLM en los nodos: «actualizando…» hasta que el nodo vuelve con la versión nueva
+let NUPD={},NDONE={};try{NUPD=JSON.parse(sessionStorage.getItem('dllm_nupd')||'{}')}catch(e){}
+function nupdSave(){try{sessionStorage.setItem('dllm_nupd',JSON.stringify(NUPD))}catch(e){}}
+function nupdCheck(nodes){let ch=false;for(const [name,u] of Object.entries(NUPD)){const n=nodes.find(x=>x.name===name);
+    if(n&&n.up&&n.version===u.to){toast(`✅ ${name}: DLLM actualizado a ${u.to}`,'ok');NDONE[name]=Date.now();delete NUPD[name];ch=true}
+    else if(Date.now()-u.t0>240000){toast(`❌ ${name}: no ha vuelto con DLLM ${u.to} en 4 minutos (si no arrancó, vuelve solo a la anterior)`,'err');delete NUPD[name];ch=true}}
+  if(ch)nupdSave()}
 async function rollDllm(id){if(!confirm('¿Volver a la versión anterior de DLLM en este nodo? Su agente se reinicia.'))return;try{await api('POST','/api/nodes/rollback-dllm',{node:id});refresh()}catch(e){alert(e.message)}}
 function llamaBox(n){const bks=n.llama_backends||[],u=n.update||{};
   $('ne_llama').classList.toggle('hide',!bks.length);
@@ -849,6 +887,10 @@ async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=bas
 function cp0(t){try{navigator.clipboard.writeText(t)}catch(e){}}
 async function conTest(){$('c_test').className='mut';$('c_test').textContent='probando…';
   try{const t0=performance.now();const r=await api('GET','/v1/models');$('c_test').className='ok';$('c_test').textContent=`✅ responde (${Math.round(performance.now()-t0)} ms) · ${(r.data||[]).length} modelo(s)`}catch(e){$('c_test').className='err';$('c_test').textContent='✗ '+e.message}}
+function slotPopFill(){const sl=((S&&S.slots)||[]).filter(x=>x.model||x.state!=='IDLE');
+  $('slotpop').innerHTML=`<div class="mut" style="font-size:12px;margin-bottom:6px">Modelos en memoria (todos se sirven por <code>/v1</code> eligiendo con <code>model</code>)</div>`+sl.map(x=>`<div class="popr"><span class="badge ${esc(x.state)}">${esc(x.state)}</span> <b class="notr">${esc(shortName(x.model||'—'))}</b> <span class="mut">slot ${x.slot}${x.ctx?' · ctx '+x.ctx:''}${x.reloading?' · recargando':''}</span>${x.error?`<div class="err" style="font-size:12px">${esc(x.error)}</div>`:''}</div>`).join('')+`<div style="margin-top:8px"><button class="sec sm" onclick="show('mod');$('slotpop').classList.add('hide')">Ver en Modelos</button></div>`}
+function slotPop(e){e.stopPropagation();const p=$('slotpop');slotPopFill();p.classList.toggle('hide')}
+document.addEventListener('click',e=>{const p=$('slotpop');if(p&&!p.classList.contains('hide')&&!p.contains(e.target))p.classList.add('hide')});
 // aviso que no bloquea la página (en lugar de alert): se cierra solo o con un clic
 function toast(msg,kind){let b=$('toasts');if(!b){b=document.createElement('div');b.id='toasts';document.body.appendChild(b)}
   const d=document.createElement('div');d.className='toast '+(kind||'');d.textContent=L(msg);d.title='Cerrar';d.onclick=()=>d.remove();b.appendChild(d);setTimeout(()=>d.remove(),12000)}

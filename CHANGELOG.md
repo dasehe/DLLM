@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.25.0] - 2026-11-30
+
+### Añadido
+- **Monitor en vista de lista** (Vista → ☰ Lista): una fila resumen por nodo que se despliega con la tarjeta completa;
+  se recuerdan la vista y las filas abiertas.
+- **Seguimiento al actualizar DLLM en un nodo**: «Actualizando…» en su tarjeta y aviso con marca verde cuando vuelve con
+  la versión nueva (o aviso de error si no vuelve en 4 minutos).
+- **Cabecera con varios modelos**: un botón «N modelos ▾» (con cuántos cargan o fallan) abre la lista con el estado de
+  cada uno, en lugar de amontonarlos.
+
 ## [0.24.1] - 2026-11-30
 
 ### Corregido
