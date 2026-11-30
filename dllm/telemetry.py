@@ -304,6 +304,50 @@ class _Cpu:
         return round(100.0 * (1 - di / dt), 1) if dt > 0 else None
 
 
+def cpu_mhz(path="/proc/cpuinfo"):
+    """Frecuencia media actual de la CPU (MHz). Solo Linux; en otros sistemas None."""
+    try:
+        with open(path) as f:
+            v = [float(x) for x in re.findall(r"^cpu MHz\s*:\s*([\d.]+)", f.read(), re.M)]
+        return round(sum(v) / len(v)) if v else None
+    except (OSError, ValueError):
+        return None
+
+
+class _Rapl:
+    """Potencia del paquete de la CPU (W) con los contadores RAPL de Linux (Intel y AMD recientes). Suelen ser legibles
+    solo por root: si no se pueden leer, None (no se muestra)."""
+    def __init__(self, root="/sys/class/powercap"):
+        self.files = []
+        try:
+            for d in sorted(Path(root).glob("intel-rapl:*")):
+                if d.name.count(":") == 1 and (d / "energy_uj").is_file():  # un paquete por zona de primer nivel
+                    self.files.append((d / "energy_uj", int(_read(d / "max_energy_range_uj") or 0)))
+        except OSError:
+            pass
+        self.prev = None
+
+    def watts(self):
+        if not self.files:
+            return None
+        try:
+            e = [int(f.read_text()) for f, _ in self.files]
+        except (OSError, ValueError):
+            self.files = []  # sin permiso: no se vuelve a intentar
+            return None
+        now, prev, self.prev = time.time(), self.prev, (time.time(), e)
+        if not prev:
+            return None
+        dt = now - prev[0]
+        if dt <= 0:
+            return None
+        total = 0
+        for (f, rng), a, b in zip(self.files, prev[1], e):
+            d = b - a
+            total += d + rng if d < 0 and rng else d  # el contador da la vuelta
+        return round(total / 1e6 / dt, 1)
+
+
 # ============================================================ muestreador
 def _match(cands, device):
     """La GPU de la lista que corresponde al dispositivo que presta el nodo."""
@@ -324,6 +368,7 @@ class Sampler:
         self.device_fn = device_fn  # devuelve el dispositivo elegido por el agente (o None)
         self.interval = interval or (3.0 if os.name == "nt" else 2.0)
         self.cpu = _Cpu()
+        self.rapl = _Rapl() if sys.platform.startswith("linux") else None
         self.latest = {}
         self.rx = self.tx = 0
         self._last = (time.time(), 0, 0)
@@ -379,6 +424,8 @@ class Sampler:
         self._last = (now, rx, tx)
         total, free = hw.mem_info()
         s = {"t": now, "cpu": self.cpu.percent(), "ram_used": total - free if total else None, "ram_total": total,
+             "cpu_mhz": cpu_mhz() if sys.platform.startswith("linux") else None,
+             "cpu_power": self.rapl.watts() if self.rapl else None,
              "rpc_rx_bps": int((rx - rx0) / dt), "rpc_tx_bps": int((tx - tx0) / dt)}
         try:
             s["gpu"] = self._gpu(self.device_fn())

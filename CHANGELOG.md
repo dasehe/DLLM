@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.28.0] - 2026-11-30
+
+### Añadido
+- Chat: casilla **Sin razonamiento** por pestaña (`chat_template_kwargs.enable_thinking=false`; modelos cuya plantilla
+  lo admite).
+- Telemetría de los nodos: frecuencia de la CPU (Linux) y potencia de la CPU con RAPL (Linux, si es legible).
+
+### Cambiado
+- Detalles del chat: cada fila muestra solo lo que aplica a dónde se ejecuta esa parte: en GPU, uso, VRAM, reloj,
+  temperatura y potencia de la GPU (con su nombre); en RAM/CPU, uso de CPU, RAM, frecuencia y potencia de la CPU.
+
 ## [0.27.2] - 2026-11-30
 
 ### Corregido

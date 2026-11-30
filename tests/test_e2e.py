@@ -203,6 +203,9 @@ class E2E(unittest.TestCase):
         self.assertIn("(hora del servidor: ", got["messages"][-1]["content"])
         st, r = self.req("POST", "/v1/chat/completions", {"temperature": 1.1, "messages": [{"role": "user", "content": "x"}]})
         self.assertEqual(r["mock"]["received"]["temperature"], 1.1)  # lo que pide el cliente manda
+        st, r = self.req("POST", "/v1/chat/completions", {"chat_template_kwargs": {"enable_thinking": False},
+                                                          "messages": [{"role": "user", "content": "x"}]})
+        self.assertEqual(r["mock"]["received"]["chat_template_kwargs"], {"enable_thinking": False})  # «Sin razonamiento»
         self.assertEqual(self.req("POST", "/api/models/settings", {"model": "mock.gguf", "settings": {"temperature": 99}})[0], 400)
         self.assertEqual(self.req("POST", "/api/models/delete", {"model": "mock.gguf"})[0], 409)  # está cargado
         self.assertEqual(self.req("POST", "/api/downloads", {"source": "ftp"})[0], 400)
