@@ -166,7 +166,8 @@ Interruptor **Modo avanzado** (cabecera): sin él se ve lo esencial; con él, to
 reciente, para probar antes de publicar; para la rama no hay sha256 publicado). **⬆ Actualizar ahora** prueba el paquete
 nuevo (`--version`), guarda el anterior (`dllm.pyz.bak`), para los modelos y reinicia DLLM; si la versión nueva no aguanta
 en marcha, vuelve sola a la anterior. Con *Actualizar también los nodos después*, al volver a arrancar envía la versión
-nueva a los nodos (ver abajo). El panel se recarga solo cuando vuelve. Solo en instalaciones con `dllm.pyz` y con acceso
+nueva a cada nodo en cuanto vuelve a conectar (durante 5 minutos como máximo); mientras, el nodo muestra **En cola** y
+después **Actualizando…** (ver abajo). El panel se recarga solo cuando vuelve. Solo en instalaciones con `dllm.pyz` y con acceso
 a Internet desde el orquestador. API: `GET /api/update/check?channel=release|main`, `POST /api/update/apply {channel,
 nodes}`, `GET /api/update/status` (permiso `system`).
 

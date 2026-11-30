@@ -37,6 +37,7 @@
  "Solicitud {0}.": "Request {0}.",
  "Ya hay una instalación de DLLM en este equipo: versión {0} · rol {1}{2}{3}": "DLLM is already installed on this computer: version {0} · role {1}{2}{3}",
  "actualización de DLLM pedida desde el panel (canal {0})": "DLLM update requested from the panel (channel {0})",
+ "actualización de los nodos tras actualizar el orquestador: {0} enviadas, {1} con error": "node update after updating the orchestrator: {0} sent, {1} with errors",
  "actualización de los nodos tras actualizar el orquestador: {0}/{1} correctas": "node update after updating the orchestrator: {0}/{1} successful",
  "agente '{0}' · backend={1} · aporta {2} GiB ({3}) y {4}/{5} hilos ({6}) · modo {7} · bw≈{8} GB/s · http={9} rpc={10}": "agent '{0}' · backend={1} · contributes {2} GiB ({3}) and {4}/{5} threads ({6}) · mode {7} · bw≈{8} GB/s · http={9} rpc={10}",
  "agente activo ({0}, {1} GiB)": "agent running ({0}, {1} GiB)",

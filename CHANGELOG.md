@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.26.2] - 2026-11-30
+
+### Corregido
+- *Actualizar también los nodos después* (al actualizar el orquestador desde el panel): en lugar de un único intento a
+  los 45 s, que no alcanzaba a los nodos que aún no habían vuelto a conectar, se envía la versión nueva a cada nodo en
+  cuanto vuelve (hasta 5 minutos). El panel muestra el nodo «En cola» y después «Actualizando…» hasta que vuelve con la
+  versión nueva.
+
 ## [0.26.1] - 2026-11-30
 
 ### Corregido
