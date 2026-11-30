@@ -238,12 +238,14 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <label class="mut" title="Un modelo fijado nunca se expulsa por falta de memoria"><input id="pinned" type="checkbox" checked> Fijar</label></div>
     <div class="row" style="margin-top:8px"><label class="mut">Dónde ejecutar <select id="wh" onchange="whChange()"><option value="auto">Automático (el planificador elige)</option><option value="manual">Elegir nodos y dispositivo (GPU o CPU)</option></select></label></div>
     <div id="wh_box" class="hide"></div>
-    <div class="row" style="margin-top:10px"><button class="sec" onclick="plan()">Simular (no carga nada)</button><button onclick="load()">Cargar</button></div>
+    <div class="row" style="margin-top:10px"><button class="sec" onclick="plan()">Simular (no carga nada)</button><button onclick="load()" id="loadbtn">Cargar</button><button class="sec hide" id="rdcancel" onclick="redistEnd()">Cancelar la redistribución</button></div>
+    <div id="rdnote" class="slowbox hide" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px"><label class="mut" title="Guarda esta forma de cargar (modelo, contexto, destino, dónde ejecutar con sus deslizantes y prioridades) para repetirla con un clic">Plantillas <select id="tp_sel" class="notr" style="min-width:180px"></select></label>
       <button class="sec sm" onclick="tpApply()">▶ Desplegar</button><button class="sec sm" onclick="tpFill()">Rellenar el formulario</button><button class="sec sm" onclick="tpSave()">💾 Guardar como plantilla</button><button class="sec sm" onclick="tpDel()">🗑️</button><span id="tp_msg" class="mut"></span></div>
     <div id="plan"></div>
   </section>
   <section id="slotsec"><h2>Modelos en memoria <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· cada fila ocupa memoria; el proxy /v1 elige uno por el campo «model»</span></h2>
+    <label class="switch" style="margin:4px 0 8px" title="Cuando se libere memoria más rápida (p. ej. la VRAM de una GPU al descargar otro modelo), los modelos en reparto automático se recargan solos con el reparto más rápido (las peticiones esperan en cola). Si está desactivado, solo se propone"><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"> Redistribuir automáticamente cuando quede libre memoria más rápida</label>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Nº</th><th>Modelo</th><th>Estado</th><th>Dónde corre</th><th>Uso</th><th>Rendimiento</th><th></th></tr></thead><tbody id="slotlist"></tbody></table></div>
     <div class="mut" id="ledgernote" style="font-size:12px;margin-top:6px"></div>
   </section>
@@ -509,7 +511,11 @@ function show(t){cur=t;document.querySelectorAll('#nav button').forEach(b=>b.cla
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 
 /* ---------- estado general ---------- */
-async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state');S=s;
+let OFF=0;
+function netState(ok){OFF=ok?0:OFF+1;let b=$('offbar');if(!b){b=document.createElement('div');b.id='offbar';b.className='slowbox';b.classList.add('hide');b.style.cssText='position:sticky;top:0;z-index:50;margin:0';document.body.prepend(b)}
+  b.textContent=L('⚠️ Sin conexión con el orquestador: reintentando… (si estaba redistribuyendo o cargando un modelo, continúa en el orquestador; aquí se verá al volver)');b.classList.toggle('hide',OFF<2)}
+async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state').catch(e=>{if(e instanceof TypeError)netState(false);throw e});netState(true);S=s;
+  if(document.activeElement!==$('autorb'))$('autorb').checked=!!(s.cluster_opts||{}).auto_rebalance;
   // cabecera: TODOS los modelos cargados (el proxy /v1 sirve cada uno por su nombre), y el estado que más importa
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
@@ -777,15 +783,18 @@ const GB=2**30;
 function wslider(key,kind,max){const w=WSEL[key]||{},v=w[kind]==null?max:Math.min(w[kind],max);const lbl=kind==='vram'?'VRAM':'RAM';
   return `<label class="mut wsl">${lbl} <input type="range" min="0" max="${(max/GB).toFixed(1)}" step="0.5" value="${(v/GB).toFixed(1)}" oninput="wset('${esc(key)}','${kind}',this.value*${GB});this.nextElementSibling.textContent=gib(this.value*${GB})+' / '+gib(${max})"><span>${gib(v)} / ${gib(max)}</span></label>`}
 function wset(k,kind,v){const w=WSEL[k];if(!w)return;w[kind]=v===null?null:+v;PROJ=null;renderRes()}
+// al redistribuir, la memoria que ya ocupa ese modelo también está disponible para su nuevo reparto
+function rdOwn(n){if(!n)return {vram:0,ram:0};const x=RD!=null&&n?((S&&S.slots)||[]).find(y=>y.slot===RD):null,r=(x&&x.reserved)||{};
+  return {vram:((r.vram||{})[n.id])||0,ram:((r.ram||{})[n.id])||0}}
 function renderWhere(){if($('wh').value!=='manual'||!R)return;
   const row=(key,label,info,opts,n)=>{const on=key in WSEL,w=WSEL[key]||{},d=w.device||opts[0][0];
-    const fv=n?Math.max(0,n.vram_cap-n.vram_reserved):0,fr=n?Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved):0;
+    const own=rdOwn(n),fv=n?Math.max(0,n.vram_cap-n.vram_reserved+own.vram):0,fr=n?Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved+own.ram):0;
     const sl=on&&n?((d==='gpu'||d==='both')&&n.gpu?wslider(key,'vram',fv):'')+((d==='cpu'||d==='both')?wslider(key,'ram',fr):'')+`<label class="mut">Prioridad <input type="number" min="0" max="10" style="width:56px" value="${w.prio??''}" placeholder="0" onchange="wset('${esc(key)}','prio',this.value===''?null:this.value)"></label>`:'';
     return `<label><input type="checkbox" ${on?'checked':''} onchange="wsel('${esc(key)}',this.checked,'${opts[0][0]}')"> <b>${esc(label)}</b></label>
     <select ${on?'':'disabled'} onchange="WSEL['${esc(key)}'].device=this.value;PROJ=null;renderWhere();renderRes()">${opts.map(o=>`<option value="${o[0]}" ${o[0]===d?'selected':''}>${o[1]}</option>`).join('')}</select><span class="mut">${info}</span>${sl?`<div class="wsls">${sl}</div>`:''}`};
   let h='<div class="mut" style="margin-top:8px;font-size:12px">Marca los nodos donde puede ejecutarse y qué usar de cada uno: su <b>GPU</b>, su <b>GPU + RAM</b> (lo que no cabe en la VRAM va a la RAM del mismo equipo) o solo su <b>CPU (RAM)</b>. Con los deslizantes limitas cuánta VRAM y RAM de cada nodo puede usar este modelo, y con la prioridad decides qué nodo se llena primero.</div><div class="wn">';
   h+=R.nodes.filter(n=>n.up).map(n=>{const o=[];if(n.gpu)o.push(['gpu','GPU']);if(n.gpu&&n.cpu_device&&n.multi_device)o.push(['both','GPU + RAM']);if(!n.gpu||n.cpu_device)o.push(['cpu','CPU (RAM)']);
-    const info=(n.gpu?`VRAM libre ${gib(Math.max(0,n.vram_cap-n.vram_reserved))} · `:'')+`RAM libre ${gib(Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved))} · ${n.cores} núcleos`;return row(n.name,n.name,info,o,n)}).join('');
+    const ow=rdOwn(n),info=(n.gpu?`VRAM libre ${gib(Math.max(0,n.vram_cap-n.vram_reserved+ow.vram))} · `:'')+`RAM libre ${gib(Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved+ow.ram))} · ${n.cores} núcleos`;return row(n.name,n.name,info,o,n)}).join('');
   h+=row('@host','Orquestador (RAM local)',`RAM libre ${gib(Math.max(0,R.host.ram_total-R.host.ram_reserved))} · ${R.host.cores} núcleos · no se combina con nodos`,[['cpu','CPU (RAM)']]);
   $('wh_box').innerHTML=h+'</div>'}
 function wsel(k,on,d){if(on){if(k==='@host')WSEL={'@host':{device:'cpu'}};else{delete WSEL['@host'];WSEL[k]={device:d}}}else delete WSEL[k];PROJ=null;renderWhere();renderRes()}
@@ -793,7 +802,7 @@ function targets(){if($('wh').value!=='manual')return [];const t=Object.entries(
     if(w.vram!=null&&(w.device==='gpu'||w.device==='both'))o.vram_gb=Math.round(w.vram/GB*10)/10;if(w.ram!=null&&(w.device==='cpu'||w.device==='both'))o.ram_gb=Math.round(w.ram/GB*10)/10;if(w.prio!=null)o.priority=+w.prio;return o});
   if(!t.length)throw new Error('Marca al menos un nodo (o elige «Automático»).');return t}
 async function plan(){$('plan').dataset.manual='1';try{const tg=targets(),sl=$('slotsel').value;$('plan').innerHTML='<div class="mut">midiendo red y calculando…</div>';
-  const p=await api('POST','/api/plan',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':0,targets:tg});PROJ=p.ok?p.resources:null;renderPlan(p);renderRes()}catch(e){PROJ=null;$('plan').innerHTML='<div class="err">'+esc(e.message)+'</div>'}}
+  const p=await api('POST','/api/plan',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':+sl,targets:tg});PROJ=p.ok?p.resources:null;renderPlan(p);renderRes()}catch(e){PROJ=null;$('plan').innerHTML='<div class="err">'+esc(e.message)+'</div>'}}
 let TP={};
 async function tpLoad(){try{TP=(await api('GET','/api/templates')).templates||{}}catch(e){TP={}}const cur=$('tp_sel').value;
   $('tp_sel').innerHTML=Object.keys(TP).length?Object.entries(TP).map(([n,t])=>`<option value="${esc(n)}">${esc(n)} · ${esc(t.model)}</option>`).join(''):`<option value="">${esc(L('(ninguna)'))}</option>`;if(cur&&TP[cur])$('tp_sel').value=cur}
@@ -805,7 +814,30 @@ function tpFill(){const t=TP[$('tp_sel').value];if(!t)return;$('models').value=t
   $('wh').value=(t.targets||[]).length?'manual':'auto';whChange();PROJ=null;renderRes();tpMsg('Formulario rellenado: pulsa Simular o Cargar.')}
 async function tpApply(){const n=$('tp_sel').value;if(!n||!TP[n])return;try{const r=await api('POST','/api/templates/apply',{name:n});tpMsg(`Desplegando ${n} (slot ${r.slot}).`,'ok');refresh();loadRes()}catch(e){tpMsg(e.message,'err')}}
 async function tpDel(){const n=$('tp_sel').value;if(!n||!TP[n]||!confirm('¿Borrar la plantilla '+n+'?'))return;try{await api('POST','/api/templates/delete',{name:n});await tpLoad();tpMsg('')}catch(e){tpMsg(e.message,'err')}}
-async function load(){delete $('plan').dataset.manual;PROJ=null;try{const tg=targets(),sl=$('slotsel').value;await api('POST','/api/load',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':+sl,pinned:$('pinned').checked,targets:tg});refresh();loadRes()}catch(e){alert(e.message)}}
+// redistribuir un modelo cargado: el formulario de carga pasa a editar el reparto de ese hueco (Simular para ver el
+// resultado; Aplicar lo recarga en caliente con el reparto nuevo, con las peticiones en cola)
+let RD=null;
+function redist(slot,auto){const x=((S&&S.slots)||[]).find(y=>y.slot===slot);if(!x||!x.model)return;RD=slot;
+  let o=[...$('slotsel').options].find(o=>o.dataset.rd);if(!o){o=document.createElement('option');o.dataset.rd='1';$('slotsel').appendChild(o)}
+  o.value=String(slot);o.textContent=L('Redistribuir el hueco')+' '+slot;o.selected=true;$('slotsel').disabled=true;
+  $('models').value=x.model;$('models').disabled=true;if(x.ctx)$('ctx').value=x.ctx;
+  WSEL={};
+  if(!auto){const by={};(x.assignments||[]).forEach(a=>{const k=a.name,cpu=/^cpu|#ram/i.test(String(a.device||''));const w=by[k]||(by[k]={gpu:0,ram:0});w[cpu?'ram':'gpu']+=a.bytes||0});
+    (x.targets&&x.targets.length?x.targets.map(g=>[g.node,{device:g.device||'gpu',vram:g.vram_gb!=null?g.vram_gb*GB:null,ram:g.ram_gb!=null?g.ram_gb*GB:null,prio:g.priority??null}]):
+      Object.entries(by).map(([k,w])=>[k,{device:w.gpu&&w.ram?'both':w.gpu?'gpu':'cpu',vram:w.gpu||null,ram:w.ram||null,prio:null}])).forEach(([k,v])=>WSEL[k]=v)}
+  $('wh').value=auto||!Object.keys(WSEL).length?'auto':'manual';whChange();PROJ=null;renderRes();
+  $('loadbtn').textContent=L('Aplicar la redistribución');$('rdcancel').classList.remove('hide');
+  const n=$('rdnote');n.classList.remove('hide');n.textContent=L(`Redistribuyendo ${shortName(x.model)} (hueco ${slot}): ajusta dónde se ejecuta (p. ej. menos VRAM en una GPU para dejar sitio a otro modelo; el resto va a su RAM), pulsa Simular para ver el resultado y después Aplicar.`);
+  $('loadbtn').scrollIntoView({behavior:'smooth',block:'center'});if(auto)plan()}
+function redistEnd(){RD=null;$('slotsel').disabled=false;$('models').disabled=false;const o=[...$('slotsel').options].find(o=>o.dataset.rd);if(o)o.remove();$('slotsel').value='0';
+  $('loadbtn').textContent=L('Cargar');$('rdcancel').classList.add('hide');$('rdnote').classList.add('hide');delete $('plan').dataset.manual;PROJ=null;renderRes();planOfSelected()}
+async function redistApply(slot,tg){const x=((S&&S.slots)||[]).find(y=>y.slot===slot);if(!x)return;
+  if(!confirm(shortName(x.model)+' · '+L('¿Aplicar el nuevo reparto? Se recarga en caliente: las peticiones nuevas esperan en cola hasta que vuelva a estar listo.')))return;
+  try{await api('POST','/api/redistribute',{slot,targets:tg});toast(`⚖ ${shortName(x.model)}: redistribuyendo…`);if(RD===slot)redistEnd();refresh()}catch(e){alert(e.message)}}
+async function setAutoRb(on){if(on&&!confirm(L('¿Activar la redistribución automática? Cuando se libere memoria más rápida, los modelos en reparto automático se recargarán solos (las peticiones esperan en cola mientras tanto).'))){$('autorb').checked=false;return}
+  try{await api('POST','/api/cluster/settings',{auto_rebalance:on});refresh()}catch(e){alert(e.message);$('autorb').checked=!on}}
+async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}return redistApply(RD,tg)}
+  delete $('plan').dataset.manual;PROJ=null;try{const tg=targets(),sl=$('slotsel').value;await api('POST','/api/load',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':+sl,pinned:$('pinned').checked,targets:tg});refresh();loadRes()}catch(e){alert(e.message)}}
 
 /* ---------- modelos en memoria ---------- */
 async function dropSlot(n,txt){if(txt&&!confirm(txt))return;try{await api('POST','/api/unload',{slot:n});refresh();loadRes()}catch(e){alert(e.message)}}
@@ -817,11 +849,11 @@ function progHtml(p){if(!p)return'';const fmt=v=>v>=60?Math.floor(v/60)+' min '+
 function renderSlots(){const sl=(S&&S.slots||[]).filter(x=>x.model||x.slot===0||x.state!=='IDLE');
   const nm=id=>{const n=(S.nodes||[]).find(x=>x.id===id);return n?n.name:id};
   $('slotlist').innerHTML=sl.length?sl.map(x=>{const m=x.metrics||{},busy=x.state==='LOADING'||x.state==='RECOVERING',gone=x.state==='UNLOADING';
-    const tt=x.state==='READY'&&x.model?`<button class="sec sm" onclick="testTools(${x.slot},this)" title="Comprueba que el modelo llama a una herramienta de ejemplo">🛠 Probar</button> <button class="sec sm" onclick="reloadSlot(${x.slot})" title="Vuelve a cargar el modelo con sus ajustes actuales; las peticiones nuevas esperan en cola">⟳ Recargar</button> `:'';
+    const tt=x.state==='READY'&&x.model?`<button class="sec sm" onclick="testTools(${x.slot},this)" title="Comprueba que el modelo llama a una herramienta de ejemplo">🛠 Probar</button> <button class="sec sm" onclick="reloadSlot(${x.slot})" title="Vuelve a cargar el modelo con sus ajustes actuales; las peticiones nuevas esperan en cola">⟳ Recargar</button> <button class="sec sm" onclick="redist(${x.slot})" title="Cambiar dónde se ejecuta este modelo (GPU, RAM, nodos, cuánta VRAM usa): se simula primero y se aplica con confirmación">⚖ Redistribuir</button> `:'';
     const act=gone?'<span class="mut" data-en="unloading…">descargando…</span>':busy?`<button class="sec sm" onclick="dropSlot(${x.slot})">Cancelar</button>`:tt+(x.slot===0?`<button class="sec sm" data-en="Unload" onclick="dropSlot(0,'¿Descargar este modelo y liberar su memoria? Las peticiones en curso se cortan.')">Descargar</button>`:`<button class="sec sm" onclick="dropSlot(${x.slot},'¿Eliminar este modelo y liberar su memoria? Las peticiones en curso se cortan.')">Eliminar</button>`);
     const perf=m.requests?`${m.requests} peticiones${m.errors?` · <span class="err">${m.errors} con error</span>`:''}<br><span class="mut">media ${m.avg_ms==null?'—':Math.round(m.avg_ms)+' ms'} · p95 ${m.p95_ms==null?'—':Math.round(m.p95_ms)+' ms'}${m.tok_s?` · ${m.tok_s} tok/s`:''}</span>`:'<span class="mut">sin peticiones</span>';
     return `<tr><td>${x.slot}${x.pinned?' 📌':''}</td><td>${x.model?esc(x.model):'<span class="mut">(vacío)</span>'}<br><span class="mut">ctx ${x.ctx||'—'} · ${esc(x.policy||'auto')}${x.llama_port?' · puerto '+x.llama_port:''}</span></td>
-    <td><span class="badge ${esc(x.state)}">${esc(x.state)}</span>${progHtml(x.progress)}${x.reloading?' <span class="mut" data-en="reloading (requests queued)">recargando (peticiones en cola)</span>':''}${x.recoveries?` <span class="mut">recuperado ${x.recoveries}×</span>`:''}${x.error?`<br><span class="err">${esc(x.error)}</span><br><a href="#ev" onclick="evFocus(${x.slot});return false">Ver registro</a>`:''}</td>
+    <td><span class="badge ${esc(x.state)}">${esc(x.state)}</span>${progHtml(x.progress)}${x.rebalance&&x.state==='READY'?`<div class="okbox" style="margin-top:4px;font-size:12px">⚡ <span>Puede ir más rápido con la memoria libre</span>: <b class="notr">≈ ${x.rebalance.est_tok_s} tok/s</b> (<span>ahora</span> <span class="notr">≈ ${x.rebalance.current}</span>) <button class="sec sm" onclick="redist(${x.slot},true)">Simular</button> <button class="sm" onclick="redistApply(${x.slot},[])">Aplicar</button></div>`:''}${x.reloading?' <span class="mut" data-en="reloading (requests queued)">recargando (peticiones en cola)</span>':''}${x.recoveries?` <span class="mut">recuperado ${x.recoveries}×</span>`:''}${x.error?`<br><span class="err">${esc(x.error)}</span><br><a href="#ev" onclick="evFocus(${x.slot});return false">Ver registro</a>`:''}</td>
     <td>${where(x)}</td><td>${x.activity==='BUSY'?`ocupado (${x.active_requests})`:'libre'}</td><td>${perf}</td><td>${act}</td></tr>`}).join(''):'<tr><td colspan="7" class="mut">Ningún modelo en memoria. Elige uno arriba y pulsa «Cargar».</td></tr>';
   const L=S.ledger||{};const parts=Object.entries(L).map(([id,v])=>{const r=Object.values(v.reserved||{}).reduce((a,b)=>a+b,0),q=Object.values(v.ram_reserved||{}).reduce((a,b)=>a+b,0);return r||q?`${esc(id==='@host'?'orquestador':nm(id))}: ${r?'VRAM '+gib(r)+' de '+gib(v.cap):''}${r&&q?' · ':''}${q?'RAM '+gib(q):''}`:''}).filter(Boolean);
   $('ledgernote').innerHTML=parts.length?'Memoria reservada · '+parts.join(' · '):''}

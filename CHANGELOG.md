@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.30.0] - 2026-11-30
+
+### Añadido
+- **Redistribuir un modelo cargado** (Modelos en memoria → ⚖ Redistribuir): el formulario de carga edita el reparto de
+  ese hueco partiendo del actual (p. ej. limitar la VRAM de una GPU a la mitad para que el resto vaya a su RAM y quepa
+  otro modelo), se simula y se aplica con confirmación recargándolo en caliente (peticiones en cola).
+- **Propuesta de redistribución** cuando se libera memoria más rápida (p. ej. VRAM al descargar otro modelo): «⚡ Puede ir
+  más rápido» con Simular/Aplicar en los modelos en reparto automático que irían al menos un 15 % más rápido.
+- **Redistribución automática** opcional (desactivada por defecto): la aplica sola si el modelo está libre, como mucho
+  una vez cada 10 minutos por modelo.
+- Aviso en el panel cuando se pierde la conexión con el orquestador.
+- API: `POST /api/redistribute`, `POST /api/cluster/settings` (se guarda en `~/.dllm/cluster_opts.json`, incluido en las
+  copias de seguridad); campos `rebalance` (por hueco) y `cluster_opts`.
+
 ## [0.29.0] - 2026-11-30
 
 ### Añadido
