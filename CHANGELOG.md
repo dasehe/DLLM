@@ -4,6 +4,27 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.20.0] - 2026-11-30
+
+### Añadido
+- **El asistente pregunta primero el idioma** (inglés por defecto) si no se indica `DLLM_LANG`; los instaladores de una
+  orden ya no lo deducen del idioma del sistema.
+- **Instalación existente**: el asistente muestra su versión, rol, nombre y carpeta y ofrece *Actualizar conservando
+  toda la configuración* (o *Reparar* si es la misma versión), *Reconfigurar*, *Reinstalar de cero* (con copia previa)
+  o *Desinstalar*. La configuración guarda la versión instalada.
+
+### Corregido
+- **Un nodo reclamado sin código volvía a pedir que lo reclamaran tras reiniciar**: el servicio arrancaba el agente
+  sin `config_file` y el secreto recibido (y la versión de llama.cpp actualizada o los límites cambiados desde el panel)
+  no se guardaban en `config.json`.
+- **Error «bad local file header» en el panel tras reinstalar**: el asistente sustituía `dllm.pyz` con DLLM en marcha
+  y no lo reiniciaba (`systemctl enable --now` no reinicia un servicio activo). Ahora para DLLM antes, copia de forma
+  atómica y reinicia el servicio (Linux `restart`, Windows `/End` + `/Run`).
+- Menús del asistente en terminal juntos en una sola línea y a medio traducir; las preguntas (`input`) no se traducían
+  y `[s/N]` salía en inglés como `[y/N]` solo a medias. Las expresiones `$3`… de las traducciones con patrón.
+- Un nodo con DLLM anterior a la 0.19 decía «ejecuta DLLM desde el código fuente»: ahora explica que hay que
+  actualizarlo una vez con el instalador.
+
 ## [0.19.0] - 2026-11-28
 
 ### Añadido

@@ -84,6 +84,7 @@ class Setup:
                 "recommended": {"mem_gb": round(rec["mem_bytes"] / hw.GiB, 1), "threads": rec["threads"]},
                 "lan_ip": config.lan_ip(), "hostname": socket.gethostname(),
                 "default_install_dir": config.default_install_dir(), "existing": config.redacted(cfg),
+                "existing_version": installer.installed_version(cfg) if cfg else None,
                 "pyz": installer.running_from_pyz()}
 
     # ------------------------------------------------------------ validación
@@ -151,7 +152,61 @@ class Setup:
         finally:
             self.done, self.running = True, False
 
+    def update(self, o=None):
+        """Actualiza el programa conservando TODA la configuración (rol, secreto, usuarios, modelos, llama.cpp):
+        para DLLM, copia el dllm.pyz nuevo, rehace el arranque automático con los mismos datos y lo vuelve a arrancar."""
+        step = 0
+        try:
+            self.emit(0, "run")
+            cfg = config.load()
+            if not cfg:
+                raise ValueError("no hay ninguna instalación que actualizar")
+            old = installer.installed_version(cfg) or "?"
+            self.emit(0, "ok", f"{old} → {__version__} · rol {cfg['role']} · se conserva la configuración")
+            self.emit(1, "ok", "se conserva el llama.cpp instalado")
+            step = 2
+            cfg["version"] = __version__
+            if (o or {}).get("lang") in i18n.LANGS:
+                cfg["lang"] = o["lang"]
+            if not self.dry:
+                config.save(cfg)
+            self.emit(2, "ok", str(config.path()))
+            step = 3
+            self.emit(3, "run")
+            pyz = None if self.dry else installer.install_program()
+            self.emit(3, "ok", str(pyz) if pyz else "ejecutándose desde el código fuente")
+            step = 4
+            self.emit(4, "run")
+            cmd, env = installer.entry_cmd(pyz)
+            if os.environ.get("DLLM_HOME"):
+                env = dict(env, DLLM_HOME=os.environ["DLLM_HOME"])
+            svc = installer.install_service(cmd, env, dry_run=self.dry)
+            self.emit(4, "ok" if svc["ok"] else "warn",
+                      svc["path"] or svc["note"] if svc["ok"] else f"{svc['note']}. Arranque manual: {svc['manual']}")
+            step = 5
+            self.emit(5, "run")
+            if svc["ok"] and not self.dry:
+                ok, d = installer.check_local(cfg, 25)
+                self.emit(5, "ok" if ok else "warn", d)
+            else:
+                self.emit(5, "ok", "arranca el programa con `dllm run` y vuelve a comprobar con `dllm doctor`")
+            o_ = cfg.get("orchestrator") or {}
+            res = {"role": cfg["role"], "name": cfg.get("name"), "updated": True, "from": old, "to": __version__,
+                   "autostart": bool(svc["ok"]), "manual_start": svc.get("manual"), "firewall": [],
+                   "service_note": svc.get("note", ""), "install_dir": cfg.get("install_dir"), "shortcuts": [],
+                   "pairing": False, "agent_port": (cfg.get("agent") or {}).get("port")}
+            if cfg["role"] != "node":
+                res["ui_url"] = f"http://127.0.0.1:{o_.get('port', 8080)}"
+                res["api_key"] = None
+                res["join_code"] = self.join_code(cfg, cfg.get("advertise_host"))
+            return res
+        except Exception as e:
+            self.emit(step, "err", str(e))
+            raise
+
     def install(self, o):
+        if (o or {}).get("mode") == "update":
+            return self.update(o)
         step = 0
         try:
             self.emit(0, "run")
@@ -164,6 +219,7 @@ class Setup:
             cfg = config.default(role)
             cfg["name"], cfg["models_dir"], cfg["install_dir"] = n["name"], n["models_dir"], n["install_dir"]
             cfg["lang"] = o.get("lang") if o.get("lang") in i18n.LANGS else i18n.lang()  # idioma de terminal y servicio
+            cfg["version"] = __version__
             if role == "node":
                 cfg["secret"] = n["join"]["secret"] if n["join"] else None
             else:  # el orquestador conserva su secreto para no desemparejar nodos ya instalados
@@ -465,7 +521,8 @@ def make_dir(path, name):
 # ================================================================ terminal
 def _ask(q, default=None, validate=None):
     while True:
-        s = input(f"{q}{f' [{default}]' if default is not None else ''}: ").strip()
+        # input() escribe la pregunta sin pasar por sys.stdout: se traduce aquí
+        s = input(i18n.tr(f"{q}{f' [{default}]' if default is not None else ''}: ")).strip()
         s = s or (default if default is not None else "")
         if validate:
             try:
@@ -477,8 +534,43 @@ def _ask(q, default=None, validate=None):
 
 
 def _yn(q, default=True):
-    s = input(f"{q} [{'S/n' if default else 's/N'}]: ").strip().lower()
+    en = i18n.lang() == "en"
+    hint = ("Y/n" if default else "y/N") if en else ("S/n" if default else "s/N")
+    s = input(f"{i18n.tr(q)} [{hint}]: ").strip().lower()
     return default if not s else s in ("s", "si", "sí", "y", "yes")
+
+
+def _ask_lang(a):
+    """Lo primero: el idioma (por defecto inglés), salvo que ya venga indicado (DLLM_LANG o --lang)."""
+    if os.environ.get("DLLM_LANG", "").lower()[:2] in i18n.LANGS or getattr(a, "yes", False):
+        return i18n.lang()
+    print("\nLanguage / Idioma:\n  1) English\n  2) Español (España)")
+    while True:
+        s = input("Choose / Elige 1 o 2 [1]: ").strip() or "1"
+        if s in ("1", "2"):
+            break
+    os.environ["DLLM_LANG"] = "en" if s == "1" else "es"
+    return os.environ["DLLM_LANG"]
+
+
+def _existing_menu(d):
+    """Ya hay una instalación: actualizar conservando todo, reconfigurar, reinstalar de cero o desinstalar."""
+    e, old = d["existing"], d.get("existing_version") or "?"
+    print(f"\nYa hay una instalación de DLLM en este equipo: versión {old} · rol {e['role']}"
+          + (f" · nombre {e['name']}" if e.get("name") else "")
+          + (f" · carpeta {e['install_dir']}" if e.get("install_dir") else ""))
+    same = old == __version__
+    print(("  1) Reparar: reinstalar " if same else "  1) Actualizar a ") + f"{__version__} conservando toda la configuración "
+          "(recomendado)\n"
+          "  2) Reconfigurar: volver a responder las preguntas (se conservan secreto, usuarios, modelos y llama.cpp)\n"
+          "  3) Reinstalar de cero (avanzado): borra la configuración, usuarios y claves (antes guarda una copia)\n"
+          "  4) Desinstalar DLLM de este equipo")
+
+    def v(x):
+        if x not in ("1", "2", "3", "4"):
+            raise ValueError("elige 1, 2, 3 o 4")
+        return {"1": "update", "2": "reconfigure", "3": "fresh", "4": "uninstall"}[x]
+    return _ask("Elige 1, 2, 3 o 4", "1", v)
 
 
 def _gib(b):
@@ -574,6 +666,30 @@ def _print_result(r):
             print("  " + c)
 
 
+def _fresh_reset(d):
+    """Reinstalar de cero: copia de seguridad sin cifrar (permisos 600) y borrado de la configuración."""
+    if not _yn("Se borrarán la configuración, los usuarios, las claves y el secreto del clúster (los nodos tendrán "
+               "que volver a unirse). ¿Seguir?", False):
+        print("Cancelado.")
+        return False
+    if config.load() and config.load().get("role") != "node":
+        try:
+            blob = backup.build(config.home(), [], __version__, d["hostname"])
+            dst = Path.home() / f"dllm-before-reinstall-{time.strftime('%Y%m%d-%H%M%S')}{backup.EXT}"
+            fd = os.open(str(dst), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(blob)
+            print(f"  Copia de seguridad guardada en {dst} (sin cifrar, permisos 600: guárdala en lugar seguro)")
+        except Exception as e:
+            if not _yn(f"No se pudo hacer la copia de seguridad ({e}). ¿Seguir sin copia?", False):
+                return False
+    models = d["existing"].get("role") != "node" and _yn("¿Borrar también los modelos descargados?", False)
+    for line in installer.uninstall_all(purge=True, models=models):
+        print("·", line)
+    print("  llama.cpp se volverá a descargar durante la instalación.")
+    return True
+
+
 def _ask_contribution(o, d):
     p, r = d["platform"], d["recommended"]
     print(f"\n¿Cuánto comparte este equipo? (tiene {_gib(p['ram_total'])} de RAM y {p['cores']} hilos)\n"
@@ -591,6 +707,7 @@ def _ask_contribution(o, d):
 
 
 def run_tui(a):
+    lang = _ask_lang(a)
     sp = Setup(emit=_print_event, dry_run=a.dry_run)
     d = sp.detect()
     p = d["platform"]
@@ -598,7 +715,28 @@ def run_tui(a):
     print(legal_notice())
     gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "sin GPU detectada"
     print(f"Equipo: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
-    if d["existing"]:
+    if d["existing"] and not a.role and not a.yes:
+        what = _existing_menu(d)
+        if what == "update":
+            print("\nActualizando (se conserva la configuración)")
+            try:
+                r = sp.update({"lang": lang})
+            except Exception as e:
+                print(f"\n✗ No se pudo completar: {e}")
+                return 1
+            print(f"\n=== Listo: DLLM {r['from']} → {r['to']} ===")
+            if r.get("ui_url"):
+                print(f"Panel y API:  {r['ui_url']}")
+            if not r["autostart"]:
+                print(f"Arranque manual: {r['manual_start']}")
+            return 0
+        if what == "uninstall":
+            a.role = "uninstall"
+        elif what == "fresh":
+            if not _fresh_reset(d):
+                return 1
+            d["existing"] = None
+    elif d["existing"]:
         print(f"Aviso: ya hay una configuración (rol {d['existing']['role']}); se sustituirá.")
     o = {"role": a.role, "join_code": a.join, "models_dir": a.models_dir, "backend": a.backend,
          "install_dir": a.install_dir, "firewall": not a.no_firewall,

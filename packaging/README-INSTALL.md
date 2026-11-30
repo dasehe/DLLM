@@ -45,12 +45,16 @@ dllm uninstall [--purge] # uninstall (with --purge also deletes configuration an
 (`dllm` = `python ~/.dllm/dllm.pyz`; on Windows `py -3 %USERPROFILE%\.dllm\dllm.pyz`. Spanish output: `dllm --lang es …`.)
 
 ## Notes
+- **Language:** the wizard asks for it first (English by default); `DLLM_LANG=es` skips the question.
+- **Already installed?** The wizard shows the installed version and offers *Update keeping the configuration*
+  (recommended), *Reconfigure*, *Reinstall from scratch* (advanced, saves a backup first) or *Uninstall*.
 - **DLLM folder** (default `~/DLLM`): llama.cpp and the models go there. Configuration and secret stay in `~/.dllm`.
 - **Firewall:** on Windows the wizard opens only the required ports, limited to your network (asks for administrator
   permission once). On Linux/macOS it shows the exact commands.
 - **Node without a join code:** leave it empty in the wizard and claim it from the orchestrator's panel (Nodes →
   Computers waiting to join); confirm the verification code on the node. If it does not appear, give the orchestrator's
-  IP in the node's wizard, or use Nodes → Add by IP / Search the network on the orchestrator.
+  IP in the node's wizard, or use Nodes → Add by IP / Search the network on the orchestrator. Without the wizard open,
+  accept it on the node with `python3 ~/.dllm/dllm.pyz pair` (or the *Open-DLLM* shortcut).
 - **Opening the panel:** *DLLM* shortcut (or `Open-DLLM.bat`); the console hides and reappears if you close the browser.
 - **Uninstalling:** `Uninstall-DLLM.bat` (Windows), `Uninstall-DLLM.command` (macOS) or `./uninstall.sh` (Linux): a
   separate program from the installer (on an orchestrator it offers to save a backup of the configuration first).

@@ -482,8 +482,33 @@ def install_program():
     config.home().mkdir(parents=True, exist_ok=True)
     src = Path(sys.argv[0]).resolve()
     if not (dst.exists() and src == dst.resolve()):
-        shutil.copy2(src, dst)
+        if dst.exists():
+            # el DLLM en marcha lee su dllm.pyz mientras funciona: sustituirlo debajo provoca «bad local file header».
+            # Se para antes (servicio y procesos que queden) y se copia de forma atómica.
+            stop_service()
+            cleanup.kill_all([config.home()])
+        tmp = dst.with_name(dst.name + ".tmp")
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
     return dst
+
+
+def installed_version(cfg=None):
+    """Versión de la instalación que ya hay en este equipo (o None)."""
+    cfg = cfg if cfg is not None else config.load()
+    if cfg and cfg.get("version"):
+        return cfg["version"]
+    pyz = config.home() / "dllm.pyz"
+    if pyz.is_file():
+        try:
+            r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True, timeout=30,
+                               env=dict(os.environ, DLLM_LANG="en"))
+            m = re.search(r"dllm (\d+\.\d+\.\d+\S*)", r.stdout + r.stderr)
+            if m:
+                return m.group(1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
 
 
 def entry_cmd(pyz=None):
@@ -536,7 +561,9 @@ def install_service(cmd, env=None, dry_run=False):
         unit.parent.mkdir(parents=True, exist_ok=True)
         unit.write_text(systemd_unit(cmd, env))
         ok1, o1 = _run(["systemctl", "--user", "daemon-reload"], dry_run)
-        ok2, o2 = _run(["systemctl", "--user", "enable", "--now", "dllm.service"], dry_run)
+        _run(["systemctl", "--user", "enable", "dllm.service"], dry_run)
+        # restart y no «enable --now»: si ya estaba en marcha (reinstalación o actualización) hay que reiniciarlo
+        ok2, o2 = _run(["systemctl", "--user", "restart", "dllm.service"], dry_run)
         if not (ok1 and ok2):
             return {"kind": "systemd", "ok": False, "path": str(unit), "manual": manual,
                     "note": f"no se pudo activar el servicio de usuario ({(o2 or o1)[:160]})"}
@@ -555,6 +582,7 @@ def install_service(cmd, env=None, dry_run=False):
         return {"kind": "launchd", "ok": ok, "path": str(pl), "manual": manual,
                 "note": "" if ok else f"launchctl falló: {out[:160]}"}
     if osn == "windows":
+        _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # si ya estaba en marcha, se para antes de relanzarla
         ok, out = _run(schtasks_create(cmd), dry_run)
         if ok:
             _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)

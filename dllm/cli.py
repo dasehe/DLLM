@@ -147,6 +147,9 @@ def cmd_run(a):
     role = cfg["role"]
     if role in ("node", "both"):
         ns = parser.parse_args(config.agent_argv(cfg))
+        # el agente guarda en config.json lo que cambia en marcha (secreto al emparejarse, llama.cpp actualizado,
+        # límites): sin esto, tras reiniciar el equipo el nodo volvía a pedir que lo reclamaran
+        ns.config_file = str(config.path())
         if role == "both":
             threading.Thread(target=_agent, args=(ns,), daemon=True).start()
         else:
@@ -582,7 +585,7 @@ def main():
         i = sys.argv.index("--lang")
         os.environ["DLLM_LANG"] = sys.argv[i + 1]
         del sys.argv[i:i + 2]
-    i18n.install_terminal()
+    i18n.install_terminal(always=sys.argv[1:2] == ["setup"])  # el asistente pregunta el idioma al empezar
     a = build_parser().parse_args()
     hw.quiet_windows_errors()
     hw.hide_child_consoles()
