@@ -57,7 +57,8 @@ De arriba abajo:
    detecta); con uno antiguo el nodo presta solo su GPU. En el propio equipo del orquestador se ejecuta directo con
    `-ngl` (capas en GPU) y el resto en su RAM, sin RPC. Por nodo se puede desactivar (*Usar también su RAM*) o limitar
    (*RAM máxima para modelos*).
-   **Simular** no carga nada: calcula el reparto y dibuja en *Recursos* en naranja lo que añadiría el modelo.
+   **Simular** no carga nada: calcula el reparto y dibuja en *Recursos* en naranja lo que añadiría el modelo. Sin
+   simulación, se ve el reparto del modelo elegido en la lista si está cargado (en cualquier hueco); si no, nada.
    **Plantillas**: *💾 Guardar como plantilla* guarda esta forma de cargar (modelo, contexto, destino, fijado y *Dónde
    ejecutar* con sus deslizantes y prioridades) con un nombre; *▶ Desplegar* la repite con un clic y *Rellenar el
    formulario* la pasa al formulario para retocarla. Terminal: `dllm template list|apply NOMBRE|delete NOMBRE`. API:
