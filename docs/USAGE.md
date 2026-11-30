@@ -71,6 +71,19 @@ From top to bottom:
    preparing the context) with a **progress bar**, the % of weights loaded (reported by llama.cpp) and an estimate of
    the time left; the header shows it too. You can **Cancel** a load in progress, **Unload** the main one or **Delete** any other
    (both ask for confirmation), also if it is in error. If it fails, it links to its log.
+   **⚖ Redistribute** changes where a loaded model runs: the form above switches to that slot with its current split
+   (nodes, GPU/RAM and how much VRAM/RAM it uses, with its own memory counted as available). For example, lower the
+   VRAM slider of a GPU to half so the rest goes to that computer's RAM and another model fits in the freed VRAM.
+   **Simulate** shows the result; **Apply the redistribution** asks for confirmation and hot-reloads the model with
+   the new split: new requests wait in the queue (they do not fail) while it reloads. A true zero-downtime switch would
+   need both splits loaded at once, which is usually impossible when moving within the same GPU, so it is not done.
+   When faster memory becomes free (e.g. a GPU's VRAM after unloading another model), each model with an automatic
+   split that would run at least 15 % faster shows **⚡ Can run faster** with *Simulate* and *Apply*. With
+   **Redistribute automatically when faster memory becomes free** (off by default, asks for confirmation) it is applied
+   by itself, at most once every 10 minutes per model and only when the model is idle. If the panel loses its
+   connection to the orchestrator, a banner says so (the operation continues on the orchestrator).
+   API: `POST /api/redistribute {slot, targets}` (`[]` = automatic), `POST /api/cluster/settings {auto_rebalance}`
+   (permission `models`); the proposal is the `rebalance` field of each slot in `/api/state`.
 4. **Downloads**: progress, speed and remaining time; **Cancel** an active one; **✕** removes a finished one from the
    list and **🧹 Clear history** removes all finished ones (models and resumable partial downloads are not touched).
 

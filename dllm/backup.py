@@ -2,7 +2,7 @@
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
 """Copia de seguridad y restauración de TODA la configuración del orquestador (un solo fichero).
 
-Contenido (carpeta de configuración, ~/.dllm): config.json (rol, ajustes, secreto del clúster, API key), cluster.json,
+Contenido (carpeta de configuración, ~/.dllm): config.json (rol, ajustes, secreto del clúster, API key), cluster.json, cluster_opts.json (opciones del clúster),
 models.json (parámetros de cada modelo), secrets.json (token de Hugging Face), nodes.json (ajustes por nodo),
 nodes_added.json (nodos añadidos por IP) y, si se pide, events.jsonl (registros). Además un inventario de los modelos
 instalados (los .gguf pesan decenas de GB y NO van dentro: el inventario permite volver a descargarlos).
@@ -32,7 +32,7 @@ MAGIC_ZIP = b"PK\x03\x04"    # sin cifrar (zip)
 ITERATIONS = 600_000
 MAX_BACKUP = 16 << 20         # tamaño máximo del fichero que se acepta
 MAX_MEMBER = 12 << 20         # y de cada fichero descomprimido (anti zip-bomb)
-CORE = ("config.json", "cluster.json", "models.json", "secrets.json", "nodes.json", "nodes_added.json", "users.json",
+CORE = ("config.json", "cluster.json", "cluster_opts.json", "models.json", "secrets.json", "nodes.json", "nodes_added.json", "users.json",
         "webhooks.json", "templates.json")
 OPTIONAL = ("events.jsonl",)
 ALLOWED = CORE + OPTIONAL

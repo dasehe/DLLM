@@ -327,6 +327,56 @@ class Targets(unittest.TestCase):
         self.assertTrue(any(5 < x < 95 for x in seen), seen)  # se vio avanzar
         self.api("POST", "/api/unload", {"slot": s})
 
+    def _clear(self):
+        for k, sl in sorted(self.slots().items(), reverse=True):
+            if sl["model"]:
+                self.api("POST", "/api/unload", {"slot": k})
+        self.wait(lambda: not any(x["model"] for x in self.slots().values()), 30, "todo descargado")
+
+    def test_10_redistribute_loaded_model(self):
+        """Redistribuir un modelo cargado: mismo modelo, otro reparto, recarga en caliente."""
+        self._clear()
+        tg = [{"node": "gpu1", "device": "gpu"}]
+        self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "targets": tg})
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "cargado en GPU")
+        self.assertEqual({a["device"] for a in self.slots()[0]["assignments"]}, {"gpu"})
+        st, p = self.api("POST", "/api/plan", {"model": "small.gguf", "ctx": 2048, "slot": 0,
+                                               "targets": [{"node": "cpu1", "device": "cpu"}]})
+        self.assertTrue(p["ok"], p)                       # simular primero (contando con su propia memoria)
+        self.assertEqual(self.api("POST", "/api/redistribute", {"slot": 0, "targets": [{"node": "x", "device": "tpu"}]})[0], 400)
+        st, r = self.api("POST", "/api/redistribute", {"slot": 0, "targets": [{"node": "cpu1", "device": "cpu"}]})
+        self.assertEqual(st, 202, r)
+        self.wait(lambda: self.slots()[0]["state"] == "READY" and not self.slots()[0]["reloading"]
+                  and self.slots()[0]["assignments"][0]["name"] == "cpu1", 90, "redistribuido a cpu1")
+        self.assertEqual(self.slots()[0]["targets"], [{"node": "cpu1", "device": "cpu"}])
+        self._clear()
+
+    def test_11_rebalance_when_gpu_frees(self):
+        """Al liberar VRAM, un modelo en reparto automático que estaba en RAM/CPU recibe la propuesta de pasar a la GPU
+        y, con la redistribución automática activada, se recarga solo."""
+        self._clear()
+        write_gguf(os.path.join(self.tmp, "models", "big.gguf"), int(4.8 * GiB))
+        self.api("POST", "/api/load", {"model": "big.gguf", "ctx": 2048, "targets": [{"node": "gpu1", "device": "gpu"}]})
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "big en GPU")
+        st, r = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "slot": "new"})
+        s = r["slot"]
+        self.wait(lambda: self.slots()[s]["state"] == "READY", 60, "small cargado")
+        gpu = lambda: sum(a["bytes"] for a in self.slots()[s]["assignments"] if a["device"] == "gpu")
+        before = gpu()
+        self.assertTrue(any(a["device"] == "cpu" for a in self.slots()[s]["assignments"]))  # no cabía entero en GPU
+        self.assertEqual(self.api("POST", "/api/cluster/settings", {"auto_rebalance": "si"})[0], 400)
+        self.api("POST", "/api/unload", {"slot": 0})       # se libera la VRAM
+        self.wait(lambda: self.slots()[s].get("rebalance"), 30, "propuesta de redistribución")
+        rb = self.slots()[s]["rebalance"]
+        self.assertGreater(rb["est_tok_s"], rb["current"])
+        st, o = self.api("POST", "/api/cluster/settings", {"auto_rebalance": True})
+        self.assertEqual((st, o["auto_rebalance"]), (200, True))
+        self.assertTrue(self.api("GET", "/api/state")[1]["cluster_opts"]["auto_rebalance"])
+        self.wait(lambda: gpu() > before and self.slots()[s]["state"] == "READY" and not self.slots()[s]["reloading"], 120, "pasa a la GPU")
+        self.assertIsNone(self.slots()[s]["rebalance"])
+        self.api("POST", "/api/cluster/settings", {"auto_rebalance": False})
+        self._clear()
+
 
 if __name__ == "__main__":
     unittest.main()
