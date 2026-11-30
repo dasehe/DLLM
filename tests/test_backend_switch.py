@@ -66,6 +66,17 @@ class OrchestratorBackend(unittest.TestCase):
         with self.assertRaises(ValueError):          # con modelos cargados en el nodo, no
             self.cluster(used=True).set_node_backend("n1", "cuda")
 
+    def test_sin_build_del_orquestador_usa_la_del_nodo(self):
+        """Regresión: «no se conoce la versión de llama.cpp del orquestador» cuando no se pudo leer al arrancar."""
+        cl = self.cluster()
+        cl.llama_build = None
+        cl.cfg = SimpleNamespace(llama_bin=None)
+        cl.reg.get("n1").info["rpc_build"] = "12856 (?)"
+        with mock.patch.object(orchestrator.config, "load", return_value={}), \
+                mock.patch.object(orchestrator, "call_agent") as ca:
+            cl.set_node_backend("n1", "cuda")
+        self.assertEqual(ca.call_args[0][4]["tag"], "b12856")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1914,7 +1914,7 @@ class Cluster:
                              f"{', '.join(i.get('llama_backends') or []) or 'su agente es antiguo: actualiza DLLM'})")
         if any(n.id in c.used for c in list(self.slots.values())):
             raise ValueError(f"{n.name} tiene modelos cargados: descárgalos antes de cambiar de backend")
-        tag = installer.tag_from_build(self.llama_build) if self.llama_build else None
+        tag = self.cluster_tag(n)
         if not tag:
             raise ValueError("no se conoce la versión de llama.cpp del orquestador")
         call_agent(self.reg.secret, n, "POST", "/llama/install", {"tag": tag, "backend": backend}, timeout=15)
@@ -1923,6 +1923,19 @@ class Cluster:
         if n.host in LOOP or n.host == "localhost":
             threading.Thread(target=self._follow_local_backend, args=(n, backend), daemon=True).start()
         return {"node": n.name, "backend": backend, "tag": tag}
+
+    def cluster_tag(self, n=None):
+        """Versión (bNNNN) de llama.cpp del clúster. Si al arrancar no se pudo leer la build de llama-server (p. ej.
+        `--version` tardó demasiado cargando los backends), se vuelve a intentar y, si no, se usa la etiqueta guardada
+        en la instalación o la build que informa el propio nodo (todos los nodos van en la misma)."""
+        if not self.llama_build and self.cfg.llama_bin:
+            self.llama_build = hw.build_id(self.cfg.llama_bin)
+        tag = installer.tag_from_build(self.llama_build) if self.llama_build else None
+        if not tag:
+            tag = (config.load() or {}).get("llama_tag")
+        if not tag and n is not None:
+            tag = installer.tag_from_build((n.info or {}).get("rpc_build"))
+        return tag if tag and re.fullmatch(r"b\d{1,7}", tag) else None
 
     def _follow_local_backend(self, n, backend, timeout=1800):
         """Nodo en este mismo equipo: cuando termine, el modo directo (llama-server del orquestador) usa también el

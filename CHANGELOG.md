@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.26.0] - 2026-11-30
+
+### Añadido
+- **Chat en pestañas**: varias conversaciones abiertas a la vez, cada una con su modelo, para probar varios modelos en
+  paralelo.
+- **Estadísticas de cada respuesta del chat**: tok/s, primer token, tokens del prompt (y su velocidad) y de la respuesta,
+  duración y consumo aproximado de GPU (W y Wh) si los nodos lo informan; resumen por pestaña.
+
+### Corregido
+- Cambiar el motor de llama.cpp de un nodo (p. ej. Vulkan → CUDA) fallaba con «the orchestrator's llama.cpp version is
+  unknown»: ahora se vuelve a detectar la versión y, si no, se usa la guardada en la configuración o la del propio nodo.
+
 ## [0.25.0] - 2026-11-30
 
 ### Añadido
