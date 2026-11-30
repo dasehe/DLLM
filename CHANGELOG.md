@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.27.1] - 2026-11-30
+
+### Cambiado
+- **Descargar** un modelo pide confirmación (como ya hacía *Eliminar*), avisando de que se cortan las peticiones en curso.
+
 ## [0.27.0] - 2026-11-30
 
 ### Añadido
