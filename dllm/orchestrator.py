@@ -1901,6 +1901,48 @@ class Cluster:
                 out.append({"node": n.name, "ok": False, "error": str(e)})
         return {"version": __version__, "sha256": sha, "results": out}
 
+    def set_node_backend(self, node, backend):
+        """Cambia la tecnología de llama.cpp de un nodo (p. ej. Vulkan → CUDA en una NVIDIA): el nodo descarga la
+        MISMA versión que el orquestador para ese backend (paquete oficial, sha256) y vuelve a detectar su GPU."""
+        n = self.reg.get(node or "")
+        if not n or not self.reg.is_up(n):
+            raise ValueError("nodo desconocido o sin conexión")
+        i = n.info or {}
+        if backend not in (i.get("llama_backends") or []):
+            raise ValueError(f"{n.name}: backend no disponible en ese equipo (posibles: "
+                             f"{', '.join(i.get('llama_backends') or []) or 'su agente es antiguo: actualiza DLLM'})")
+        if any(n.id in c.used for c in list(self.slots.values())):
+            raise ValueError(f"{n.name} tiene modelos cargados: descárgalos antes de cambiar de backend")
+        tag = installer.tag_from_build(self.llama_build) if self.llama_build else None
+        if not tag:
+            raise ValueError("no se conoce la versión de llama.cpp del orquestador")
+        call_agent(self.reg.secret, n, "POST", "/llama/install", {"tag": tag, "backend": backend}, timeout=15)
+        self.event(f"{n.name}: instalando llama.cpp {tag} con {backend} (antes {i.get('llama_backend') or '?'})",
+                   node=n.name, kind="node")
+        if n.host in LOOP or n.host == "localhost":
+            threading.Thread(target=self._follow_local_backend, args=(n, backend), daemon=True).start()
+        return {"node": n.name, "backend": backend, "tag": tag}
+
+    def _follow_local_backend(self, n, backend, timeout=1800):
+        """Nodo en este mismo equipo: cuando termine, el modo directo (llama-server del orquestador) usa también el
+        llama.cpp nuevo, sin reiniciar DLLM."""
+        end = time.time() + timeout
+        time.sleep(3)
+        while time.time() < end:
+            u = (n.info or {}).get("update") or {}
+            if u.get("state") == "completada" and (n.info or {}).get("llama_backend") == backend:
+                rb = (n.info or {}).get("rpc_bin")
+                ls = hw.find_bin("llama-server", os.path.dirname(rb)) if rb else None
+                if ls:
+                    self.cfg.llama_bin = ls
+                    for c in list(self.slots.values()):
+                        c._local_devs = None
+                    self.event(f"el modo directo de este equipo usa ahora llama.cpp con {backend}", kind="node")
+                return
+            if u.get("state") == "error":
+                return
+            time.sleep(3)
+
     def rollback_dllm_node(self, node):
         n = self.reg.get(node or "")
         if not n:
@@ -1937,6 +1979,8 @@ class Cluster:
                           "devices": i.get("devices"), "update": i.get("update"),
                           "auto_update": i.get("auto_update"), "settings": self.node_settings(n.name),
                           "version": i.get("version"), "dllm_update": i.get("dllm_update"), "pyz": i.get("pyz"),
+                          "llama_backend": i.get("llama_backend"), "llama_backends": i.get("llama_backends"),
+                          "llama_backend_suggested": i.get("llama_backend_suggested"), "cap_eff": self.vram_cap(n),
                           "dllm_backup": i.get("dllm_backup"), "dllm_last": i.get("dllm_last"),
                           "telemetry": i.get("telemetry"),
                           "rpc_running": i.get("rpc_running"), "models": self.node_models(n), "static": n.static,
@@ -2527,6 +2571,8 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.jobs["bench"])
                 if path == "/api/nodes/update-dllm" and self.command == "POST":
                     return self._send(200, cl.update_dllm_nodes(req.get("node")))
+                if path == "/api/nodes/backend" and self.command == "POST":
+                    return self._send(200, cl.set_node_backend(req.get("node"), req.get("backend")))
                 if path == "/api/nodes/rollback-dllm" and self.command == "POST":
                     return self._send(200, cl.rollback_dllm_node(req.get("node")))
                 if path == "/api/nodes/forget" and self.command == "POST":

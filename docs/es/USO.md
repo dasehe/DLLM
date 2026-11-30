@@ -182,6 +182,7 @@ Detalles en [ARQUITECTURA](ARQUITECTURA.md).
 | Capas fijas | Orquestador | Cuántas capas del modelo lleva este nodo; el resto se reparte solo. Útil para afinar a mano |
 | Ancho de banda de memoria | Orquestador | Ordena los nodos por velocidad (los más rápidos se llenan primero). Ej.: RTX 3060 = 360, RX 7600 XT = 288 GB/s |
 | Dispositivo | Nodo | Qué GPU presta (o CPU). Automático = la de más memoria |
+| Backend de llama.cpp | Nodo | Cambia la tecnología del llama.cpp del nodo (p. ej. **Vulkan → CUDA** en una NVIDIA): *Instalar y cambiar* descarga la misma versión que el orquestador para ese backend (paquete oficial, sha256), reinicia su `rpc-server` y vuelve a detectar la GPU. Solo se ofrecen los backends posibles en ese equipo (★ = sugerido). El nodo no debe tener modelos cargados. En el propio equipo del orquestador, el modo directo pasa también a usarlo |
 | Porcentaje / memoria / hilos | Nodo | Cuánto aporta (ver [Gestionar lo que aporta cada nodo](#gestionar-lo-que-aporta-cada-nodo)) |
 
 Los ajustes «del nodo» solo se pueden cambiar desde el panel si el nodo está en modo automático. Todo se aplica en el
