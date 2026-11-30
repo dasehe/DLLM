@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.23.0] - 2026-11-30
+
+### Añadido
+- **Cambiar el backend de llama.cpp de un nodo desde el panel** (Nodos → Configurar → llama.cpp): p. ej. Vulkan → CUDA
+  en una NVIDIA. Descarga la misma versión que el orquestador para ese backend (oficial, sha256), reinicia `rpc-server`
+  y vuelve a detectar la GPU; en el propio orquestador, el modo directo pasa también a usarlo. API `POST /api/nodes/backend`.
+
+### Corregido
+- «recomendado: 10 MB» en Configurar con un modelo ya cargado en esa GPU (mismo motivo que el aporte de 133 MB).
+- Textos sin traducir en Configurar («y», «estimado», el título «Configurar …»).
+
 ## [0.22.0] - 2026-11-30
 
 ### Añadido
