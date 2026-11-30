@@ -538,7 +538,7 @@ function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(
   if(slow&&!forced)h+=`<div class="slowbox">⚠️ Red lenta (${n.net.mbps} Mbps, el mínimo es ${S.min_mbps}). No se usa en los repartos. <button class="sm" onclick="allowSlow('${esc(n.id)}',true)">Usar igualmente (pruebas)</button></div>`;
   if(slow&&forced)h+=`<div class="slowbox forced">🧪 Modo forzado: se usa aunque su red sea lenta (${n.net.mbps} Mbps). <button class="sec sm" onclick="allowSlow('${esc(n.id)}',false)">Dejar de forzar</button></div>`;
   if(n.error&&!n.up)h+=`<div class="err" style="font-size:12px">${esc(n.error)}</div>`;
-  if(n.up&&n.version&&n.version!==S.version){const why=!n.pyz?'ejecuta DLLM desde el código fuente':n.dllm_update===false?'el nodo no lo permite (--no-dllm-update)':st.dllm_update===false?'desactivado en Configurar':'';
+  if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'su versión es anterior a la 0.19 y no admite actualizarse desde el orquestador; actualízalo una vez con el instalador (opción «Actualizar», conserva la configuración)':!n.pyz?'ejecuta DLLM desde el código fuente':n.dllm_update===false?'el nodo no lo permite (--no-dllm-update)':st.dllm_update===false?'desactivado en Configurar':'';
     h+=`<div class="slowbox">⬆ Este nodo tiene DLLM <b class="notr">${esc(n.version)}</b> y el orquestador <b class="notr">${esc(S.version)}</b>. ${why?'<span class="mut">No se puede actualizar desde aquí: '+why+'.</span>':`<button class="sm" onclick="updDllm('${esc(n.id)}')">Actualizar DLLM</button>`}</div>`}
   const dl=n.dllm_last;if(dl&&dl.ok===false)h+=`<div class="err" style="font-size:12px">Última actualización de DLLM fallida: ${esc(dl.error||'')}</div>`;
   h+=`<div class="adv mut" style="font-size:12px;margin-top:6px">${devcell(n)}<br>${contrib(n)}<br>${repcell(n)} · DLLM <span class="notr">${esc(n.version||'?')}</span> · llama.cpp ${n.rpc_bin?esc(n.rpc_build||'?'):'sin rpc-server'}${n.static?' · añadido a mano':''}</div>`;
@@ -673,7 +673,7 @@ async function plan(){$('plan').dataset.manual='1';try{const tg=targets(),sl=$('
   const p=await api('POST','/api/plan',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':0,targets:tg});PROJ=p.ok?p.resources:null;renderPlan(p);renderRes()}catch(e){PROJ=null;$('plan').innerHTML='<div class="err">'+esc(e.message)+'</div>'}}
 let TP={};
 async function tpLoad(){try{TP=(await api('GET','/api/templates')).templates||{}}catch(e){TP={}}const cur=$('tp_sel').value;
-  $('tp_sel').innerHTML=Object.keys(TP).length?Object.entries(TP).map(([n,t])=>`<option value="${esc(n)}">${esc(n)} · ${esc(t.model)}</option>`).join(''):'<option value="" data-en="(none)">(ninguna)</option>';if(cur&&TP[cur])$('tp_sel').value=cur}
+  $('tp_sel').innerHTML=Object.keys(TP).length?Object.entries(TP).map(([n,t])=>`<option value="${esc(n)}">${esc(n)} · ${esc(t.model)}</option>`).join(''):`<option value="">${esc(L('(ninguna)'))}</option>`;if(cur&&TP[cur])$('tp_sel').value=cur}
 function tpMsg(t,c){$('tp_msg').className=c||'mut';$('tp_msg').textContent=t}
 async function tpSave(){const n=prompt('Nombre de la plantilla',$('tp_sel').value||$('models').value.replace(/\.gguf$/,''));if(!n)return;
   try{const sl=$('slotsel').value;await api('POST','/api/templates/save',{name:n.trim(),model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':0,pinned:$('pinned').checked,targets:targets()});await tpLoad();$('tp_sel').value=n.trim();tpMsg('Plantilla guardada.','ok')}catch(e){tpMsg(e.message,'err')}}

@@ -4,15 +4,15 @@
 #   irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 | iex
 # Instala Python con winget si falta, descarga el código (zip de GitHub, sin git), construye el paquete y abre el
 # asistente. Variables: DLLM_SRC (def. %USERPROFILE%\dllm-src), DLLM_REPO (def. dasehe/DLLM), DLLM_REF (def. main),
-# DLLM_LANG (en|es; por defecto según el idioma de Windows), GH_TOKEN (solo si el repositorio fuese privado).
+# DLLM_LANG (en|es; si no se indica, el asistente lo pregunta), GH_TOKEN (solo si el repositorio fuese privado).
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $Repo = if ($env:DLLM_REPO) { $env:DLLM_REPO } else { 'dasehe/DLLM' }
 $Ref  = if ($env:DLLM_REF)  { $env:DLLM_REF }  else { 'main' }
 $Src  = if ($env:DLLM_SRC)  { $env:DLLM_SRC }  else { Join-Path $env:USERPROFILE 'dllm-src' }
-$Lang = if ($env:DLLM_LANG) { $env:DLLM_LANG } elseif ((Get-UICulture).Name -like 'es*') { 'es' } else { 'en' }
-$env:DLLM_LANG = $Lang
+# Mensajes en inglés salvo DLLM_LANG=es; si no se indica, el asistente pregunta el idioma al empezar
+$Lang = if ($env:DLLM_LANG) { $env:DLLM_LANG } else { 'en' }
 
 function T([string]$en, [string]$es) { if ($Lang -eq 'es') { $es } else { $en } }
 function Say([string]$en, [string]$es) { Write-Host (T $en $es) -ForegroundColor Cyan }

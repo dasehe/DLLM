@@ -39,7 +39,8 @@ irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 | iex
 Both install Python 3 if missing (the distribution's package manager / `brew` / `winget`), download the `main` branch as
 an archive (no git needed) into `~/dllm-src` (`%USERPROFILE%\dllm-src` on Windows), build the package and open the
 wizard. On Linux over SSH the text wizard is used (`--tui`). Variables: `DLLM_SRC` (folder), `DLLM_REF` (branch or tag,
-e.g. `v0.8.0`), `DLLM_LANG` (`en`/`es`), `GH_TOKEN` (only if the repository were private; sent in a header and never
+e.g. `v0.8.0`), `DLLM_LANG` (`en`/`es`; if not given, the wizard **asks for the language first**, English by default),
+`GH_TOKEN` (only if the repository were private; sent in a header and never
 stored). To update, run the same command again. `scripts/instalar-ubuntu.sh` still works and redirects to `install.sh`.
 
 > Review the script before running it if you prefer: `curl -fsSL …/install.sh | less` or `irm …/install.ps1`.
@@ -277,10 +278,20 @@ On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo l
 
 ## Updating
 
-Get the new package (or run the one-command installer again) and run the wizard **on the orchestrator**. It keeps its
-secret, so nodes do not need a new code. If the llama.cpp version changes, **nodes update themselves**: the orchestrator
-asks them to install the same one (official package, sha256 verified). To also update the DLLM program on a node, run
-the wizard on it.
+Get the new package (or run the one-command installer again) and run the wizard **on the orchestrator**. When DLLM is
+already installed, the wizard says so with its **version**, role, name and folder, and offers:
+
+1. **Update** to the new version **keeping the whole configuration** (recommended; *Repair* if it is the same version):
+   it stops DLLM, replaces the program, recreates the autostart with the same data and starts it again.
+2. **Reconfigure**: answer the questions again (secret, users, models and llama.cpp are kept).
+3. **Reinstall from scratch** (advanced): saves an unencrypted backup (permissions 600) in your home folder and deletes
+   the configuration, users, keys and cluster secret (nodes must join again); optionally also the models.
+4. **Uninstall**.
+
+The orchestrator keeps its secret, so nodes do not need a new code. If the llama.cpp version changes, **nodes update
+themselves**: the orchestrator asks them to install the same one (official package, sha256 verified). Nodes with DLLM
+≥ 0.19 are updated from the panel (**Update DLLM**, see [USAGE](USAGE.md#updating-dllm-on-the-nodes)); older nodes
+must be updated once with the wizard on them (option 1 keeps their configuration and their cluster).
 
 ## Restore from a backup (disaster recovery)
 

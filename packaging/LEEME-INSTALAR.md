@@ -44,12 +44,16 @@ dllm uninstall [--purge] # desinstalar (con --purge borra también configuració
 (`dllm` = `python ~/.dllm/dllm.pyz`; en Windows `py -3 %USERPROFILE%\.dllm\dllm.pyz`.)
 
 ## Notas
+- **Idioma:** el asistente lo pregunta lo primero (inglés por defecto); `DLLM_LANG=es` evita la pregunta.
+- **¿Ya estaba instalado?** El asistente muestra la versión instalada y ofrece *Actualizar conservando la configuración*
+  (recomendado), *Reconfigurar*, *Reinstalar de cero* (avanzado, guarda antes una copia) o *Desinstalar*.
 - **Carpeta de DLLM** (por defecto `~/DLLM`): ahí van llama.cpp y los modelos. La configuración y el secreto quedan en `~/.dllm`.
 - **Cortafuegos:** en Windows el asistente abre solo los puertos necesarios, limitados a tu red (pide permiso de
   administrador una vez). En Linux/macOS te muestra los comandos exactos.
 - **Nodo sin código de unión:** déjalo vacío en el asistente y reclámalo desde el panel del orquestador (Nodos →
   Equipos esperando unirse); confirma en el nodo el código de verificación. Si no aparece, indica la IP del
-  orquestador en el asistente del nodo, o usa Nodos → Añadir por IP / Buscar en la red en el orquestador.
+  orquestador en el asistente del nodo, o usa Nodos → Añadir por IP / Buscar en la red en el orquestador. Sin el
+  asistente abierto, acéptalo en el nodo con `python3 ~/.dllm/dllm.pyz pair` (o el acceso directo *Open-DLLM*).
 - **Abrir el panel:** acceso directo *DLLM* (o `Open-DLLM.bat`); la consola se esconde y reaparece si cierras el navegador.
 - **Desinstalar:** `Uninstall-DLLM.bat` (Windows), `Uninstall-DLLM.command` (macOS) o `./uninstall.sh` (Linux): programa aparte del
   instalador (en un orquestador ofrece guardar antes una copia de la configuración).

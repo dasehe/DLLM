@@ -5,15 +5,16 @@
 # instala Python si falta, descarga el código (tarball de GitHub, sin git), construye el paquete y abre el asistente.
 #   bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)
 #   Opciones: se pasan a install.sh (p. ej. --tui). Variables: DLLM_SRC (def. ~/dllm-src), DLLM_REPO (def. dasehe/DLLM),
-#   DLLM_REF (rama o etiqueta, def. main), DLLM_LANG (en|es; por defecto según el idioma del sistema),
+#   DLLM_REF (rama o etiqueta, def. main), DLLM_LANG (en|es; si no se indica, el asistente lo pregunta),
 #   GH_TOKEN (solo si el repositorio fuese privado; no se guarda en ningún sitio).
 set -euo pipefail
 
 REPO="${DLLM_REPO:-dasehe/DLLM}"
 REF="${DLLM_REF:-main}"
 SRC="${DLLM_SRC:-$HOME/dllm-src}"
-LANG_UI="${DLLM_LANG:-$(case "${LC_ALL:-${LANG:-}}" in es*) echo es ;; *) echo en ;; esac)}"
-export DLLM_LANG="$LANG_UI"
+# Mensajes de este script en inglés salvo DLLM_LANG=es. Si no se indica, el asistente pregunta el idioma al empezar.
+LANG_UI="${DLLM_LANG:-en}"
+[ -n "${DLLM_LANG:-}" ] && export DLLM_LANG
 
 t() { if [ "$LANG_UI" = "es" ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
 die() { t "$1" "$2" >&2; exit 1; }
