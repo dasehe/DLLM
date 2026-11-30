@@ -31,7 +31,7 @@ model, live tokens/s, the **Advanced mode** switch and the **language selector**
 | **Monitor** | Real-time state of the cluster and of each node, with the models loaded on it (see below) |
 | **Nodes** | Node cards (loaded models, network, contribution), **Add by IP**, **Search the network**, **🔑 Join code**, **Measure the network**, **Delete**, and **Configure** each one (see [Configuring each node](#configuring-each-node)); **Computers waiting to join** to claim the ones installed without a code ([INSTALLATION](INSTALLATION.md#joining-a-node-without-a-code-claiming-it-from-the-orchestrator)) |
 | **Models** | Cluster resources, load or **simulate** a model choosing nodes and GPU/CPU, models in memory, per-model parameters, add from Hugging Face or Ollama, downloads (with a clearable history) (see [Models tab](#models-tab)) |
-| **Chat** | Test conversations (with history) in **tabs** (＋ opens another): each tab has its own **Model**, so several models can be tested at once. Under each reply: tok/s, time to first token, prompt and reply tokens, duration and, if the nodes report GPU power, approximate W and Wh; plus a per-tab summary. **Details** (per tab) shows the model's reasoning (thinking models) and a live panel: where it runs (node, GPU or RAM, layers, memory) and, for each part, what applies: on GPU its use, VRAM, clock, temperature and power; on RAM/CPU the CPU use, RAM, frequency and CPU power (Linux, when RAPL is readable); plus the tokens being generated and the tab's totals. **No reasoning** (per tab) asks the model to answer without thinking first (`chat_template_kwargs.enable_thinking=false`; only models whose template supports it, e.g. Qwen3 or GLM). Attach image/audio if it is multimodal |
+| **Chat** | Test conversations (with history) in **tabs** (＋ opens another): each tab has its own **Model**, so several models can be tested at once. Under each reply: tok/s, time to first token, prompt and reply tokens, duration and, if the nodes report GPU power, approximate W and Wh; plus a per-tab summary. **Details** (per tab) shows the model's reasoning (thinking models) and a live panel: where it runs (node, GPU or RAM, layers, memory) and, for each part, what applies: on GPU its use, VRAM, clock, temperature and power; on RAM/CPU the CPU use, RAM, frequency and CPU power (Linux, when RAPL is readable); plus the tokens being generated and the tab's totals. **No reasoning** (per tab, shown only when the model's template supports it) asks the model to answer without thinking first (`chat_template_kwargs.enable_thinking=false`; only models whose template supports it, e.g. Qwen3 or GLM). Attach image/audio if it is multimodal |
 | **Connect** | URL, key and snippets for front-ends; tool test (see [Connect](#connecting-front-ends-and-tools)) |
 | **Logs** | What happened, where and why: events with level, model and node, filters and search, last failure with its cause (see [Logs](#logs)) |
 | **System** | Backup and restore (see [Backup](#backup-and-recovery)) |
@@ -68,14 +68,18 @@ From top to bottom:
 3. **Models in memory**: one row per model (a "slot" is a memory slot; 0 is the main one). It shows state, **where it
    runs** (node, GPU/CPU, GiB, *direct* when it uses the local GPU without RPC), usage and performance (requests,
    errors, average, p95, tok/s). While loading it shows the phase (planning, starting rpc-server, loading weights,
-   preparing the context) with a **progress bar**, the % of weights loaded (reported by llama.cpp) and an estimate of
+   preparing the context) with a **progress bar**, the % of weights loaded (from llama.cpp's progress dots or, if it does not print them, from the bytes sent to the
+   nodes through the tunnels or, in direct mode on Linux, read from the model file; without data the bar is indeterminate) and an estimate of
    the time left; the header shows it too. You can **Cancel** a load in progress, **Unload** the main one or **Delete** any other
    (both ask for confirmation), also if it is in error. If it fails, it links to its log.
    **⚖ Redistribute** changes where a loaded model runs: the form above switches to that slot with its current split
    (nodes, GPU/RAM and how much VRAM/RAM it uses, with its own memory counted as available). For example, lower the
    VRAM slider of a GPU to half so the rest goes to that computer's RAM and another model fits in the freed VRAM.
-   **Simulate** shows the result; **Apply the redistribution** asks for confirmation and hot-reloads the model with
-   the new split: new requests wait in the queue (they do not fail) while it reloads. A true zero-downtime switch would
+   **Simulate** shows the result. If the chosen split does not fit, it says so before touching anything and suggests
+   which nodes to add and with how much memory (only what is needed; **Use this suggestion** fills the form and you
+   can give them more with the sliders). **Apply the redistribution** checks again, asks for confirmation and hot-reloads the model with
+   the new split: new requests wait in the queue (they do not fail) while it reloads. If loading with the new split fails
+   anyway, it goes back to the previous split. A true zero-downtime switch would
    need both splits loaded at once, which is usually impossible when moving within the same GPU, so it is not done.
    When faster memory becomes free (e.g. a GPU's VRAM after unloading another model), each model with an automatic
    split that would run at least 15 % faster shows **⚡ Can run faster** with *Simulate* and *Apply*. With
