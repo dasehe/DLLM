@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.27.2] - 2026-11-30
+
+### Corregido
+- *Cargar o simular un modelo*: tras cargar un segundo modelo volvía a mostrarse el reparto del principal. Ahora se ve el
+  del modelo elegido en el selector (si está cargado en algún hueco) o nada, y al cambiar de modelo se quita la
+  simulación anterior.
+
 ## [0.27.1] - 2026-11-30
 
 ### Cambiado
