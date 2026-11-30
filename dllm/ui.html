@@ -40,6 +40,9 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .nst{display:inline-block;font-size:12px;color:var(--mut);border:1px dashed var(--bd);border-radius:6px;padding:2px 8px}.nst.err{color:var(--bad,#ef4444);border-color:currentColor}
 .b-gpu{height:122px}.b-pow{height:126px}.b-cpu{height:68px}.b-ram{height:68px}.b-net{height:56px}.b-mod{min-height:56px}.b-gpu,.b-pow,.b-cpu,.b-ram,.b-net{overflow:hidden;box-sizing:border-box}.mwarn{min-height:0}
 .ncard.down .mblk{opacity:.7}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:min(460px,calc(100vw - 32px))}
+.toast{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--ac);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}
+.toast.ok{border-left-color:var(--ok)}.toast.warn{border-left-color:var(--warn)}.toast.err{border-left-color:var(--bad)}
 .ncard .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .m{display:grid;grid-template-columns:96px 1fr auto;gap:4px 10px;align-items:center;margin:6px 0;font-size:13px}
 .m .lb{color:var(--mut)}.m .val{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -290,7 +293,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><button class="sec sm" onclick="newChat()">Nueva conversación</button></div>
+  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar"></select></label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
     <div id="chat" class="chat notr" style="margin-top:10px"><div class="mut">Disponible cuando el estado sea READY. Se aplican los parámetros del modelo.</div></div>
     <div class="row" style="margin-top:10px"><input id="msg" style="flex:1;min-width:200px" placeholder="Escribe un mensaje" onkeydown="if(event.key==='Enter')send()">
       <input type="file" id="att" accept="image/*,audio/wav,audio/mpeg,.wav,.mp3" class="hide" onchange="attName()">
@@ -311,6 +314,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section><h2>Modelos disponibles y qué saben hacer</h2>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Nombre (campo model)</th><th>Estado</th><th>Capacidades</th><th></th></tr></thead><tbody id="c_models"></tbody></table></div>
+    <div class="mut" style="font-size:12px;margin-top:6px">Todos los modelos cargados se ofrecen a la vez con la misma URL y la misma clave: la aplicación elige cuál con el campo <code>model</code> (lista en <code>GET /v1/models</code>; en la API Ollama, <code>/api/tags</code>). En AnythingLLM con «Generic OpenAI», escribe el nombre en «Chat Model Name»; cada espacio de trabajo puede usar uno distinto.</div>
     <div class="mut" style="font-size:12px;margin-top:6px">🛠 herramientas = el modelo puede llamar a funciones (function calling). Si un modelo no las admite, el front-end deberá usar su propio modo de «agente» por prompt. «Probar» le pide usar una herramienta de ejemplo y lo comprueba de verdad.</div>
     <div id="c_tooltest" style="margin-top:8px"></div>
   </section>
@@ -472,9 +476,18 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset
 
 /* ---------- estado general ---------- */
 async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state');S=s;
-  $('state').textContent=s.state;$('state').className='badge '+s.state;$('ver').textContent='v'+s.version;
-  $('model').textContent=(s.model||'')+(s.error?' — '+s.error:'')+(s.recoveries?` · recuperaciones: ${s.recoveries}`:'');
-  $('attb').classList.toggle('hide',!s.multimodal);
+  // cabecera: TODOS los modelos cargados (el proxy /v1 sirve cada uno por su nombre), y el estado que más importa
+  const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
+  const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
+  $('state').textContent=top;$('state').className='badge '+top;$('ver').textContent='v'+s.version;
+  $('model').innerHTML=sl.length>1?sl.map(x=>`${esc(shortName(x.model||''))}${x.state!=='READY'?` <span class="badge ${esc(x.state)}">${esc(x.state)}</span>`:''}`).join(' · '):
+    esc((s.model||'')+(s.error?' — '+s.error:'')+(s.recoveries?` · recuperaciones: ${s.recoveries}`:''));
+  // chat: elegir el modelo cuando hay varios cargados
+  const rd=(s.slots||[]).filter(x=>x.model&&x.state==='READY'),cs=$('chat_model'),key=rd.map(x=>x.model).join('|');
+  if(cs.dataset.k!==key){const v=cs.value;cs.innerHTML=rd.length?rd.map(x=>`<option value="${esc(x.model)}">${esc(shortName(x.model))}</option>`).join(''):`<option value="">${esc(L('(ninguno cargado)'))}</option>`;
+    if(rd.some(x=>x.model===v))cs.value=v;cs.dataset.k=key}
+  const csel=rd.find(x=>x.model===cs.value);
+  $('attb').classList.toggle('hide',!(csel&&csel.multimodal!=null?csel.multimodal:s.multimodal));
   $('k_state').textContent=s.state;$('k_model').textContent=s.model||'sin modelo';
   renderNodes();renderSlots();
   if(s.plan&&s.state!=='IDLE'&&!$('plan').dataset.manual)renderPlan(s.plan);
@@ -796,10 +809,13 @@ async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=bas
 function cp0(t){try{navigator.clipboard.writeText(t)}catch(e){}}
 async function conTest(){$('c_test').className='mut';$('c_test').textContent='probando…';
   try{const t0=performance.now();const r=await api('GET','/v1/models');$('c_test').className='ok';$('c_test').textContent=`✅ responde (${Math.round(performance.now()-t0)} ms) · ${(r.data||[]).length} modelo(s)`}catch(e){$('c_test').className='err';$('c_test').textContent='✗ '+e.message}}
+// aviso que no bloquea la página (en lugar de alert): se cierra solo o con un clic
+function toast(msg,kind){let b=$('toasts');if(!b){b=document.createElement('div');b.id='toasts';document.body.appendChild(b)}
+  const d=document.createElement('div');d.className='toast '+(kind||'');d.textContent=L(msg);d.title='Cerrar';d.onclick=()=>d.remove();b.appendChild(d);setTimeout(()=>d.remove(),12000)}
 async function testTools(slot,btn){const o=btn.textContent;btn.disabled=true;btn.textContent='probando…';
   try{const r=await api('POST','/api/tools/test',{slot});
     const html=`<div class="card"><b>${r.ok?'✅':'⚠️'} ${esc(r.model)}</b> · ${esc(r.detail)} <span class="mut">(${r.seconds} s${r.arguments?' · argumentos '+esc(JSON.stringify(r.arguments)):''})</span>${r.sample?`<div class="mut" style="font-size:12px;margin-top:4px">«${esc(r.sample)}»</div>`:''}</div>`;
-    ['c_tooltest'].forEach(id=>{const e=$(id);if(e)e.innerHTML=html});if(cur!=='con')alert((r.ok?'✅ ':'⚠️ ')+r.model+': '+r.detail)}
+    ['c_tooltest'].forEach(id=>{const e=$(id);if(e)e.innerHTML=html});if(cur!=='con')toast((r.ok?'✅ ':'⚠️ ')+r.model+': '+r.detail,r.ok?'ok':'warn')}
   catch(e){alert(e.message)}finally{btn.disabled=false;btn.textContent=o}}
 function conSnip(){const base=conBase(),k=key()||'TU_API_KEY',m=((CON||[]).find(x=>!(x.dllm?.capabilities||[]).includes('embeddings'))||{}).id||'NOMBRE_DEL_MODELO';
   const T={anything:['AnythingLLM',`Ajustes → Proveedor de LLM → <b>Generic OpenAI</b>\n\n  Base URL:        ${base}\n  API Key:         ${k}\n  Chat Model Name: ${m}\n  Token context window: el contexto con el que cargaste el modelo\n  Max tokens:      p. ej. 4096\n\nPara embeddings (RAG): Ajustes → Embedder → Generic OpenAI con la misma URL y un modelo cargado en «modo embeddings».\nAgentes/herramientas: usa un modelo marcado 🛠; AnythingLLM le dará sus @agent skills.`],
@@ -901,7 +917,7 @@ async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if
   bubble('user',(t||'')+(f?`  📎 ${f.name}`:''));hist.push({role:'user',content});
   const out=bubble('assistant','…');let acc='';
   const h={'Content-Type':'application/json'};if(key())h['Authorization']='Bearer '+key();
-  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({messages:hist,stream:true})});
+  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:$('chat_model').value||undefined,messages:hist,stream:true})});
     if(!r.ok){out.textContent='Error: '+(await r.text());hist.pop();return}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
