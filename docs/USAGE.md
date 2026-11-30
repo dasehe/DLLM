@@ -31,7 +31,7 @@ model, live tokens/s, the **Advanced mode** switch and the **language selector**
 | **Monitor** | Real-time state of the cluster and of each node, with the models loaded on it (see below) |
 | **Nodes** | Node cards (loaded models, network, contribution), **Add by IP**, **Search the network**, **🔑 Join code**, **Measure the network**, **Delete**, and **Configure** each one (see [Configuring each node](#configuring-each-node)); **Computers waiting to join** to claim the ones installed without a code ([INSTALLATION](INSTALLATION.md#joining-a-node-without-a-code-claiming-it-from-the-orchestrator)) |
 | **Models** | Cluster resources, load or **simulate** a model choosing nodes and GPU/CPU, models in memory, per-model parameters, add from Hugging Face or Ollama, downloads (with a clearable history) (see [Models tab](#models-tab)) |
-| **Chat** | Test conversation (with history); with several models loaded, the **Model** selector chooses which one answers. Attach image/audio if it is multimodal |
+| **Chat** | Test conversations (with history) in **tabs** (＋ opens another): each tab has its own **Model**, so several models can be tested at once. Under each reply: tok/s, time to first token, prompt and reply tokens, duration and, if the nodes report GPU power, approximate W and Wh; plus a per-tab summary. Attach image/audio if it is multimodal |
 | **Connect** | URL, key and snippets for front-ends; tool test (see [Connect](#connecting-front-ends-and-tools)) |
 | **Logs** | What happened, where and why: events with level, model and node, filters and search, last failure with its cause (see [Logs](#logs)) |
 | **System** | Backup and restore (see [Backup](#backup-and-recovery)) |
