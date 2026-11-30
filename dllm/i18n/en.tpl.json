@@ -95,6 +95,7 @@
  "prioridad de {0}: número entero entre 0 y 10": "priority of {0}: integer between 0 and 10",
  "prompt {0} tok{1}": "prompt {0} tok{1}",
  "proxy RPC: conexión de {0} rechazada ({1})": "RPC proxy: connection from {0} rejected ({1})",
+ "razonamiento ≈ {0} tok": "reasoning ≈ {0} tok",
  "recarga: {0} peticiones seguían en curso tras {1} s y se cortan": "reload: {0} requests were still running after {1} s and are cut off",
  "reclamando {0} ({1}): código de verificación {2}": "claiming {0} ({1}): verification code {2}",
  "red {0} Mbps < mínimo {1} Mbps (en Nodos puedes usarlo igualmente, modo forzado)": "network {0} Mbps < minimum {1} Mbps (in Nodes you can use it anyway, forced mode)",
