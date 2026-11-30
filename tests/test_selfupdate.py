@@ -86,9 +86,13 @@ class SelfUpdateUnit(unittest.TestCase):
         sha = hashlib.sha256(self.new).hexdigest()
         selfupdate.install(self.new, sha, "9.9.9", self.home, "1.0.0", pyz=self.pyz)
         with mock.patch.object(selfupdate, "restart") as rs, mock.patch.object(selfupdate, "HEALTHY_S", 3600):
-            for _ in range(selfupdate.MAX_ATTEMPTS):
+            for _ in range(selfupdate.MAX_ATTEMPTS):  # cada arranque es un proceso nuevo
+                selfupdate._GUARDED.clear()
                 selfupdate.startup_guard(self.home, log=lambda *a: None)
             self.assertEqual(self.pyz.read_bytes(), self.new)   # aún dentro de los intentos
+            selfupdate.startup_guard(self.home, log=lambda *a: None)
+            self.assertEqual(self.pyz.read_bytes(), self.new)   # mismo proceso: no cuenta dos veces
+            selfupdate._GUARDED.clear()
             selfupdate.startup_guard(self.home, log=lambda *a: None)
             self.assertEqual(self.pyz.read_bytes(), b"#!vieja")  # demasiados reinicios: versión anterior
             rs.assert_called_once()

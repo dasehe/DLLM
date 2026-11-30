@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.24.1] - 2026-11-30
+
+### Corregido
+- Test de la vuelta atrás automática adaptado a que la comprobación al arrancar cuenta una sola vez por proceso (la
+  0.24.0 se subió con ese test en rojo).
+
 ## [0.24.0] - 2026-11-30
 
 ### Añadido
