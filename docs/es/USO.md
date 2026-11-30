@@ -156,6 +156,18 @@ Interruptor **Modo avanzado** (cabecera): sin él se ve lo esencial; con él, to
 | **Usar igualmente** | Un nodo por debajo del mínimo (800 Mbps, `--min-mbps`) no entra en los repartos. Este modo lo permite **tras confirmar**; el plan avisa de que es modo forzado. «Dejar de forzar» lo revierte. Para pruebas |
 | **Eliminar** | Quita el nodo de la lista (no lo desinstala). No se puede si un modelo lo usa. Si sigue vivo y anunciándose, se ignora 10 min. Los nodos fijados con `--node` reaparecen al reiniciar el orquestador |
 
+### Actualizar DLLM desde el panel
+
+*Sistema* → **Actualizar DLLM** comprueba el repositorio de GitHub (al abrir el panel, un administrador ve además un botón
+**⬆ X.Y.Z** en la cabecera si hay versión nueva). Canales: **Versiones publicadas** (recomendado: descarga el paquete de la
+última versión y comprueba el sha256 de `dllm.pyz` con su `SHA256SUMS`) o **Rama main** (construye aquí el código más
+reciente, para probar antes de publicar; para la rama no hay sha256 publicado). **⬆ Actualizar ahora** prueba el paquete
+nuevo (`--version`), guarda el anterior (`dllm.pyz.bak`), para los modelos y reinicia DLLM; si la versión nueva no aguanta
+en marcha, vuelve sola a la anterior. Con *Actualizar también los nodos después*, al volver a arrancar envía la versión
+nueva a los nodos (ver abajo). El panel se recarga solo cuando vuelve. Solo en instalaciones con `dllm.pyz` y con acceso
+a Internet desde el orquestador. API: `GET /api/update/check?channel=release|main`, `POST /api/update/apply {channel,
+nodes}`, `GET /api/update/status` (permiso `system`).
+
 ### Actualizar DLLM en los nodos
 
 Cuando un nodo tiene otra versión de DLLM que el orquestador, su tarjeta lo dice con un botón **Actualizar DLLM**, y

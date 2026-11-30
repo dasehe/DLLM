@@ -278,7 +278,9 @@ On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo l
 
 ## Updating
 
-Get the new package (or run the one-command installer again) and run the wizard **on the orchestrator**. When DLLM is
+Easiest: in the panel, *System* → **Update DLLM** (checks GitHub, verifies, restarts and can update the nodes too; see
+[USAGE](USAGE.md#updating-dllm-from-the-panel)). Or get the new package (or run the one-command installer again) and
+run the wizard **on the orchestrator**. When DLLM is
 already installed, the wizard says so with its **version**, role, name and folder, and offers:
 
 1. **Update** to the new version **keeping the whole configuration** (recommended; *Repair* if it is the same version):
