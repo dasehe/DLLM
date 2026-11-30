@@ -60,7 +60,10 @@ class Ledger:
         """budget_bytes: RAM que el nodo presta (aporte o RAM total); live_free: RAM libre medida ahora (opcional)."""
         free = int(budget_bytes) - self.reserved(node_id, "ram", exclude) - self.ram_margin
         if live_free is not None:
-            free = min(free, int(live_free) - self.ram_margin)
+            # la RAM libre medida ya descuenta lo que ocupan los slots que se excluyen (p. ej. el que se va a
+            # recargar o sustituir): se les devuelve, o un modelo no «cabría» en su propio sitio
+            back = self.reserved(node_id, "ram") - self.reserved(node_id, "ram", exclude) if exclude is not None else 0
+            free = min(free, int(live_free) + back - self.ram_margin)
         return max(0, free)
 
     # compatibilidad con la 1.ª versión del libro (solo VRAM)
