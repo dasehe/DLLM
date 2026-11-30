@@ -103,6 +103,10 @@ class Agent:
                     self.gpu_warning = (f"Hay una GPU ({seen[0]['name']}) pero este llama.cpp no la usa (solo ve CPU): "
                                         "el nodo presta CPU y RAM. Actualiza llama.cpp con CUDA/Vulkan "
                                         "(Sistema → Actualizar llama.cpp) o instala el driver; se vuelve a comprobar solo cada minuto.")
+                    bk = getattr(self, "llama_backend", None)
+                    if bk in ("cuda", "vulkan", "rocm", "sycl"):  # el motivo concreto (p. ej. falta el runtime de CUDA)
+                        from . import installer
+                        self.gpu_warning += " " + installer.gpu_backend_problem(os.path.dirname(self.rpc_bin), bk) + "."
                     log("aviso: " + self.gpu_warning)
             if dev:
                 log(f"dispositivo: {dev['name']} · {dev['desc']} · {dev['total'] / hw.GiB:.1f} GiB "
@@ -205,6 +209,8 @@ class Agent:
                 self.update.update(progress=pct, detail=msg)
 
             log(f"actualizando llama.cpp a {tag} ({backend}) por orden del orquestador")
+            old = (getattr(self, "rpc_bin", None), getattr(self, "build", None), self.a.bin_dir, self.llama_backend,
+                   getattr(self.a, "device", None), self.a.backend, getattr(self, "device", None))
             res = installer.install_llama(config.llama_dir({"install_dir": self.a.install_dir}), tag, backend, info, progress, need=("rpc-server",))
             old_dev = getattr(self.a, "device", None)
             with self.lock:
@@ -218,6 +224,16 @@ class Agent:
                 if want and self.a.backend == "cpu" and backend != "cpu":
                     self.a.backend = "auto"
             self.detect_devices()
+            if want and want != "cpu" and getattr(self, "device", None) is None and old[0] and old[6] is not None:
+                # el llama.cpp nuevo no ve la GPU que el anterior sí veía (p. ej. CUDA sin su runtime en Linux): no se
+                # deja el nodo peor; se vuelve al anterior y se explica el motivo
+                why = installer.gpu_backend_problem(res["bin_dir"], want)
+                with self.lock:
+                    self._kill_all()
+                    (self.rpc_bin, self.build, self.a.bin_dir, self.llama_backend, self.a.device,
+                     self.a.backend) = old[:6]
+                self.detect_devices()
+                raise installer.InstallError(f"{why}. Se mantiene {old[3] or 'el anterior'}")
             self.multi_device = devices.rpc_multi_device(self.rpc_bin)
             if self.config_file:
                 cfg = config.load()

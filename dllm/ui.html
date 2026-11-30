@@ -709,11 +709,17 @@ async function rollDllm(id){if(!confirm('¿Volver a la versión anterior de DLLM
 function llamaBox(n){const bks=n.llama_backends||[],u=n.update||{};
   $('ne_llama').classList.toggle('hide',!bks.length);
   $('ne_llcur').textContent=`· ${n.llama_backend||'?'} · ${n.rpc_build||'?'}`+(u.state==='descargando'?` · instalando ${u.backend||''} ${u.progress||0} %`:u.state==='error'?` · error: ${u.error||''}`:'');
+  const m=$('ne_msg3'),w=m.dataset.want;
+  if(w){if(u.state==='descargando')m.dataset.seen='1';
+    const fin=m.dataset.seen||Date.now()-(+m.dataset.t||0)>20000;
+    if(fin&&u.state==='error'){m.className='err';m.textContent=L('No se pudo cambiar: ')+L(u.error||'');delete m.dataset.want}
+    else if(fin&&u.state==='completada'&&n.llama_backend===w){m.className=n.gpu_warning?'warn':'ok';
+      m.textContent=L('Listo: llama.cpp con ')+w+' · '+(n.device_desc?L('dispositivo: ')+n.device_desc:L('solo CPU'));delete m.dataset.want}}
   if(document.activeElement!==$('ne_llbk')&&$('ne_llbk').dataset.k!==bks.join()+n.llama_backend){$('ne_llbk').dataset.k=bks.join()+n.llama_backend;
     $('ne_llbk').innerHTML=bks.map(b=>`<option value="${esc(b)}" ${b===n.llama_backend?'selected':''}>${esc(b)}${b===n.llama_backend_suggested?' ★':''}${b===n.llama_backend?' ✓':''}</option>`).join('')}}
 async function setBackend(){const b=$('ne_llbk').value,m=$('ne_msg3');if(!editing||!b)return;
   if(!confirm(`¿Instalar llama.cpp con ${b} en este nodo? Se reinicia su rpc-server.`))return;
-  try{await api('POST','/api/nodes/backend',{node:editing,backend:b});m.className='ok';m.textContent='Instalando… sigue el progreso aquí o en Registros.';refresh()}catch(e){m.className='err';m.textContent=e.message}}
+  try{await api('POST','/api/nodes/backend',{node:editing,backend:b});m.className='ok';m.textContent='Instalando… sigue el progreso aquí o en Registros.';m.dataset.want=b;m.dataset.t=Date.now();delete m.dataset.seen;refresh()}catch(e){m.className='err';m.textContent=e.message}}
 function closeNode(){editing=null;$('nedit').classList.add('hide')}
 async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing,enabled:true,direct_local:true,layers:null,bw_gbps:null,priority:null,use_ram:true,ram_gb:null,dllm_update:true}:{node:editing,enabled:$('ne_enabled').checked,direct_local:$('ne_direct').checked,layers:$('ne_layers').value||null,bw_gbps:$('ne_bw').value||null,priority:$('ne_prio').value===''?null:+$('ne_prio').value,use_ram:$('ne_useram').checked,ram_gb:$('ne_ramgb').value||null,dllm_update:$('ne_dllmupd').checked};
   try{const r=await api('POST','/api/node/settings',b);$('ne_msg1').className='ok';$('ne_msg1').textContent='Guardado'+(r.in_use?' · se aplica al recargar el modelo':'');if(reset){$('ne_enabled').checked=true;$('ne_direct').checked=true;$('ne_layers').value='';$('ne_bw').value='';$('ne_prio').value='';$('ne_useram').checked=true;$('ne_ramgb').value=''}refresh()}
