@@ -1111,7 +1111,7 @@ class Cluster:
             c = self.slots[k]
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
-                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"),
+                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "plan": c.plan if c.state != IDLE else None,
                         "active_requests": c.inflight, "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),
                         "reserved": dict(self.ledger.res.get(k, {})),

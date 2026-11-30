@@ -58,7 +58,8 @@ From top to bottom:
    agent detects it); with an older one the node lends only its GPU. On the orchestrator's own computer it runs directly
    with `-ngl` (GPU layers) and the rest in its RAM, without RPC. Per node it can be disabled (*Use its RAM too*) or
    capped (*Maximum RAM for models*). **Simulate** loads nothing: it
-   computes the split and draws in orange in *Resources* what the model would add.
+   computes the split and draws in orange in *Resources* what the model would add. Without a simulation, the split shown
+   is that of the model selected in the list if it is loaded (in any slot); otherwise nothing is shown.
    **Templates**: *💾 Save as template* stores this way of loading (model, context, target, pinned and *Where to run*
    with its sliders and priorities) under a name; *▶ Deploy* repeats it with one click and *Fill in the form* loads it
    into the form to tweak it. Terminal: `dllm template list|apply NAME|delete NAME`. API: `GET /api/templates`,
