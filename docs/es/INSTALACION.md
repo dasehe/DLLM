@@ -59,7 +59,8 @@ irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 | iex
 Los dos instalan Python 3 si falta (gestor de paquetes de la distribución / `brew` / `winget`), descargan el código de la
 rama `main` como archivo comprimido (no hace falta git) en `~/dllm-src` (`%USERPROFILE%\dllm-src` en Windows), construyen el
 paquete y abren el asistente. En Linux por SSH se usa el asistente de texto (`--tui`). Variables: `DLLM_SRC` (carpeta),
-`DLLM_REF` (rama o etiqueta, p. ej. `v0.8.0`), `DLLM_LANG` (`en`/`es`), `GH_TOKEN` (solo si el repositorio fuese privado; se
+`DLLM_REF` (rama o etiqueta, p. ej. `v0.8.0`), `DLLM_LANG` (`en`/`es`; si no se indica, el asistente **pregunta primero
+el idioma**, inglés por defecto), `GH_TOKEN` (solo si el repositorio fuese privado; se
 envía en una cabecera y no se guarda). Para actualizar, vuelve a ejecutar la misma orden. `scripts/instalar-ubuntu.sh` sigue
 funcionando y redirige a `install.sh`.
 
@@ -275,10 +276,22 @@ En Windows `~` es `%USERPROFILE%`. Para que en Linux arranque sin iniciar sesió
 
 ## Actualizar
 
-Descarga el paquete nuevo y vuelve a ejecutar el asistente **en el orquestador**. Conserva su secreto, así que los
-nodos no necesitan un código nuevo. Si cambia la versión de llama.cpp, **los nodos se actualizan solos**: el
-orquestador les pide instalar la misma (paquete oficial, sha256 verificado). Para actualizar también el programa DLLM
-de un nodo, vuelve a ejecutar el asistente en él.
+Descarga el paquete nuevo (o vuelve a ejecutar el instalador de una orden) y ejecuta el asistente **en el
+orquestador**. Si DLLM ya está instalado, el asistente lo dice con su **versión**, rol, nombre y carpeta, y ofrece:
+
+1. **Actualizar** a la versión nueva **conservando toda la configuración** (recomendado; *Reparar* si es la misma
+   versión): para DLLM, sustituye el programa, rehace el arranque automático con los mismos datos y lo vuelve a arrancar.
+2. **Reconfigurar**: volver a responder las preguntas (se conservan secreto, usuarios, modelos y llama.cpp).
+3. **Reinstalar de cero** (avanzado): guarda una copia sin cifrar (permisos 600) en tu carpeta personal y borra la
+   configuración, usuarios, claves y el secreto del clúster (los nodos tendrán que volver a unirse); opcionalmente
+   también los modelos.
+4. **Desinstalar**.
+
+El orquestador conserva su secreto, así que los nodos no necesitan un código nuevo. Si cambia la versión de llama.cpp,
+**los nodos se actualizan solos**: el orquestador les pide instalar la misma (paquete oficial, sha256 verificado). Los
+nodos con DLLM ≥ 0.19 se actualizan desde el panel (**Actualizar DLLM**, ver [USO](USO.md#actualizar-dllm-en-los-nodos));
+los anteriores hay que actualizarlos una vez con el asistente en ellos (la opción 1 conserva su configuración y su
+clúster).
 
 ## Restaurar desde una copia (recuperación ante desastres)
 

@@ -113,7 +113,7 @@ def tr(text, to=None, _depth=0):
             return text.replace(t, _fill(m, dst, order, _depth))
     if not _KEYS:
         _KEYS.extend(sorted((k for k in d if len(k) >= 5 and " " in k.strip()), key=len, reverse=True))
-        _RES.extend((re.compile(p), r.replace("$1", r"\1").replace("$2", r"\2")) for p, r in patterns("en"))
+        _RES.extend((re.compile(p), re.sub(r"\$(\d)", r"\\\1", r)) for p, r in patterns("en"))
     out = c if "\n" in t else t
     base = out
     for k in _KEYS:
@@ -131,20 +131,24 @@ class _TrStream:
         self._raw = raw
 
     def write(self, s):
-        if s and s.strip() and not s.lstrip().startswith(("{", "[")) and "DLLM1-" not in s:
-            s = tr(s)
+        # línea a línea: un texto con varias líneas (un menú) no se junta en una sola al traducirlo; y según el
+        # idioma de cada momento (el asistente lo pregunta al empezar)
+        if s and s.strip() and lang() == "en" and not s.lstrip().startswith(("{", "[")) and "DLLM1-" not in s:
+            s = "".join(tr(x) if x.strip() else x for x in s.splitlines(True))
         return self._raw.write(s)
 
     def __getattr__(self, name):
         return getattr(self._raw, name)
 
 
-def install_terminal():
-    if lang() == "en" and not isinstance(sys.stdout, _TrStream):
+def install_terminal(always=False):
+    """Traduce la terminal al inglés. `always`: envolver aunque ahora sea español (el idioma se elige después)."""
+    if (always or lang() == "en") and not isinstance(sys.stdout, _TrStream):
         import argparse  # la ayuda se parte en líneas: se traduce antes de maquetarla
         gh, ft = argparse.HelpFormatter._get_help_string, argparse.HelpFormatter._format_text
-        argparse.HelpFormatter._get_help_string = lambda self, a: tr(gh(self, a))
-        argparse.HelpFormatter._format_text = lambda self, t: ft(self, tr(t))
+        en = lambda t: tr(t) if lang() == "en" else t
+        argparse.HelpFormatter._get_help_string = lambda self, a: en(gh(self, a))
+        argparse.HelpFormatter._format_text = lambda self, t: ft(self, en(t))
         if sys.stdout is not None:
             sys.stdout = _TrStream(sys.stdout)
         if sys.stderr is not None:
