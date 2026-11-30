@@ -42,6 +42,46 @@ class AgentBackend(unittest.TestCase):
         self.assertEqual(il.call_args[0][2], "cuda")
         self.assertEqual((ag.llama_backend, ag.a.device, ag.update["state"]), ("cuda", None, "completada"))
 
+    def test_si_el_nuevo_no_ve_la_gpu_vuelve_al_anterior(self):
+        """Regresión: CUDA en Linux sin su runtime → rpc-server solo ve la CPU. No se deja el nodo peor."""
+        ag = fake_agent()
+        ag.rpc_bin, ag.build, ag.device = "/old/rpc-server", "100 (old)", {"name": "Vulkan0"}
+        res = {"bin_dir": "/new", "tag": "b100", "build": "100 (abc)"}
+        seen = []
+
+        def detect():  # el nuevo (cuda) no ve la GPU; el anterior (vulkan) sí
+            seen.append(ag.rpc_bin)
+            ag.device = {"name": "Vulkan0"} if ag.rpc_bin == "/old/rpc-server" else None
+        with mock.patch.object(installer, "install_llama", return_value=res), \
+                mock.patch.object(installer, "platform_info", return_value={}), \
+                mock.patch.object(installer, "gpu_backend_problem", return_value="faltan libcudart.so.12") as gp, \
+                mock.patch.object(agent.hw, "find_bin", return_value="/new/rpc-server"), \
+                mock.patch.object(ag, "detect_devices", side_effect=detect), mock.patch.object(ag, "_kill_all"):
+            ag._install_worker("b100", "cuda")
+        self.assertEqual(gp.call_args[0], ("/new", "cuda"))
+        self.assertEqual(seen, ["/new/rpc-server", "/old/rpc-server"])
+        self.assertEqual((ag.rpc_bin, ag.llama_backend, ag.a.device, ag.a.bin_dir), ("/old/rpc-server", "vulkan", "Vulkan0", "/old"))
+        self.assertEqual(ag.update["state"], "error")
+        self.assertIn("libcudart.so.12", ag.update["error"])
+        self.assertIn("vulkan", ag.update["error"])
+
+
+class GpuBackendProblem(unittest.TestCase):
+    def test_lista_las_bibliotecas_que_faltan(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn("no incluye", installer.gpu_backend_problem(d, "cuda"))
+            open(os.path.join(d, "libggml-cuda.so"), "w").close()
+            ldd = SimpleNamespace(stdout="\tlibcudart.so.12 => not found\n\tlibcublas.so.12 => not found\n"
+                                         "\tlibc.so.6 => /lib/libc.so.6 (0x1)\n")
+            with mock.patch.object(installer.os, "name", "posix"), \
+                    mock.patch.object(installer.shutil, "which", return_value="/usr/bin/ldd"), \
+                    mock.patch.object(installer.subprocess, "run", return_value=ldd):
+                why = installer.gpu_backend_problem(d, "cuda")
+        self.assertIn("libcudart.so.12, libcublas.so.12", why)
+        self.assertNotIn("libc.so.6", why)
+        self.assertIn("CUDA 12", why)
+
 
 class OrchestratorBackend(unittest.TestCase):
     def cluster(self, used=False):

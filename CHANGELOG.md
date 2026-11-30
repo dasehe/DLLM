@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.26.1] - 2026-11-30
+
+### Corregido
+- Cambiar a CUDA en Linux dejaba el nodo solo con CPU cuando faltaba el runtime de CUDA (llama.cpp omite sin avisar el
+  backend si le falta una biblioteca). Ahora, si el backend nuevo no ve la GPU que sí veía el anterior, el nodo vuelve al
+  anterior y explica el motivo (las bibliotecas que faltan, según `ldd`). El aviso «hay una GPU pero este llama.cpp no la
+  usa» también indica el motivo.
+- El mensaje «Instalando…» al cambiar de backend no desaparecía nunca: ahora muestra el resultado (dispositivo detectado o
+  error).
+
 ## [0.26.0] - 2026-11-30
 
 ### Añadido

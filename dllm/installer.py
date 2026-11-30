@@ -405,6 +405,35 @@ def tag_from_build(build):
     return f"b{m.group(1)}" if m else None
 
 
+_BACKEND_LIB = {"cuda": "cuda", "vulkan": "vulkan", "rocm": "hip", "sycl": "sycl"}
+_CUDA_HINT = ("instala el runtime de CUDA 12 (p. ej. «sudo apt install nvidia-cuda-toolkit» o el paquete "
+              "cuda-libraries-12-x del repositorio de NVIDIA) y vuelve a intentarlo")
+
+
+def gpu_backend_problem(bin_dir, backend):
+    """Motivo (texto) por el que el llama.cpp de `bin_dir` con `backend` no ve la GPU. En Linux los backends son
+    bibliotecas que llama.cpp carga al arrancar y, si les falta una dependencia, las omite sin avisar: aquí se
+    pregunta a `ldd` qué falta."""
+    lib = _BACKEND_LIB.get(backend, backend)
+    files = sorted(Path(bin_dir).glob(f"*ggml-{lib}*")) if bin_dir else []
+    if not files:
+        return f"el paquete de llama.cpp no incluye el backend {backend}"
+    if os.name != "nt" and shutil.which("ldd"):
+        missing = []
+        for f in files:
+            try:
+                out = subprocess.run(["ldd", str(f)], capture_output=True, text=True, timeout=20).stdout
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            missing += [m for m in re.findall(r"^\s*(\S+)\s+=>\s+not found", out, re.M) if m not in missing]
+        if missing:
+            hint = _CUDA_HINT if backend == "cuda" else "instala el driver o el runtime de esa tecnología"
+            return f"llama.cpp con {backend} no ve la GPU: faltan bibliotecas ({', '.join(missing[:6])}); {hint}"
+    if backend == "cuda":
+        return "llama.cpp con cuda no detecta la GPU: revisa el driver de NVIDIA (nvidia-smi) y el runtime de CUDA 12"
+    return f"llama.cpp con {backend} no detecta la GPU: revisa el driver"
+
+
 def verify_bins(bin_dir, need):
     """Comprueba que los ejecutables existen y arrancan; devuelve la build de llama-server o rpc-server."""
     bid = None
