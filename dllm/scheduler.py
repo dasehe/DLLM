@@ -32,6 +32,19 @@ TIER1_MBPS = 2000.0
 TIER1_RTT_MS = 1.0
 TIER3_RTT_MS = 10.0
 TIER_NAMES = {0: "local", 1: "LAN rápida", 2: "LAN", 3: "Wi-Fi/VPN/WAN"}
+TIER_DEFAULTS = {"t1_mbps": TIER1_MBPS, "t1_rtt_ms": TIER1_RTT_MS, "t3_rtt_ms": TIER3_RTT_MS}
+
+
+def set_tiers(t1_mbps=None, t1_rtt_ms=None, t3_rtt_ms=None):
+    """Umbrales de la clasificación de red elegidos por el administrador (None = el valor por defecto)."""
+    global TIER1_MBPS, TIER1_RTT_MS, TIER3_RTT_MS
+    TIER1_MBPS = float(t1_mbps) if t1_mbps is not None else TIER_DEFAULTS["t1_mbps"]
+    TIER1_RTT_MS = float(t1_rtt_ms) if t1_rtt_ms is not None else TIER_DEFAULTS["t1_rtt_ms"]
+    TIER3_RTT_MS = float(t3_rtt_ms) if t3_rtt_ms is not None else TIER_DEFAULTS["t3_rtt_ms"]
+
+
+def tiers():
+    return {"t1_mbps": TIER1_MBPS, "t1_rtt_ms": TIER1_RTT_MS, "t3_rtt_ms": TIER3_RTT_MS}
 IO_RAM = 256 << 20        # RAM de buffers de E/S que reserva un slot en un nodo con GPU
 MAX_SUBSET_NODES = 12      # búsqueda exhaustiva de subconjuntos hasta este número de nodos (2^12)
 

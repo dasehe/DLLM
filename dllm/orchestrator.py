@@ -431,6 +431,15 @@ class Cluster:
     def _cluster_file(self):
         return config.home() / "cluster_opts.json"  # (cluster.json es el del secreto: no se mezcla)
 
+    def _save_cluster_opts(self, cur):
+        p = self._cluster_file()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(cur, f)
+        os.replace(tmp, p)
+
     def cluster_opts(self):
         try:
             d = json.loads(self._cluster_file().read_text())
@@ -444,13 +453,7 @@ class Cluster:
             if not isinstance(req["auto_rebalance"], bool):
                 raise ValueError("'auto_rebalance' debe ser true o false")
             cur["auto_rebalance"] = req["auto_rebalance"]
-        p = self._cluster_file()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".tmp")
-        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(cur, f)
-        os.replace(tmp, p)
+        self._save_cluster_opts(cur)
         self.event("redistribución automática activada" if cur.get("auto_rebalance") else
                    "redistribución automática desactivada", kind="load")
         return cur
@@ -510,6 +513,50 @@ class Cluster:
                        f"añadir {a['node']} ({dev}, toda la que aporta)")
         return ", ".join(out)
 
+    MIN_MBPS_DEFAULT = None  # el de la configuración/arranque (--min-mbps), para «valores por defecto»
+
+    def tiers_view(self):
+        d = dict(scheduler.TIER_DEFAULTS, min_mbps=self.MIN_MBPS_DEFAULT if self.MIN_MBPS_DEFAULT is not None
+                 else self.cfg.min_mbps)
+        return {**scheduler.tiers(), "min_mbps": self.cfg.min_mbps, "defaults": d}
+
+    def apply_tiers(self, t):
+        """Aplica los umbrales guardados (al arrancar o al cambiarlos) y reclasifica las medidas ya hechas."""
+        if Cluster.MIN_MBPS_DEFAULT is None:
+            Cluster.MIN_MBPS_DEFAULT = self.cfg.min_mbps
+        t = t or {}
+        scheduler.set_tiers(t.get("t1_mbps"), t.get("t1_rtt_ms"), t.get("t3_rtt_ms"))
+        self.cfg.min_mbps = float(t["min_mbps"]) if t.get("min_mbps") is not None else Cluster.MIN_MBPS_DEFAULT
+        for n in self.reg.all():
+            if isinstance(n.net, dict):
+                n.net["tier"] = scheduler.classify(n.net.get("local"), n.net.get("rtt_ms"), n.net.get("mbps"))
+
+    def set_tiers(self, req):
+        """Tabla de clasificación de red (T0–T3) y velocidad mínima, editable por el administrador."""
+        cur = self.cluster_opts()
+        if req.get("reset"):
+            cur.pop("tiers", None)
+        else:
+            t = {}
+            lim = {"t1_mbps": (10, 1e6), "t1_rtt_ms": (0.01, 1000), "t3_rtt_ms": (0.1, 10000), "min_mbps": (0, 1e6)}
+            for k, (lo, hi) in lim.items():
+                v = req.get(k)
+                if v is None or v == "":
+                    continue
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+                    raise ValueError(f"{k}: número entre {lo:g} y {hi:g}")
+                t[k] = float(v)
+            t1r = t.get("t1_rtt_ms", scheduler.TIER_DEFAULTS["t1_rtt_ms"])
+            t3r = t.get("t3_rtt_ms", scheduler.TIER_DEFAULTS["t3_rtt_ms"])
+            if t3r <= t1r:
+                raise ValueError("el RTT de T3 debe ser mayor que el de T1")
+            cur["tiers"] = t
+        self._save_cluster_opts(cur)
+        self.apply_tiers(cur.get("tiers"))
+        self.event("clasificación de red restablecida a los valores por defecto" if req.get("reset") else
+                   "clasificación de red cambiada", kind="node")
+        return self.tiers_view()
+
     REBALANCE_GAIN = 1.15     # al menos un 15 % más rápido (estimado)
     REBALANCE_COOLDOWN = 600  # no se redistribuye el mismo modelo más de una vez cada 10 min
 
@@ -566,6 +613,43 @@ class Cluster:
 
     def node_settings(self, name):
         return self.all_node_settings().get(name, {})
+
+    def rename_node(self, node, name):
+        """Cambia el nombre (identificador) de un nodo desde el panel: se lo pide a su agente, que lo guarda en su
+        configuración, y aquí se trasladan sus ajustes, las plantillas y los repartos que lo nombran."""
+        n = self.reg.get(node or "")
+        if not n or not self.reg.is_up(n):
+            raise ValueError("nodo desconocido o sin conexión")
+        name = str(name or "").strip()
+        if not re.fullmatch(r"[\w.\-]{1,40}", name):
+            raise ValueError("nombre no válido: hasta 40 letras, números, «.», «_» o «-»")
+        old = n.name
+        if name == old:
+            return {"ok": True, "name": name}
+        if name == HOST or any(o.name == name for o in self.reg.all() if o is not n):
+            raise ValueError(f"ya hay un nodo llamado {name}")
+        try:
+            call_agent(self.reg.secret, n, "POST", "/name", {"name": name}, timeout=15)
+        except AgentError as e:
+            if "404" in str(e):
+                raise ValueError(f"{old}: su versión de DLLM no permite cambiar el nombre desde aquí; actualízalo")
+            raise ValueError(f"{old}: {e}")
+        n.info["name"] = name
+        allns = self.all_node_settings()
+        if old in allns:
+            allns[name] = allns.pop(old)
+            self._node_file().write_text(json.dumps(allns, indent=2, ensure_ascii=False))
+        ren = lambda tg: [dict(t, node=name) if isinstance(t, dict) and t.get("node") == old else t for t in tg or []]
+        for c in list(self.slots.values()):
+            if c.targets:
+                c.targets = ren(c.targets)
+        if getattr(self, "templates", None):
+            with self.templates.lock:
+                for t in self.templates.data.values():
+                    t["targets"] = ren(t.get("targets"))
+                self.templates._save()
+        self.event(f"nodo {old} renombrado a {name}", node=name, kind="node")
+        return {"ok": True, "name": name, "old": old}
 
     def set_node_settings(self, req):
         n = self.reg.get(req.get("node") or "")
@@ -2307,6 +2391,7 @@ class Cluster:
                           "ceiling": i.get("ceiling")})
         nu = self.nodes_upd
         return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance"))},
+                "tiers": self.tiers_view(),
                 "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
                 "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
@@ -2388,7 +2473,7 @@ _PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
     ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
-    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
+    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
@@ -2862,6 +2947,8 @@ def make_handler(cfg, cl):
                     return self._send(200, {"ok": True})
                 if path == "/api/models/settings" and self.command == "POST":
                     return self._send(200, {"settings": mm.set_settings(req.get("model"), req.get("settings") or {})})
+                if path == "/api/node/rename" and self.command == "POST":
+                    return self._send(200, cl.rename_node(req.get("node"), req.get("name")))
                 if path == "/api/node/settings" and self.command == "POST":
                     return self._send(200, cl.set_node_settings(req))
                 if path == "/api/telemetry":
@@ -2924,6 +3011,8 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.set_node_limits(req))
                 if path == "/api/redistribute" and self.command == "POST":
                     return self._send(202, cl.reload_slot(req.get("slot") or 0, targets=req.get("targets") or []))
+                if path == "/api/cluster/tiers" and self.command == "POST":
+                    return self._send(200, cl.set_tiers(req))
                 if path == "/api/cluster/settings" and self.command == "POST":
                     return self._send(200, cl.set_cluster_opts(req))
                 if path == "/api/reload" and self.command == "POST":
@@ -3064,6 +3153,7 @@ def run(cfg):
         event=lambda m, lv: cl.event(m, level=lv, kind="backup"), host=host)
     threading.Thread(target=cl.bsched.loop, daemon=True).start()
     cl.updater = updater.Updater(before_restart=cl.shutdown)
+    cl.apply_tiers(cl.cluster_opts().get("tiers"))  # umbrales de red elegidos en el panel
     if updater.pending_node_update(config.home()):  # se pidió actualizar también los nodos tras reiniciar
         cl.nodes_upd = {"to": __version__, "t0": time.time(), "sent": {}}  # visible en el panel desde el primer momento
         threading.Thread(target=cl.update_nodes_after_restart, daemon=True).start()

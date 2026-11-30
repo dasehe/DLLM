@@ -328,6 +328,54 @@ class NodesAdminE2E(unittest.TestCase):
         self.api("POST", "/api/unload", {})
         self.wait(lambda: self.api("GET", "/api/state")[1]["state"] == "IDLE", 30, "descargado")
 
+    def test_6_rename_node(self):
+        """Cambiar el nombre del nodo desde el panel: lo cambia su agente y se trasladan sus ajustes y plantillas."""
+        nid = self.names()["vis"]["id"]
+        self.api("POST", "/api/node/settings", {"node": nid, "priority": 3})
+        self.api("POST", "/api/templates/save", {"name": "tv", "model": "small.gguf", "slot": "new",
+                                                  "targets": [{"node": "vis", "device": "cpu"}]})
+        for bad in ("con espacio", "", "x" * 41, "a/b"):
+            self.assertEqual(self.api("POST", "/api/node/rename", {"node": nid, "name": bad})[0], 400, bad)
+        st, r = self.api("POST", "/api/node/rename", {"node": nid, "name": "visible-1"})
+        self.assertEqual((st, r.get("old")), (200, "vis"), r)
+        self.wait(lambda: "visible-1" in self.names(), 15, "nuevo nombre visible")
+        self.assertEqual(self.names()["visible-1"]["settings"].get("priority"), 3)   # ajustes trasladados
+        tp = self.api("GET", "/api/templates")[1]["templates"]["tv"]
+        self.assertEqual(tp["targets"][0]["node"], "visible-1")
+        time.sleep(2)                                                                # lo mantiene el agente
+        self.assertIn("visible-1", self.names())
+        self.assertEqual(self.api("POST", "/api/node/rename", {"node": nid, "name": "vis"})[0], 200)
+        self.wait(lambda: "vis" in self.names(), 15, "nombre original")
+        self.api("POST", "/api/templates/delete", {"name": "tv"})
+        self.api("POST", "/api/node/settings", {"node": nid, "priority": None})
+
+    def test_7_network_tiers_editable_with_defaults(self):
+        t = self.api("GET", "/api/state")[1]["tiers"]
+        self.assertEqual((t["t1_mbps"], t["t1_rtt_ms"], t["t3_rtt_ms"]), (2000.0, 1.0, 10.0))
+        for bad in ({"t1_mbps": -1}, {"t1_rtt_ms": "x"}, {"t1_rtt_ms": 5, "t3_rtt_ms": 2}, {"min_mbps": True}):
+            self.assertEqual(self.api("POST", "/api/cluster/tiers", bad)[0], 400, bad)
+        st, r = self.api("POST", "/api/cluster/tiers", {"t1_mbps": 500, "t1_rtt_ms": 2, "t3_rtt_ms": 20, "min_mbps": 100})
+        self.assertEqual(st, 200, r)
+        self.assertEqual((r["t1_mbps"], r["t3_rtt_ms"], r["min_mbps"]), (500.0, 20.0, 100.0))
+        self.assertEqual(self.api("GET", "/api/state")[1]["min_mbps"], 100.0)   # lo usa el planificador
+        st, r = self.api("POST", "/api/cluster/tiers", {"reset": True})
+        self.assertEqual((r["t1_mbps"], r["t1_rtt_ms"], r["t3_rtt_ms"]), (2000.0, 1.0, 10.0))
+        self.assertEqual(r["min_mbps"], r["defaults"]["min_mbps"])
+
+
+class TierClassify(unittest.TestCase):
+    def test_umbrales_cambian_la_clasificacion(self):
+        from dllm import scheduler
+        try:
+            self.assertEqual(scheduler.classify(False, 0.5, 1000), 2)
+            scheduler.set_tiers(500, 1, 10)
+            self.assertEqual(scheduler.classify(False, 0.5, 1000), 1)
+            scheduler.set_tiers(t3_rtt_ms=0.4)
+            self.assertEqual(scheduler.classify(False, 0.5, 1000), 3)
+        finally:
+            scheduler.set_tiers()
+        self.assertEqual(scheduler.tiers(), scheduler.TIER_DEFAULTS)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

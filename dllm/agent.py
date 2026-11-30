@@ -248,6 +248,21 @@ class Agent:
             self.update = {"state": "error", "tag": tag, "error": str(e)[:300]}
             log(f"no se pudo actualizar llama.cpp: {e}")
 
+    def set_name(self, name):
+        """Nuevo nombre del nodo (identificador que se ve en el orquestador), pedido desde el panel. Se guarda en la
+        configuración para que se mantenga al reiniciar."""
+        name = str(name or "").strip()
+        if not re.fullmatch(r"[\w.\-]{1,40}", name):
+            raise ValueError("nombre no válido: hasta 40 letras, números, «.», «_» o «-»")
+        old, self.name = self.name, name
+        if self.config_file:
+            cfg = config.load()
+            if cfg:
+                cfg["name"] = name
+                config.save(cfg)
+        log(f"nombre del nodo: {old} → {name}")
+        return {"ok": True, "name": name, "old": old}
+
     # ------------------------------------------------------------ emparejamiento
     def adopt(self, data):
         """El orquestador lo ha reclamado y se ha confirmado aquí: guarda el secreto y pasa a nodo normal."""
@@ -597,6 +612,11 @@ def make_handler(agent):
                     except (ValueError, TypeError, AttributeError) as e:
                         return self._send(400, {"error": str(e)})
                     self._send(200, {"ok": True, "rpc_port": agent.a.rpc_port, "slot": slot})
+                elif p.path == "/name" and self.command == "POST":
+                    try:
+                        self._send(200, agent.set_name(json.loads(body or b"{}").get("name")))
+                    except (ValueError, AttributeError) as e:
+                        self._send(400, {"error": str(e)})
                 elif p.path == "/limits" and self.command == "POST":
                     try:
                         self._send(200, agent.set_limits(json.loads(body or b"{}")))
