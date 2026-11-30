@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.32.0] - 2026-11-30
+
+### Añadido
+- **Cambiar el nombre de un nodo** desde el panel (Nodos → Configurar): lo cambia su agente (se guarda en su
+  configuración) y se trasladan sus ajustes, plantillas y repartos. API `POST /api/node/rename`.
+- **Vista de lista en Nodos** (como en Monitor): una fila desplegable por nodo; se recuerdan la vista y las filas abiertas.
+- **Clasificación de la red (T0–T3) editable** por administradores: umbrales de T1 (Mbps y RTT), de T3 (RTT) y velocidad
+  mínima para usar un nodo, con botón de valores por defecto; reclasifica las medidas ya hechas. API
+  `POST /api/cluster/tiers` (permiso `system`), campo `tiers` en `/api/state`.
+
+### Corregido
+- El recuadro de la medición de red volvía a abrirse con cada refresco tras cerrarlo: ahora se queda cerrado hasta la
+  próxima medición; mientras mide se puede ocultar (sigue en segundo plano).
+
 ## [0.31.0] - 2026-11-30
 
 ### Añadido
