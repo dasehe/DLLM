@@ -91,7 +91,11 @@ seguridad.
 ![Monitor (datos simulados)](../img/monitor.png)
 
 Arriba: estado, **tokens/s** de generación con su gráfica, peticiones en curso (y uso del contexto si llama.cpp lo
-publica) y nodos activos con la VRAM total en uso. Debajo, una tarjeta por nodo con su GPU, actualizada cada 2–3 s:
+publica) y nodos activos con la VRAM total en uso. Debajo, una tarjeta por nodo, actualizada cada 2–3 s, con **los mismos
+bloques en el mismo orden y a la misma altura** en todos los nodos, para compararlos de un vistazo: **GPU** (uso, VRAM),
+**Consumo y temperatura** (consumo, temperatura, ventilador, reloj), **CPU**, **RAM**, **Red (tráfico RPC)** y
+**Modelos**. Si falta un dato se dice por qué en lugar de dejar un hueco: *Sin conexión*, *Sin GPU*, *No está en uso*,
+*Sin datos* (el sistema no lo ofrece, ver la tabla) o *Error*.
 
 | Dato | NVIDIA (Windows/Linux) | AMD en Linux | AMD/Intel en Windows | Apple | Sin GPU |
 |---|---|---|---|---|---|

@@ -93,8 +93,11 @@ It is not included in backups.
 ![Monitor (simulated data)](img/monitor.png)
 
 At the top: state, generation **tokens/s** with its chart, requests in progress (and context usage if llama.cpp
-publishes it) and active nodes with the total VRAM in use. Below, one card per node with its GPU and the models loaded
-on it, updated every 2–3 s:
+publishes it) and active nodes with the total VRAM in use. Below, one card per node, updated every 2–3 s, with the **same blocks in the
+same order and at the same height** in every node, so they can be compared at a glance: **GPU** (usage, VRAM), **Power
+and temperature** (power, temperature, fan, clock), **CPU**, **RAM**, **Network (RPC traffic)** and **Models**. When a
+value is missing it says why instead of leaving a gap: *Offline*, *No GPU*, *Not in use*, *No data* (the system does
+not provide it, see the table) or *Error*.
 
 | Data | NVIDIA (Windows/Linux) | AMD on Linux | AMD/Intel on Windows | Apple | No GPU |
 |---|---|---|---|---|---|

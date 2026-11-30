@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.21.0] - 2026-11-30
+
+### Cambiado
+- **Monitor por bloques**: cada nodo muestra los mismos bloques en el mismo orden y a la misma altura (GPU, Consumo y
+  temperatura, CPU, RAM, Red, Modelos). Si un dato falta se indica el motivo: *Sin conexión*, *Sin GPU*, *No está en
+  uso*, *Sin datos* o *Error*.
+
 ## [0.20.0] - 2026-11-30
 
 ### Añadido
