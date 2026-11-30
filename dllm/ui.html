@@ -35,6 +35,11 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi .v{font-size:26px;font-weight:600;line-height:1.2}.kpi .l{color:var(--mut);font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.mblk{border-top:1px solid var(--bd);padding:6px 0 4px}.mblk .bt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-bottom:2px}
+.mblk .nbody{display:flex;flex-direction:column;justify-content:center;gap:2px;height:100%}.mblk .sub{font-size:12px;margin-top:-2px}
+.nst{display:inline-block;font-size:12px;color:var(--mut);border:1px dashed var(--bd);border-radius:6px;padding:2px 8px}.nst.err{color:var(--bad,#ef4444);border-color:currentColor}
+.b-gpu{height:122px}.b-pow{height:126px}.b-cpu{height:68px}.b-ram{height:68px}.b-net{height:56px}.b-mod{min-height:56px}.b-gpu,.b-pow,.b-cpu,.b-ram,.b-net{overflow:hidden;box-sizing:border-box}.mwarn{min-height:0}
+.ncard.down .mblk{opacity:.7}
 .ncard .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .m{display:grid;grid-template-columns:96px 1fr auto;gap:4px 10px;align-items:center;margin:6px 0;font-size:13px}
 .m .lb{color:var(--mut)}.m .val{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -495,24 +500,42 @@ async function tele(){if(cur!=='mon'||document.hidden)return;try{const t=await a
   $('ncards').innerHTML=t.nodes.map((n,i)=>ncard(n,i)).join('');
   t.nodes.forEach((n,i)=>{const h=n.hist;spark('sg'+i,h.map(x=>x[1]),100);spark('sp'+i,h.map(x=>x[3]),null,'var(--warn)');spark('sr'+i,h.map(x=>x[6]),null,'var(--ok)')});
 }catch(e){}}
-function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===false;
-  const badge=!n.up?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
-  let h=`<div class="card ncard"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.device_desc||(n.backend==='cpu'?'CPU':'—'))}${g&&g.source?` · ${esc(g.source)}`:''}</div></div>${badge}</div>`;
-  if(n.gpu_warning)h+=`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`;
-  if(g){const vp=g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
-    h+=meter('GPU',g.util,fmt(g.util,0,' %'));
-    h+=meter('VRAM',vp,g.vram_used!=null?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:na);
-    h+=`<svg class="spark" id="sg${i}" title="uso de GPU"></svg>`;
-    const pp=g.power!=null&&g.power_limit?100*g.power/g.power_limit:null;
-    h+=meter('Consumo',pp,g.power!=null?`${g.power.toFixed(0)} W${g.power_limit?' / '+g.power_limit.toFixed(0)+' W':''}`:na);
-    h+=`<svg class="spark" id="sp${i}"></svg>`;
-    h+=`<div class="facts"><span>Temp. <b>${fmt(g.temp,0,' °C')}</b></span><span>Ventilador <b>${g.fan!=null?(g.fan>100?g.fan.toFixed(0)+' rpm':g.fan.toFixed(0)+' %'):na}</b></span><span>Reloj <b>${fmt(g.clock_mhz,0,' MHz')}</b></span></div>`}
-  else h+='<div class="mut" style="font-size:12px;margin:4px 0">Presta CPU y RAM (sin GPU).</div>';
+// Monitor: cada nodo con los mismos bloques, en el mismo orden y a la misma altura (GPU, consumo, CPU, RAM, red,
+// modelos). Si un dato falta se dice por qué: sin conexión, sin GPU, no está en uso, sin datos o error.
+const ST={off:'<span class="nst">Sin conexión</span>',nogpu:'<span class="nst">Sin GPU</span>',idle:'<span class="nst">No está en uso</span>',
+  nodata:'<span class="nst" title="El sistema no ofrece este dato">Sin datos</span>',err:m=>`<span class="nst err" title="${esc(m||'')}">Error</span>`};
+const blk=(title,body,cls)=>`<div class="mblk ${cls||''}"><div class="bt">${title}</div>${body}</div>`;
+const val=(x,txt)=>x==null?ST.nodata:txt;
+function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===false,down=!n.up,terr=t.error||(g&&g.error);
+  const badge=down?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
+  let h=`<div class="card ncard ${down?'down':''}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.device_desc||(n.backend==='cpu'?'CPU':'—'))}${g&&g.source?` · ${esc(g.source)}`:''}</div></div>${badge}</div>`;
+  h+=`<div class="mwarn">${n.gpu_warning?`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`:''}</div>`;
+  // GPU: uso y VRAM
+  let b;
+  if(down)b=`<div class="nbody">${ST.off}</div>`;
+  else if(!g&&!n.gpu)b=`<div class="nbody">${ST.nogpu}<div class="mut" style="font-size:12px">Presta CPU y RAM.</div></div>`;
+  else if(!g)b=`<div class="nbody">${terr?ST.err(terr):ST.nodata}</div>`;
+  else{const vp=g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
+    b=meter('Uso',g.util,val(g.util,fmt(g.util,0,' %')))+meter('VRAM',vp,g.vram_used!=null&&g.vram_total?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:ST.nodata)+`<svg class="spark" id="sg${i}" title="uso de GPU"></svg>`}
+  h+=blk('GPU',b,'b-gpu');
+  // consumo y temperatura
+  if(down)b=`<div class="nbody">${ST.off}</div>`;
+  else if(!g)b=`<div class="nbody">${n.gpu?ST.nodata:ST.nogpu}</div>`;
+  else{const pp=g.power!=null&&g.power_limit?100*g.power/g.power_limit:null;
+    b=meter('Consumo',pp,g.power!=null?`${g.power.toFixed(0)} W${g.power_limit?' / '+g.power_limit.toFixed(0)+' W':''}`:ST.nodata)+`<svg class="spark" id="sp${i}"></svg>`+
+      `<div class="facts"><span>Temp. <b>${val(g.temp,fmt(g.temp,0,' °C'))}</b></span><span>Ventilador <b>${g.fan!=null?(g.fan>100?g.fan.toFixed(0)+' rpm':g.fan.toFixed(0)+' %'):ST.nodata}</b></span><span>Reloj <b>${val(g.clock_mhz,fmt(g.clock_mhz,0,' MHz'))}</b></span></div>`}
+  h+=blk('Consumo y temperatura',b,'b-pow');
+  // CPU
+  h+=blk('CPU',down?`<div class="nbody">${ST.off}</div>`:meter('Uso',t.cpu,val(t.cpu,fmt(t.cpu,0,' %')))+`<div class="mut sub">${n.threads??'?'}/${n.cores??'?'} hilos aportados</div>`,'b-cpu');
+  // RAM
   const rp=t.ram_total?100*(t.ram_used||0)/t.ram_total:null;
-  h+=meter('CPU',t.cpu,fmt(t.cpu,0,' %'));h+=meter('RAM',rp,t.ram_total?`${gib(t.ram_used)} / ${gib(t.ram_total)}`:na);
-  h+=`<div class="m"><span class="lb">Tráfico RPC</span><svg class="spark" id="sr${i}" style="height:22px"></svg><span class="val">${mbps((t.rpc_rx_bps||0)+(t.rpc_tx_bps||0))}</span></div>`;
-  h+=`<div style="margin-top:6px">${nodeChips(n)}</div>`;
-  h+=`<div class="facts mut" style="font-size:12px"><span>Aporta ${gib(n.cap_bytes)}</span><span>${n.threads??'?'}/${n.cores??'?'} hilos</span>${(n.settings||{}).layers?`<span>${n.settings.layers} capas fijas</span>`:''}<button class="sec sm" style="margin-left:auto" onclick="show('nod');editNode('${esc(n.id)}')">Configurar</button></div></div>`;
+  h+=blk('RAM',down?`<div class="nbody">${ST.off}</div>`:meter('En uso',rp,t.ram_total?`${gib(t.ram_used)} / ${gib(t.ram_total)}`:ST.nodata)+`<div class="mut sub">Aporta ${gib(n.cap_bytes)}${n.gpu?' de VRAM':''}</div>`,'b-ram');
+  // red (tráfico RPC hacia el orquestador)
+  const tr=(t.rpc_rx_bps||0)+(t.rpc_tx_bps||0);
+  h+=blk('Red (tráfico RPC)',down?`<div class="nbody">${ST.off}</div>`:`<div class="m"><span class="lb">Ahora</span><svg class="spark" id="sr${i}" style="height:22px"></svg><span class="val">${t.rpc_rx_bps==null&&t.rpc_tx_bps==null?ST.nodata:n.used||tr?mbps(tr):ST.idle}</span></div>`,'b-net');
+  // modelos
+  h+=blk('Modelos',`<div>${(n.models||[]).length?nodeChips(n):ST.idle}</div>`,'b-mod');
+  h+=`<div class="facts mut" style="font-size:12px">${(n.settings||{}).layers?`<span>${n.settings.layers} capas fijas</span>`:''}<button class="sec sm" style="margin-left:auto" onclick="show('nod');editNode('${esc(n.id)}')">Configurar</button></div></div>`;
   return h}
 
 /* ---------- nodos ---------- */
