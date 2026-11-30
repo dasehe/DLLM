@@ -52,6 +52,9 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .mbar{display:inline-block;width:60px;height:6px;border-radius:3px;background:var(--bd);overflow:hidden}.mbar i{display:block;height:100%;background:var(--ac)}
 .nrow>.ncard{border:0;border-top:1px solid var(--bd);border-radius:0;margin:0}
 .okbox{border:1px solid var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px}
+.ctabs{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px;border-bottom:1px solid var(--bd)}.ctab{background:transparent;color:var(--mut);border:1px solid var(--bd);border-bottom:0;border-radius:8px 8px 0 0;padding:5px 10px;font-size:13px}
+.ctab.on{background:var(--card);color:var(--fg)}.ctab .x{margin-left:8px;opacity:.6}.ctab .x:hover{opacity:1}.ctab.add{border-style:dashed}
+.mstat{font-size:11px;color:var(--mut);margin:-2px 0 8px 4px}
 .ncard .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .m{display:grid;grid-template-columns:96px 1fr auto;gap:4px 10px;align-items:center;margin:6px 0;font-size:13px}
 .m .lb{color:var(--mut)}.m .val{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -306,8 +309,10 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar"></select></label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
-    <div id="chat" class="chat notr" style="margin-top:10px"><div class="mut">Disponible cuando el estado sea READY. Se aplican los parámetros del modelo.</div></div>
+  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Chat de prueba</h2><div class="row"><label class="mut">Modelo <select id="chat_model" class="notr" style="min-width:220px" title="Con varios modelos cargados, elige con cuál hablar en esta pestaña" onchange="chatModel(this.value)"></select></label><button class="sec sm" onclick="newChat()">Nueva conversación</button></div></div>
+    <div class="ctabs" id="chat_tabs"></div>
+    <div id="chatwrap" style="margin-top:6px"></div>
+    <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
     <div class="row" style="margin-top:10px"><input id="msg" style="flex:1;min-width:200px" placeholder="Escribe un mensaje" onkeydown="if(event.key==='Enter')send()">
       <input type="file" id="att" accept="image/*,audio/wav,audio/mpeg,.wav,.mp3" class="hide" onchange="attName()">
       <button class="sec hide" id="attb" onclick="$('att').click()" title="Adjuntar imagen o audio">📎 Adjuntar</button><button onclick="send()">Enviar</button></div>
@@ -468,7 +473,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const gib=b=>{b=b||0;return b>=2**30||b===0?(b/2**30).toFixed(1)+' GiB':(b/2**20).toFixed(b<10*2**20?1:0)+' MB'};
 const na='<span class="mut" title="No disponible en este sistema">—</span>';
 const colors=['#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#db2777'];
-let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon',hist=[];
+let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
 
 /* ---------- utilidades ---------- */
 // enlace «para otros equipos» (…/#key=…): guarda la clave en este navegador y la quita de la barra de direcciones
@@ -511,6 +516,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   const rd=(s.slots||[]).filter(x=>x.model&&x.state==='READY'),cs=$('chat_model'),key=rd.map(x=>x.model).join('|');
   if(cs.dataset.k!==key){const v=cs.value;cs.innerHTML=rd.length?rd.map(x=>`<option value="${esc(x.model)}">${esc(shortName(x.model))}</option>`).join(''):`<option value="">${esc(L('(ninguno cargado)'))}</option>`;
     if(rd.some(x=>x.model===v))cs.value=v;cs.dataset.k=key}
+  if(!CH.length&&cs.value)chatNew(cs.value);
   const csel=rd.find(x=>x.model===cs.value);
   $('attb').classList.toggle('hide',!(csel&&csel.multimodal!=null?csel.multimodal:s.multimodal));
   $('k_state').textContent=s.state;$('k_model').textContent=s.model||'sin modelo';
@@ -538,6 +544,7 @@ async function tele(){if(cur!=='mon'||document.hidden)return;try{const t=await a
   const list=MONV==='list';$('ncards').classList.toggle('grid',!list);$('ncards').classList.toggle('nlist',list);
   $('mv_cards').classList.toggle('on',!list);$('mv_list').classList.toggle('on',list);
   $('ncards').innerHTML=list?t.nodes.map((n,i)=>nrow(n,i)).join(''):t.nodes.map((n,i)=>ncard(n,i)).join('');
+  genSample(t);
   t.nodes.forEach((n,i)=>{const h=n.hist;spark('sg'+i,h.map(x=>x[1]),100);spark('sp'+i,h.map(x=>x[3]),null,'var(--warn)');spark('sr'+i,h.map(x=>x[6]),null,'var(--ok)')});
 }catch(e){}}
 // Vista en lista: una fila resumen por nodo que se despliega con la tarjeta completa (para muchos nodos)
@@ -985,29 +992,64 @@ async function clearDl(id){try{await api('POST','/api/downloads/clear',id?{id}:{
 async function initTok(){try{const r=await api('GET','/api/hf/token');$('hftok').textContent=r.set?'(configurado)':''}catch(e){}}
 
 /* ---------- chat (conversación con historial) ---------- */
-function newChat(){hist=[];$('chat').innerHTML='<div class="mut">Nueva conversación.</div>'}
-function bubble(role,text){const d=document.createElement('div');d.className='msg '+(role==='user'?'u':'a');d.textContent=text;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
+// Chat de prueba con pestañas: cada pestaña tiene su modelo, su conversación y sus estadísticas, y pueden responder a
+// la vez (para comparar modelos). Debajo de cada respuesta: tokens/s, tiempo hasta el primer token, tokens del prompt y
+// de la respuesta, duración y, si los nodos lo informan, la energía de GPU aproximada.
+let CH=[],CA=0,CHN=0;
+function chatNew(model){const el=document.createElement('div');el.className='chat notr';el.innerHTML='<div class="mut">Disponible cuando el estado sea READY. Se aplican los parámetros del modelo.</div>';
+  $('chatwrap').appendChild(el);CH.push({id:++CHN,model:model||$('chat_model').value||'',hist:[],el,busy:false,stats:[]});chatShow(CH.length-1)}
+function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
+function chatClose(i,e){e.stopPropagation();if(CH.length<2)return newChat();CH[i].el.remove();CH.splice(i,1);chatShow(Math.min(CA>i?CA-1:CA,CH.length-1))}
+function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs()}
+function chatTabs(){$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Cerrar pestaña">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Abrir otra pestaña de chat (p. ej. para probar otro modelo a la vez)">＋</button>';
+  const c=CH[CA],st=c?c.stats:[];if(!st.length){$('chat_sum').textContent='';return}
+  const tps=st.filter(x=>x.tps).map(x=>x.tps),wh=st.reduce((a,x)=>a+(x.wh||0),0);
+  $('chat_sum').textContent=[L(`Esta conversación: ${st.length} respuestas · ${st.reduce((a,x)=>a+(x.out||0),0)} tokens generados`),
+    tps.length?L(`media ${(tps.reduce((a,b)=>a+b,0)/tps.length).toFixed(1)} tok/s`):null,wh?L(`≈ ${wh.toFixed(2)} Wh de GPU`):null].filter(Boolean).join(' · ')}
+function newChat(){const c=CH[CA];if(!c)return chatNew();c.hist=[];c.stats=[];c.el.innerHTML='<div class="mut">Nueva conversación.</div>';chatTabs()}
+function bubble(role,text,el){el=el||CH[CA].el;const d=document.createElement('div');d.className='msg '+(role==='user'?'u':'a');d.textContent=text;el.appendChild(d);el.scrollTop=1e9;return d}
+// energía: mientras responde, cada muestra de telemetría suma la potencia de las GPU de los nodos de ese modelo
+const GEN=new Set();
+function genSample(t){for(const g of GEN){const sl=((S&&S.slots)||[]).find(x=>x.model===g.model);const ids=new Set((sl&&sl.nodes)||[]);
+  let p=0,any=false;t.nodes.forEach(n=>{const w=((n.now||{}).gpu||{}).power;if(ids.has(n.id)&&w!=null){p+=w;any=true}});if(any)g.p.push(p)}}
 function attName(){const f=$('att').files[0];$('attn').textContent=f?`Adjunto: ${f.name} (${(f.size/2**20).toFixed(1)} MB) · se enviará con el próximo mensaje`:''}
 const b64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(f)});
 async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if(!t&&!f)return;$('msg').value='';
-  if(!hist.length)$('chat').innerHTML='';
+  if(!CH.length)chatNew();const C=CH[CA],hist=C.hist,box=C.el;if(C.busy)return;
+  if(!hist.length)box.innerHTML='';
   let content=t;
   if(f){const url=await b64(f);content=[{type:'text',text:t||'Describe esto.'}];
     if(f.type.startsWith('image/'))content.push({type:'image_url',image_url:{url}});
     else content.push({type:'input_audio',input_audio:{data:url.split(',')[1],format:/mpeg|mp3/.test(f.type+f.name)?'mp3':'wav'}});
     $('att').value='';attName()}
-  bubble('user',(t||'')+(f?`  📎 ${f.name}`:''));hist.push({role:'user',content});
-  const out=bubble('assistant','…');let acc='';
+  bubble('user',(t||'')+(f?`  📎 ${f.name}`:''),box);hist.push({role:'user',content});
+  const out=bubble('assistant','…',box);let acc='',tim=null,usage=null,nchunks=0,tfirst=null;
+  const model=C.model||$('chat_model').value||'';C.busy=true;chatTabs();
+  const g={model,p:[]};GEN.add(g);const t0=performance.now();
   const h={'Content-Type':'application/json'};if(key())h['Authorization']='Bearer '+key();
-  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:$('chat_model').value||undefined,messages:hist,stream:true})});
+  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:model||undefined,messages:hist,stream:true,stream_options:{include_usage:true}})});
     if(!r.ok){out.textContent='Error: '+(await r.text());hist.pop();return}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
       const parts=buf.split('\n\n');buf=parts.pop();
       for(const p of parts){if(!p.startsWith('data: ')||p.includes('[DONE]'))continue;
-        try{const d=JSON.parse(p.slice(6)).choices[0].delta||{};acc+=d.content||'';out.textContent=acc||'…';$('chat').scrollTop=1e9}catch(e){}}}
-    hist.push({role:'assistant',content:acc})}
-  catch(e){out.textContent='Error: '+e.message;hist.pop()}}
+        try{const j=JSON.parse(p.slice(6));if(j.timings)tim=j.timings;if(j.usage)usage=j.usage;
+          const d=((j.choices||[])[0]||{}).delta||{};if(d.content){if(tfirst==null)tfirst=performance.now();nchunks++;acc+=d.content}
+          out.textContent=acc||'…';box.scrollTop=1e9}catch(e){}}}
+    hist.push({role:'assistant',content:acc});
+    const dur=(performance.now()-t0)/1000,st=chatStats(tim,usage,dur,tfirst!=null?(tfirst-t0)/1000:null,nchunks,g,model);C.stats.push(st);
+    const m=document.createElement('div');m.className='mstat notr';m.textContent=st.text;box.appendChild(m);box.scrollTop=1e9}
+  catch(e){out.textContent='Error: '+e.message;hist.pop()}
+  finally{GEN.delete(g);C.busy=false;chatTabs()}}
+function chatStats(tim,usage,dur,ttft,nchunks,g,model){
+  const out=tim&&tim.predicted_n!=null?tim.predicted_n:usage?usage.completion_tokens:nchunks,inp=tim&&tim.prompt_n!=null?tim.prompt_n:usage?usage.prompt_tokens:null;
+  const tps=tim&&tim.predicted_per_second?tim.predicted_per_second:(out&&ttft!=null&&dur>ttft?out/(dur-ttft):null);
+  const pps=tim&&tim.prompt_per_second?tim.prompt_per_second:null;
+  const pw=g.p.length?g.p.reduce((a,b)=>a+b,0)/g.p.length:null,wh=pw!=null?pw*dur/3600:null;
+  const parts=[shortName(model||''),tps!=null?`${tps.toFixed(1)} tok/s`:null,ttft!=null?`1.er token ${ttft.toFixed(2)} s`:null,
+    inp!=null?`prompt ${inp} tok${pps?` (${pps.toFixed(0)} tok/s)`:''}`:null,out!=null?`respuesta ${out} tok`:null,`${dur.toFixed(1)} s`,
+    pw!=null?`GPU ≈ ${pw.toFixed(0)} W`:null,wh!=null?`${wh.toFixed(3)} Wh`:null].filter(Boolean);
+  return {text:parts.map(x=>L(x)).join(' · '),tps,out,wh}}
 
 /* ---------- arranque ---------- */
 let ME=null,BOOTED=false;
@@ -1063,7 +1105,7 @@ function boot(){if(BOOTED)return;BOOTED=true;
   if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel=release').then(updBadge).catch(()=>{}),4000);
   const start=(location.hash||'#mon').slice(1);show(['mon','nod','mod','chat','con','ev','sys','usr'].includes(start)?start:'mon');
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
-  refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(dl,1500)}
+  chatNew();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(dl,1500)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
 // pestaña oculta: no se consulta nada; al volver, se actualiza al momento
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();tele();dl()}});

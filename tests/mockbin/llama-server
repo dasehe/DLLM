@@ -124,6 +124,11 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                 self.wfile.flush()
                 time.sleep(0.05)
+            # como el real: el último trozo trae las métricas de la generación
+            last = {"choices": [{"delta": {}, "finish_reason": "stop"}],
+                    "timings": {"prompt_n": 12, "prompt_ms": 30.0, "prompt_per_second": 400.0,
+                                "predicted_n": 3, "predicted_ms": 150.0, "predicted_per_second": 20.0}}
+            self.wfile.write(f"data: {json.dumps(last)}\n\n".encode())
             self.wfile.write(b"data: [DONE]\n\n")
         elif body.get("tools") and "--jinja" in args and not body.get("_notool"):
             call = {"id": "call_1", "type": "function",
