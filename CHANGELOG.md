@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.29.0] - 2026-11-30
+
+### Añadido
+- **Progreso de la carga de un modelo**: fase (planificando, arrancando rpc-server, cargando pesos, preparando el
+  contexto), barra con el % de los pesos cargados (los puntos que escribe llama.cpp por cada 1 %), tiempo transcurrido y
+  estimación de lo que queda, en *Modelos en memoria*, en la lista de modelos de la cabecera y en la cabecera.
+  API: campo `progress` de cada hueco en `/api/state`.
+
 ## [0.28.0] - 2026-11-30
 
 ### Añadido
