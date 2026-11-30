@@ -46,7 +46,16 @@ if "--list-devices" in args:
 
 port = int(opt("--port"))
 rpc = [e for e in (opt("--rpc") or "").split(",") if e]
-time.sleep(float(os.environ.get("MOCK_LOAD_DELAY", "0.5")))  # simula la carga del modelo
+# simula la carga del modelo y, como el real, un punto por cada 1 % de los pesos cargados (sin salto de línea)
+_delay = float(os.environ.get("MOCK_LOAD_DELAY", "0.5"))
+sys.stderr.write("load_tensors: loading model tensors, this can take a while...\n")
+for _ in range(100):
+    sys.stderr.write(".")
+    sys.stderr.flush()
+    time.sleep(_delay * 0.8 / 100)
+sys.stderr.write("\n")
+sys.stderr.flush()
+time.sleep(_delay * 0.2)
 
 
 TOKENS = {"gen": 0, "prompt": 0}

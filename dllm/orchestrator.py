@@ -315,6 +315,7 @@ class Cluster:
         self.last_crash = None
         self.events = parent.events if parent else collections.deque(maxlen=100)
         self.nodes_upd = None  # actualización de los nodos en curso tras actualizar el orquestador
+        self.progress = None   # progreso de la carga (fase y %), para el panel
         self.elog = parent.elog if parent else eventlog.EventLog(getattr(cfg, "events_file", None))
         self.metrics_req = eventlog.SlotMetrics()   # peticiones de este modelo (latencias, errores)
         self.targets = None   # [{"node","device"}]: nodos y dispositivo elegidos a mano para este modelo (None = automático)
@@ -346,6 +347,25 @@ class Cluster:
     def _set(self, state, error=""):
         with self.lock:
             self.state, self.error = state, error
+            if state not in (LOADING, RECOVERING):
+                self.progress = None
+
+    def _phase(self, phase, pct=None):
+        """Progreso de la carga para el panel: fase y, al cargar los pesos, el porcentaje."""
+        old, now = self.progress or {}, time.time()
+        self.progress = {"phase": phase, "pct": pct, "t": now, "t0": old.get("t0") or now,
+                         "tw": old.get("tw") or (now if phase == "cargando pesos" else None)}
+
+    @staticmethod
+    def progress_view(p):
+        """Progreso para el panel: segundos transcurridos y, al cargar los pesos, una estimación de lo que queda."""
+        if not p:
+            return None
+        now = time.time()
+        out = {"phase": p["phase"], "pct": p.get("pct"), "elapsed": round(now - p["t0"])}
+        if p.get("pct") and p.get("tw") and p["pct"] >= 3:
+            out["eta"] = round((now - p["tw"]) * (100 - p["pct"]) / p["pct"])
+        return out
 
     def _chk(self, gen):
         if gen != self.gen:
@@ -1111,7 +1131,7 @@ class Cluster:
             c = self.slots[k]
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
-                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "plan": c.plan if c.state != IDLE else None,
+                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress),
                         "active_requests": c.inflight, "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),
                         "reserved": dict(self.ledger.res.get(k, {})),
@@ -1159,6 +1179,8 @@ class Cluster:
             self._teardown()
             self.model, self.ctx = name, ctx
             self._set(RECOVERING if recovering else LOADING)
+            self.progress = None
+            self._phase("planificando")
             self.last_nodeset = self._nodesig()
             try:
                 if not self.cfg.llama_bin:
@@ -1189,6 +1211,7 @@ class Cluster:
                     for n in used:
                         devs = {a.get("device") for a in plan["assignments"] if a["node_id"] == n.id}
                         dev = "gpu+cpu" if devs == {"gpu", "cpu"} else next(iter(devs), None)
+                        self._phase("arrancando rpc-server")
                         self.event(f"arrancando rpc-server en {n.name}" + (f" (slot {self.slot})" if self.slot else "")
                                    + (" con GPU y RAM" if dev == "gpu+cpu" else ""))
                         call_agent(self.reg.secret, n, "POST", "/rpc/start", {"slot": self.slot, "device": dev},
@@ -1197,6 +1220,7 @@ class Cluster:
                 self.used = [n.id for n in used]
                 self.tunnels = [] if self.direct else [Tunnel(n.host, n.rpc_port, self.reg.secret, self.slot).start()
                                                        for n in used]
+                self._phase("cargando pesos", 0)
                 self._launch_llama(path, ctx, plan)
                 self._wait_ready(gen)
                 self._set(READY)
@@ -1295,9 +1319,42 @@ class Cluster:
             "mmproj": mp, "extra": self.cfg.llama_arg or []})
         self.event("lanzando: " + " ".join(cmd))
         self.logbuf.clear()
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-        threading.Thread(target=lambda p: [self.logbuf.append(l.rstrip()) for l in p.stdout],
-                         args=(self.proc,), daemon=True).start()
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+        threading.Thread(target=self._read_log, args=(self.proc,), daemon=True).start()
+
+    def _read_log(self, proc):
+        """Registro de llama-server, leído a trozos (no por líneas): al cargar los pesos llama.cpp escribe un punto por
+        cada 1 % sin salto de línea, y así se puede mostrar el porcentaje mientras carga."""
+        part = b""
+        while True:
+            try:
+                chunk = os.read(proc.stdout.fileno(), 4096)
+            except (OSError, ValueError):
+                break
+            if not chunk:
+                break
+            part += chunk
+            *lines, part = part.split(b"\n")
+            for ln in lines:
+                self._progress_line(ln, done=True)
+                self.logbuf.append(ln.decode("utf-8", "replace").rstrip())
+            self._progress_line(part, done=False)
+            if len(part) > 65536:  # una línea sin fin: no se acumula
+                self.logbuf.append(part.decode("utf-8", "replace").rstrip())
+                part = b""
+        if part:
+            self.logbuf.append(part.decode("utf-8", "replace").rstrip())
+
+    def _progress_line(self, ln, done):
+        if self.state not in (LOADING, RECOVERING) or (self.progress or {}).get("phase") not in ("cargando pesos",):
+            return
+        m = re.search(rb"(\.{2,})\s*$", ln)
+        if m and (not ln[:m.start()].strip() or ln[:m.start()].rstrip().endswith(b":")):
+            pct = min(100, len(m.group(1)))
+            if done or pct >= 100:
+                self._phase("preparando el contexto")
+            else:
+                self._phase("cargando pesos", pct)
 
     def _device_args(self, plan):
         """Fija los dispositivos de llama-server a los remotos (uno por nodo, en el orden de --rpc).

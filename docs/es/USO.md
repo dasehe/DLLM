@@ -66,7 +66,9 @@ De arriba abajo:
    `~/.dllm/templates.json` y van en las copias de seguridad.
 3. **Modelos en memoria**: una fila por modelo (qué es el «slot»: una ranura de memoria; el 0 es el principal).
    Muestra estado, **dónde corre** (nodo, GPU/CPU, GiB), uso y rendimiento (peticiones, errores, media, p95, tok/s).
-   Se puede **Cancelar** una carga en curso, **Descargar** el principal o **Eliminar** cualquier otro (los dos piden
+   Mientras carga muestra la fase (planificando, arrancando rpc-server, cargando pesos, preparando el contexto) con una
+   **barra de progreso**, el % de los pesos cargados (lo informa llama.cpp) y una estimación del tiempo que queda; la
+   cabecera también lo muestra. Se puede **Cancelar** una carga en curso, **Descargar** el principal o **Eliminar** cualquier otro (los dos piden
    confirmación), también si está en error. Si falla, enlaza con su registro.
 
 ### Registros

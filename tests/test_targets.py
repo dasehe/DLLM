@@ -305,6 +305,28 @@ class Targets(unittest.TestCase):
         self.api("POST", "/api/unload", {"slot": s})
         self.assertEqual(self.api("POST", "/api/templates/delete", {"name": "mid en gpu1"})[0], 200)
 
+    def test_9_load_progress(self):
+        """Mientras carga: fase y porcentaje (los puntos que escribe llama.cpp por cada 1 % de los pesos)."""
+        st, r = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "slot": "new"})
+        self.assertEqual(st, 202, r)
+        s, seen, phases = r["slot"], set(), set()
+        end = time.time() + 60
+        while time.time() < end:
+            sl = self.slots()[s]
+            p = sl.get("progress")
+            if p:
+                phases.add(p["phase"])
+                if p["pct"] is not None:
+                    seen.add(p["pct"])
+            if sl["state"] == "READY":
+                break
+            time.sleep(0.1)
+        self.assertEqual(self.slots()[s]["state"], "READY")
+        self.assertIsNone(self.slots()[s]["progress"])        # listo: ya no hay progreso
+        self.assertIn("cargando pesos", phases)
+        self.assertTrue(any(5 < x < 95 for x in seen), seen)  # se vio avanzar
+        self.api("POST", "/api/unload", {"slot": s})
+
 
 if __name__ == "__main__":
     unittest.main()
