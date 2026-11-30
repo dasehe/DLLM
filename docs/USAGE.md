@@ -66,8 +66,8 @@ From top to bottom:
    travel in backups.
 3. **Models in memory**: one row per model (a "slot" is a memory slot; 0 is the main one). It shows state, **where it
    runs** (node, GPU/CPU, GiB, *direct* when it uses the local GPU without RPC), usage and performance (requests,
-   errors, average, p95, tok/s). You can **Cancel** a load in progress, **Unload** the main one or **Delete** any other,
-   also if it is in error. If it fails, it links to its log.
+   errors, average, p95, tok/s). You can **Cancel** a load in progress, **Unload** the main one or **Delete** any other
+   (both ask for confirmation), also if it is in error. If it fails, it links to its log.
 4. **Downloads**: progress, speed and remaining time; **Cancel** an active one; **✕** removes a finished one from the
    list and **🧹 Clear history** removes all finished ones (models and resumable partial downloads are not touched).
 
