@@ -620,6 +620,7 @@ function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(
   if(n.error&&!n.up)h+=`<div class="err" style="font-size:12px">${esc(n.error)}</div>`;
   const nu=NUPD[n.name];
   if(nu)h+=`<div class="slowbox">⏳ Actualizando DLLM a <b class="notr">${esc(nu.to)}</b>… el agente se reinicia (${Math.round((Date.now()-nu.t0)/1000)} s)</div>`;
+  else if(S.nodes_update&&n.version!==S.nodes_update.to)h+=`<div class="slowbox">⏳ En cola: se actualizará a DLLM <b class="notr">${esc(S.nodes_update.to)}</b> en cuanto vuelva a conectar con el orquestador</div>`;
   else if(NDONE[n.name]&&Date.now()-NDONE[n.name]<60000)h+=`<div class="okbox">✅ DLLM actualizado a <b class="notr">${esc(n.version)}</b></div>`;
   else if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'su versión es anterior a la 0.19 y no admite actualizarse desde el orquestador; actualízalo una vez con el instalador (opción «Actualizar», conserva la configuración)':!n.pyz?'ejecuta DLLM desde el código fuente':n.dllm_update===false?'el nodo no lo permite (--no-dllm-update)':st.dllm_update===false?'desactivado en Configurar':'';
     h+=`<div class="slowbox">⬆ Este nodo tiene DLLM <b class="notr">${esc(n.version)}</b> y el orquestador <b class="notr">${esc(S.version)}</b>. ${why?'<span class="mut">No se puede actualizar desde aquí: '+why+'.</span>':`<button class="sm" onclick="updDllm('${esc(n.id)}')">Actualizar DLLM</button>`}</div>`}
@@ -701,7 +702,10 @@ async function updDllm(id){if(!confirm(id==='all'?'¿Enviar esta versión de DLL
 // seguimiento de las actualizaciones de DLLM en los nodos: «actualizando…» hasta que el nodo vuelve con la versión nueva
 let NUPD={},NDONE={};try{NUPD=JSON.parse(sessionStorage.getItem('dllm_nupd')||'{}')}catch(e){}
 function nupdSave(){try{sessionStorage.setItem('dllm_nupd',JSON.stringify(NUPD))}catch(e){}}
-function nupdCheck(nodes){let ch=false;for(const [name,u] of Object.entries(NUPD)){const n=nodes.find(x=>x.name===name);
+function nupdCheck(nodes){let ch=false;const nu=S.nodes_update;
+  if(nu)for(const name of Object.keys(nu.sent||{})){const n=nodes.find(x=>x.name===name);  // enviadas por el orquestador tras actualizarse
+    if(!NUPD[name]&&!NDONE[name]&&n&&n.version!==nu.to){NUPD[name]={to:nu.to,t0:Date.now()};toast(`⏳ ${name}: actualizando DLLM a ${nu.to}…`);ch=true}}
+  for(const [name,u] of Object.entries(NUPD)){const n=nodes.find(x=>x.name===name);
     if(n&&n.up&&n.version===u.to){toast(`✅ ${name}: DLLM actualizado a ${u.to}`,'ok');NDONE[name]=Date.now();delete NUPD[name];ch=true}
     else if(Date.now()-u.t0>240000){toast(`❌ ${name}: no ha vuelto con DLLM ${u.to} en 4 minutos (si no arrancó, vuelve solo a la anterior)`,'err');delete NUPD[name];ch=true}}
   if(ch)nupdSave()}

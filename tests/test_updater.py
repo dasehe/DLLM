@@ -136,5 +136,30 @@ class UpdaterTest(unittest.TestCase):
             updater.Updater(get=down).check("release")
 
 
+class NodesAfterRestart(unittest.TestCase):
+    def test_actualiza_cada_nodo_en_cuanto_vuelve(self):
+        """Regresión: con una espera fija, los nodos que aún no habían vuelto se quedaban en la versión anterior."""
+        from types import SimpleNamespace
+        from dllm import orchestrator
+        a = SimpleNamespace(id="a", name="vAI1", info={"version": "0.1.0"}, up=True)
+        b = SimpleNamespace(id="b", name="vAI2", info={"version": "0.1.0"}, up=False)  # aún reiniciando
+        c = SimpleNamespace(id="c", name="vAI3", info={"version": __version__}, up=True)
+        cl = orchestrator.Cluster.__new__(orchestrator.Cluster)
+        cl.reg = SimpleNamespace(all=lambda: [a, b, c], is_up=lambda n: n.up)
+        cl.event, calls, seen = (lambda *x, **k: None), [], []
+
+        def upd(node):
+            seen.append(dict(cl.nodes_upd["sent"]))
+            calls.append(node)
+            if len(calls) == 1:
+                b.up = True  # vAI2 vuelve mientras tanto
+            return {"results": [{"node": node, "ok": True}]}
+        cl.update_dllm_nodes = upd
+        cl.update_nodes_after_restart(deadline=5, poll=0.01, settle=0)
+        self.assertEqual(calls, ["a", "b"])          # vAI3 ya estaba al día
+        self.assertIn("vAI1", seen[0])               # el panel lo ve «enviado» mientras se envía
+        self.assertIsNone(cl.nodes_upd)              # terminado: el panel deja de mostrar «en cola»
+
+
 if __name__ == "__main__":
     unittest.main()

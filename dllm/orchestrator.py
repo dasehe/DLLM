@@ -314,6 +314,7 @@ class Cluster:
         self.logbuf = collections.deque(maxlen=200)
         self.last_crash = None
         self.events = parent.events if parent else collections.deque(maxlen=100)
+        self.nodes_upd = None  # actualización de los nodos en curso tras actualizar el orquestador
         self.elog = parent.elog if parent else eventlog.EventLog(getattr(cfg, "events_file", None))
         self.metrics_req = eventlog.SlotMetrics()   # peticiones de este modelo (latencias, errores)
         self.targets = None   # [{"node","device"}]: nodos y dispositivo elegidos a mano para este modelo (None = automático)
@@ -1863,6 +1864,34 @@ class Cluster:
                          if up and not n.static else "")}
 
     # ---------------------------------------------------------- actualizar DLLM en los nodos
+    def update_nodes_after_restart(self, deadline=300, poll=5, settle=10):
+        """Tras actualizar el orquestador con «actualizar también los nodos»: en cuanto cada nodo vuelve a conectar se le
+        envía la versión nueva (no a ciegas tras una espera fija). Mientras, el panel los muestra «en cola»."""
+        t0 = time.time()
+        self.nodes_upd = {"to": __version__, "t0": t0, "sent": {}}
+        time.sleep(settle)  # deja que los nodos vuelvan a anunciarse
+        ok = fail = 0
+        while time.time() - t0 < deadline:
+            sent = self.nodes_upd["sent"]
+            todo = [n for n in self.reg.all() if self.reg.is_up(n) and (n.info or {}).get("version")
+                    and n.info["version"] != __version__ and n.name not in sent]
+            for n in todo:
+                sent[n.name] = time.time()
+                try:
+                    r = self.update_dllm_nodes(n.id)["results"]
+                    ok += sum(1 for x in r if x["ok"])
+                    fail += sum(1 for x in r if not x["ok"])
+                except Exception as e:
+                    fail += 1
+                    self.event(f"DLLM de {n.name}: no se pudo actualizar ({e})", level="warn", node=n.name, kind="node")
+            pending = [n for n in self.reg.all() if (n.info or {}).get("version") != __version__ and n.name not in sent]
+            if not pending:
+                break
+            time.sleep(poll)
+        self.event(f"actualización de los nodos tras actualizar el orquestador: {ok} enviadas, {fail} con error",
+                   level="warn" if fail else "info", kind="node")
+        self.nodes_upd = None
+
     def update_dllm_nodes(self, node=None):
         """Envía el dllm.pyz de este orquestador a un nodo (o a todos con otra versión, node="all")."""
         pyz = selfupdate.current_pyz()
@@ -2004,7 +2033,9 @@ class Cluster:
                           "limits": i.get("limits"), "mem_source": i.get("mem_source"),
                           "threads_source": i.get("threads_source"), "recommended": i.get("recommended"),
                           "ceiling": i.get("ceiling")})
-        return {"version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
+        nu = self.nodes_upd
+        return {"nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
+                "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
                 "ctx": self.ctx, "plan": self.plan, "recoveries": self.recoveries, "nodes": nodes,
                 "slots": self.slots_view(),
@@ -2750,15 +2781,8 @@ def run(cfg):
     threading.Thread(target=cl.bsched.loop, daemon=True).start()
     cl.updater = updater.Updater(before_restart=cl.shutdown)
     if updater.pending_node_update(config.home()):  # se pidió actualizar también los nodos tras reiniciar
-        def _nodes_later():
-            time.sleep(45)  # a que vuelvan a conectar
-            try:
-                r = cl.update_dllm_nodes("all")
-                cl.event(f"actualización de los nodos tras actualizar el orquestador: "
-                         f"{sum(1 for x in r['results'] if x['ok'])}/{len(r['results'])} correctas", kind="node")
-            except Exception as e:
-                cl.event(f"no se pudieron actualizar los nodos: {e}", level="warn", kind="node")
-        threading.Thread(target=_nodes_later, daemon=True).start()
+        cl.nodes_upd = {"to": __version__, "t0": time.time(), "sent": {}}  # visible en el panel desde el primer momento
+        threading.Thread(target=cl.update_nodes_after_restart, daemon=True).start()
     for x in cl.added_nodes():  # nodos añadidos a mano en otras sesiones
         try:
             reg.add(discovery.valid_host(x["host"]), discovery.valid_port(x.get("port")), static=True)
