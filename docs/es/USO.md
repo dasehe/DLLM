@@ -70,6 +70,20 @@ De arriba abajo:
    **barra de progreso**, el % de los pesos cargados (lo informa llama.cpp) y una estimación del tiempo que queda; la
    cabecera también lo muestra. Se puede **Cancelar** una carga en curso, **Descargar** el principal o **Eliminar** cualquier otro (los dos piden
    confirmación), también si está en error. Si falla, enlaza con su registro.
+   **⚖ Redistribuir** cambia dónde se ejecuta un modelo cargado: el formulario de arriba pasa a ese hueco con su reparto
+   actual (nodos, GPU/RAM y cuánta VRAM/RAM usa, contando su propia memoria como disponible). Por ejemplo, baja a la
+   mitad el deslizante de VRAM de una GPU para que el resto vaya a la RAM de ese equipo y quepa otro modelo en la VRAM
+   liberada. **Simular** muestra el resultado; **Aplicar la redistribución** pide confirmación y recarga el modelo en
+   caliente con el reparto nuevo: las peticiones nuevas esperan en cola (no fallan) mientras recarga. Un cambio sin
+   ningún corte necesitaría tener los dos repartos cargados a la vez, lo que normalmente no es posible al mover dentro
+   de la misma GPU, así que no se hace.
+   Cuando se libera memoria más rápida (p. ej. la VRAM de una GPU al descargar otro modelo), cada modelo en reparto
+   automático que iría al menos un 15 % más rápido muestra **⚡ Puede ir más rápido** con *Simular* y *Aplicar*. Con
+   **Redistribuir automáticamente cuando quede libre memoria más rápida** (desactivado por defecto, pide confirmación)
+   se aplica solo, como mucho una vez cada 10 minutos por modelo y solo si el modelo está libre. Si el panel pierde la
+   conexión con el orquestador, un aviso lo indica (la operación sigue en el orquestador).
+   API: `POST /api/redistribute {slot, targets}` (`[]` = automático), `POST /api/cluster/settings {auto_rebalance}`
+   (permiso `models`); la propuesta es el campo `rebalance` de cada hueco en `/api/state`.
 
 ### Registros
 

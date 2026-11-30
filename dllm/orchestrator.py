@@ -316,6 +316,7 @@ class Cluster:
         self.events = parent.events if parent else collections.deque(maxlen=100)
         self.nodes_upd = None  # actualización de los nodos en curso tras actualizar el orquestador
         self.progress = None   # progreso de la carga (fase y %), para el panel
+        self.rebalance = None  # propuesta de reparto más rápido (ver rebalance_check)
         self.elog = parent.elog if parent else eventlog.EventLog(getattr(cfg, "events_file", None))
         self.metrics_req = eventlog.SlotMetrics()   # peticiones de este modelo (latencias, errores)
         self.targets = None   # [{"node","device"}]: nodos y dispositivo elegidos a mano para este modelo (None = automático)
@@ -405,6 +406,79 @@ class Cluster:
             return str(Path(mpath).resolve().relative_to(self.models.root)).replace(os.sep, "/")
         except ValueError:
             return os.path.basename(mpath)
+
+    # ---------------------------------------------------------- redistribución
+    def _cluster_file(self):
+        return config.home() / "cluster_opts.json"  # (cluster.json es el del secreto: no se mezcla)
+
+    def cluster_opts(self):
+        try:
+            d = json.loads(self._cluster_file().read_text())
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def set_cluster_opts(self, req):
+        cur = self.cluster_opts()
+        if "auto_rebalance" in req:
+            if not isinstance(req["auto_rebalance"], bool):
+                raise ValueError("'auto_rebalance' debe ser true o false")
+            cur["auto_rebalance"] = req["auto_rebalance"]
+        p = self._cluster_file()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(cur, f)
+        os.replace(tmp, p)
+        self.event("redistribución automática activada" if cur.get("auto_rebalance") else
+                   "redistribución automática desactivada", kind="load")
+        return cur
+
+    REBALANCE_GAIN = 1.15     # al menos un 15 % más rápido (estimado)
+    REBALANCE_COOLDOWN = 600  # no se redistribuye el mismo modelo más de una vez cada 10 min
+
+    def rebalance_check(self):
+        """¿Algún modelo cargado en reparto automático iría más rápido ahora (p. ej. se liberó VRAM de una GPU)?
+        Deja la propuesta en el hueco (el panel la muestra con Simular/Aplicar) y, si la redistribución automática
+        está activada y el modelo está libre, la aplica (recarga en caliente con cola)."""
+        auto = bool(self.cluster_opts().get("auto_rebalance"))
+        for c in list(self.slots.values()):
+            if c.state != READY or c.reloading or c.targets or not c.plan or not c.model:
+                c.rebalance = None
+                continue
+            cur_t = c.plan.get("est_tok_s") or 0
+            cur_gpu = sum(a.get("bytes") or 0 for a in c.plan.get("assignments") or [] if a.get("device") != "cpu")
+            try:
+                with self.ledger.plan_lock:
+                    _, p = c.make_plan(c.resolve_model(c.model), c.ctx, force_bench=False, targets=[], own=True)
+            except Exception:
+                continue
+            if not p.get("ok"):
+                c.rebalance = None
+                continue
+            new_t = p.get("est_tok_s") or 0
+            new_gpu = sum(a.get("bytes") or 0 for a in p.get("assignments") or [] if a.get("device") != "cpu")
+            if cur_t and new_t >= cur_t * self.REBALANCE_GAIN and new_gpu > cur_gpu:
+                c.rebalance = {"est_tok_s": new_t, "current": cur_t, "gpu_gain": new_gpu - cur_gpu, "t": time.time()}
+                if auto and not c.inflight and time.time() - getattr(c, "last_rebalance", 0) > self.REBALANCE_COOLDOWN:
+                    c.last_rebalance = time.time()
+                    try:
+                        self.reload_slot(c.slot, targets=[],
+                                         why=f"redistribución automática de {c.model}: ≈ {cur_t} → ≈ {new_t} tok/s "
+                                             "con más GPU")
+                    except (Busy, ValueError) as e:
+                        c.event(f"redistribución automática aplazada: {e}", level="warn")
+            else:
+                c.rebalance = None
+
+    def rebalance_loop(self, every=30):
+        while not self.dead:
+            time.sleep(every)
+            try:
+                self.rebalance_check()
+            except Exception as e:
+                log("rebalance:", e)
 
     def _node_file(self):
         return config.home() / "nodes.json"
@@ -851,10 +925,15 @@ class Cluster:
         c.request_load(name, ctx, pinned, targets)
         return c.slot
 
-    def reload_slot(self, slot, drain_timeout=120.0):
+    _KEEP = object()
+
+    def reload_slot(self, slot, drain_timeout=120.0, targets=_KEEP, why=None):
         """Recarga en caliente: vuelve a cargar el modelo del slot con sus ajustes actuales (contexto, parámetros de
         carga) y los mismos nodos. Las peticiones nuevas esperan en cola (no fallan ni van a otro modelo); las que
-        están en curso terminan antes de descargar (hasta `drain_timeout` s)."""
+        están en curso terminan antes de descargar (hasta `drain_timeout` s).
+        Con `targets` se redistribuye: el mismo modelo con otro reparto ([] = el que elija el planificador)."""
+        if targets is not self._KEEP:
+            self.parse_targets(targets)  # valida antes de tocar nada
         c = self.slots.get(int(slot))
         if c is None:
             raise ValueError(f"el slot {slot} no existe")
@@ -866,7 +945,10 @@ class Cluster:
                 raise ValueError("no hay ningún modelo cargado en ese slot")
             c.reloading = True
         ctx = int(self.models.settings(name).get("ctx") or (c.desired or (None, 0))[1] or c.ctx or 4096)
-        c.event(f"recarga en caliente de {name} (ctx {ctx}): las peticiones nuevas esperan en cola")
+        if targets is not self._KEEP:
+            c.targets = targets or None
+            c.rebalance = None
+        c.event((why or (f"redistribución de {name}" if targets is not self._KEEP else f"recarga en caliente de {name}")) + f" (ctx {ctx}): las peticiones nuevas esperan en cola")
 
         def run():
             try:
@@ -905,6 +987,14 @@ class Cluster:
         if c is None:
             raise ValueError(f"el slot {slot} no existe")
         t = c.unload()
+
+        def soon():  # se ha liberado memoria: ¿algún otro modelo iría más rápido ahora?
+            time.sleep(5)
+            try:
+                self.rebalance_check()
+            except Exception as e:
+                log("rebalance:", e)
+        threading.Thread(target=soon, daemon=True).start()
         if c.slot:
             def done():
                 if t:
@@ -1131,7 +1221,7 @@ class Cluster:
             c = self.slots[k]
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
-                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress),
+                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,
                         "active_requests": c.inflight, "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),
                         "reserved": dict(self.ledger.res.get(k, {})),
@@ -2091,7 +2181,8 @@ class Cluster:
                           "threads_source": i.get("threads_source"), "recommended": i.get("recommended"),
                           "ceiling": i.get("ceiling")})
         nu = self.nodes_upd
-        return {"nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
+        return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance"))},
+                "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
                 "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
                 "ctx": self.ctx, "plan": self.plan, "recoveries": self.recoveries, "nodes": nodes,
@@ -2172,7 +2263,7 @@ _PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
     ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
-    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
+    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
@@ -2699,6 +2790,10 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.forget_node(req.get("node"), req.get("block", True)))
                 if path == "/api/node/limits" and self.command == "POST":
                     return self._send(200, cl.set_node_limits(req))
+                if path == "/api/redistribute" and self.command == "POST":
+                    return self._send(202, cl.reload_slot(req.get("slot") or 0, targets=req.get("targets") or []))
+                if path == "/api/cluster/settings" and self.command == "POST":
+                    return self._send(200, cl.set_cluster_opts(req))
                 if path == "/api/reload" and self.command == "POST":
                     return self._send(202, cl.reload_slot(req.get("slot") or 0))
                 if path == "/api/unload" and self.command == "POST":
@@ -2845,7 +2940,7 @@ def run(cfg):
             reg.add(discovery.valid_host(x["host"]), discovery.valid_port(x.get("port")), static=True)
         except ValueError:
             pass
-    for fn in (reg.probe_loop, cl.watchdog, cl.metrics_loop):
+    for fn in (reg.probe_loop, cl.watchdog, cl.metrics_loop, cl.rebalance_loop):
         threading.Thread(target=fn, daemon=True).start()
     threading.Thread(target=reg.beacon_loop, args=(cfg.beacon_port,), daemon=True).start()
 
