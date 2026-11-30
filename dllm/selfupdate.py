@@ -127,9 +127,15 @@ def has_backup(pyz=None):
     return bool(pyz and pyz.with_name(pyz.name + ".bak").is_file())
 
 
+_GUARDED = set()
+
+
 def startup_guard(home, log=print):
     """Al arrancar: cuenta el intento; si la versión nueva ya falló demasiadas veces, vuelve a la anterior y reinicia.
     Si no, al cabo de HEALTHY_S segundos funcionando se da por buena y se borra la marca."""
+    if str(home) in _GUARDED:  # una vez por proceso (en «ambos» lo llaman el arranque y el agente)
+        return
+    _GUARDED.add(str(home))
     m = read_marker(home)
     if not m:
         return

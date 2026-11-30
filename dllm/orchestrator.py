@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import (__version__, auth, config, devices, gguf, hw, installer, legal_notice, models, pairing, presence,
                scheduler)
-from . import audit, backup, limits, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
+from . import audit, backup, limits, updater, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
 from .ledger import HOST, Ledger
 from .util import FastHTTPServer, Tunnel, log, probe_link
 
@@ -287,6 +287,7 @@ class Cluster:
     ellos el registro de nodos, el gestor de modelos y el libro de memoria (`ledger`)."""
     users = None        # usuarios y permisos (users.Users), lo asigna run()
     tls = None          # HTTPS: {"mode", "cert", "fingerprint"} o None
+    updater = None      # actualizar DLLM desde el panel (updater.Updater), lo asigna run()
     bsched = None       # copias programadas (backup_schedule.BackupScheduler), lo asigna run()
     local_token = None  # token local de la terminal (users.write_local_token)
 
@@ -2068,7 +2069,7 @@ def extract_model(body, ctype=""):
 LOOP = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 _PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
-    ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
+    ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
     ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
@@ -2435,6 +2436,24 @@ def make_handler(cfg, cl):
                     cl.event("código de unión consultado desde " + self.client_address[0], kind="security")
                     return self._send(200, {"code": cl.join_code(), "orch": cl.cfg_advertise() or config.lan_ip(),
                                             "beacon": cfg.beacon_port}, headers={"Cache-Control": "no-store"})
+                if path.startswith("/api/update/"):
+                    U = cl.updater
+                    if U is None:
+                        return self._send(404, {"error": "no encontrado"})
+                    try:
+                        if path == "/api/update/check":
+                            return self._send(200, U.public(U.check(q.get("channel") or "release",
+                                                                    force=q.get("force") in ("1", "true"))))
+                        if path == "/api/update/status":
+                            return self._send(200, U.state)
+                        if path == "/api/update/apply" and self.command == "POST":
+                            st = U.apply(req.get("channel") or "release", bool(req.get("nodes")))
+                            cl.event(f"actualización de DLLM pedida desde el panel (canal {req.get('channel') or 'release'})",
+                                     kind="security")
+                            return self._send(202, st)
+                    except updater.UpdateError as e:
+                        return self._send(400, {"error": str(e)})
+                    return self._send(404, {"error": "ruta no encontrada"})
                 if path.startswith("/api/templates"):
                     return self._template_routes(path, req)
                 if path.startswith("/api/webhooks"):
@@ -2716,6 +2735,17 @@ def run(cfg):
         config.home(), lambda pw, logs: backup.build(config.home(), cl.inventory(), __version__, host, logs, pw),
         event=lambda m, lv: cl.event(m, level=lv, kind="backup"), host=host)
     threading.Thread(target=cl.bsched.loop, daemon=True).start()
+    cl.updater = updater.Updater(before_restart=cl.shutdown)
+    if updater.pending_node_update(config.home()):  # se pidió actualizar también los nodos tras reiniciar
+        def _nodes_later():
+            time.sleep(45)  # a que vuelvan a conectar
+            try:
+                r = cl.update_dllm_nodes("all")
+                cl.event(f"actualización de los nodos tras actualizar el orquestador: "
+                         f"{sum(1 for x in r['results'] if x['ok'])}/{len(r['results'])} correctas", kind="node")
+            except Exception as e:
+                cl.event(f"no se pudieron actualizar los nodos: {e}", level="warn", kind="node")
+        threading.Thread(target=_nodes_later, daemon=True).start()
     for x in cl.added_nodes():  # nodos añadidos a mano en otras sesiones
         try:
             reg.add(discovery.valid_host(x["host"]), discovery.valid_port(x.get("port")), static=True)

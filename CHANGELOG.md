@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.24.0] - 2026-11-30
+
+### Añadido
+- **Actualizar DLLM desde el panel** (Sistema → Actualizar DLLM, y botón «⬆ X.Y.Z» en la cabecera si hay versión
+  nueva): comprueba GitHub (versiones publicadas con sha256 de `SHA256SUMS`, o la rama main construida en el propio
+  orquestador), prueba el paquete, guarda el anterior, para los modelos, reinicia y vuelve solo atrás si no arranca;
+  opción de actualizar también los nodos al volver. API `/api/update/check|apply|status`.
+- La vuelta atrás automática de una actualización también protege al orquestador (no solo a los nodos).
+
 ## [0.23.0] - 2026-11-30
 
 ### Añadido

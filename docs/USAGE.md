@@ -159,6 +159,18 @@ remembered by the browser.
 | **Use anyway** | A node below the minimum (800 Mbps, `--min-mbps`) is not used in splits. This mode allows it **after confirming**; the plan warns that it is forced mode. "Stop forcing" reverts it. For testing |
 | **Delete** | Removes the node from the list (does not uninstall it). Not possible if a model uses it. If it is still alive and announcing, it is ignored for 10 min. Nodes set with `--node` reappear when the orchestrator restarts |
 
+### Updating DLLM from the panel
+
+*System* → **Update DLLM** checks the GitHub repository (when the panel opens, an administrator also sees a **⬆ X.Y.Z**
+button in the header if there is a newer version). Channels: **Published versions** (recommended: downloads the
+package of the latest release and checks the sha256 of `dllm.pyz` against its `SHA256SUMS`) or **main branch** (builds
+the newest code here, to test before it is published; there is no published sha256 for the branch). **⬆ Update now**
+tests the new package (`--version`), keeps the previous one (`dllm.pyz.bak`), stops the models and restarts DLLM; if the
+new version does not keep running it goes back to the previous one by itself. With *Also update the nodes afterwards*,
+when it starts again it sends the new version to the nodes (see below). The panel reloads on its own when it is back.
+Only for installations with `dllm.pyz` and with Internet access from the orchestrator. API: `GET /api/update/check
+?channel=release|main`, `POST /api/update/apply {channel, nodes}`, `GET /api/update/status` (permission `system`).
+
 ### Updating DLLM on the nodes
 
 When a node has another DLLM version than the orchestrator, its card says so with an **Update DLLM** button, and

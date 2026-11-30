@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+"""Actualizar el orquestador desde el panel comprobando el repositorio de GitHub.
+
+Canales:
+- `release` (recomendado): la última versión publicada en GitHub Releases. Se descargan `dllm-package-X.zip` y
+  `SHA256SUMS` y se comprueba el sha256 de `dllm.pyz` antes de usarlo.
+- `main`: el código más reciente de la rama principal (para probar antes de que se publique). Se descarga el archivo
+  del código por HTTPS desde GitHub y se construye el `dllm.pyz` aquí (no hay sha256 publicado para la rama).
+
+En los dos casos el paquete nuevo se prueba (`--version`) antes de sustituir nada, se guarda el anterior
+(`dllm.pyz.bak`), DLLM se reinicia con el nuevo y vuelve solo al anterior si no aguanta en marcha (ver selfupdate).
+Opcionalmente, al volver a arrancar actualiza también los nodos con la nueva versión."""
+import hashlib
+import io
+import json
+import re
+import shutil
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.request
+import zipapp
+import zipfile
+from pathlib import Path
+
+from . import __version__, config, installer, selfupdate
+
+REPO = "dasehe/DLLM"
+CHANNELS = ("release", "main")
+_VER = re.compile(r'__version__\s*=\s*"(\d+\.\d+\.\d+[^"]*)"')
+MAX_DOWNLOAD = 64 << 20
+CHECK_TTL = 6 * 3600
+
+
+class UpdateError(RuntimeError):
+    pass
+
+
+def vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
+
+
+def _get(url, timeout=30, accept=None):
+    req = urllib.request.Request(url, headers={"User-Agent": f"DLLM/{__version__}",
+                                               **({"Accept": accept} if accept else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = r.read(MAX_DOWNLOAD + 1)
+    except Exception as e:  # sin Internet, GitHub caído, límite de la API…
+        raise UpdateError(f"no se pudo consultar GitHub ({url.split('/')[2]}): {e}")
+    if len(data) > MAX_DOWNLOAD:
+        raise UpdateError("descarga demasiado grande")
+    return data
+
+
+class Updater:
+    def __init__(self, repo=REPO, get=_get, home=None, before_restart=None):
+        self.repo, self.get, self.home = repo, get, Path(home) if home else None
+        self.before_restart = before_restart  # p. ej. parar los llama-server antes de reiniciar
+        self.lock = threading.Lock()
+        self.cache = {}       # canal → (t, resultado de check)
+        self.state = {"state": "idle"}
+
+    def _home(self):
+        return self.home or config.home()
+
+    # ------------------------------------------------------------------ comprobar
+    def check(self, channel="release", force=False):
+        if channel not in CHANNELS:
+            raise UpdateError("canal no válido: release o main")
+        hit = self.cache.get(channel)
+        if hit and not force and time.time() - hit[0] < CHECK_TTL:
+            return hit[1]
+        if channel == "release":
+            try:
+                rel = json.loads(self.get(f"https://api.github.com/repos/{self.repo}/releases/latest",
+                                          accept="application/vnd.github+json"))
+            except UpdateError as e:
+                if "404" in str(e):
+                    raise UpdateError("todavía no hay ninguna versión publicada en GitHub Releases: elige el canal "
+                                      "«Rama main» (o publica una versión con Actions → release)")
+                raise
+            latest = (rel.get("tag_name") or "").lstrip("v")
+            assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets") or []}
+            info = {"latest": latest, "url": rel.get("html_url"), "published": rel.get("published_at"),
+                    "zip": assets.get(f"dllm-package-{latest}.zip"), "sums": assets.get("SHA256SUMS")}
+        else:
+            src = self.get(f"https://raw.githubusercontent.com/{self.repo}/main/dllm/__init__.py").decode("utf-8", "replace")
+            m = _VER.search(src)
+            info = {"latest": m.group(1) if m else None, "url": f"https://github.com/{self.repo}/commits/main"}
+        if not info.get("latest"):
+            raise UpdateError("no se encontró la versión en GitHub")
+        res = {"channel": channel, "current": __version__, "latest": info["latest"],
+               "newer": vtuple(info["latest"]) > vtuple(__version__), "url": info.get("url"),
+               "published": info.get("published"), "checked": time.time(),
+               "can_apply": selfupdate.current_pyz() is not None, "_info": info}
+        self.cache[channel] = (time.time(), res)
+        return res
+
+    @staticmethod
+    def public(res):
+        return {k: v for k, v in res.items() if not k.startswith("_")}
+
+    # ------------------------------------------------------------------ descargar
+    def fetch_pyz(self, res):
+        """Devuelve (bytes del dllm.pyz nuevo, sha256) verificado."""
+        info = res["_info"]
+        if res["channel"] == "release":
+            if not (info.get("zip") and info.get("sums")):
+                raise UpdateError("la versión publicada no tiene el paquete o SHA256SUMS")
+            sums = self.get(info["sums"]).decode("utf-8", "replace")
+            want = next((ln.split()[0].lower() for ln in sums.splitlines()
+                         if ln.strip().endswith(" dllm.pyz") or ln.strip().endswith("*dllm.pyz")), None)
+            if not want or not re.fullmatch(r"[0-9a-f]{64}", want):
+                raise UpdateError("SHA256SUMS no incluye dllm.pyz")
+            with zipfile.ZipFile(io.BytesIO(self.get(info["zip"], timeout=120))) as z:
+                name = next((n for n in z.namelist() if n.endswith("/dllm.pyz") or n == "dllm.pyz"), None)
+                if not name:
+                    raise UpdateError("el paquete no contiene dllm.pyz")
+                data = z.read(name)
+            got = hashlib.sha256(data).hexdigest()
+            if got != want:
+                raise UpdateError("el sha256 de dllm.pyz no coincide con SHA256SUMS: descartado")
+            return data, got
+        # rama main: archivo del código por HTTPS y construcción local
+        raw = self.get(f"https://codeload.github.com/{self.repo}/tar.gz/main", timeout=120)
+        with tempfile.TemporaryDirectory() as tmp:
+            arc = Path(tmp) / "src.tgz"
+            arc.write_bytes(raw)
+            out = Path(tmp) / "x"
+            installer.safe_extract(arc, out)  # sin rutas que se salgan de la carpeta ni enlaces peligrosos
+            top = next((p for p in out.iterdir() if p.is_dir()), None)
+            if not top or not (top / "dllm" / "cli.py").is_file():
+                raise UpdateError("la descarga no parece DLLM")
+            stage = Path(tmp) / "stage"
+            shutil.copytree(top / "dllm", stage / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            for f in ("LICENSE", "NOTICE", "AUTHORS.md"):
+                if (top / f).is_file():
+                    shutil.copy2(top / f, stage / f)
+            pyz = Path(tmp) / "dllm.pyz"
+            zipapp.create_archive(stage, pyz, interpreter="/usr/bin/env python3", main="dllm.cli:main", compressed=True)
+            data = pyz.read_bytes()
+        return data, hashlib.sha256(data).hexdigest()
+
+    # ------------------------------------------------------------------ aplicar
+    def apply(self, channel="release", update_nodes=False, restart=True):
+        with self.lock:
+            if self.state.get("state") == "running":
+                raise UpdateError("ya hay una actualización en curso")
+            if selfupdate.current_pyz() is None:
+                raise UpdateError("este orquestador se ejecuta desde el código fuente: actualízalo con git")
+            self.state = {"state": "running", "step": "comprobando", "t": time.time()}
+        threading.Thread(target=self._run, args=(channel, update_nodes, restart), daemon=True).start()
+        return self.state
+
+    def _run(self, channel, update_nodes, restart):
+        try:
+            res = self.check(channel, force=True)
+            if res["latest"] == __version__:
+                self.state = {"state": "done", "detail": "ya tienes la última versión", "version": __version__}
+                return
+            self.state.update(step="descargando", version=res["latest"])
+            data, sha = self.fetch_pyz(res)
+            self.state.update(step="verificando e instalando")
+            selfupdate.install(data, sha, res["latest"], self._home(), __version__)
+            if update_nodes:
+                (self._home() / "update_nodes_after.json").write_text(json.dumps({"version": res["latest"]}))
+            self.state = {"state": "restarting", "version": res["latest"], "from": __version__}
+            if restart:
+                if self.before_restart:
+                    try:
+                        self.before_restart()
+                    except Exception:
+                        pass
+                selfupdate.restart_soon(2.0)
+        except Exception as e:
+            self.state = {"state": "error", "error": str(e)[:300]}
+
+
+def pending_node_update(home):
+    """Tras reiniciar con la versión nueva: ¿hay que actualizar también los nodos? (y se borra la marca)"""
+    p = Path(home) / "update_nodes_after.json"
+    try:
+        want = json.loads(p.read_text()).get("version")
+        p.unlink()
+    except (OSError, ValueError):
+        return False
+    return want == __version__
