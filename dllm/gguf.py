@@ -135,4 +135,6 @@ def read_model(path):
         "chat_template": bool(meta.get("tokenizer.chat_template")),
         # la plantilla maneja herramientas (llama.cpp con --jinja las traduce al formato propio de cada modelo)
         "tool_template": bool(re.search(r"\btools?\b|tool_call|<tool", str(meta.get("tokenizer.chat_template") or ""))),
+        # la plantilla permite pedir que no razone (chat_template_kwargs.enable_thinking=false; gpt-oss: reasoning_effort)
+        "thinking_toggle": bool(re.search(r"enable_thinking|reasoning_effort", str(meta.get("tokenizer.chat_template") or ""))),
     }

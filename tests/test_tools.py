@@ -64,6 +64,15 @@ class TestGgufTemplate(unittest.TestCase):
         self.assertEqual([(r[n]["chat_template"], r[n]["tool_template"]) for n in r],
                          [(True, True), (True, False), (False, False)])
 
+    def test_detects_thinking_toggle(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        tpl = "{% if enable_thinking is defined and not enable_thinking %}<think></think>{% endif %}"
+        for name, t in (("q.gguf", tpl), ("p.gguf", TPL_PLAIN), ("o.gguf", "{{ reasoning_effort }}")):
+            write_gguf(os.path.join(d, name), 1 << 20, chat_template=t)
+        self.assertEqual([gguf.read_model(os.path.join(d, n))["thinking_toggle"] for n in ("q.gguf", "p.gguf", "o.gguf")],
+                         [True, False, True])
+
 
 @unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
 class ToolsE2E(unittest.TestCase):

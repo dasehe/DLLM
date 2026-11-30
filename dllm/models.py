@@ -559,7 +559,8 @@ class Manager:
                 m = gguf.read_model(str(p))
                 self._meta_cache[key] = {"arch": m["arch"], "n_layers": m["n_layers"], "ctx_train": m["ctx_train"],
                                          "general_name": m["name"], "size": m["size"], "parts": m["parts"],
-                                         "chat_template": m["chat_template"], "tool_template": m["tool_template"]}
+                                         "chat_template": m["chat_template"], "tool_template": m["tool_template"],
+                                         "thinking_toggle": m.get("thinking_toggle", False)}
             except Exception as e:
                 self._meta_cache[key] = {"error": f"no se pudo leer: {e}", "size": p.stat().st_size, "parts": 1}
         return self._meta_cache[key]

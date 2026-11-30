@@ -264,6 +264,25 @@ class Registry:
             time.sleep(self.interval)
 
 
+def proc_read_bytes(pid):
+    """Bytes del modelo que ya ha tocado un proceso (Linux): lo leído con read() (rchar) o lo mapeado en memoria y ya
+    cargado (RssFile), lo que sea mayor. En otros sistemas, 0."""
+    best = 0
+    try:
+        with open(f"/proc/{pid}/io") as f:
+            m = re.search(r"^rchar:\s*(\d+)", f.read(), re.M)
+            best = int(m.group(1)) if m else 0
+    except OSError:
+        pass
+    try:
+        with open(f"/proc/{pid}/status") as f:
+            m = re.search(r"^RssFile:\s*(\d+)\s*kB", f.read(), re.M)
+            best = max(best, int(m.group(1)) * 1024 if m else 0)
+    except OSError:
+        pass
+    return best
+
+
 # ============================================================ clúster (modelo cargado)
 class RouteError(Exception):
     """Error de enrutado/carga bajo demanda. `retry_after` (s) añade la cabecera Retry-After (429/503)."""
@@ -304,6 +323,7 @@ class Cluster:
         self.plan, self.proc, self.tunnels, self.used = None, None, [], []
         self.llama_port = None
         self.tools, self.tool_template = False, False  # --jinja activo / la plantilla admite herramientas
+        self.thinking = False  # la plantilla permite desactivar el razonamiento
         self.direct = None  # dispositivo local en el que corre llama-server sin RPC (None = reparto por RPC)
         self.driver = engine.driver_for({})
         self.inflight = 0
@@ -434,6 +454,61 @@ class Cluster:
         self.event("redistribución automática activada" if cur.get("auto_rebalance") else
                    "redistribución automática desactivada", kind="load")
         return cur
+
+    def suggest_targets(self, c, path, ctx, targets, max_add=4, own=True):
+        """Reparto elegido a mano que no cabe: qué nodos añadir y con cuánta memoria (solo la necesaria, no todo lo que
+        aportan) para que quepa. Prueba primero las GPU y después la RAM de los nodos más rápidos; el usuario puede
+        darles más luego con los deslizantes. Devuelve {"targets", "added"} o None."""
+        chosen = {t.get("node") for t in targets or []}
+        cands = []
+        for n in self.reg.all():
+            i = n.info or {}
+            if (n.name in chosen or not self.reg.is_up(n) or not i.get("rpc_bin")
+                    or self.node_settings(n.name).get("enabled") is False):
+                continue
+            gpu = i.get("backend", "cpu") != "cpu"
+            cands.append((0 if gpu else 1, -(n.net or {}).get("mbps", 0) if isinstance(n.net, dict) else 0, n.name,
+                          "gpu" if gpu else "cpu"))
+        cur = [dict(t) for t in targets or []]
+        added = []
+
+        def ok(tg):
+            with self.ledger.plan_lock:
+                _, p = c.make_plan(path, ctx, force_bench=False, targets=tg, own=own)
+            return p
+
+        for _, _, name, dev in sorted(cands)[:max_add]:
+            key = "vram_gb" if dev == "gpu" else "ram_gb"
+            test = cur + [{"node": name, "device": dev}]
+            p = ok(test)
+            if not p.get("ok"):
+                cur, added = test, added + [{"node": name, "device": dev, "gb": None}]  # hace falta entero y más
+                continue
+            lo, hi = 0.0, 512.0  # lo justo: búsqueda binaria del tope de memoria de ese nodo
+            for _ in range(12):
+                mid = (lo + hi) / 2
+                if ok(cur + [{"node": name, "device": dev, key: round(mid, 2)}]).get("ok"):
+                    hi = mid
+                else:
+                    lo = mid
+            gb = round(hi + 0.05, 1)
+            final = cur + [{"node": name, "device": dev, key: gb}]
+            p = ok(final)
+            if not p.get("ok"):
+                final = test
+                gb = None
+            return {"targets": final, "added": added + [{"node": name, "device": dev, "gb": gb}],
+                    "est_tok_s": p.get("est_tok_s")}
+        return None
+
+    @staticmethod
+    def describe_suggestion(sug):
+        out = []
+        for a in sug["added"]:
+            dev = "GPU" if a["device"] == "gpu" else "RAM"
+            out.append(f"añadir {a['node']} ({dev}, {a['gb']} GiB)" if a.get("gb") else
+                       f"añadir {a['node']} ({dev}, toda la que aporta)")
+        return ", ".join(out)
 
     REBALANCE_GAIN = 1.15     # al menos un 15 % más rápido (estimado)
     REBALANCE_COOLDOWN = 600  # no se redistribuye el mismo modelo más de una vez cada 10 min
@@ -945,7 +1020,21 @@ class Cluster:
                 raise ValueError("no hay ningún modelo cargado en ese slot")
             c.reloading = True
         ctx = int(self.models.settings(name).get("ctx") or (c.desired or (None, 0))[1] or c.ctx or 4096)
+        old_targets = c.targets
         if targets is not self._KEEP:
+            # antes de tocar nada: ¿cabe con el reparto nuevo? (contando con la memoria que ya ocupa este modelo)
+            try:
+                path = c.resolve_model(name)
+                with self.ledger.plan_lock:
+                    _, p = c.make_plan(path, ctx, force_bench=False, targets=targets or [], own=True)
+            except Exception as e:
+                c.reloading = False
+                raise ValueError(f"no se pudo simular el reparto nuevo: {e}")
+            if not p.get("ok"):
+                c.reloading = False
+                sug = self.suggest_targets(c, path, ctx, targets) if targets else None
+                raise ValueError(f"el reparto nuevo no cabe, no se ha cambiado nada: {p.get('reason')}"
+                                 + (f". Sugerencia: {self.describe_suggestion(sug)}" if sug else ""))
             c.targets = targets or None
             c.rebalance = None
         c.event((why or (f"redistribución de {name}" if targets is not self._KEEP else f"recarga en caliente de {name}")) + f" (ctx {ctx}): las peticiones nuevas esperan en cola")
@@ -963,6 +1052,16 @@ class Cluster:
                 end = time.time() + self.cfg.load_timeout + 60
                 while c.state in (LOADING, RECOVERING) and time.time() < end:
                     time.sleep(0.2)
+                if targets is not self._KEEP and c.state == ERROR:
+                    # el reparto nuevo falló al cargar: se vuelve al anterior para no dejar el modelo caído
+                    c.event(f"la redistribución de {name} falló ({c.error}): se vuelve al reparto anterior",
+                            level="warn")
+                    c.targets = old_targets
+                    c.request_load(name, ctx, c.pinned, old_targets)
+                    time.sleep(0.5)
+                    end = time.time() + self.cfg.load_timeout + 60
+                    while c.state in (LOADING, RECOVERING) and time.time() < end:
+                        time.sleep(0.2)
             except Exception as e:
                 c.event(f"error en la recarga de {name}: {e}", level="error")
             finally:
@@ -1227,7 +1326,7 @@ class Cluster:
                         "reserved": dict(self.ledger.res.get(k, {})),
                         "targets": c.targets, "recoveries": c.recoveries,
                         "direct": c.direct["desc"] if c.direct else None,
-                        "tools": c.tools, "tool_template": c.tool_template, "vision": bool(c.mmproj),
+                        "tools": c.tools, "tool_template": c.tool_template, "thinking_toggle": bool(getattr(c, "thinking", False)) and c.state == READY, "vision": bool(c.mmproj),
                         "assignments": [{k2: a.get(k2) for k2 in ("name", "layers", "bytes", "device", "backend")}
                                         for a in (c.plan or {}).get("assignments", [])],
                         "metrics": {**c.metrics_req.summary(), **self._live(c)}})
@@ -1310,8 +1409,9 @@ class Cluster:
                 self.used = [n.id for n in used]
                 self.tunnels = [] if self.direct else [Tunnel(n.host, n.rpc_port, self.reg.secret, self.slot).start()
                                                        for n in used]
-                self._phase("cargando pesos", 0)
+                self._phase("cargando pesos")
                 self._launch_llama(path, ctx, plan)
+                threading.Thread(target=self._watch_progress, args=(gen, path, plan), daemon=True).start()
                 self._wait_ready(gen)
                 self._set(READY)
                 self.event(f"{name} listo en {len(used)} nodo(s)"
@@ -1390,6 +1490,7 @@ class Cluster:
         mode = st.get("tools", "auto")
         self.tools = mode == "on" or (mode == "auto" and bool(info.get("chat_template")))
         self.tool_template = bool(info.get("tool_template"))
+        self.thinking = bool(info.get("thinking_toggle")) and self.tools  # (necesita --jinja)
         if self.tools and not self.tool_template:
             self.event("aviso: la plantilla de este modelo no parece admitir herramientas (tool calling); se activa "
                        "--jinja pero puede que no devuelva tool_calls", level="warn", kind="load")
@@ -1434,6 +1535,30 @@ class Cluster:
                 part = b""
         if part:
             self.logbuf.append(part.decode("utf-8", "replace").rstrip())
+
+    def _watch_progress(self, gen, path, plan):
+        """% de pesos cargados por otras vías, por si llama.cpp no escribe sus puntos de progreso: bytes enviados por
+        los túneles a los nodos (reparto por RPC) y, en Linux, lo que llama-server ya ha leído del fichero del modelo
+        (modo directo). Se queda con el mayor; el 100 % lo marca llama.cpp al terminar."""
+        try:
+            size = plan.get("model_bytes") or os.path.getsize(path)
+        except OSError:
+            size = 0
+        remote = sum(a.get("bytes") or 0 for a in plan.get("assignments") or []) if self.tunnels else 0
+        while gen == self.gen and self.state in (LOADING, RECOVERING) and \
+                (self.progress or {}).get("phase") == "cargando pesos":
+            best = None
+            if remote and self.tunnels:
+                best = 100 * sum(t.sent for t in self.tunnels) / remote
+            pid = self.proc.pid if self.proc else None
+            if pid and size and not self.tunnels:
+                best = max(best or 0, 100 * proc_read_bytes(pid) / size)
+            if best is not None and best >= 1:
+                cur = (self.progress or {}).get("pct") or 0
+                pct = int(min(99, best))
+                if pct > cur and (self.progress or {}).get("phase") == "cargando pesos":
+                    self._phase("cargando pesos", pct)
+            time.sleep(0.5)
 
     def _progress_line(self, ln, done):
         if self.state not in (LOADING, RECOVERING) or (self.progress or {}).get("phase") not in ("cargando pesos",):
@@ -2690,6 +2815,13 @@ def make_handler(cfg, cl):
                                                    own=owner is not None)
                     p["resources"] = cl.resources(p.get("reserve") if p.get("ok") else None,
                                                   skip={owner.slot} if owner is not None else ())
+                    if not p.get("ok") and req.get("targets"):  # elegido a mano y no cabe: cómo completarlo
+                        try:
+                            p["suggest"] = cl.suggest_targets(owner or cl, cl.resolve_model(req["model"]),
+                                                              int(req.get("ctx", 4096)), req["targets"],
+                                                              own=owner is not None)
+                        except Exception as e:
+                            log("sugerencia de reparto:", e)
                     return self._send(200, p)
                 if path == "/api/load" and self.command == "POST":
                     ctx = req.get("ctx") or mm.settings(req["model"]).get("ctx") or 4096

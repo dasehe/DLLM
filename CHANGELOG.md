@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.31.0] - 2026-11-30
+
+### Añadido
+- Redistribuir o simular con un reparto elegido a mano que no cabe: se avisa antes de tocar nada y se **propone qué nodos
+  añadir y con cuánta memoria** (solo la necesaria, calculada al momento); *Usar esta sugerencia* rellena el formulario.
+- Si la carga con el reparto nuevo falla, el modelo vuelve solo al reparto anterior.
+
+### Corregido
+- Aplicar una redistribución que no cabía dejaba el modelo en error: ahora se comprueba antes y no se cambia nada.
+- El progreso de la carga se quedaba en «0 %» con llama.cpp reales que no escriben los puntos de progreso: ahora también
+  se mide por los bytes enviados a los nodos (túneles) y, en modo directo en Linux, por lo leído del modelo; sin datos,
+  barra indeterminada en vez de «0 %».
+- Los desplegables y deslizantes de *Dónde ejecutarlo* se cerraban con el refresco del panel cada 2 s.
+- *Sin razonamiento* solo aparece si la plantilla del modelo lo admite (`enable_thinking` o `reasoning_effort`).
+
 ## [0.30.0] - 2026-11-30
 
 ### Añadido

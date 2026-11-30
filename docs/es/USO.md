@@ -30,7 +30,7 @@ equipos** que da el asistente o el botón **API key** del panel en el orquestado
 | **Monitor** | Estado del clúster y de cada nodo en tiempo real (ver abajo) |
 | **Nodos** | Tarjetas de nodo (modelos cargados, red, aporte), **Añadir por IP**, **Buscar en la red**, **Medir la red**, **Eliminar**, y **Configurar** cada uno (ver [Configurar cada nodo](#configurar-cada-nodo)); **Equipos esperando unirse** para reclamar los instalados sin código ([INSTALACION](INSTALACION.md#unir-un-nodo-sin-código-reclamarlo-desde-el-orquestador)) |
 | **Modelos** | Recursos del clúster, cargar o **simular** un modelo eligiendo nodos y GPU/CPU, modelos en memoria, parámetros de cada modelo, añadir desde Hugging Face u Ollama (ver [Modelos](#pestaña-modelos)) |
-| **Chat** | Conversaciones de prueba (con historial) en **pestañas** (＋ abre otra): cada pestaña tiene su **Modelo**, así se prueban varios modelos a la vez. Bajo cada respuesta: tok/s, tiempo hasta el primer token, tokens del prompt y de la respuesta, duración y, si los nodos informan del consumo de la GPU, W y Wh aproximados; y un resumen por pestaña. **Detalles** (por pestaña) muestra el razonamiento del modelo (modelos que razonan) y un panel en directo: dónde se ejecuta (nodo, GPU o RAM, capas, memoria) y, en cada parte, lo que aplica: en GPU su uso, VRAM, reloj, temperatura y potencia; en RAM/CPU el uso de CPU, la RAM, la frecuencia y la potencia de la CPU (Linux, si RAPL es legible); además, los tokens que va generando y los totales de la pestaña. **Sin razonamiento** (por pestaña) pide al modelo que responda sin pensar antes (`chat_template_kwargs.enable_thinking=false`; solo modelos cuya plantilla lo admite, p. ej. Qwen3 o GLM). Adjunta imagen/audio si es multimodal |
+| **Chat** | Conversaciones de prueba (con historial) en **pestañas** (＋ abre otra): cada pestaña tiene su **Modelo**, así se prueban varios modelos a la vez. Bajo cada respuesta: tok/s, tiempo hasta el primer token, tokens del prompt y de la respuesta, duración y, si los nodos informan del consumo de la GPU, W y Wh aproximados; y un resumen por pestaña. **Detalles** (por pestaña) muestra el razonamiento del modelo (modelos que razonan) y un panel en directo: dónde se ejecuta (nodo, GPU o RAM, capas, memoria) y, en cada parte, lo que aplica: en GPU su uso, VRAM, reloj, temperatura y potencia; en RAM/CPU el uso de CPU, la RAM, la frecuencia y la potencia de la CPU (Linux, si RAPL es legible); además, los tokens que va generando y los totales de la pestaña. **Sin razonamiento** (por pestaña; solo aparece si la plantilla del modelo lo admite) pide al modelo que responda sin pensar antes (`chat_template_kwargs.enable_thinking=false`; solo modelos cuya plantilla lo admite, p. ej. Qwen3 o GLM). Adjunta imagen/audio si es multimodal |
 | **Conectar** | URL, clave y fragmentos para front-ends; prueba de herramientas (ver [Conectar](#conectar-front-ends-y-herramientas)) |
 | **Registros** | Qué ha pasado, dónde y por qué: eventos con nivel, modelo y nodo, filtros y búsqueda, último fallo con la causa (ver [Registros](#registros)) |
 | **Sistema** | Copia de seguridad y restauración (ver [Copia de seguridad](#copia-de-seguridad-y-recuperación)) |
@@ -67,14 +67,18 @@ De arriba abajo:
 3. **Modelos en memoria**: una fila por modelo (qué es el «slot»: una ranura de memoria; el 0 es el principal).
    Muestra estado, **dónde corre** (nodo, GPU/CPU, GiB), uso y rendimiento (peticiones, errores, media, p95, tok/s).
    Mientras carga muestra la fase (planificando, arrancando rpc-server, cargando pesos, preparando el contexto) con una
-   **barra de progreso**, el % de los pesos cargados (lo informa llama.cpp) y una estimación del tiempo que queda; la
+   **barra de progreso**, el % de los pesos cargados (de los puntos de progreso de llama.cpp o, si no los escribe, de los bytes enviados a los
+   nodos por los túneles o, en modo directo en Linux, de lo leído del fichero del modelo; sin datos, la barra es indeterminada) y una estimación del tiempo que queda; la
    cabecera también lo muestra. Se puede **Cancelar** una carga en curso, **Descargar** el principal o **Eliminar** cualquier otro (los dos piden
    confirmación), también si está en error. Si falla, enlaza con su registro.
    **⚖ Redistribuir** cambia dónde se ejecuta un modelo cargado: el formulario de arriba pasa a ese hueco con su reparto
    actual (nodos, GPU/RAM y cuánta VRAM/RAM usa, contando su propia memoria como disponible). Por ejemplo, baja a la
    mitad el deslizante de VRAM de una GPU para que el resto vaya a la RAM de ese equipo y quepa otro modelo en la VRAM
-   liberada. **Simular** muestra el resultado; **Aplicar la redistribución** pide confirmación y recarga el modelo en
-   caliente con el reparto nuevo: las peticiones nuevas esperan en cola (no fallan) mientras recarga. Un cambio sin
+   liberada. **Simular** muestra el resultado. Si el reparto elegido no cabe, lo avisa antes de tocar nada y propone qué nodos
+   añadir y con cuánta memoria (solo la necesaria; **Usar esta sugerencia** rellena el formulario y puedes darles más con
+   los deslizantes). **Aplicar la redistribución** lo vuelve a comprobar, pide confirmación y recarga el modelo en
+   caliente con el reparto nuevo: las peticiones nuevas esperan en cola (no fallan) mientras recarga. Si aun así falla la carga con el reparto
+   nuevo, vuelve al anterior. Un cambio sin
    ningún corte necesitaría tener los dos repartos cargados a la vez, lo que normalmente no es posible al mover dentro
    de la misma GPU, así que no se hace.
    Cuando se libera memoria más rápida (p. ej. la VRAM de una GPU al descargar otro modelo), cada modelo en reparto
