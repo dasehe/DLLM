@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import (__version__, auth, config, devices, gguf, hw, installer, legal_notice, models, pairing, presence,
                scheduler)
-from . import audit, backup, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
+from . import audit, backup, limits, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
 from .ledger import HOST, Ledger
 from .util import FastHTTPServer, Tunnel, log, probe_link
 
@@ -513,6 +513,20 @@ class Cluster:
                 "llama": lh[-1] if lh else {}, "llama_hist": [[round(x["t"], 1), x.get("tok_s"), x.get("requests")]
                                                              for x in newer(lh)], "nodes": nodes}
 
+    def vram_cap(self, n):
+        """VRAM que aporta un nodo. En modo automático el agente la calcula con la VRAM libre, que baja cuando
+        nuestros propios modelos ya la ocupan (p. ej. 133 MB «de aporte» con un modelo de 10 GiB cargado): se le
+        suma lo que tienen reservado nuestros modelos, sin pasar del máximo del nodo."""
+        i = n.info or {}
+        cap = int(i.get("cap_bytes") or 0)
+        if i.get("backend", "cpu") == "cpu" or not str(i.get("mem_source") or "").startswith("recomendado"):
+            return cap
+        g = i.get("gpu") or {}
+        top = int(i.get("ceiling") or g.get("total") or cap)
+        if g.get("total"):  # el recomendado nunca pasa de esta fracción de la VRAM total
+            top = min(top, int(g["total"] * limits.RECOMMENDED_FRACTION_GPU))
+        return max(cap, min(top, cap + self.ledger.reserved(n.id, "vram")))
+
     def resources(self, extra=None, skip=()):
         """Recursos del clúster: VRAM, RAM y núcleos por nodo y en total, con lo ya reservado por los modelos cargados.
         `extra` = {"vram": {nodo: bytes}, "ram": {nodo|@host: bytes}} (la reserva de un plan simulado): añade los
@@ -525,7 +539,7 @@ class Cluster:
         for n in self.reg.all():
             i, up = n.info, self.reg.is_up(n)
             gpu = i.get("backend", "cpu") != "cpu"
-            cap = int(i.get("cap_bytes") or 0)
+            cap = self.vram_cap(n) if gpu else int(i.get("cap_bytes") or 0)
             ram_total = int(i.get("ram_total") or (0 if gpu else cap))
             vres = self.ledger.reserved(n.id, "vram", skip)
             rres = self.ledger.reserved(n.id, "ram", skip)
@@ -668,7 +682,7 @@ class Cluster:
             else:
                 ns = self.node_settings(n.name)
                 cpu_on_gpu = gpu_native and not gpu  # GPU del nodo libre: el modelo usa su RAM
-                cap0 = int(i.get("ram_total") or 0) if cpu_on_gpu else i.get("cap_bytes", 0)
+                cap0 = int(i.get("ram_total") or 0) if cpu_on_gpu else self.vram_cap(n)
                 cap = self.ledger.available_pool(n.id, cap0, "vram" if gpu else "ram", skip)
                 if cpu_on_gpu and i.get("ram_free") is not None:
                     cap = min(cap, max(0, int(i["ram_free"]) - self.ledger.ram_margin))
@@ -1094,7 +1108,7 @@ class Cluster:
         for k in sorted(self.slots):
             c = self.slots[k]
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
-                        "pinned": c.pinned, "reloading": c.reloading, "last_used": c.last_used, "llama_port": c.llama_port,
+                        "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
                         "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"),
                         "active_requests": c.inflight, "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),

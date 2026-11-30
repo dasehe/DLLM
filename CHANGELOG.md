@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.22.0] - 2026-11-30
+
+### Añadido
+- **Chat con selector de modelo** cuando hay varios cargados.
+- La cabecera muestra **todos los modelos cargados** y el estado que más importa (p. ej. LOADING mientras se carga un
+  segundo modelo); antes solo el principal. Todos se sirven por `/v1` (y la API Ollama) eligiendo con `model`; Conectar
+  lo explica.
+- El resultado de *Probar herramientas* sale como aviso que no bloquea la página (antes una ventana emergente).
+
+### Corregido
+- Con un modelo en la GPU de un nodo en modo automático, su aporte de VRAM aparecía como la VRAM libre restante (p. ej.
+  «de 133 MB») y el planificador lo daba por casi lleno; ahora se suma lo que ocupan nuestros propios modelos.
+- Recargar o sustituir un modelo que usa la RAM de un nodo podía «no caber» en su propio sitio: la RAM libre medida ya
+  descontaba ese mismo modelo.
+
 ## [0.21.0] - 2026-11-30
 
 ### Cambiado
