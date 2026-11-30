@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.27.0] - 2026-11-30
+
+### Añadido
+- **Detalles en el chat de prueba** (casilla por pestaña): razonamiento del modelo (`reasoning_content` de llama.cpp,
+  plegable) y panel en directo con dónde se ejecuta el modelo (nodo, GPU o RAM, capas, memoria), CPU, RAM, uso de GPU,
+  VRAM y potencia de cada nodo, tokens que va generando y totales de la pestaña. Las estadísticas de cada respuesta
+  incluyen los tokens de razonamiento.
+
+### Corregido
+- El consumo de GPU (W/Wh) de las respuestas del chat solo se medía con la pestaña Monitor abierta: ahora se mide siempre
+  mientras el modelo responde.
+- Con un modelo que razona, la respuesta mostraba «…» mientras pensaba; ahora indica «pensando…».
+
 ## [0.26.2] - 2026-11-30
 
 ### Corregido
