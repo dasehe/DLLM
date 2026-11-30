@@ -97,7 +97,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <header>
   <div class="top"><div class="logo">DLLM <span>·</span> Distributed LLM</div>
     <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span>
-    <span style="flex:1"></span><label class="advsw" title="Muestra todos los parámetros técnicos (reparto, caché, muestreo, versiones…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Modo avanzado</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="Mi cuenta">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
+    <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('sys')" title="Hay una versión nueva de DLLM: ver en Sistema"></button><label class="advsw" title="Muestra todos los parámetros técnicos (reparto, caché, muestreo, versiones…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Modo avanzado</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="Mi cuenta">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
     <button data-t="mon" class="on">📊 Monitor</button><button data-t="nod">🖥️ Nodos</button><button data-t="mod">🧠 Modelos</button>
     <button data-t="chat">💬 Chat</button><button data-t="con">🔌 Conectar</button><button data-t="ev">📜 Registros</button><button data-t="sys">⚙️ Sistema</button><button data-t="usr" class="hide" id="nav_usr">👥 Usuarios</button>
@@ -392,6 +392,15 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
         <div id="bs_st" class="mut" style="font-size:12px;margin-top:6px"></div>
         <div class="mut" style="font-size:12px;margin-top:8px">Siempre cifradas. La contraseña se guarda en este equipo (<code>backup_schedule.json</code>, permisos 600) para poder hacerlas sin nadie delante: protege las copias que lleves a otro sitio (NAS, nube). Apunta la contraseña en lugar seguro: sin ella no se pueden restaurar. Solo se borran las copias antiguas creadas aquí (<code>dllm-auto-*.dllmbak</code>).</div></div>
     </div>
+  </section>
+  <section><h2>Actualizar DLLM</h2>
+    <div class="row"><span>Versión instalada: <b class="notr" id="up_cur"></b></span>
+      <label class="mut">Canal <select id="up_ch" onchange="upCheck(true)"><option value="release">Versiones publicadas (recomendado)</option><option value="main">Rama main (lo último, sin publicar)</option></select></label>
+      <button class="sec" onclick="upCheck(true)">Buscar actualizaciones</button></div>
+    <div id="up_res" style="margin-top:8px"></div>
+    <div class="row hide" id="up_go" style="margin-top:8px"><label class="switch"><input type="checkbox" id="up_nodes" checked> Actualizar también los nodos después</label><button onclick="upApply()">⬆ Actualizar ahora</button></div>
+    <div id="up_st" style="margin-top:6px"></div>
+    <div class="mut" style="font-size:12px;margin-top:6px">Comprueba el repositorio de GitHub. «Versiones publicadas» descarga el paquete de la última versión y comprueba su sha256; «Rama main» construye aquí el código más reciente (para probar antes de publicar). El paquete nuevo se prueba antes de sustituir nada, se guarda el anterior y DLLM se reinicia (los modelos se descargan un momento); si la versión nueva no arranca bien, vuelve sola a la anterior. Necesita acceso a Internet desde el orquestador.</div>
   </section>
   <section><h2>HTTPS</h2><div id="tls_st"></div>
     <div class="mut" style="font-size:12px;margin-top:6px">Se activa en el orquestador con <code>dllm tls enable</code> (certificado autofirmado) o <code>dllm tls enable --cert cert.pem --key clave.pem</code> y reiniciando DLLM. Con HTTPS, desde la red solo se acepta HTTPS (HTTP redirige); desde el propio equipo sigue funcionando HTTP para la terminal y las aplicaciones locales. Con certificado autofirmado, el navegador avisa la primera vez: comprueba que la huella coincide antes de aceptarlo.</div>
@@ -750,7 +759,25 @@ function renderSlots(){const sl=(S&&S.slots||[]).filter(x=>x.model||x.slot===0||
 async function unload(){try{await api('POST','/api/unload');renderPlan(null);refresh()}catch(e){alert(e.message)}}
 
 /* ---------- sistema: copia de seguridad ---------- */
-function sysLoad(){whLoad();bsLoad();tlsLoad()}
+function sysLoad(){whLoad();bsLoad();tlsLoad();upCheck(false)}
+let UPV=null;
+async function upCheck(force){$('up_cur').textContent=S?S.version:'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Consultando GitHub…</span>';
+  try{const r=await api('GET',`/api/update/check?channel=${$('up_ch').value}${force?'&force=1':''}`);UPV=r;
+    m.innerHTML=r.newer?`<span class="pill w">⬆ Hay una versión nueva: <b class="notr">${esc(r.latest)}</b></span> ${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">ver cambios</a>`:''}${r.can_apply?'':' <span class="mut">(este orquestador se ejecuta desde el código fuente: actualízalo con git)</span>'}`
+      :`<span class="pill g">✓ Tienes la última versión</span> <span class="mut">(GitHub: <span class="notr">${esc(r.latest)}</span>)</span>`;
+    $('up_go').classList.toggle('hide',!(r.newer&&r.can_apply));updBadge(r)}catch(e){if(force)m.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
+function updBadge(r){const b=$('updbadge');b.classList.toggle('hide',!(r&&r.newer));if(r&&r.newer)b.textContent='⬆ '+r.latest}
+async function upApply(){if(!UPV||!confirm(`¿Actualizar DLLM a ${UPV.latest}? Se reiniciará y los modelos cargados se descargan un momento.`))return;
+  try{await api('POST','/api/update/apply',{channel:$('up_ch').value,nodes:$('up_nodes').checked});$('up_go').classList.add('hide');upPoll()}catch(e){$('up_st').innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
+async function upPoll(){const el=$('up_st');let st;try{st=await api('GET','/api/update/status')}catch(e){st={state:'restarting'}}
+  if(st.state==='running'){el.innerHTML=`<span class="mut">⏳ ${esc(L(st.step||''))}…</span>`;return setTimeout(upPoll,1500)}
+  if(st.state==='error'){el.innerHTML='<span class="err">'+esc(st.error)+'</span>';return}
+  if(st.state==='done'){el.innerHTML='<span class="ok">'+esc(L(st.detail||''))+'</span>';return}
+  el.innerHTML='<span class="mut">🔄 Reiniciando con la versión nueva…</span>';
+  const want=st.version||(UPV&&UPV.latest);const t0=Date.now();
+  const wait=async()=>{try{const s=await api('GET','/api/state');if(s.version===want){el.innerHTML=`<span class="ok">✅ DLLM actualizado a ${esc(want)}. Recargando el panel…</span>`;setTimeout(()=>location.reload(),1500);return}}catch(e){}
+    if(Date.now()-t0>180000){el.innerHTML='<span class="err">DLLM no ha vuelto con la versión nueva en 3 minutos: revisa Registros (si no arrancó, vuelve solo a la anterior).</span>';return}setTimeout(wait,2000)};
+  setTimeout(wait,3000)}
 async function tlsLoad(){try{const a=await api('GET','/api/access');const t=a.tls;
   $('tls_st').innerHTML=t?`<span class="pill g">activado</span> ${t.mode==='self-signed'?'certificado autofirmado':'certificado propio'} · huella SHA-256: <code class="notr" style="word-break:break-all">${esc(t.fingerprint)}</code>`:'<span class="pill">desactivado</span> <span class="mut">el tráfico del panel y la API va sin cifrar: úsalo en una red de confianza o activa HTTPS.</span>'}catch(e){}}
 let BS=null;
@@ -991,6 +1018,7 @@ function rSet(n,perms){n=(n||'').trim();if(n)uPost('/api/roles/set',{name:n,perm
 function rToggle(r,p,on){const ps=new Set(U.roles[r]);on?ps.add(p):ps.delete(p);uPost('/api/roles/set',{name:r,perms:[...ps]})}
 function rDel(r){if(confirm('¿Borrar el rol '+r+'?'))uPost('/api/roles/delete',{name:r})}
 function boot(){if(BOOTED)return;BOOTED=true;
+  if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel=release').then(updBadge).catch(()=>{}),4000);
   const start=(location.hash||'#mon').slice(1);show(['mon','nod','mod','chat','con','ev','sys','usr'].includes(start)?start:'mon');
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
   refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(dl,1500)}

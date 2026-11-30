@@ -143,6 +143,8 @@ def cmd_run(a):
     cfg = config.load()
     if not cfg or not (cfg.get("secret") or cfg.get("role") == "node"):  # un nodo sin secreto espera emparejarse
         sys.exit("no hay configuración: ejecuta `dllm setup`")
+    from . import selfupdate
+    selfupdate.startup_guard(config.home())  # ¿viene de una actualización? (vuelta atrás si no arranca bien)
     parser = build_parser()
     role = cfg["role"]
     if role in ("node", "both"):

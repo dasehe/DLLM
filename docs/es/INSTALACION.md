@@ -276,8 +276,9 @@ En Windows `~` es `%USERPROFILE%`. Para que en Linux arranque sin iniciar sesió
 
 ## Actualizar
 
-Descarga el paquete nuevo (o vuelve a ejecutar el instalador de una orden) y ejecuta el asistente **en el
-orquestador**. Si DLLM ya está instalado, el asistente lo dice con su **versión**, rol, nombre y carpeta, y ofrece:
+Lo más sencillo: en el panel, *Sistema* → **Actualizar DLLM** (comprueba GitHub, verifica, reinicia y puede actualizar
+también los nodos; ver [USO](USO.md#actualizar-dllm-desde-el-panel)). O descarga el paquete nuevo (o vuelve a ejecutar el
+instalador de una orden) y ejecuta el asistente **en el orquestador**. Si DLLM ya está instalado, el asistente lo dice con su **versión**, rol, nombre y carpeta, y ofrece:
 
 1. **Actualizar** a la versión nueva **conservando toda la configuración** (recomendado; *Reparar* si es la misma
    versión): para DLLM, sustituye el programa, rehace el arranque automático con los mismos datos y lo vuelve a arrancar.
