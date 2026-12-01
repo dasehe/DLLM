@@ -16,17 +16,19 @@ header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px 
 nav{display:flex;gap:2px;max-width:1240px;margin:0 auto;padding:0 12px;overflow-x:auto}
 nav button{background:none;color:var(--mut);border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 14px;font-weight:500}
 nav button.on{color:var(--fg);border-bottom-color:var(--ac)}
-main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:14px}
-section,.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}
-h2{font-size:12px;margin:0 0 10px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+main{max-width:1240px;margin:0 auto;padding:20px 16px;display:grid;gap:22px}
+/* más aire entre bloques: cada pestaña apila sus secciones con separación */
+.tab{display:grid;gap:22px;align-content:start;min-width:0}.tab>*{min-width:0}
+section,.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px 20px}
+h2{font-size:12px;margin:0 0 14px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
 h3{font-size:15px;margin:0}
-table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);font-size:13px;vertical-align:top}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--bd);font-size:13px;vertical-align:top}
 th{color:var(--mut);font-weight:500;font-size:12px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--bad)}.dot.up{background:var(--ok)}
 .badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;background:var(--track);color:var(--fg);white-space:nowrap}
 .READY{background:var(--ok);color:#fff}.ERROR{background:var(--bad);color:#fff}.LOADING,.RECOVERING{background:var(--warn);color:#fff}
 .b-use{background:var(--acs);color:var(--ac)}.b-off{background:var(--track);color:var(--mut)}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 select,input,button,textarea{font:inherit;padding:7px 10px;border-radius:7px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
 button{cursor:pointer;background:var(--ac);color:#fff;border:0}button.sec{background:var(--track);color:var(--fg)}button:disabled{opacity:.5;cursor:default}
 button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
@@ -34,7 +36,7 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .hide{display:none!important}pre{margin:0;white-space:pre-wrap;font-size:12px;max-height:520px;overflow:auto}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .kpi .v{font-size:26px;font-weight:600;line-height:1.2}.kpi .l{color:var(--mut);font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px}
 .mblk{border-top:1px solid var(--bd);padding:6px 0 4px}.mblk .bt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-bottom:2px}
 .mblk .nbody{display:flex;flex-direction:column;justify-content:center;gap:2px;height:100%}.mblk .sub{font-size:12px;margin-top:-2px}
 .nst{display:inline-block;font-size:12px;color:var(--mut);border:1px dashed var(--bd);border-radius:6px;padding:2px 8px}.nst.err{color:var(--bad,#ef4444);border-color:currentColor}
@@ -73,9 +75,9 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
-fieldset{border:1px solid var(--bd);border-radius:9px;padding:10px 14px 14px;margin:12px 0 0}legend{color:var(--mut);font-size:12px;padding:0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.drawer{border:1px solid var(--ac);border-radius:10px;padding:14px 16px;margin-top:12px;background:var(--card)}
-.tabs{display:flex;gap:6px;margin:4px 0 10px}.tabs button.on{background:var(--ac);color:#fff}
+fieldset{border:1px solid var(--bd);border-radius:9px;padding:12px 16px 16px;margin:16px 0 0}legend{color:var(--mut);font-size:12px;padding:0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.drawer{border:1px solid var(--ac);border-radius:10px;padding:16px 20px;margin-top:16px;background:var(--card)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.tabs button.on{background:var(--ac);color:#fff}
 .chat{display:flex;flex-direction:column;gap:8px;min-height:240px;max-height:58vh;overflow:auto;padding:4px}
 .msg{max-width:80%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
 .msg.u{align-self:flex-end;background:var(--ac);color:#fff}.msg.a{align-self:flex-start;background:var(--track)}
@@ -367,7 +369,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <div id="t-usr" class="tab hide">
   <section><h2>Usuarios</h2>
     <div class="mut">Los <b>roles</b> agrupan permisos, los <b>grupos</b> tienen roles y los <b>usuarios</b> pertenecen a grupos. <b>admin</b> no se puede borrar ni perder el rol de administrador.</div>
-    <table style="margin-top:10px"><thead><tr><th>Usuario</th><th>Grupos</th><th>Permisos</th><th>Estado</th><th></th></tr></thead><tbody id="u_users"></tbody></table>
+    <div style="overflow-x:auto"><table style="margin-top:10px"><thead><tr><th>Usuario</th><th>Grupos</th><th>Permisos</th><th>Estado</th><th></th></tr></thead><tbody id="u_users"></tbody></table></div>
     <div class="tool" style="margin-top:8px"><input id="u_name" placeholder="nuevo usuario"><input id="u_pw" type="password" placeholder="contraseña (mín. 8)" autocomplete="new-password"><select id="u_grp" class="notr"></select><button onclick="uCreate()">＋ Crear usuario</button></div>
   </section>
   <section><h2>Grupos</h2>
