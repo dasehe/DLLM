@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.32.1] - 2026-12-01
+
+### Cambiado
+- Panel con más separación entre bloques: las secciones de cada pestaña ya no van pegadas y hay algo más de margen
+  interior, entre tarjetas, filas y celdas.
+
+### Corregido
+- En pantallas estrechas (móvil) algunas pestañas (Modelos, Conectar, Registros, Usuarios) se salían por la derecha.
+
 ## [0.32.0] - 2026-11-30
 
 ### Añadido
