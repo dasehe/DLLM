@@ -4,6 +4,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.2] - 2026-12-02
+
+Probado en Windows 11 (suite completa, orquestador, nodo, desinstalación y reinstalación).
+
+### Corregido
+- Windows: otro proceso podía escuchar en el mismo puerto que el agente o el orquestador (`SO_REUSEADDR` en Windows lo
+  permite) y los dos «funcionaban» repartiéndose las conexiones; ahora el puerto es exclusivo (`SO_EXCLUSIVEADDRUSE`) y,
+  si está ocupado, DLLM sale con un mensaje claro como en Linux.
+- Windows: los ajustes de modelos y de nodos se guardaban con la codificación del sistema (cp1252): un emoji o un
+  carácter fuera de cp1252 (p. ej. un prompt de sistema en japonés) hacía fallar el guardado, y las copias no eran
+  portables entre Windows y Linux. Ahora se guardan en ASCII (`\uXXXX`), legibles en cualquier sistema.
+- Windows: la salida de llama.cpp (`rpc-server`, `--version`) y de `dllm.pyz --version` se lee en UTF-8; con cp1252
+  algunos caracteres hacían caer la lectura.
+- Desinstalador en inglés: «borrado …» y «procesos cerrados: …» salían sin traducir (frases con valores detrás de una
+  viñeta).
+- Tests que solo funcionaban en Linux (rutas POSIX, RAPL, permisos 600, zona horaria UTC, ficheros sin `encoding`):
+  ahora pasan o se omiten con motivo en Windows (347 tests, 0 fallos).
+
 ## [0.34.1] - 2026-12-02
 
 ### Añadido

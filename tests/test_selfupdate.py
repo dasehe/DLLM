@@ -34,7 +34,8 @@ def make_pyz(version, dest):
         stage = Path(tmp) / "src"
         shutil.copytree(Path(ROOT) / "dllm", stage / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         init = stage / "dllm" / "__init__.py"
-        init.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{version}"', init.read_text()))
+        src = init.read_text(encoding="utf-8")
+        init.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{version}"', src), encoding="utf-8")
         zipapp.create_archive(stage, dest, interpreter="/usr/bin/env python3", main="dllm.cli:main")
     return Path(dest)
 

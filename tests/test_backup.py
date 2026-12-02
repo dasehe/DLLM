@@ -136,7 +136,7 @@ class TestCli(unittest.TestCase):
     def run_cli(self, home, *args, env=None):
         e = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=str(home), **(env or {}))
         return subprocess.run([sys.executable, "-m", "dllm", "backup"] + list(args), capture_output=True, text=True,
-                              env=e, cwd=ROOT, timeout=120)
+                              encoding="utf-8", errors="replace", env=e, cwd=ROOT, timeout=120)
 
     def test_export_import_inspect(self):
         tmp = Path(tempfile.mkdtemp())

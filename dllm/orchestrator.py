@@ -706,7 +706,7 @@ class Cluster:
         allns = self.all_node_settings()
         if old in allns:
             allns[name] = allns.pop(old)
-            self._node_file().write_text(json.dumps(allns, indent=2, ensure_ascii=False))
+            self._node_file().write_text(json.dumps(allns, indent=2))
         ren = lambda tg: [dict(t, node=name) if isinstance(t, dict) and t.get("node") == old else t for t in tg or []]
         for c in list(self.slots.values()):
             if c.targets:
@@ -774,7 +774,7 @@ class Cluster:
         allns = self.all_node_settings()
         allns[n.name] = cur
         self._node_file().parent.mkdir(parents=True, exist_ok=True)
-        self._node_file().write_text(json.dumps(allns, indent=2, ensure_ascii=False))
+        self._node_file().write_text(json.dumps(allns, indent=2))
         self.event(f"ajustes de {n.name}: {cur or 'automático'}"
                    + (" (se aplican al recargar el modelo)" if n.id in self.used else ""))
         return {"ok": True, "settings": cur, "in_use": n.id in self.used}
@@ -2305,7 +2305,7 @@ class Cluster:
         if not any(x.name == n.name for x in self.reg.all()):
             allns = self.all_node_settings()
             if allns.pop(n.name, None) is not None:
-                self._node_file().write_text(json.dumps(allns, indent=2, ensure_ascii=False))
+                self._node_file().write_text(json.dumps(allns, indent=2))
         self.event(f"nodo {n.name} ({n.host}) eliminado de la lista", kind="node")
         return {"ok": True, "static": n.static, "was_up": up,
                 "note": ("sigue vivo y se anuncia: se ignora 10 min; para quitarlo del todo, desinstálalo en ese equipo"

@@ -39,7 +39,8 @@ class FakeGitHub:
         src = self.tmp / "src" / "DLLM-main"
         shutil.copytree(Path(ROOT) / "dllm", src / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         init = src / "dllm" / "__init__.py"
-        init.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{version}"', init.read_text()))
+        src_init = init.read_text(encoding="utf-8")
+        init.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{version}"', src_init), encoding="utf-8")
         tb = io.BytesIO()
         with tarfile.open(fileobj=tb, mode="w:gz") as t:
             t.add(src, arcname="DLLM-main")
