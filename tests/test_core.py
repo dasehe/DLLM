@@ -29,6 +29,8 @@ class TestGguf(unittest.TestCase):
             m = gguf.read_model(p)
         self.assertEqual((m["arch"], m["n_layers"], m["n_embd"], m["n_head_kv"]), ("llama", 32, 4096, 8))
         self.assertEqual(m["size"], 6 * GiB)
+        # el nombre es el del fichero; el de los metadatos (que pone quien empaqueta) queda aparte
+        self.assertEqual((m["name"], m["title"]), ("m", "mock-model"))
 
     def test_not_gguf(self):
         with tempfile.TemporaryDirectory() as d:  # (Windows no permite reabrir un NamedTemporaryFile abierto)

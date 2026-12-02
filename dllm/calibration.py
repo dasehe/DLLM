@@ -139,6 +139,24 @@ class Calibration:
             return {"entries": [dict(parse(k), key=k, k=v["k"], samples=v.get("n", 0), t=v.get("t"))
                                 for k, v in sorted(self.data.items())]}
 
+    def rename(self, old, new):
+        """Un nodo cambia de nombre: lo aprendido para él pasa al nombre nuevo (si ya había datos con el nombre nuevo,
+        se queda el que tenga más medidas)."""
+        with self.lock:
+            moved = {}
+            for k in list(self.data):
+                p = parse(k)
+                if p["node"] != old:
+                    continue
+                nk = key(new, p["device"], p["kind"] == "moe", p["model"])
+                e = self.data.pop(k)
+                if nk not in self.data or self.data[nk].get("n", 0) < e.get("n", 0):
+                    self.data[nk] = e
+                moved[k] = nk
+            if moved:
+                self._save()
+        return moved
+
     def reset(self, node=None):
         with self.lock:
             self.data = {k: v for k, v in self.data.items() if node and parse(k)["node"] != node}

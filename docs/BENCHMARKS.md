@@ -17,6 +17,14 @@ is what [auto-calibration](ARCHITECTURE.md#scheduler) is for).
 Network: A–B virtual (~10–24 Gbps, RTT < 0.1 ms); A–C physical LAN (~1.5 Gbps measured). llama.cpp b12856.
 Measurement: generation tok/s of the second of two 256-token answers (single request), context 8192.
 
+## Real example
+
+Qwen3-30B-A3B (17.3 GiB) with a 40 960-token context does not fit in one GPU: the automatic split (`speed` strategy)
+spreads it across the RTX 3060 (45 %) and the RX 7600 XT of another computer (55 %) instead of using RAM. Real
+screenshot of the panel (*Models* tab):
+
+![Real example: one model across two GPUs on two computers](img/ejemplo-real-dos-gpu.png)
+
 ## Speed by model and split
 
 | Model | Type | Split | tok/s |
