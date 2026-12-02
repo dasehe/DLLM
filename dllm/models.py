@@ -618,6 +618,20 @@ class Manager:
         for f in files:
             if _inside(self.root, f) and f.is_file():
                 f.unlink()
+        # su proyector de visión: el que lleva su nombre («modelo-mmproj.gguf», como los que trae Ollama) y, si en la
+        # carpeta ya no queda ningún modelo, los que queden; nunca uno que otro modelo tenga elegido en sus ajustes.
+        # Antes se quedaban huérfanos (1-2 GB cada uno)
+        stem = (m.group(1) if m else p.name[:-5]).lower()
+        others = [f for f in p.parent.glob("*.gguf") if not is_mmproj(f.name)]
+        chosen = {str(v.get("mmproj")) for k, v in self.all_settings().items() if k != name and v.get("mmproj")}
+        for f in p.parent.glob("*.gguf"):
+            if not is_mmproj(f.name) or not _inside(self.root, f):
+                continue
+            rel = str(f.relative_to(self.root)).replace(os.sep, "/")
+            if rel in chosen:
+                continue
+            if f.name.lower().startswith(stem + "-mmproj") or not others:
+                f.unlink()
         try:  # carpeta vacía de hf/<repo>
             if p.parent != self.root and not any(p.parent.iterdir()):
                 p.parent.rmdir()
