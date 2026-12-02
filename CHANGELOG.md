@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.8] - 2026-12-02
+
+### Corregido
+- Monitor: con 0.34.7 la velocidad en directo alternaba ceros y picos con varios modelos cargados, porque cada hueco
+  seguía arrancando su propio bucle de métricas y todos leían todos los huecos a la vez. Ahora hay un único bucle.
+
 ## [0.34.7] - 2026-12-02
 
 ### Corregido
@@ -11,8 +17,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   CPU en otro hueco) marcaba 0. Ahora suma **todos** los modelos cargados, igual que «Peticiones en curso».
 - La velocidad en directo se movía solo al terminar cada petición (llama.cpp suma los tokens al final): ahora se lee
   también `/slots` de llama-server (tokens que lleva cada petición en curso), así que se ve mientras genera.
-- Los modelos de los huecos 1, 2… no tenían métricas propias en la tabla de Modelos ni se autocalibraban: ahora se leen
-  todos los llama-server cargados.
+- Un solo bucle lee las métricas de todos los llama-server cargados (cada hueco tenía el suyo).
 
 ## [0.34.6] - 2026-12-02
 
