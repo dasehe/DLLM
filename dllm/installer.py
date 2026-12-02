@@ -382,7 +382,7 @@ def run_check(binary):
     rpc = hw.is_rpc_server(binary)
     try:
         r = subprocess.run([str(binary), "--help" if rpc else "--version"], capture_output=True, text=True,
-                           timeout=60)
+                           encoding="utf-8", errors="replace", timeout=60)
     except subprocess.TimeoutExpired:
         msg = "no respondió a --version en 60 s"
         if hw.smart_app_control() in ("on", "eval"):
@@ -530,8 +530,8 @@ def installed_version(cfg=None):
     pyz = config.home() / "dllm.pyz"
     if pyz.is_file():
         try:
-            r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True, timeout=30,
-                               env=dict(os.environ, DLLM_LANG="en"))
+            r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=30, env=dict(os.environ, DLLM_LANG="en"))
             m = re.search(r"dllm (\d+\.\d+\.\d+\S*)", r.stdout + r.stderr)
             if m:
                 return m.group(1)

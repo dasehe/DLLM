@@ -70,7 +70,8 @@ class I18n(unittest.TestCase):
         test = ("console.log(JSON.stringify([L('nodo vAI2 de nuevo en línea'),"
                 "L('reclamando vAI2 (192.168.1.153): código de verificación 398 499'),"
                 "L('0 errores · 2 avisos · 5 informativos'),L('todos')]))")
-        r = subprocess.run(["node"], input=stub + "\n".join(js) + "\n" + test, capture_output=True, text=True)
+        r = subprocess.run(["node"], input=stub + "\n".join(js) + "\n" + test, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), ["node vAI2 back online",
                                                 "claiming vAI2 (192.168.1.153): verification code 398 499",
@@ -79,7 +80,7 @@ class I18n(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "sin node")
     def test_runtime_sintaxis(self):
         r = subprocess.run(["node", "--check", os.path.join(ROOT, "dllm", "i18n", "runtime.js")],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
@@ -96,15 +97,19 @@ class TerminalYApi(unittest.TestCase):
         e = i18n.tr_error({"error": {"message": "petición demasiado grande", "type": "x"}}, "en")
         self.assertEqual(e["error"]["message"], "request too large")
         self.assertEqual(i18n.tr_error({"error": "nodo desconocido"}, "es"), {"error": "nodo desconocido"})
+        # frase con valores detrás de una viñeta (salida del desinstalador)
+        self.assertEqual(i18n.tr("· borrado C:\\Users\\x\\DLLM", "en"), "· deleted C:\\Users\\x\\DLLM")
+        self.assertEqual(i18n.tr("· procesos cerrados: pythonw (PID 1)", "en"), "· processes closed: pythonw (PID 1)")
 
     def test_cli_en_ingles_por_defecto(self):
         import tempfile
         env = dict(os.environ, DLLM_HOME=tempfile.mkdtemp())
         env.pop("DLLM_LANG", None)
-        r = subprocess.run([sys.executable, "-m", "dllm", "join-code"], cwd=ROOT, env=env, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-m", "dllm", "join-code"], cwd=ROOT, env=env, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
         self.assertIn("this computer is not an orchestrator", r.stdout + r.stderr)
         r = subprocess.run([sys.executable, "-m", "dllm", "--lang", "es", "join-code"], cwd=ROOT, env=env,
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertIn("este equipo no es un orquestador", r.stdout + r.stderr)
 
     def test_lang_de_la_peticion(self):

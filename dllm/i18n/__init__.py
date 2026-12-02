@@ -91,6 +91,7 @@ def lang():
 
 _KEYS = []
 _RES = []
+_BULLET = re.compile(r"^([·•✓✗!*-]+\s+)(.+)$", re.S)
 
 
 def tr(text, to=None, _depth=0):
@@ -111,6 +112,12 @@ def tr(text, to=None, _depth=0):
         m = rx.match(t) or (rx.match(c) if c != t else None)
         if m:
             return text.replace(t, _fill(m, dst, order, _depth))
+    # una viñeta delante («· borrado X», «✓ …») no debe impedir reconocer la frase con valores
+    b = _BULLET.match(t)
+    if b and _depth < 2:
+        inner = tr(b.group(2), "en", _depth + 1)
+        if inner != b.group(2):
+            return text.replace(t, b.group(1) + inner)
     if not _KEYS:
         _KEYS.extend(sorted((k for k in d if len(k) >= 5 and " " in k.strip()), key=len, reverse=True))
         _RES.extend((re.compile(p), re.sub(r"\$(\d)", r"\\\1", r)) for p, r in patterns("en"))

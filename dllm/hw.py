@@ -139,7 +139,8 @@ def find_bin(name, bin_dir=None):
 def _version_of(binary):
     try:
         # llama-server --version carga todos los backends (Vulkan, CUDA…): en Windows puede tardar
-        r = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([str(binary), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=60)
         m = re.search(r"version:\s*(\d+)\s*\(([^)]+)\)", r.stdout + r.stderr)
         return f"{m.group(1)} ({m.group(2)})" if m else None
     except Exception:

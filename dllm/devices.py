@@ -42,7 +42,7 @@ def kind(d):
 
 def _run(cmd, timeout):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return r.stdout + "\n" + r.stderr
     except (OSError, subprocess.TimeoutExpired) as e:
         raise RuntimeError(f"no se pudieron listar los dispositivos con {cmd[0]}: {e}")

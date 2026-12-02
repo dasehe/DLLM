@@ -105,7 +105,8 @@ llamacpp:kv_cache_usage_ratio 0.25
             self.assertGreater(r["rpc_rx_bps"], 0)
             self.assertGreater(r["rpc_rx_bps"], r["rpc_tx_bps"])
             self.assertIsNotNone(r["ram_total"])
-            self.assertIsNone(telemetry.Sampler(lambda: None).sample()["gpu"])  # nodo solo CPU
+            with mock.patch.object(telemetry, "_which", lambda *a, **k: None):  # aunque este equipo tenga GPU de verdad
+                self.assertIsNone(telemetry.Sampler(lambda: None).sample()["gpu"])  # nodo solo CPU
         finally:
             shutil.rmtree(root)
 

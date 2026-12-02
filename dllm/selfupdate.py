@@ -62,8 +62,8 @@ def _write_marker(home, m):
 def validate(pyz, expected, timeout=60):
     """El paquete nuevo arranca y dice ser la versión esperada."""
     try:
-        r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True, timeout=timeout,
-                           env=dict(os.environ, DLLM_LANG="en"))
+        r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout, env=dict(os.environ, DLLM_LANG="en"))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise UpdateError(f"el paquete nuevo no arranca: {e}")
     out = (r.stdout + r.stderr).strip()

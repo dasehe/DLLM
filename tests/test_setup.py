@@ -190,7 +190,8 @@ class TestFolderPicker(unittest.TestCase):
         if os.name == "nt":  # sintaxis de PowerShell válida (se analiza sin ejecutarlo: no abre ninguna ventana)
             r = subprocess.run(["powershell", "-NoProfile", "-Command",
                                 "[void][scriptblock]::Create($env:S); 'ok'"],
-                               env=dict(os.environ, S=wizard._WIN_PICK), capture_output=True, text=True, timeout=60)
+                               env=dict(os.environ, S=wizard._WIN_PICK), capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=60)
             self.assertEqual(r.stdout.strip(), "ok", r.stderr)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "sin escritorio solo se puede comprobar en Linux")
@@ -616,6 +617,7 @@ class TestInstallE2E(unittest.TestCase):
 
     def run_pyz(self, env, *args, check=True, timeout=120):
         r = subprocess.run([sys.executable, str(self.pyz), *args], env=env, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=timeout, stdin=subprocess.DEVNULL)
         if check and r.returncode:
             self.fail(f"{args} → {r.returncode}\n{r.stdout}\n{r.stderr}")
@@ -741,7 +743,8 @@ class TestInstallE2E(unittest.TestCase):
     def test_3_web_wizard(self):
         env = self.env("W")
         p = subprocess.Popen([sys.executable, str(self.pyz), "setup", "--gui", "--no-browser"], env=env,
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                 encoding="utf-8", errors="replace", start_new_session=True)
         self.procs.append(p)
         url = p.stdout.readline().split("en: ", 1)[1].strip()
         port, token = int(url.split(":")[2].split("/")[0]), url.split("t=")[1]

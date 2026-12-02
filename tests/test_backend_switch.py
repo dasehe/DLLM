@@ -67,6 +67,7 @@ class AgentBackend(unittest.TestCase):
 
 
 class GpuBackendProblem(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "ldd y las rutas POSIX solo existen en Linux")
     def test_lista_las_bibliotecas_que_faltan(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

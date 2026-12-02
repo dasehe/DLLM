@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
 """Utilidades de red: log, pipe bidireccional y túnel autenticado hacia los agentes."""
+import os
 import socket
 import socketserver
 import struct
@@ -12,12 +13,25 @@ from http.server import ThreadingHTTPServer
 from . import auth
 
 
+def listen_socket_opts(sock):
+    """Opciones de un socket que escucha. En Linux/macOS, SO_REUSEADDR (relanzar sin esperar TIME_WAIT). En Windows
+    SO_REUSEADDR deja que OTRO proceso escuche en el mismo puerto (los dos «funcionan» y se reparten las conexiones):
+    allí se usa SO_EXCLUSIVEADDRUSE, que además hace fallar el bind si el puerto ya está ocupado."""
+    if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+
+
 class FastHTTPServer(ThreadingHTTPServer):
     """ThreadingHTTPServer sin la resolución DNS inversa (socket.getfqdn) que hace HTTPServer al arrancar:
     en macOS y en algunas redes tarda 30 s o más y retrasa el arranque del agente y del orquestador."""
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # en Windows, SO_EXCLUSIVEADDRUSE (ver listen_socket_opts)
 
     def server_bind(self):
+        if os.name == "nt":
+            listen_socket_opts(self.socket)
         socketserver.TCPServer.server_bind(self)
         host, port = self.server_address[:2]
         self.server_name, self.server_port = host, port
@@ -116,7 +130,7 @@ class Tunnel:
     def __init__(self, host, port, secret, slot=0):
         self.host, self.remote_port, self.secret, self.slot = host, port, secret, slot
         self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listen_socket_opts(self.srv)
         self.srv.bind(("127.0.0.1", 0))
         self.srv.listen(8)
         self.port = self.srv.getsockname()[1]

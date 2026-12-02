@@ -250,7 +250,8 @@ class TestModels(unittest.TestCase):
         msg = lambda: {"messages": [{"role": "user", "content": "¿qué día es?"}]}
         b = models.apply_settings("/v1/chat/completions", msg(), None, now=t)  # sin ajustes: activado por defecto
         self.assertIn("15 de noviembre de 2026", b["messages"][0]["content"])
-        self.assertTrue(b["messages"][1]["content"].endswith("(hora del servidor: 10:32 (UTC))"))
+        # la zona es la del equipo donde corre el test (UTC en CI; CET en un equipo en España…)
+        self.assertTrue(b["messages"][1]["content"].endswith(f"(hora del servidor: 10:32 ({models._tz(t)}))"))
         # el prefijo (prompt de sistema) no cambia en todo el día: llama.cpp reutiliza la caché del prompt
         t2 = _t.struct_time((2026, 11, 15, 18, 5, 0, 6, 319, 0))
         b2 = models.apply_settings("/v1/chat/completions", msg(), None, now=t2)
@@ -268,6 +269,16 @@ class TestModels(unittest.TestCase):
         self.assertEqual(models.validate_settings({"datetime": "date"}), {"datetime": "date"})
         with self.assertRaises(models.ModelError):
             models.validate_settings({"datetime": "ayer"})
+
+    def test_ajustes_con_emojis_en_ascii(self):
+        # Windows escribe por defecto en cp1252: un emoji en el prompt de sistema hacía caer el guardado. Los ajustes
+        # se guardan en ASCII (\uXXXX) y se leen igual en cualquier sistema
+        (self.root / "local").mkdir(parents=True)
+        (self.root / "local" / "m.gguf").write_bytes(gguf_bytes(10_000))
+        self.mgr.set_settings("local/m.gguf", {"system_prompt": "Responde en 日本語 🙂 ✓ con «comillas»"})
+        self.assertTrue((self.tmp / "models.json").read_bytes().isascii())
+        again = models.Manager(self.root, self.tmp / "models.json", self.tmp / "secrets.json")
+        self.assertEqual(again.settings("local/m.gguf")["system_prompt"], "Responde en 日本語 🙂 ✓ con «comillas»")
 
     def test_mmproj_autodetect_and_disable(self):
         d = self.root / "local"

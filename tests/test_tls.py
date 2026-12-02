@@ -111,7 +111,7 @@ class TLSUnit(unittest.TestCase):
         (home / "config.json").write_text(json.dumps(cfg))
         env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=str(home), DLLM_LANG="en")
         run = lambda *a: subprocess.run([sys.executable, "-m", "dllm", "tls", *a], env=env, cwd=ROOT,
-                                        capture_output=True, text=True, timeout=60)
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         r = run("enable")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("fingerprint", r.stdout)

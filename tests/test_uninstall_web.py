@@ -105,7 +105,8 @@ class UninstallWeb(unittest.TestCase):
         f.assert_called_once()
         p = Path(r["backup"])
         self.assertTrue(p.exists() and p.parent == self.out)
-        self.assertEqual(oct(p.stat().st_mode & 0o777), "0o600")
+        if os.name != "nt":  # Windows no tiene permisos POSIX
+            self.assertEqual(oct(p.stat().st_mode & 0o777), "0o600")
         blob = p.read_bytes()
         self.assertTrue(backup.is_encrypted(blob))
         with self.assertRaises(backup.BackupError):
