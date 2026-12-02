@@ -414,7 +414,8 @@ Para clientes que solo hablan Ollama (Ollama CLI, la conexión Ollama de Open We
 `0` la desactiva; `ollama_port` en la sección del orquestador de `config.json`). Si otro programa ya usa ese puerto (lo
 normal: un Ollama de verdad instalado en el mismo equipo), DLLM abre su API de Ollama en el **siguiente puerto libre**
 (11435, 11436…, hasta 10 más), lo avisa en Registros y el panel (*Conectar → Ollama*) muestra el puerto real: apunta el
-cliente a ese, o estará hablando con el otro Ollama y solo verá sus modelos.
+cliente a ese, o estará hablando con el otro Ollama y solo verá sus modelos. `keep_alive` se acepta y se ignora: DLLM
+decide qué modelos siguen en memoria.
 
 | Ollama | Qué hace DLLM |
 |---|---|
