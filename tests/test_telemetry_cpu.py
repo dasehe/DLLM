@@ -20,6 +20,7 @@ class CpuTelemetry(unittest.TestCase):
             self.assertEqual(telemetry.cpu_mhz(str(p)), 3500)
             self.assertIsNone(telemetry.cpu_mhz(str(Path(d) / "no")))
 
+    @unittest.skipIf(os.name == "nt", "RAPL (sysfs, «intel-rapl:0») solo existe en Linux")
     def test_rapl_potencia_y_vuelta_del_contador(self):
         with tempfile.TemporaryDirectory() as d:
             z = Path(d) / "intel-rapl:0"

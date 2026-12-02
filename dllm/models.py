@@ -543,7 +543,7 @@ class Manager:
         else:
             allset.pop(name, None)
         self.settings_file.parent.mkdir(parents=True, exist_ok=True)
-        self.settings_file.write_text(json.dumps(allset, indent=2, ensure_ascii=False))
+        self.settings_file.write_text(json.dumps(allset, indent=2))
         return clean
 
     # ---------------------------------------------------------- catálogo
@@ -625,7 +625,7 @@ class Manager:
             pass
         allset = self.all_settings()
         if allset.pop(name, None) is not None:
-            self.settings_file.write_text(json.dumps(allset, indent=2, ensure_ascii=False))
+            self.settings_file.write_text(json.dumps(allset, indent=2))
 
     # ---------------------------------------------------------- crear descargas
     def add_hf(self, repo, file):

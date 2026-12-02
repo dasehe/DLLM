@@ -15,7 +15,8 @@ class OneLiners(unittest.TestCase):
     @unittest.skipUnless(shutil.which("bash"), "sin bash")
     def test_sh_sintaxis(self):
         for f in ("install.sh", "instalar-ubuntu.sh"):
-            r = subprocess.run(["bash", "-n", str(SCRIPTS / f)], capture_output=True, text=True)
+            r = subprocess.run(["bash", "-n", str(SCRIPTS / f)], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
             self.assertEqual(r.returncode, 0, f + r.stderr)
 
     def test_contrato(self):
@@ -36,7 +37,8 @@ class OneLiners(unittest.TestCase):
     def test_ps1_sintaxis(self):
         cmd = ("$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('%s',[ref]$null,[ref]$e)|Out-Null;"
                "if($e){$e;exit 1}" % (SCRIPTS / "install.ps1"))
-        r = subprocess.run(["pwsh", "-NoProfile", "-Command", cmd], capture_output=True, text=True)
+        r = subprocess.run(["pwsh", "-NoProfile", "-Command", cmd], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 

@@ -299,7 +299,8 @@ class Targets(unittest.TestCase):
         sl = self.slots()[s]
         self.assertEqual((sl["model"], sl["ctx"], sl["targets"]), ("mid.gguf", 2048, tg))
         out = subprocess.run([sys.executable, "-m", "dllm", "--lang", "es", "template", "list", "--url",
-                              f"http://127.0.0.1:{self.op}"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+                              f"http://127.0.0.1:{self.op}"], cwd=ROOT, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=60)
         self.assertIn("mid en gpu1: mid.gguf", out.stdout, out.stderr)
         self.assertEqual(self.api("POST", "/api/templates/apply", {"name": "no existe"})[0], 400)
         self.api("POST", "/api/unload", {"slot": s})

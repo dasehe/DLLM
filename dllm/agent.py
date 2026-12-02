@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, auth, config, devices, hw, limits, pairing, selfupdate, telemetry
-from .util import FastHTTPServer, log, pipe, tune
+from .util import FastHTTPServer, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
 
@@ -313,7 +313,7 @@ class Agent:
             cmd += ["-c"]
         cmd += self.a.rpc_arg or []
         r.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ),
-                                  text=True, bufsize=1)
+                                  text=True, encoding="utf-8", errors="replace", bufsize=1)
         threading.Thread(target=self._read, args=(r, r.proc), daemon=True).start()
         log(f"rpc-server (slot {r.slot}) lanzado:", " ".join(cmd))
 
@@ -403,7 +403,7 @@ class Agent:
     # ------------------------------------------------------------ proxy TCP autenticado
     def serve_proxy(self):
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listen_socket_opts(srv)  # en Windows, exclusivo: otro proceso no puede escuchar en el mismo puerto
         srv.bind((self.listen, self.a.rpc_port))
         srv.listen(16)
         while True:

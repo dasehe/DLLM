@@ -24,7 +24,8 @@ class AgentPortBusy(unittest.TestCase):
         try:
             r = subprocess.run([sys.executable, "-m", "dllm", "agent", "--pairing", "--name", "x", "--port", str(port),
                                 "--rpc-port", str(free_port())],
-                               capture_output=True, text=True, timeout=60, env=env, cwd=ROOT)
+                               capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=60, env=env, cwd=ROOT)
         finally:
             s.close()
         self.assertNotEqual(r.returncode, 0)

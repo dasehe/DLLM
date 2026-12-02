@@ -41,7 +41,15 @@ class E2E(unittest.TestCase):
         os.makedirs(cls.models)
         write_gguf(os.path.join(cls.models, "mock.gguf"), 3 * GiB)
         write_gguf(os.path.join(cls.models, "mmproj-mock-f16.gguf"), 1 << 20, arch="clip")  # proyector multimodal
-        cls.env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=os.path.join(cls.tmp, "home"))
+        # los nodos de prueba son «solo CPU» aunque el equipo que pasa los tests tenga una GPU NVIDIA de verdad: un
+        # nvidia-smi falso, sin GPU, delante en el PATH
+        fake = os.path.join(cls.tmp, "nogpu")
+        os.makedirs(fake)
+        with open(os.path.join(fake, "nvidia-smi"), "w") as f:
+            f.write("#!/bin/sh\nexit 9\n")
+        os.chmod(os.path.join(fake, "nvidia-smi"), 0o755)
+        cls.env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=os.path.join(cls.tmp, "home"),
+                       PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.procs = {}
         cls.op, cls.bp = free_port(), free_port()
         mock = os.path.join(HERE, "mockbin")
