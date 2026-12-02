@@ -37,6 +37,21 @@ IDLE, LOADING, READY, RECOVERING, ERROR = "IDLE", "LOADING", "READY", "RECOVERIN
 UNLOADING = "UNLOADING"  # descargando / cancelando la carga
 
 
+def live_rate(tok0, tok1, sec0, sec1, dt, busy, last, nd=2):
+    """Tokens/s en directo a partir de dos lecturas de /metrics de llama-server. llama.cpp solo suma los tokens de una
+    petición AL TERMINARLA: dividir ese salto entre los 2 s de la ventana daba picos falsos (una respuesta de 2 000
+    tokens salía como 1 000 tok/s) y 0 mientras generaba. Se divide por el tiempo que llama.cpp dice que pasó
+    generando (…_seconds_total) y, mientras hay peticiones en curso sin datos nuevos, se mantiene el último valor."""
+    if tok0 is None or tok1 is None:
+        return None
+    d = tok1 - tok0
+    if d > 0:
+        if sec0 is not None and sec1 is not None and sec1 - sec0 > 0:
+            return round(d / (sec1 - sec0), nd)
+        return round(d / dt, nd) if dt > 0 else None  # llama.cpp antiguo sin la métrica de tiempo
+    return last if busy and last else 0.0
+
+
 class Busy(Exception):
     pass
 
@@ -813,12 +828,15 @@ class Cluster:
                 self._cal_prev = cal
             s = {"t": now, "requests": m.get("llamacpp:requests_processing"),
                  "deferred": m.get("llamacpp:requests_deferred"), "kv_usage": m.get("llamacpp:kv_cache_usage_ratio"),
-                 "tok_s": None, "prompt_tok_s": None, "tokens_total": gen}
-            if prev and gen is not None and prev.get("tokens_total") is not None:
-                dt = now - prev["t"]
-                s["tok_s"] = round(max(0.0, gen - prev["tokens_total"]) / dt, 2)
-                if prompt is not None and prev.get("prompt_total") is not None:
-                    s["prompt_tok_s"] = round(max(0.0, prompt - prev["prompt_total"]) / dt, 1)
+                 "tok_s": None, "prompt_tok_s": None, "tokens_total": gen,
+                 "gen_seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
+                 "prompt_seconds": m.get("llamacpp:prompt_seconds_total")}
+            if prev:
+                busy = (s["requests"] or 0) > 0
+                s["tok_s"] = live_rate(prev.get("tokens_total"), gen, prev.get("gen_seconds"), s["gen_seconds"],
+                                       now - prev["t"], busy, prev.get("tok_s"), 2)
+                s["prompt_tok_s"] = live_rate(prev.get("prompt_total"), prompt, prev.get("prompt_seconds"),
+                                              s["prompt_seconds"], now - prev["t"], busy, prev.get("prompt_tok_s"), 1)
             s["prompt_total"] = prompt
             prev = s
             self.llama_hist.append(s)
