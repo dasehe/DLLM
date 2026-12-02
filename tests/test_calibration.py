@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+"""Autocalibración: medidas reales de llama-server corrigen la estimación de cada nodo y dispositivo."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from dllm import calibration, orchestrator, scheduler  # noqa: E402
+
+GiB = 1 << 30
+MODEL = {"name": "m", "size": 6 * GiB, "n_layers": 32, "n_embd": 4096, "n_head": 32, "n_head_kv": 8}
+
+
+def gpu(i, vram, ram, calib=(1.0, 1.0), local=True):
+    net = {"mbps": 10000, "rtt_ms": 0.1, "local": local}
+    return [dict(id=i, host=i, name=i, backend="cuda", device="gpu", gpu=True, cap_bytes=int(vram * GiB),
+                 bw_gbps=360, calib=calib[0], **net),
+            dict(id=i + "#ram", host=i, name=i, aux=True, backend="cpu", device="cpu", cap_bytes=int(ram * GiB),
+                 overhead=256 << 20, bw_gbps=60, calib=calib[1], **net)]
+
+
+class Muestras(unittest.TestCase):
+    def test_sample(self):
+        s = calibration.sample
+        a = {"tokens": 100, "seconds": 2.0, "busy": 1}
+        self.assertAlmostEqual(s(a, {"tokens": 200, "seconds": 4.0, "busy": 0}), 0.02)
+        self.assertIsNone(s(a, {"tokens": 110, "seconds": 2.2, "busy": 1}))      # muy pocos tokens
+        self.assertIsNone(s(a, {"tokens": 200, "seconds": 4.0, "busy": 2}))      # varias peticiones a la vez
+        self.assertIsNone(s(a, {"tokens": 200, "seconds": None, "busy": 1}))     # llama.cpp sin esa métrica
+        self.assertIsNone(s(None, a))
+
+    def test_ventana_acumulada(self):
+        w = calibration.window_done
+        a = {"tokens": 100, "seconds": 2.0, "busy": 1}
+        self.assertFalse(w(a, {"tokens": 114, "seconds": 4.0, "busy": 1}))   # 14 tokens: se sigue acumulando
+        self.assertTrue(w(a, {"tokens": 140, "seconds": 8.0, "busy": 1}))    # 40: se mide y se empieza otra
+        self.assertTrue(w(a, {"tokens": 120, "seconds": 4.0, "busy": 2}))    # varias peticiones: se reinicia
+        self.assertTrue(w(a, {"tokens": 5, "seconds": 0.1, "busy": 1}))      # llama-server reiniciado
+        self.assertTrue(w(None, a))
+
+
+class Aprendizaje(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.c = calibration.Calibration(self.tmp / "calibration.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def plan(self, nodes, model=MODEL, ctx=2048):
+        for n in nodes:
+            n["calib"] = self.c.factor(n["name"], n["device"], bool(model.get("n_expert")))
+        p = scheduler.plan(model, nodes, ctx=ctx)
+        self.assertTrue(p["ok"], p["reason"])
+        return p
+
+    def test_un_dispositivo_converge(self):
+        nodes = gpu("g", 12, 14)[:1]
+        p0 = self.plan(nodes)
+        real = 1 / (p0["est_tok_s"] / 1.6)  # en realidad va 1,6× más lento que lo estimado
+        for _ in range(40):
+            self.c.update(self.plan(nodes), real, False)
+        p = self.plan(nodes)
+        self.assertAlmostEqual(p["est_tok_s"], p0["est_tok_s"] / 1.6, delta=p0["est_tok_s"] * 0.03)
+        self.assertEqual(self.c.view()["entries"][0]["samples"], 40)
+
+    def test_factor_por_modelo(self):
+        # dos modelos en la misma CPU: uno va 1,3× más lento de lo estimado y otro 1,3× más rápido
+        nodes = lambda: [dict(id="c", host="c", name="c", backend="cpu", device="cpu", cap_bytes=20 * GiB,
+                              bw_gbps=60, mbps=10000, rtt_ms=0.1, local=False)]
+        truth = {"a.gguf": 1.3, "b.gguf": 1 / 1.3}
+
+        def plan(name):
+            n = nodes()
+            n[0]["calib"] = self.c.factor("c", "cpu", False, name)
+            return scheduler.plan(MODEL, n, ctx=2048)
+        base = plan(None)["est_tok_s"]
+        for _ in range(10):
+            for name, f in truth.items():
+                p = plan(name)
+                t = sum(a["t_s"] / a["calib"] * f for a in p["assignments"]) + p["fixed_s"]
+                self.c.update(p, t, False, name)
+        for name, f in truth.items():
+            self.assertAlmostEqual(plan(name)["est_tok_s"], base / f, delta=base * 0.06, msg=name)
+        self.assertAlmostEqual(self.c.factor("c", "cpu", False), 1.0, delta=0.15)  # el general queda en medio
+        self.assertEqual(self.c.factor("c", "cpu", False, "nuevo.gguf"), self.c.factor("c", "cpu", False))
+        kinds = {(e["model"], e["device"]) for e in self.c.view()["entries"]}
+        self.assertEqual(kinds, {(None, "cpu"), ("a.gguf", "cpu"), ("b.gguf", "cpu")})
+
+    def test_dos_dispositivos_por_su_parte(self):
+        # la GPU acierta y la RAM es 2× más lenta: con repartos distintos (más o menos RAM) cada factor va a lo suyo
+        truth = {"gpu": 1.0, "cpu": 2.0}
+        big, mid = dict(MODEL, size=14 * GiB), dict(MODEL, size=11 * GiB)
+        for _ in range(25):
+            for m in (big, mid):
+                nodes = gpu("g", 10, 14)
+                p = self.plan(nodes, m)
+                t = sum(a["t_s"] / a["calib"] * truth[a["device"]] for a in p["assignments"]) + p["fixed_s"]
+                self.c.update(p, t, False)
+        self.assertAlmostEqual(self.c.factor("g", "gpu", False), 1.0, delta=0.15)
+        self.assertAlmostEqual(self.c.factor("g", "cpu", False), 2.0, delta=0.3)
+
+    def test_converge_con_una_medida(self):
+        nodes = gpu("g", 12, 14)[:1]
+        p0 = self.plan(nodes)
+        self.c.update(p0, 1 / (p0["est_tok_s"] / 1.3), False, "x.gguf")  # una petición entera medida
+        for n in nodes:
+            n["calib"] = self.c.factor("g", "gpu", False, "x.gguf")
+        p = scheduler.plan(MODEL, nodes, ctx=2048)
+        self.assertAlmostEqual(p["est_tok_s"], p0["est_tok_s"] / 1.3, delta=p0["est_tok_s"] * 0.02)
+
+    def test_moe_y_denso_por_separado(self):
+        nodes = gpu("g", 12, 14)[:1]
+        self.c.update(self.plan(nodes), 1 / (self.plan(nodes)["est_tok_s"] / 2), False)
+        self.assertGreater(self.c.factor("g", "gpu", False), 1.0)
+        self.assertEqual(self.c.factor("g", "gpu", True), 1.0)
+
+    def test_limites_descartes_y_persistencia(self):
+        nodes = gpu("g", 12, 14)[:1]
+        p = self.plan(nodes)
+        self.assertIsNone(self.c.update(p, 1 / (p["est_tok_s"] / 10), False))  # 10× más lento: no es una medida válida
+        for _ in range(40):
+            self.c.update(self.plan(nodes), 1 / (self.plan(nodes)["est_tok_s"] / 3.9), False)
+        self.assertLessEqual(self.c.factor("g", "gpu", False), calibration.K_MAX)
+        again = calibration.Calibration(self.tmp / "calibration.json")  # se guarda en disco
+        self.assertEqual(again.factor("g", "gpu", False), self.c.factor("g", "gpu", False))
+        self.c.update(self.plan(gpu("h", 12, 14)[:1]), 0.05, False)
+        self.c.reset("g")
+        self.assertEqual([e["node"] for e in self.c.view()["entries"]], ["h"])
+        self.c.reset()
+        self.assertEqual(self.c.view()["entries"], [])
+
+    def test_el_factor_cambia_la_eleccion(self):
+        # local: GPU + RAM; remoto: otra GPU. Si la GPU remota resulta ser 4× más lenta de lo estimado, se usa la RAM
+        nodes = gpu("a", 10, 14) + gpu("b", 10, 14, local=False)
+        m = dict(MODEL, size=14 * GiB)
+        p = scheduler.plan(m, nodes, ctx=2048)
+        self.assertIn(("b", "gpu"), {(a["host_id"], a["device"]) for a in p["assignments"]})
+        nodes[2]["calib"] = 40.0  # medido: esa GPU rinde muy por debajo de lo esperado
+        p = scheduler.plan(m, nodes, ctx=2048)
+        self.assertNotIn(("b", "gpu"), {(a["host_id"], a["device"]) for a in p["assignments"]})
+
+
+class Api(unittest.TestCase):
+    def test_permisos(self):
+        self.assertEqual(orchestrator.perm_for("GET", "/api/calibration"), "view")
+        self.assertEqual(orchestrator.perm_for("POST", "/api/calibration"), "models")
+
+
+if __name__ == "__main__":
+    unittest.main()
