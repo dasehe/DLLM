@@ -251,6 +251,16 @@ class MetricasEnDirecto(unittest.TestCase):
         finally:
             srv.shutdown()
 
+    def test_un_solo_bucle_de_metricas(self):
+        # cada hueco arrancaba su bucle y todos leían todos los huecos: se pisaban (ceros y picos con varios modelos)
+        c = orchestrator.Cluster.__new__(orchestrator.Cluster)
+        c.parent, c.dead = object(), False
+        import threading
+        t = threading.Thread(target=c.metrics_loop, daemon=True)
+        t.start()
+        t.join(1)
+        self.assertFalse(t.is_alive())  # el de un hueco secundario termina enseguida
+
     def test_en_curso_desde_slots(self):
         f = orchestrator.decoded_in_flight
         self.assertEqual(f(json.dumps([{"is_processing": True, "next_token": {"n_decoded": 119}},
