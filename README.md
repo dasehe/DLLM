@@ -116,6 +116,7 @@ Panel, CLI, API, Prometheus/Zabbix metrics: **[docs/USAGE.md](docs/USAGE.md)**.
 | [Installation](docs/INSTALLATION.md) | Wizard, unattended install, offline, GPU, firewall, uninstall |
 | [Usage](docs/USAGE.md) | Web panel, CLI, OpenAI API, loading models, metrics, examples |
 | [Architecture](docs/ARCHITECTURE.md) | Components, flow, scheduler, ports, limits |
+| [Reference measurements](docs/BENCHMARKS.md) | Real speeds by model and split, and accuracy of the estimate |
 | [Security](docs/SECURITY.md) | Threat model, authentication, deployment recommendations |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common errors and how to diagnose them |
 | [Development](docs/DEVELOPMENT.md) | Code layout, tests, building the package, releasing |

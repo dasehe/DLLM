@@ -272,7 +272,7 @@ Inbound rules* and keep only the `DLLM-*` ones.
 | Firewall rules (Windows) | `DLLM-agente`, `DLLM-beacon`, `DLLM-API` |
 | Linux service | `~/.config/systemd/user/dllm.service` (`systemctl --user status dllm`) |
 | macOS service | `~/Library/LaunchAgents/com.dllm.plist` (log in `~/.dllm/dllm.log`) |
-| Windows service | Scheduled task `DLLM` (at logon) |
+| Windows service | Scheduled task `DLLM` (no time limit, also on battery, restarts if it fails): installed as administrator, **at computer startup** as that user, whether or not anyone logs on (no password stored); otherwise at that user's logon |
 
 On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo loginctl enable-linger $USER`.
 

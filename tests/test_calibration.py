@@ -113,6 +113,22 @@ class Aprendizaje(unittest.TestCase):
         p = scheduler.plan(MODEL, nodes, ctx=2048)
         self.assertAlmostEqual(p["est_tok_s"], p0["est_tok_s"] / 1.3, delta=p0["est_tok_s"] * 0.02)
 
+    def test_reparto_entre_dos_gpu_converge_rapido(self):
+        # caso real: un MoE a medias entre dos GPU que va 1,2× más lento de lo estimado
+        nodes = [dict(id=i, host=i, name=i, backend="cuda", device="gpu", gpu=True, cap_bytes=10 * GiB, bw_gbps=360,
+                      mbps=1500, rtt_ms=0.3, local=(i == "a")) for i in ("a", "b")]
+        m = dict(MODEL, size=14 * GiB)
+
+        def plan():
+            for n in nodes:
+                n["calib"] = self.c.factor(n["name"], "gpu", False, "x.gguf")
+            return scheduler.plan(m, nodes, ctx=2048)
+        p0 = plan()
+        real = 1 / (p0["est_tok_s"] / 1.2)
+        for _ in range(3):
+            self.c.update(plan(), real, False, "x.gguf")
+        self.assertAlmostEqual(plan()["est_tok_s"] / (p0["est_tok_s"] / 1.2), 1.0, delta=0.03)
+
     def test_moe_y_denso_por_separado(self):
         nodes = gpu("g", 12, 14)[:1]
         self.c.update(self.plan(nodes), 1 / (self.plan(nodes)["est_tok_s"] / 2), False)

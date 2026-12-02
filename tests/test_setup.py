@@ -487,6 +487,43 @@ class TestServices(unittest.TestCase):
         c = installer.schtasks_create(["C:\\Python\\pythonw.exe", "C:\\Users\\a b\\dllm.pyz", "run"])
         self.assertIn("ONLOGON", c)
         self.assertIn('"C:\\Users\\a b\\dllm.pyz"', c[c.index("/TR") + 1])
+        # PowerShell: sin límite de 72 h, con batería y reinicio si falla; como administrador, con el equipo (S4U)
+        ps = installer.windows_task_ps(["C:\\Python\\pythonw.exe", "C:\\Users\\o'b\\dllm.pyz", "run"], True,
+                                       "DSH\\admin")[-1]
+        for frag in ("-AtStartup", "-LogonType S4U", "[TimeSpan]::Zero", "-AllowStartIfOnBatteries",
+                     "-DontStopIfGoingOnBatteries", "-RestartCount 3", "$u = 'DSH\\admin'",
+                     "-Execute 'C:\\Python\\pythonw.exe'", "o''b"):  # comilla simple escapada
+            self.assertIn(frag, ps)
+        ps = installer.windows_task_ps(["pythonw.exe", "x.pyz", "run"])[-1]
+        self.assertIn("-AtLogOn -User $u", ps)
+        self.assertIn("-LogonType Interactive", ps)
+        self.assertFalse(installer.is_windows_admin() and not sys.platform.startswith("win"))
+        env = {k: os.environ.get(k) for k in ("USERNAME", "USERDOMAIN", "COMPUTERNAME")}
+        try:
+            os.environ.update(USERNAME="admin", USERDOMAIN="WORKGROUP", COMPUTERNAME="DSH")  # caso real por SSH
+            self.assertEqual(installer.windows_user(), "DSH\\admin")
+            os.environ["USERDOMAIN"] = "EMPRESA"
+            self.assertEqual(installer.windows_user(), "EMPRESA\\admin")
+        finally:
+            for k, v in env.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+    def test_salida_redirigida_no_utf8(self):
+        # Windows por SSH o a un log: cp1252 no puede escribir «✓»; el programa pasa la salida a UTF-8
+        import io
+        from dllm import cli
+        raw = io.BytesIO()
+        old, w = sys.stdout, io.TextIOWrapper(raw, encoding="cp1252")
+        sys.stdout = w
+        try:
+            cli.utf8_output()
+            print("✓ listo ✗")
+            w.flush()
+            out = raw.getvalue()
+        finally:
+            sys.stdout = old
+            w.detach()
+        self.assertEqual(out.decode("utf-8").strip(), "✓ listo ✗")
 
     def test_firewall_hints_restrict_source(self):
         cfg = config.default("node")

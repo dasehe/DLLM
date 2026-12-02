@@ -4,6 +4,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.1] - 2026-12-02
+
+### Añadido
+- Documentación: **mediciones de referencia** (`docs/BENCHMARKS.md`, `docs/es/MEDICIONES.md`) con velocidades reales por
+  modelo y reparto (RTX 3060, CPU y RX 7600 XT), precisión de la estimación y factores aprendidos.
+
+### Corregido
+- Windows: un nodo instalado como administrador arranca **con el equipo**, haya o no alguien con la sesión iniciada
+  (tarea programada al inicio, como el usuario que instala y sin guardar contraseña). Antes solo arrancaba al iniciar
+  sesión ese mismo usuario: con otro usuario en el equipo, o sin nadie conectado, el nodo no arrancaba. Sin permisos de
+  administrador se mantiene el inicio de sesión y el instalador lo avisa.
+- Windows: la tarea programada se creaba con los límites por defecto de `schtasks`, que **paran la tarea a las 72 h**
+  (el nodo dejaba de funcionar a los 3 días), no la arrancan con batería y no la reinician si falla. Ahora se crea con
+  PowerShell sin límite de tiempo, también con batería y con 3 reintentos (`schtasks` queda como último recurso).
+- Windows: el instalador y el resto de órdenes se caían con `UnicodeEncodeError` al escribir «✓»/«✗» si la salida no
+  iba a una consola (por SSH, a una tubería o a un fichero con cp1252); ahora esa salida va en UTF-8.
+- Autocalibración: con el modelo repartido entre varios dispositivos (p. ej. dos GPU), cada uno solo se corregía en
+  proporción a su parte y la estimación total avanzaba la mitad; ahora se reparte la corrección de forma que el total
+  se mueve lo que toca (converge en una o dos peticiones también en repartos).
+
 ## [0.34.0] - 2026-12-02
 
 ### Añadido
