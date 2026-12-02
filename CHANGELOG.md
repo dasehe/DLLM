@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.7] - 2026-12-02
+
+### Corregido
+- Monitor: «Tokens/s (generación)» solo contaba el modelo principal (hueco 0): usando otro modelo cargado (p. ej. uno en
+  CPU en otro hueco) marcaba 0. Ahora suma **todos** los modelos cargados, igual que «Peticiones en curso».
+- La velocidad en directo se movía solo al terminar cada petición (llama.cpp suma los tokens al final): ahora se lee
+  también `/slots` de llama-server (tokens que lleva cada petición en curso), así que se ve mientras genera.
+- Los modelos de los huecos 1, 2… no tenían métricas propias en la tabla de Modelos ni se autocalibraban: ahora se leen
+  todos los llama-server cargados.
+
 ## [0.34.6] - 2026-12-02
 
 ### Añadido
