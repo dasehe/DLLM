@@ -418,7 +418,8 @@ the orchestrator also serves the Ollama API on its own port, **11434** by defaul
 `ollama_port` in the orchestrator section of `config.json`). If another program already uses that port (typically a
 real Ollama installed on the same computer), DLLM opens its Ollama API on the **next free port** (11435, 11436…, up to
 10 more), logs a warning and the panel (*Connect → Ollama*) shows the real port: point the client to that one, or the
-client will be talking to the other Ollama and will only see its models.
+client will be talking to the other Ollama and will only see its models. `keep_alive` is accepted and ignored: DLLM
+decides which models stay in memory.
 
 | Ollama | What DLLM does |
 |---|---|

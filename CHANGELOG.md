@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.6] - 2026-12-02
+
+### Añadido
+- Conectar y documentación de integraciones: AnythingLLM también con el proveedor **Ollama** (URL del puerto 11434 y la
+  API key en *Authentication Token*), aviso de que **Ollama Keep Alive no tiene efecto** (DLLM decide qué modelos siguen
+  en memoria; `keep_alive` se acepta y se ignora), *Max Tokens* recomendado y captura real.
+
+### Corregido
+- Los botones **Copiar** (nombres de modelo, API keys, código de unión, fragmentos de *Conectar*, secreto de webhooks)
+  no copiaban nada con el panel abierto por `http://IP`: `navigator.clipboard` solo existe en páginas seguras (HTTPS o
+  localhost) y la alternativa solo seleccionaba el texto. Ahora se copia también por HTTP (textarea oculto +
+  `execCommand('copy')`) y el botón confirma «✓ Copiado» o avisa si hay que copiar a mano. También en el asistente de
+  instalación.
+
 ## [0.34.5] - 2026-12-02
 
 ### Corregido

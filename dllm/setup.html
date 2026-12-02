@@ -123,6 +123,15 @@ software libre bajo <a href="https://www.gnu.org/licenses/agpl-3.0.html" target=
 <a href="https://github.com/dasehe/dllm" target="_blank" rel="noopener">código fuente</a>
 </footer>
 <script>
+// navigator.clipboard solo existe en páginas seguras (HTTPS o localhost); por http://IP se copia con un textarea oculto
+async function copyText(t,b){let ok=false;
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);ok=true}}catch(e){}
+  if(!ok){const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;top:-1000px;left:0;opacity:0';document.body.appendChild(ta);ta.focus();ta.select();
+    try{ta.setSelectionRange(0,t.length);ok=document.execCommand('copy')}catch(e){ok=false}ta.remove()}
+  if(b){const o=b.innerHTML;b.innerHTML=ok?'✓ '+(window.L?L('Copiado'):'Copiado'):'✗ '+(window.L?L('Selecciónalo y copia con Ctrl+C'):'Selecciónalo y copia con Ctrl+C');
+    setTimeout(()=>{b.innerHTML=o},1600)}
+  return ok}
 const T='__TOKEN__';let D=null,role=null,since=0,poll=null;
 const $=id=>document.getElementById(id);
 const gib=b=>((b||0)/2**30).toFixed(1)+' GiB';
@@ -191,8 +200,8 @@ function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>
 function finish(r){
   let h='';
   if(r.role!=='node'){
-    h+=`<div class="box"><b>Panel y API</b><br><a href="${r.ui_url}" target="_blank">${r.ui_url}</a><div class="mut">API OpenAI-compatible en ${r.ui_url}/v1</div>${r.api_key?`<div>API key: <code>${esc(r.api_key)}</code></div><div class="mut">En este equipo el panel no pide clave. Desde otro equipo abre este enlace una vez y el navegador la recordará:</div><pre id="lanurl">${esc(r.lan_url||'')}</pre><button class="sec" onclick="navigator.clipboard.writeText($('lanurl').textContent)">Copiar enlace</button>`:''}</div>`;
-    h+=`<div class="box"><b>Código de unión para los nodos</b><div class="warn">Es una contraseña del clúster: no lo compartas fuera de tu red.</div><pre id="code">${esc(r.join_code)}</pre><button class="sec" onclick="navigator.clipboard.writeText($('code').textContent)">Copiar código</button></div>`;
+    h+=`<div class="box"><b>Panel y API</b><br><a href="${r.ui_url}" target="_blank">${r.ui_url}</a><div class="mut">API OpenAI-compatible en ${r.ui_url}/v1</div>${r.api_key?`<div>API key: <code>${esc(r.api_key)}</code></div><div class="mut">En este equipo el panel no pide clave. Desde otro equipo abre este enlace una vez y el navegador la recordará:</div><pre id="lanurl">${esc(r.lan_url||'')}</pre><button class="sec" onclick="copyText($('lanurl').textContent,this)">Copiar enlace</button>`:''}</div>`;
+    h+=`<div class="box"><b>Código de unión para los nodos</b><div class="warn">Es una contraseña del clúster: no lo compartas fuera de tu red.</div><pre id="code">${esc(r.join_code)}</pre><button class="sec" onclick="copyText($('code').textContent,this)">Copiar código</button></div>`;
     h+=`<div class="box"><b>Nodos conectados</b><div id="nodes" class="mut">buscando…</div></div>`;
     setInterval(nodes,2500);nodes()
   }else if(r.pairing){h+=`<div class="box" id="pairing"><b>Esperando a que un orquestador reclame este equipo…</b><div class="mut">En su panel: Nodos → Equipos esperando unirse → Reclamar.</div></div>`;setInterval(pairTick,2000);pairTick()}
