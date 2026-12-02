@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.5] - 2026-12-02
+
+### Corregido
+- API compatible con Ollama: si el puerto 11434 lo usaba otro programa (un Ollama de verdad en el mismo equipo), se
+  quedaba desactivada mientras el panel seguía anunciando 11434, así que clientes como AnythingLLM hablaban con el otro
+  Ollama y no veían los modelos de DLLM. Ahora se abre en el siguiente puerto libre (11435…), se avisa en Registros y el
+  panel (*Conectar → Ollama*) muestra el puerto real y el motivo. `/api/access` devuelve el puerto real y
+  `ollama_note`.
+
 ## [0.34.4] - 2026-12-02
 
 ### Corregido

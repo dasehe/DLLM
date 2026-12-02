@@ -415,8 +415,10 @@ If no model is ready the API answers `503` with the current state. API error mes
 
 For clients that only speak Ollama (Ollama CLI, Open WebUI's Ollama connection, Enchanted, libraries for `ollama`…),
 the orchestrator also serves the Ollama API on its own port, **11434** by default (`--ollama-port N`, `0` disables it;
-`ollama_port` in the orchestrator section of `config.json`). If a real Ollama already uses that port, DLLM logs a warning
-and keeps running without it: choose another port.
+`ollama_port` in the orchestrator section of `config.json`). If another program already uses that port (typically a
+real Ollama installed on the same computer), DLLM opens its Ollama API on the **next free port** (11435, 11436…, up to
+10 more), logs a warning and the panel (*Connect → Ollama*) shows the real port: point the client to that one, or the
+client will be talking to the other Ollama and will only see its models.
 
 | Ollama | What DLLM does |
 |---|---|
