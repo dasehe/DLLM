@@ -5,6 +5,7 @@ líneas separadas al traducir, y la actualización que para DLLM antes de sustit
 import io
 import json
 import os
+os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
 import shutil
 import sys
 import tempfile

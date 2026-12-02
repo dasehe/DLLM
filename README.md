@@ -9,7 +9,7 @@ DLLM is the *control plane* on top of the [`llama.cpp`](https://github.com/ggml-
 `llama-server`): it discovers the computers, measures the network, decides which part of the model goes to each one,
 loads it, serves an OpenAI-compatible API (and an Ollama-compatible one on port 11434) and a web panel, and recovers on its own if a computer drops. The panel
 includes a **real-time monitor** of every node (GPU usage, VRAM, temperature, power, CPU, RAM, traffic, tokens/s) for
-NVIDIA, AMD, Intel and Apple, and lets you configure each node (layers, memory, device) and each model (context, K/V
+NVIDIA, AMD and Intel, and lets you configure each node (layers, memory, device) and each model (context, K/V
 cache, flash attention, temperature…), like LM Studio. From the panel you **download models from Hugging Face and
 Ollama** (including **multimodal** ones with vision and audio, with no extra setup) and tune their parameters
 (temperature, system prompt…). You can keep **several models loaded at once**, choose **on which nodes and on which
@@ -32,12 +32,14 @@ context** the model can use.
    └──────────────────┘     LAN ≥ 1 Gbps       └──────────────┘
 ```
 
-> **Status: working demo.** Tested on a real cluster of 2 Windows computers (AMD Vulkan + NVIDIA) with real llama.cpp
-> and a 31B model split between them, and on a real cluster with one GPU node and one CPU-only node running two models
-> at once. The rest (Linux, macOS, CUDA on Linux, `--on-demand`, device policies, the tool-calling
-> paths) has only been tested with simulated binaries. **Known issue:** sending an image to a large multimodal model
-> split across nodes may restart the model (under investigation). If you try it, open an *issue*. See
-> [limitations](docs/ARCHITECTURE.md#limits).
+> **Supported systems: Linux and Windows.** macOS is out of the project for now.
+>
+> **Status: working, tested on a real cluster** of two Linux computers (NVIDIA RTX 3060 with Vulkan, and CPU only) and a
+> Windows 11 computer (AMD RX 7600 XT with Vulkan), with real llama.cpp: models split across two GPUs on two computers
+> (Gemma 4 31B, Qwen3-30B-A3B, gpt-oss-20b), several models at once, vision and tool calling (Gemma 4 26B A4B,
+> Qwen3-VL-30B-A3B), auto-calibration of the speed estimate, and the Windows node as an autostarting service. See the
+> [reference measurements](docs/BENCHMARKS.md). Not tested on real hardware yet: CUDA on Linux, `--on-demand`. If you
+> find a problem, open an *issue*. See [limitations](docs/ARCHITECTURE.md#limits).
 
 ![Panel monitor (simulated data)](docs/img/monitor.png)
 
@@ -47,7 +49,7 @@ context** the model can use.
 
 | System | Command |
 |---|---|
-| Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine) and macOS — terminal | `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)` |
+| Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine) — terminal | `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)` |
 | Windows — PowerShell | `irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 \| iex` |
 
 Or manually:
@@ -60,22 +62,23 @@ Or manually:
 3. **On every computer you want to add** open the wizard, choose **Node**, paste the code and decide how much it shares
    (automatic from the orchestrator, or a fixed limit such as "33 % of the computer"). Without a code, the computer
    appears in the orchestrator's panel to be **claimed** and is confirmed with a verification code. The agent detects
-   its GPU (NVIDIA, AMD, Intel or Apple) and VRAM on its own, and stays on the same llama.cpp version as the orchestrator.
+   its GPU (NVIDIA, AMD or Intel) and VRAM on its own, and stays on the same llama.cpp version as the orchestrator.
 
 | System | Open the wizard |
 |---|---|
 | Windows | Double-click `Install-DLLM.bat` |
-| macOS | Double-click `Install-DLLM.command` (if it is blocked: right-click → Open) |
 | Linux | `./install.sh` (browser if there is a desktop; terminal over SSH) |
 
 Details and options: [Installation](docs/INSTALLATION.md#install-with-a-single-command).
 
-The wizard picks the fastest backend for each computer (**CUDA** on NVIDIA, also on Linux; Vulkan on AMD/Intel; Metal
-on Mac; CPU) and, if it fails, tries the next one. Then open the panel with the **DLLM** shortcut: on the orchestrator
+The wizard picks the fastest backend for each computer (**CUDA** on NVIDIA, also on Linux; Vulkan on AMD/Intel; CPU)
+and, if it fails, tries the next one. Then open the panel with the **DLLM** shortcut: on the orchestrator
 itself it does not ask for a password, and the model receives the **server's date and time**. Everything heavy
 (llama.cpp and models) goes to the **DLLM folder** you choose in the wizard. On Windows the wizard opens only the
-required ports in the firewall, limited to your network. Uninstalling is a separate program: `Uninstall-DLLM.bat`,
-`Uninstall-DLLM.command` or `./uninstall.sh` (it offers a backup of the configuration first). If you lose an
+**The firewall is automatic on both systems**: on Windows
+per-program rules limited to your network (one administrator confirmation); on Linux with `ufw` or `firewalld` a small
+root helper opens DLLM's ports and closes the old ones when a port changes (`sudo` once; nothing to do if no firewall is
+active). Uninstalling is a separate program: `Uninstall-DLLM.bat` or `./uninstall.sh` (it offers a backup of the configuration first). If you lose an
 orchestrator, the installer has *Restore from a backup*.
 
 Then open the panel (`http://127.0.0.1:8080` on the orchestrator), check that you see the nodes, add a model in

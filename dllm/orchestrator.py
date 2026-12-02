@@ -77,6 +77,44 @@ def live_rate(tok0, tok1, sec0, sec1, dt, busy, last, nd=2):
     return last if busy and last else 0.0
 
 
+def parse_networks(nets):
+    """Redes de confianza («192.168.1.0/24», «10.0.0.5»…) → lista normalizada. ValueError si alguna no es válida."""
+    import ipaddress
+    if nets is None:
+        return []
+    if not isinstance(nets, list) or len(nets) > 32:
+        raise ValueError("las redes de confianza son una lista (máximo 32)")
+    out = []
+    for n in nets:
+        try:
+            net = ipaddress.ip_network(str(n).strip(), strict=False)
+        except ValueError:
+            raise ValueError(f"red no válida: {n} (usa p. ej. 192.168.1.0/24 o una IP)")
+        if net.prefixlen == 0:
+            raise ValueError("0.0.0.0/0 abriría a todo el mundo: usa la casilla «desde cualquier red» si es lo que quieres")
+        if str(net) not in out:
+            out.append(str(net))
+    return out
+
+
+def ip_in_networks(ip, nets):
+    """¿Está la IP de un cliente dentro de alguna de las redes? (acepta IPv4 mapeadas en IPv6, ::ffff:a.b.c.d)"""
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(str(ip).split("%")[0])
+    except ValueError:
+        return False
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    for n in nets or []:
+        try:
+            if a in ipaddress.ip_network(n, strict=False):
+                return True
+        except (ValueError, TypeError):
+            continue
+    return False
+
+
 MMPROJ_COMPUTE = 1 << 30  # buffers de cálculo del proyector (imágenes grandes: ~0,5-1 GiB según el modelo)
 
 
@@ -519,6 +557,124 @@ class Cluster:
             self.event(f"estrategia de reparto: {cur['plan_strategy']}", kind="load")
         self._save_cluster_opts(cur)
         return cur
+
+    def start_ollama_api(self, oport, fallback=False):
+        """Abre (o cambia de puerto) la API compatible con Ollama sin reiniciar DLLM. `fallback`: si el puerto está
+        ocupado, prueba los 10 siguientes (al arrancar); si no, un puerto ocupado es un error. 0 = desactivada."""
+        from . import ollama_api
+        root = self.parent or self
+        cfg, ssl_ctx, scheme = root._ollama_net
+        old = getattr(root, "_osrv", None)
+        if oport and old and getattr(root, "ollama_port", 0) == oport:
+            return oport
+        new, used, err = None, 0, None
+        if oport:
+            for port in [oport] + (list(range(oport + 1, oport + 11)) if fallback else []):
+                try:
+                    new = tls.TLSHTTPServer((cfg.host, port), ollama_api.make_handler(cfg, root))
+                    used = port
+                    break
+                except OSError as e:
+                    err = err or e
+            if not new and not fallback:
+                raise ValueError(f"no se puede abrir el puerto {oport}: {err}")
+        if old:  # el servidor anterior se cierra solo cuando el nuevo ya está abierto
+            old.shutdown()
+            old.server_close()
+            root._osrv = None
+        root.ollama_port, root.ollama_note = used, None
+        if new:
+            new.ssl_ctx = ssl_ctx
+            root._osrv = new
+            threading.Thread(target=new.serve_forever, daemon=True).start()
+            log(f"API compatible con Ollama en {scheme}://{cfg.host}:{used}")
+            if used != oport:
+                root.ollama_note = (f"el puerto {oport} lo usa otro programa (¿un Ollama instalado en este equipo?): "
+                                    f"la API compatible con Ollama de DLLM está en el {used}")
+                self.event(root.ollama_note, level="warn")
+        elif oport:
+            root.ollama_note = (f"API compatible con Ollama desactivada: no se puede abrir el puerto {oport} ni los "
+                                f"siguientes ({err}); usa --ollama-port con otro puerto")
+            self.event(root.ollama_note, level="warn")
+        return used
+
+    def set_ollama_port(self, req):
+        """Cambia el puerto de la API compatible con Ollama en caliente y lo guarda en config.json (0 = desactivada)."""
+        port = req.get("port")
+        if isinstance(port, bool) or not isinstance(port, int) or not (port == 0 or 1024 <= port <= 65535):
+            raise ValueError("puerto no válido: 0 (desactivada) o entre 1024 y 65535")
+        root = self.parent or self
+        cfg = root._ollama_net[0]
+        taken = {cfg.port: "el del panel y la API"}
+        if port in taken:
+            raise ValueError(f"el puerto {port} es {taken[port]}")
+        used = self.start_ollama_api(port)
+        cfg.ollama_port = port
+        try:
+            c = config.load() or {}
+            c.setdefault("orchestrator", {})["ollama_port"] = port
+            config.save(c)
+        except Exception as e:  # sin config.json (arrancado a mano): vale hasta el próximo arranque
+            log("no se pudo guardar el puerto de Ollama:", e)
+        self.event(f"API compatible con Ollama {'en el puerto ' + str(used) if used else 'desactivada'}", kind="security")
+        out = {"ollama_port": used, "ollama_note": root.ollama_note}
+        fw = self.firewall_sync()  # abre el puerto nuevo y cierra el viejo (Linux: ayudante; Windows: por programa)
+        out["firewall"] = fw
+        if not fw.get("ok") and fw.get("detail"):
+            out["note"] = fw["detail"]
+        return out
+
+    def firewall_sync(self):
+        """Cortafuegos automático con los puertos REALES (p. ej. Ollama movido al 11435 porque 11434 estaba ocupado)."""
+        from . import firewall
+        root = self.parent or self
+        try:
+            c = config.load() or {}
+        except Exception:
+            c = {}
+        if not c:
+            return {"ok": False, "auto": False, "detail": "sin config.json: cortafuegos sin tocar"}
+        r = firewall.sync(c, {"ollama_port": getattr(root, "ollama_port", 0)})
+        if r.get("auto") and not r.get("ok"):
+            self.event(f"cortafuegos: {r.get('detail')}", level="warn", kind="security")
+        return r
+
+    def open_inference(self):
+        """Acceso a la inferencia (/v1 y API de Ollama) SIN API key: {"any": bool, "networks": [...]}. Por defecto nada
+        (solo desde este mismo equipo, como siempre). El panel y la administración siempre piden usuario o clave."""
+        root = self.parent or self
+        if getattr(root, "_open_inf", None) is None:
+            o = root.cluster_opts().get("open_inference") or {}
+            root._open_inf = {"any": bool(o.get("any")), "networks": [n for n in o.get("networks") or [] if n]}
+        return dict(root._open_inf)
+
+    def set_open_inference(self, req):
+        root = self.parent or self
+        cur = self.open_inference()
+        if "any" in req:
+            if not isinstance(req["any"], bool):
+                raise ValueError("'any' debe ser true o false")
+            cur["any"] = req["any"]
+        if "networks" in req:
+            cur["networks"] = parse_networks(req["networks"])
+        opts = root.cluster_opts()
+        opts["open_inference"] = cur
+        root._save_cluster_opts(opts)
+        root._open_inf = dict(cur)
+        if cur["any"]:
+            self.event("inferencia SIN API key desde cualquier red: cualquiera que llegue al orquestador puede usar los "
+                       "modelos", level="warn", kind="security")
+        elif cur["networks"]:
+            self.event("inferencia sin API key desde las redes de confianza: " + ", ".join(cur["networks"]),
+                       level="warn", kind="security")
+        else:
+            self.event("inferencia sin API key desactivada (solo desde este equipo)", kind="security")
+        return cur
+
+    def open_ok(self, ip):
+        """¿Puede esta IP usar la inferencia sin API key?"""
+        o = self.open_inference()
+        return bool(o["any"] or (o["networks"] and ip_in_networks(ip, o["networks"])))
 
     def calib(self):
         """Autocalibración compartida por todos los huecos (vive en el orquestador principal)."""
@@ -2951,7 +3107,7 @@ def make_handler(cfg, cl):
         def _users_routes(self, path, req, actor):
             try:
                 if path == "/api/users" and self.command == "GET":
-                    return self._send(200, UM.view())
+                    return self._send(200, dict(UM.view(), open_inference=cl.open_inference()))
                 if self.command != "POST":
                     return self._send(405, {"error": "método no permitido"})
                 name = str(req.get("name") or "")
@@ -2982,10 +3138,15 @@ def make_handler(cfg, cl):
                     UM.set_key_limit(str(req.get("id") or ""), req.get("rpm"))
                 elif path == "/api/users/security":
                     UM.set_security(req.get("security") if isinstance(req.get("security"), dict) else req)
+                elif path == "/api/users/open-inference":
+                    try:
+                        cl.set_open_inference(req)
+                    except ValueError as e:
+                        return self._send(400, {"error": str(e)})
                 else:
                     return self._send(404, {"error": "ruta no encontrada"})
                 cl.event(f"«{actor}»: {path.rsplit('/api/', 1)[1]} {name}".strip(), kind="security")
-                return self._send(200, UM.view())
+                return self._send(200, dict(UM.view(), open_inference=cl.open_inference()))
             except users.UserError as e:
                 return self._send(400, {"error": str(e)})
 
@@ -3091,8 +3252,14 @@ def make_handler(cfg, cl):
                         return self._send(429, {"error": f"límite de peticiones de esta API key superado: "
                                                          f"inténtalo dentro de {wait} s"},
                                           headers={"Retry-After": str(wait)})
-                if path.startswith("/v1/") and actor is None and ip in LOOP:
-                    pass  # aplicaciones de este mismo equipo (AnythingLLM local…): sin clave, como antes
+                if path.startswith("/v1/") and actor is None and (ip in LOOP or cl.open_ok(ip)):
+                    # aplicaciones de este mismo equipo (AnythingLLM local…) o, si el administrador lo permitió, de
+                    # las redes de confianza: sin clave. Desde la red, una web de otro origen no puede lanzar peticiones
+                    # con el navegador de alguien de la LAN (las peticiones «simples» no pasan por CORS)
+                    origin = self.headers.get("Origin")
+                    if ip not in LOOP and origin and urlparse(origin).netloc != self.headers.get("Host", ""):
+                        self.close_connection = True
+                        return self._send(403, {"error": "origen no permitido"})
                 elif need not in perms:
                     self.close_connection = True
                     if actor is None:
@@ -3156,11 +3323,17 @@ def make_handler(cfg, cl):
                         return self._send(200, cl.claim(str(req.get("host") or ""), req.get("port") and discovery.valid_port(req.get("port"))))
                     except (ValueError, OSError) as e:
                         return self._send(400, {"error": str(e)})
+                if path == "/api/system/ollama-port" and self.command == "POST":
+                    try:
+                        return self._send(200, cl.set_ollama_port(req))
+                    except ValueError as e:
+                        return self._send(400, {"error": str(e)})
                 if path == "/api/access":
                     local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
                     out = {"local": local, "key_required": False, "login": True,
                            "ollama_port": getattr(cl, "ollama_port", getattr(cfg, "ollama_port", 0)),
                            "ollama_note": getattr(cl, "ollama_note", None),
+                           "keyless": self.client_address[0] in LOOP or cl.open_ok(self.client_address[0]),
                            "exposed": cfg.host not in ("127.0.0.1", "localhost", "::1")}
                     out["tls"] = {k: cl.tls[k] for k in ("mode", "fingerprint")} if cl.tls else None
                     if local and out["exposed"]:
@@ -3465,32 +3638,13 @@ def run(cfg):
     except tls.TLSError as e:
         sys.exit(f"HTTPS: {e}")
     scheme = "https" if ssl_ctx else "http"
+    cl._ollama_net = (cfg, ssl_ctx, scheme)
     oport = getattr(cfg, "ollama_port", 0)
     if oport:  # API compatible con Ollama en su propio puerto (mismas reglas: fuera de loopback, API key)
-        from . import ollama_api
-        osrv, used, err = None, 0, None
-        # si el puerto lo tiene otro programa (lo normal: un Ollama de verdad en 11434), el siguiente libre; antes se
-        # quedaba desactivada sin que el panel lo dijera y los clientes hablaban con el otro programa sin saberlo
-        for port in [oport] + list(range(oport + 1, oport + 11)):
-            try:
-                osrv = tls.TLSHTTPServer((cfg.host, port), ollama_api.make_handler(cfg, cl))
-                used = port
-                break
-            except OSError as e:
-                err = err or e
-        cl.ollama_port, cl.ollama_note = used, None
-        if osrv:
-            osrv.ssl_ctx = ssl_ctx
-            threading.Thread(target=osrv.serve_forever, daemon=True).start()
-            log(f"API compatible con Ollama en {scheme}://{cfg.host}:{used}")
-            if used != oport:
-                cl.ollama_note = (f"el puerto {oport} lo usa otro programa (¿un Ollama instalado en este equipo?): la "
-                                  f"API compatible con Ollama de DLLM está en el {used}")
-                cl.event(cl.ollama_note, level="warn")
-        else:
-            cl.ollama_note = (f"API compatible con Ollama desactivada: no se puede abrir el puerto {oport} ni los "
-                              f"siguientes ({err}); usa --ollama-port con otro puerto")
-            cl.event(cl.ollama_note, level="warn")
+        cl.start_ollama_api(oport, fallback=True)
+    else:
+        cl.ollama_port, cl.ollama_note = 0, None
+    threading.Thread(target=cl.firewall_sync, daemon=True).start()  # con el puerto de Ollama real
     srv = tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl))
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True

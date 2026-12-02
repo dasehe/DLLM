@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import platform
 import signal
 import socket
 import sys
@@ -138,6 +139,41 @@ def _up(a):
     orchestrator.run(a)
 
 
+def log_fw(r):
+    if r.get("auto") and not r.get("ok"):
+        print("cortafuegos:", r.get("detail"), file=sys.stderr)
+
+
+def cmd_firewall(a):
+    """dllm firewall status|setup|sync|remove: cortafuegos automático de DLLM (Linux: ufw/firewalld; Windows: reglas)."""
+    from . import firewall, installer
+    cfg = config.load() or {}
+    osn = platform.system().lower()
+    if a.action == "status":
+        if osn == "linux":
+            print("ayudante:", firewall.HELPER if firewall.helper_installed() else "no instalado")
+            if firewall.helper_installed():
+                ok, out = firewall._sudo([firewall.HELPER, "status"], False)
+                print(out)
+            if cfg:
+                print("reglas esperadas:", " ".join(firewall.linux_specs(cfg)) or "ninguna")
+        elif osn == "windows":
+            print("regla DLLM:", "sí" if firewall.rule_exists(firewall.WIN_RULE) else "no")
+        else:
+            print("sistema no soportado (solo Linux y Windows)")
+        return
+    if a.action == "setup":
+        r = installer.open_firewall(cfg, interactive=True) if cfg else {"ok": False, "detail": "sin configuración"}
+    elif a.action == "sync":
+        r = firewall.sync(cfg, interactive=True)
+    else:
+        installer.close_firewall(interactive=True)
+        r = {"ok": True, "detail": "reglas de DLLM eliminadas del cortafuegos"}
+    print(("✓ " if r.get("ok") else "✗ ") + str(r.get("detail") or ""))
+    if not r.get("ok"):
+        sys.exit(1)
+
+
 def cmd_run(a):
     """Arranca lo que diga config.json (lo usan los servicios de arranque automático)."""
     cfg = config.load()
@@ -147,6 +183,10 @@ def cmd_run(a):
     selfupdate.startup_guard(config.home())  # ¿viene de una actualización? (vuelta atrás si no arranca bien)
     parser = build_parser()
     role = cfg["role"]
+    # cortafuegos automático: deja abiertos exactamente los puertos de esta configuración (Linux: con el ayudante,
+    # si está instalado; Windows: reglas por programa). Nunca bloquea el arranque
+    from . import firewall
+    threading.Thread(target=lambda: log_fw(firewall.sync(cfg)), daemon=True).start()
     if role in ("node", "both"):
         ns = parser.parse_args(config.agent_argv(cfg))
         # el agente guarda en config.json lo que cambia en marcha (secreto al emparejarse, llama.cpp actualizado,
@@ -415,7 +455,7 @@ def build_parser():
     s.add_argument("--join", help="código de unión del orquestador (rol nodo)")
     s.add_argument("--install-dir", help="carpeta de DLLM: llama.cpp y modelos (por defecto ~/DLLM)")
     s.add_argument("--models-dir", help="carpeta de modelos (por defecto <carpeta de DLLM>/models)")
-    s.add_argument("--backend", choices=["auto", "cpu", "vulkan", "cuda", "rocm", "sycl", "metal"])
+    s.add_argument("--backend", choices=["auto", "cpu", "vulkan", "cuda", "rocm", "sycl"])
     s.add_argument("--no-firewall", action="store_true", help="no abrir el cortafuegos de Windows automáticamente")
     s.add_argument("--bin-dir", help="usar llama.cpp ya instalado en esta carpeta")
     s.add_argument("--name")
@@ -449,6 +489,9 @@ def build_parser():
     s.add_argument("--advertise-host", help="IP a incluir en el código (por defecto la de la LAN)")
     s.set_defaults(fn=cmd_join_code)
     sub.add_parser("doctor", help="diagnóstico local").set_defaults(fn=cmd_doctor)
+    s = sub.add_parser("firewall", help="cortafuegos automático de DLLM: status | setup | sync | remove")
+    s.add_argument("action", choices=["status", "setup", "sync", "remove"])
+    s.set_defaults(fn=cmd_firewall)
     s = sub.add_parser("backup", help="copia de seguridad y restauración de toda la configuración")
     s.add_argument("action", choices=["export", "import", "inspect"])
     s.add_argument("file", nargs="?", help="export: fichero de salida (def. dllm-<equipo>-<fecha>.dllmbak); "
@@ -494,7 +537,7 @@ def build_parser():
     s.add_argument("--gpu-index", type=int, default=0, help=argparse.SUPPRESS)  # obsoleto: usa --device
     s.add_argument("--device", help="dispositivo a prestar (p. ej. CUDA0, Vulkan1 o parte de su nombre); "
                                     "por defecto el acelerador con más memoria")
-    s.add_argument("--llama-backend", help="paquete de llama.cpp a usar al actualizar (cpu, cuda, vulkan, rocm, metal); "
+    s.add_argument("--llama-backend", help="paquete de llama.cpp a usar al actualizar (cpu, cuda, vulkan, rocm); "
                                            "por defecto el que se instaló")
     s.add_argument("--install-dir", help="carpeta de DLLM (llama.cpp se actualiza en <carpeta>/llama.cpp)")
     s.add_argument("--no-auto-update", action="store_true",
@@ -596,6 +639,8 @@ def utf8_output():
 def main():
     from . import i18n
     utf8_output()
+    if sys.platform == "darwin":
+        sys.exit("DLLM funciona en Linux y Windows; macOS no está soportado por ahora")
     if "--lang" in sys.argv[1:-1]:  # opción global: dllm --lang es status
         i = sys.argv.index("--lang")
         os.environ["DLLM_LANG"] = sys.argv[i + 1]

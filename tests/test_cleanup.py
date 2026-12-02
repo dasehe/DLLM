@@ -67,7 +67,7 @@ class KillAll(unittest.TestCase):
         self.assertEqual((called, left), ([], []))
         self.assertEqual(len(closed), 1)
 
-    @unittest.skipIf(os.name == "nt", "prueba con un proceso real en Linux/macOS")
+    @unittest.skipIf(os.name == "nt", "prueba con un proceso real en Linux")
     def test_kills_real_process(self):
         tmp = Path(tempfile.mkdtemp())
         src = tmp / "app"

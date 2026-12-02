@@ -15,7 +15,7 @@ exige demostrar que se conoce el secreto del clúster.
 | `rpc-server` | Solo escucha en `127.0.0.1`; accesible únicamente a través del proxy del agente |
 | Proxy RPC del nodo (50051) | Handshake reto-respuesta **mutuo** HMAC-SHA256 antes de reenviar un solo byte |
 | API del agente (8765) | Cada petición firmada: HMAC(hora, método, ruta, sha256 del cuerpo); ventana de 60 s; la firma se comprueba **antes** de leer el cuerpo; límite de 64 MiB |
-| API compatible con Ollama (11434) | Mismas reglas que el panel/API: loopback por defecto; expuesta solo con la API key (`Bearer`); `POST` de navegador de otro origen rechazados |
+| API compatible con Ollama (11434) | Mismas reglas que el panel/API: loopback por defecto; expuesta solo con la API key (`Bearer`), salvo que se permita la inferencia sin clave (abajo); `POST` de navegador de otro origen rechazados. Su puerto se puede cambiar en caliente (*Conectar*, modo avanzado; `POST /api/system/ollama-port`, permiso `system`) y el instalador de Windows lo abre en el cortafuegos (`DLLM-Ollama`) |
 | Origen de conexiones al nodo | `allow_ip`: por defecto el asistente solo admite la IP del orquestador (+ loopback) |
 | Descubrimiento (UDP 50999) | Beacons firmados; los no firmados se ignoran y se registran |
 | Usuarios del panel | Inicio de sesión siempre (también en local); roles/grupos/usuarios con permisos por ruta; contraseñas PBKDF2-HMAC-SHA256; cookie de sesión `HttpOnly` + `SameSite=Strict` (12 h deslizantes); inicios fallidos → bloqueo configurable de la IP y (desde la red) del usuario, por defecto 5 en 300 s → 300 s; inicios registrados. `admin`/`admin` si no se puso contraseña al instalar (aviso en cada inicio) |
@@ -46,6 +46,14 @@ exige demostrar que se conoce el secreto del clúster.
   y expulsiones; la API key sigue siendo obligatoria desde la red. Solo se cargan ficheros de la carpeta de modelos
   (`resolve_model` rechaza rutas fuera de ella) y nunca se expulsan los modelos `pinned`.
 - **`--allow-ip` en el orquestador**: filtra por IP de origen antes de la autenticación (loopback siempre permitido).
+- **Inferencia sin API key** (desactivada por defecto; *Usuarios → Acceso a los modelos sin API key*, permiso `users`,
+  `POST /api/users/open-inference {"networks": [...], "any": bool}`): desde las **redes de confianza** indicadas (p. ej.
+  `192.168.1.0/24`) o, con la casilla, desde **cualquier red**, `/v1/*` y la API de Ollama aceptan peticiones sin clave,
+  para clientes que no pueden enviarla. **Es menos seguro**: cualquiera que llegue al orquestador desde ahí puede usar los
+  modelos y ocupar las GPU, y el registro no puede decir quién fue. El panel y la administración siguen pidiendo usuario o
+  clave; `0.0.0.0/0` se rechaza como red (usa la casilla a propósito); las peticiones de navegador de otro origen se
+  rechazan (403) para que una web no pueda usarlo con el navegador de alguien de la LAN; cada cambio queda registrado
+  como evento de seguridad.
 - **Slots**: el número de slot (0-7) forma parte de la etiqueta del handshake; cada `rpc-server` sigue escuchando solo
   en 127.0.0.1 y solo es alcanzable a través del proxy autenticado del agente.
 - **Sonda de enlace**: el handshake del puerto RPC admite un segundo modo («probe», etiqueta HMAC distinta) que solo
@@ -84,9 +92,9 @@ exige demostrar que se conoce el secreto del clúster.
 2. **Cifrado**: si la red no es de confianza, une los equipos con **WireGuard** y usa las IP del túnel: en el
    asistente del orquestador, opción avanzada *Dirección del orquestador para los nodos* (`--advertise-host 10.8.0.1`,
    o `dllm join-code --advertise-host 10.8.0.1`), y reinstala los nodos con ese código.
-3. **Cortafuegos** en los nodos: 8765 y 50051 solo desde la IP del orquestador. En Windows el asistente crea esas
-   reglas (por programa, puerto e IP remota); en Linux/macOS muestra los comandos (ver
-   [INSTALACION](INSTALACION.md#cortafuegos)). En el rol *Ambos* el agente solo escucha en `127.0.0.1`.
+3. **Cortafuegos** en los nodos: 8765 y 50051 solo desde la IP del orquestador. El cortafuegos es automático (0.37.0): en
+   Windows, reglas por programa limitadas a la IP remota; en Linux, un ayudante de root permitido por una regla de sudo
+   solo para ese script, que sincroniza los puertos de DLLM en ufw/firewalld (ver [INSTALACION](INSTALACION.md#cortafuegos)). En el rol *Ambos* el agente solo escucha en `127.0.0.1`.
 4. Activa **HTTPS** (`dllm tls enable`, o `--cert/--key` con un certificado de tu CA) si el panel o la API se usan
    desde otros equipos. No expongas el puerto 8080 fuera de la LAN; si lo necesitas, ponlo detrás de un proxy inverso con TLS y
    autenticación.

@@ -9,7 +9,7 @@ dllm doctor        # Python, configuration, llama.cpp binaries, same build, prog
 dllm status        # (on the orchestrator) nodes, state, plan and why each node is excluded
 ```
 
-Logs: Linux `journalctl --user -u dllm -f` · macOS `~/.dllm/dllm.log` · Windows: run `dllm run` in a console to see it
+Logs: Linux `journalctl --user -u dllm -f` · Windows: run `dllm run` in a console to see it
 live (the scheduled task runs without a window). In the panel, **Logs** shows the last lines of `llama-server` when a
 load fails.
 
@@ -34,7 +34,6 @@ memory (in that case try a smaller context).
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | "DLLM needs Python 3.9…" | Python missing or old | Accept installing it or download it from python.org (on Windows tick *Add to PATH*) |
-| macOS: "cannot be opened because it is from an unidentified developer" | Gatekeeper | Right-click → Open, or `xattr -dr com.apple.quarantine FOLDER` |
 | "could not query llama.cpp releases" | No Internet, proxy or GitHub API limit (60/h per IP) | Try again later or use `--bin-dir` with llama.cpp downloaded manually |
 | "… version bNNNN is set by the orchestrator … that package was not published" | The orchestrator was installed with an incomplete llama.cpp version (DLLM ≤ 0.3.0) | Update DLLM on the orchestrator, run its wizard again and use the new join code on the nodes (already installed ones update themselves) |
 | "there is no llama.cpp package for …" | System/backend combination without an official binary | Another backend or build with `build-llamacpp.sh` + `--bin-dir` |
@@ -97,7 +96,7 @@ Check with `rpc-server --list-devices` and `python3 ~/.dllm/dllm.pyz doctor`.
 ## The monitor shows "—"
 
 - It is data that system does not offer without extra software: on Windows, the temperature and power of AMD or Intel
-  GPUs; on macOS, power and temperature. Usage and VRAM should be visible.
+  GPUs. Usage and VRAM should be visible.
 - NVIDIA without data: check that `nvidia-smi` works on the node (it comes with the driver).
 - AMD on Linux without power/temperature: old kernel or driver; check that `/sys/class/drm/card*/device/hwmon` exists.
 - No data at all from the node: the agent is from an older version; reinstall it with the wizard.

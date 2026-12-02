@@ -7,7 +7,7 @@
 After installing, the program is at `~/.dllm/dllm.pyz`. To type just `dllm`, create an alias:
 
 ```bash
-# Linux / macOS (add it to ~/.bashrc or ~/.zshrc)
+# Linux (add it to ~/.bashrc)
 alias dllm='python3 ~/.dllm/dllm.pyz'
 ```
 ```powershell
@@ -127,18 +127,18 @@ value is missing it says why instead of leaving a gap: *Offline*, *No GPU*, *Not
 not provide it, see the table) or *Error*. With many nodes, **View → ☰ List** shows one summary row per node (state,
 GPU, VRAM, CPU, RAM, models) that expands into the full card; the view and the open rows are remembered.
 
-| Data | NVIDIA (Windows/Linux) | AMD on Linux | AMD/Intel on Windows | Apple | No GPU |
-|---|---|---|---|---|---|
-| GPU usage | ✓ | ✓ | ✓ | ✓ | — |
-| VRAM used / total | ✓ | ✓ | ✓ | memory in use | — |
-| Power and limit (W) | ✓ | ✓ | — | — | — |
-| Temperature | ✓ | ✓ | — | — | — |
-| Fan | ✓ (%) | ✓ (rpm) | — | — | — |
-| Clock | ✓ | — | — | — | — |
-| CPU, RAM, RPC traffic | ✓ | ✓ | ✓ | ✓ (approx. CPU) | ✓ |
+| Data | NVIDIA (Windows/Linux) | AMD on Linux | AMD/Intel on Windows | No GPU |
+|---|---|---|---|---|
+| GPU usage | ✓ | ✓ | ✓ | — |
+| VRAM used / total | ✓ | ✓ | ✓ | — |
+| Power and limit (W) | ✓ | ✓ | — | — |
+| Temperature | ✓ | ✓ | — | — |
+| Fan | ✓ (%) | ✓ (rpm) | — | — |
+| Clock | ✓ | — | — | — |
+| CPU, RAM, RPC traffic | ✓ | ✓ | ✓ | ✓ |
 
 Sources: `nvidia-smi` (one persistent process per node), the amdgpu driver's `sysfs`, the Windows Task Manager counters
-(WDDM) and `ioreg`. Windows does not offer temperature or power of AMD/Intel GPUs without the vendor's proprietary
+(WDDM). Windows does not offer temperature or power of AMD/Intel GPUs without the vendor's proprietary
 software, so they show as "—". **RPC traffic** measures the data going through the node: if it rises while you
 generate, that node is working. Charts keep the last ~5 minutes; the panel only receives new samples each time
 (`/api/telemetry?since=`) and stops polling while its tab is hidden. If a node has a GPU that llama.cpp does not use, a
@@ -357,6 +357,7 @@ projector.
 | `dllm unload` | Unloads the model and frees the nodes |
 | `dllm join-code` | Shows the join code (orchestrator). In the panel: Nodes → 🔑 Join code (only on the computer itself). Installed package: `python3 ~/.dllm/dllm.pyz join-code` (Windows: `py %USERPROFILE%\.dllm\dllm.pyz join-code`) |
 | `dllm doctor` | Local computer diagnostics |
+| `dllm firewall status\|setup\|sync\|remove` | Automatic firewall: see what is open, install the Linux helper (sudo once), sync it with the configuration or remove DLLM's rules |
 | `dllm backup export\|import\|inspect [FILE]` | Full backup (encrypted by default) and restore |
 | `dllm template list\|apply\|delete [NAME]` | Deployment templates saved in the panel (Models → Templates) |
 | `dllm tls status\|enable\|disable [--cert C --key K]` | HTTPS for the panel and the API (see [HTTPS](#https-optional)) |
@@ -426,7 +427,9 @@ the orchestrator also serves the Ollama API on its own port, **11434** by defaul
 real Ollama installed on the same computer), DLLM opens its Ollama API on the **next free port** (11435, 11436…, up to
 10 more), logs a warning and the panel (*Connect → Ollama*) shows the real port: point the client to that one, or the
 client will be talking to the other Ollama and will only see its models. `keep_alive` is accepted and ignored: DLLM
-decides which models stay in memory.
+decides which models stay in memory. In advanced mode, *Connect* lets you **change its port** live (no restart; saved in
+`config.json`; `0` disables it). For clients that cannot send an API key, see *Inference without an API key* in
+[SECURITY](SECURITY.md#what-it-does-not-protect-accepted-risks).
 
 | Ollama | What DLLM does |
 |---|---|
@@ -516,7 +519,7 @@ travels in clear), while from the orchestrator itself plain HTTP keeps working f
 local apps. Over HTTPS the session cookie is `Secure`. With a self-signed certificate the browser warns the first time:
 compare the **fingerprint** (shown at startup in the terminal/log and in *System → HTTPS*) before accepting it. Clients
 of the API (AnythingLLM, Open WebUI…) must then use `https://IP:8080/v1` and trust the certificate (or use your CA's).
-The self-signed certificate needs `openssl` (Linux/macOS have it; on Windows it comes with Git for Windows); it is valid
+The self-signed certificate needs `openssl` (Linux has it; on Windows it comes with Git for Windows); it is valid
 for 825 days and includes `localhost`, the computer name, `127.0.0.1` and the LAN/advertised IP. Traffic between the
 orchestrator and the nodes does not change (authenticated, not encrypted: see [SECURITY](SECURITY.md)).
 

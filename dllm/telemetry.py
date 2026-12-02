@@ -10,9 +10,8 @@ Fuente de los datos de GPU, por orden de preferencia:
     («GPU Engine» y «GPU Adapter Memory») → uso y VRAM dedicada. Windows no expone temperatura ni consumo sin el
     SDK propietario de cada fabricante. Se usan los nombres en inglés (PdhAddEnglishCounterW) para que funcione en
     Windows en cualquier idioma.
-  - Apple: `ioreg` (IOAccelerator) → uso y memoria en uso.
   - Si nada de lo anterior está disponible: la memoria que informa llama.cpp.
-CPU: /proc/stat (Linux), GetSystemTimes (Windows), carga media (macOS, aproximado). RAM: hw.mem_info.
+CPU: /proc/stat (Linux), GetSystemTimes (Windows). RAM: hw.mem_info.
 """
 import csv
 import ctypes
@@ -249,22 +248,6 @@ class _Pdh:
         return aggregate_wddm(self._array(self.engine), self._array(self.memory))
 
 
-# ============================================================ Apple
-def parse_ioreg(text):
-    util = re.search(r'"Device Utilization %"\s*=\s*(\d+)', text or "")
-    used = re.search(r'"In use system memory"\s*=\s*(\d+)', text or "")
-    if not util and not used:
-        return None
-    return {"util": float(util.group(1)) if util else None, "vram_used": int(used.group(1)) if used else None}
-
-
-def ioreg():
-    try:
-        r = subprocess.run(["ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"],
-                           capture_output=True, text=True, timeout=5)
-        return parse_ioreg(r.stdout)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
 
 
 # ============================================================ CPU
@@ -292,7 +275,7 @@ class _Cpu:
     def percent(self):
         cur = self._times()
         if cur is None:
-            try:  # macOS y otros: carga media como aproximación
+            try:  # otros sistemas: carga media como aproximación
                 return min(100.0, os.getloadavg()[0] * 100 / (os.cpu_count() or 1))
             except (OSError, AttributeError):
                 return None
@@ -399,10 +382,6 @@ class Sampler:
                     g = {"util": best["util"], "vram_used": best["vram_used"], "source": "windows"}
             except (OSError, AttributeError, ValueError):
                 self._pdh_failed = True
-        if g is None and sys.platform == "darwin":
-            r = ioreg()
-            if r:
-                g = dict(r, source="ioreg")
         g = dict(g or {"source": "llama.cpp"})
         g.setdefault("name", device.get("desc"))
         if g.get("name") in (None, "AMD GPU"):

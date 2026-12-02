@@ -10,7 +10,7 @@ Dos dimensiones por nodo:
 
 Disponible para un slot nuevo = presupuesto − márgenes de seguridad − Σ reservas de los OTROS slots. El margen de VRAM
 solo se resta si otro slot ya ocupa el nodo (el planificador ya deja su propio margen por nodo para el primero); el de
-RAM se resta siempre, para proteger al sistema operativo y evitar swap. La RAM libre real (`MemAvailable`, `vm_stat`,
+RAM se resta siempre, para proteger al sistema operativo y evitar swap. La RAM libre real (`MemAvailable`,
 `GlobalMemoryStatusEx`) se usa como tope adicional. `plan_lock` serializa «planificar + reservar» entre slots: sin él,
 dos cargas simultáneas verían la misma memoria.
 """

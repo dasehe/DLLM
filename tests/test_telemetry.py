@@ -66,11 +66,6 @@ class TestParsers(unittest.TestCase):
         self.assertEqual(r[luid_d.lower()]["vram_used"], int(9.5 * GiB))
         self.assertEqual(r[luid_i.lower()]["util"], 5.0)
 
-    def test_ioreg(self):
-        out = '''+-o AGXAcceleratorG14X  <class AGXAcceleratorG14X>
-    "PerformanceStatistics" = {"In use system memory"=6442450944,"Device Utilization %"=37,"Renderer Utilization %"=35}'''
-        self.assertEqual(telemetry.parse_ioreg(out), {"util": 37.0, "vram_used": 6442450944})
-        self.assertIsNone(telemetry.parse_ioreg("nada"))
 
     def test_prometheus(self):
         text = """# HELP llamacpp:prompt_tokens_total Number of prompt tokens processed.

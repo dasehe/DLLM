@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-# Instalador de DLLM para Linux y macOS. Ejecuta: ./install.sh   (añade --tui para el asistente en terminal)
+# Instalador de DLLM para Linux. Ejecuta: ./install.sh   (añade --tui para el asistente en terminal)
 set -e
 cd "$(dirname "$0")"
 
@@ -19,7 +19,6 @@ if [ -z "$PY" ]; then
   elif command -v dnf     >/dev/null 2>&1; then CMD="sudo dnf install -y python3"
   elif command -v pacman  >/dev/null 2>&1; then CMD="sudo pacman -S --noconfirm python"
   elif command -v zypper  >/dev/null 2>&1; then CMD="sudo zypper install -y python3"
-  elif command -v brew    >/dev/null 2>&1; then CMD="brew install python"
   fi
   if [ -z "$CMD" ]; then
     echo "Instálalo desde https://www.python.org/downloads/ y vuelve a ejecutar este script."; exit 1

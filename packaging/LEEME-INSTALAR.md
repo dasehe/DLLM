@@ -14,7 +14,7 @@ Este paquete es **el mismo en todos los equipos**. El asistente te pregunta qué
 
 ## Con una sola orden (sin descargar el paquete)
 
-- Linux/macOS: `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)`
+- Linux: `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)`
 - Windows (PowerShell): `irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 | iex`
 
 ## En 3 pasos
@@ -22,7 +22,6 @@ Este paquete es **el mismo en todos los equipos**. El asistente te pregunta qué
 | Sistema | Cómo abrir el asistente |
 |---|---|
 | Windows | Doble clic en **Install-DLLM.bat** |
-| macOS | Doble clic en **Install-DLLM.command** (si lo bloquea: clic derecho → Abrir) |
 | Linux | `./install.sh` (en terminal sin escritorio abre el asistente de texto; fuerza con `--tui` o `--gui`) |
 
 1. **En el equipo principal** → elige *Orquestador* (o *Ambos* si también quieres que preste su CPU/GPU) y pon la
@@ -48,14 +47,16 @@ dllm uninstall [--purge] # desinstalar (con --purge borra también configuració
 - **¿Ya estaba instalado?** El asistente muestra la versión instalada y ofrece *Actualizar conservando la configuración*
   (recomendado), *Reconfigurar*, *Reinstalar de cero* (avanzado, guarda antes una copia) o *Desinstalar*.
 - **Carpeta de DLLM** (por defecto `~/DLLM`): ahí van llama.cpp y los modelos. La configuración y el secreto quedan en `~/.dllm`.
-- **Cortafuegos:** en Windows el asistente abre solo los puertos necesarios, limitados a tu red (pide permiso de
-  administrador una vez). En Linux/macOS te muestra los comandos exactos.
+- **Cortafuegos (automático):** en Windows el asistente crea reglas para el Python de DLLM limitadas a tu red (pide
+  permiso de administrador una vez); cambiar un puerto no requiere nada más. En Linux, con `ufw` o `firewalld` activo,
+  instala un pequeño ayudante de root (pide `sudo` una vez) que abre los puertos de DLLM y cierra los viejos cuando
+  cambia un puerto; sin cortafuegos activo no hay nada que hacer. Después: `dllm firewall status|setup|sync|remove`.
 - **Nodo sin código de unión:** déjalo vacío en el asistente y reclámalo desde el panel del orquestador (Nodos →
   Equipos esperando unirse); confirma en el nodo el código de verificación. Si no aparece, indica la IP del
   orquestador en el asistente del nodo, o usa Nodos → Añadir por IP / Buscar en la red en el orquestador. Sin el
   asistente abierto, acéptalo en el nodo con `python3 ~/.dllm/dllm.pyz pair` (o el acceso directo *Open-DLLM*).
 - **Abrir el panel:** acceso directo *DLLM* (o `Open-DLLM.bat`); la consola se esconde y reaparece si cierras el navegador.
-- **Desinstalar:** `Uninstall-DLLM.bat` (Windows), `Uninstall-DLLM.command` (macOS) o `./uninstall.sh` (Linux): programa aparte del
+- **Desinstalar:** `Uninstall-DLLM.bat` (Windows) o `./uninstall.sh` (Linux): programa aparte del
   instalador (en un orquestador ofrece guardar antes una copia de la configuración).
 - **Recuperar un orquestador:** instálalo y en el primer paso elige *Restaurar desde una copia* (fichero `.dllmbak`).
 - Todos los equipos usan la **misma versión de llama.cpp**: la fija el orquestador en el código de unión.

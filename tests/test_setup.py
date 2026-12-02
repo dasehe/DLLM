@@ -9,7 +9,7 @@ import http.client
 import io
 import json
 import os
-import plistlib
+os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
 import shutil
 import signal
 import socket
@@ -38,8 +38,7 @@ GiB = 1 << 30
 ASSETS = [{"name": n, "url": "x", "size": 1, "sha256": None} for n in [
     "llama-b9999-bin-ubuntu-x64.tar.gz", "llama-b9999-bin-ubuntu-vulkan-x64.tar.gz",
     "llama-b9999-bin-ubuntu-arm64.tar.gz", "llama-b9999-bin-ubuntu-rocm-7.2-x64.tar.gz",
-    "llama-b9999-bin-macos-arm64.tar.gz", "llama-b9999-bin-macos-arm64-kleidiai.tar.gz",
-    "llama-b9999-bin-macos-x64.tar.gz", "llama-b9999-bin-win-cpu-x64.zip", "llama-b9999-bin-win-vulkan-x64.zip",
+    "llama-b9999-bin-macos-arm64.tar.gz", "llama-b9999-bin-win-cpu-x64.zip", "llama-b9999-bin-win-vulkan-x64.zip",
     "llama-b9999-bin-win-cuda-12.4-x64.zip", "llama-b9999-bin-win-cuda-13.1-x64.zip",
     "cudart-llama-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-13.1-x64.zip",
     # nombres reales de b12380 (nov. 2026)
@@ -86,9 +85,9 @@ class TestAssets(unittest.TestCase):
         with self.assertRaises(installer.InstallError):  # driver demasiado antiguo
             self.pick("linux", "x64", "cuda", cuda="12.2")
 
-    def test_macos_ignores_kleidiai(self):
-        self.assertEqual(self.pick("macos", "arm64", "metal"), ["llama-b9999-bin-macos-arm64.tar.gz"])
-        self.assertEqual(self.pick("macos", "x64", "cpu"), ["llama-b9999-bin-macos-x64.tar.gz"])
+    def test_macos_no_soportado(self):
+        with self.assertRaises(installer.InstallError):  # macOS está fuera del proyecto
+            self.pick("macos", "arm64", "cpu")
 
     def test_windows_overlays(self):
         self.assertEqual(self.pick("windows", "x64", "cpu"), ["llama-b9999-bin-win-cpu-x64.zip"])
@@ -105,7 +104,7 @@ class TestAssets(unittest.TestCase):
 
     def test_missing_asset_lists_available(self):
         with self.assertRaises(installer.InstallError) as c:
-            installer.pick_assets(ASSETS[:2], "macos", "arm64", "metal")
+            installer.pick_assets(ASSETS[:2], "windows", "x64", "cpu")
         self.assertIn("Disponibles", str(c.exception))
 
     def test_backend_suggestion(self):
@@ -119,7 +118,6 @@ class TestAssets(unittest.TestCase):
         self.assertEqual(installer.fallback_backends("cpu", base), ["cpu"])
         self.assertEqual(installer.suggest_backends(dict(base, os="windows", nvidia=[{"name": "x"}], cuda="12.6"))[0], "cuda")
         self.assertEqual(installer.suggest_backends(dict(base, os="windows", nvidia=[{"name": "x"}], cuda="11.8"))[0], "vulkan")
-        self.assertEqual(installer.suggest_backends(dict(base, os="macos", arch="arm64"))[0], "metal")
 
 
 def _rel(tag, names, **kw):
@@ -129,7 +127,7 @@ def _rel(tag, names, **kw):
 
 FULL = ["llama-{t}-bin-win-cpu-x64.zip", "llama-{t}-bin-win-vulkan-x64.zip", "llama-{t}-bin-win-cuda-12.4-x64.zip",
         "llama-{t}-bin-ubuntu-x64.tar.gz", "llama-{t}-bin-ubuntu-vulkan-x64.tar.gz",
-        "llama-{t}-bin-ubuntu-cuda-12.8-x64.tar.gz", "llama-{t}-bin-macos-arm64.tar.gz"]
+        "llama-{t}-bin-ubuntu-cuda-12.8-x64.tar.gz"]
 
 
 class TestReleaseChoice(unittest.TestCase):
@@ -268,7 +266,7 @@ class TestBuildFallback(unittest.TestCase):
             shutil.rmtree(tmp)
         self.assertTrue(orchestrator.same_build("12387 (?)", "12387 (a1b2c3)"))
         self.assertFalse(orchestrator.same_build("12386 (x)", "12387 (x)"))
-        hw.hide_child_consoles()  # en Linux/macOS no hace nada
+        hw.hide_child_consoles()  # en Linux no hace nada
 
 
 class TestWindowsBlocked(unittest.TestCase):
@@ -336,21 +334,26 @@ class TestFirewallAndFolders(unittest.TestCase):
         both["advertise_host"] = "10.8.0.1"  # por VPN los nodos no están en la subred local
         self.assertTrue(all(r[3] == "any" for r in installer.firewall_plan(both)))
 
-    def test_netsh_rules_scoped_to_program(self):
+    def test_windows_reglas_por_programa_sin_puertos(self):
+        from dllm import firewall
         cfg = config.default("node")
-        rules = installer.netsh_rules(cfg, programs=[r"C:\Py\pythonw.exe", r"C:\Py\python.exe"])
-        self.assertEqual(len(rules), 2)
+        cfg["agent"]["allow_ip"] = ["192.168.1.10", "127.0.0.1"]
+        rules = firewall.win_rules(cfg, [r"C:\Py\pythonw.exe", r"C:\Py\python.exe"])
+        self.assertEqual(len(rules), 4)                                     # 2 programas × TCP/UDP
+        self.assertTrue(all("name=DLLM" in r and not any(x.startswith("localport=") for x in r) for r in rules))
         self.assertIn(r"program=C:\Py\pythonw.exe", rules[0])
-        self.assertIn("remoteip=LocalSubnet", rules[0])
+        self.assertIn("remoteip=192.168.1.10", rules[0])                    # un nodo: solo el orquestador
+        both = config.default("both")
+        self.assertIn("remoteip=LocalSubnet", firewall.win_rules(both, ["p.exe"])[0])
         script = installer.firewall_script(cfg, programs=[r"C:\Mi Python\it's\pythonw.exe"])
-        self.assertIn("delete rule 'name=DLLM-agente'", script)
+        self.assertIn("delete rule 'name=DLLM-agente'", script)            # quita las reglas por puerto antiguas
+        self.assertIn("delete rule 'name=DLLM'", script)
         self.assertIn("it''s", script)  # comillas escapadas para PowerShell
 
-    def test_open_firewall_off_windows_does_nothing(self):
-        if os.name == "nt":
-            self.skipTest("en Windows pediría permiso de administrador")
+    def test_open_firewall_respeta_el_interruptor_de_los_tests(self):
         r = installer.open_firewall(config.default("node"))
         self.assertFalse(r["auto"])
+        self.assertIn("DLLM_NO_FIREWALL", r["detail"])
 
     def test_install_dir_and_uninstall(self):
         tmp = Path(tempfile.mkdtemp())
@@ -482,9 +485,7 @@ class TestServices(unittest.TestCase):
         self.assertIn("NoNewPrivileges=true", u)
         self.assertNotIn("secret", u.lower())  # el secreto vive en config.json (600), no en la unidad
 
-    def test_launchd_and_schtasks(self):
-        pl = plistlib.loads(installer.launchd_plist(["/usr/bin/python3", "/x/dllm.pyz", "run"]))
-        self.assertEqual((pl["Label"], pl["RunAtLoad"], pl["KeepAlive"]), ("com.dllm", True, True))
+    def test_schtasks(self):
         c = installer.schtasks_create(["C:\\Python\\pythonw.exe", "C:\\Users\\a b\\dllm.pyz", "run"])
         self.assertIn("ONLOGON", c)
         self.assertIn('"C:\\Users\\a b\\dllm.pyz"', c[c.index("/TR") + 1])
@@ -526,12 +527,19 @@ class TestServices(unittest.TestCase):
             w.detach()
         self.assertEqual(out.decode("utf-8").strip(), "✓ listo ✗")
 
-    def test_firewall_hints_restrict_source(self):
+    def test_cortafuegos_abre_el_puerto_de_ollama(self):
+        # orquestador expuesto en Windows: antes solo se abría el puerto del panel y la API de Ollama no llegaba
+        cfg = config.default("both")
+        cfg["orchestrator"]["host"] = "0.0.0.0"
+        names = {n: ports for n, _, ports, _ in installer.firewall_plan(cfg)}
+        self.assertEqual(names.get(installer.FW_PREFIX + "-Ollama"), str(cfg["orchestrator"].get("ollama_port", 11434)))
+        cfg["orchestrator"]["ollama_port"] = 0
+        self.assertNotIn(installer.FW_PREFIX + "-Ollama", {n for n, *_ in installer.firewall_plan(cfg)})
+
+    def test_firewall_hints(self):
         cfg = config.default("node")
-        cfg["agent"]["allow_ip"] = ["192.168.1.10", "127.0.0.1"]
         if sys.platform.startswith("linux"):
-            h = installer.firewall_hints(cfg)
-            self.assertTrue(all("192.168.1.10" in c for c in h) and len(h) == 2)
+            self.assertIn("dllm firewall setup", installer.firewall_hints(cfg)[0])
 
 
 class TestDryRun(unittest.TestCase):

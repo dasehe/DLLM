@@ -24,7 +24,7 @@
 | `dllm/orchestrator.py` | Node registry, planning, `llama-server` lifecycle, API, metrics |
 | `dllm/scheduler.py` | Cost model, split and maximum context |
 | `dllm/models.py` | Model catalog, downloads (Hugging Face, Ollama, local Ollama), multimodal projectors and per-model parameters |
-| `dllm/telemetry.py` | Node telemetry: GPU (nvidia-smi, amdgpu sysfs, Windows WDDM counters, ioreg), CPU, RAM, RPC traffic |
+| `dllm/telemetry.py` | Node telemetry: GPU (nvidia-smi, amdgpu sysfs, Windows WDDM counters), CPU, RAM, RPC traffic |
 | `dllm/limits.py` | How much each node contributes (memory, threads, auto/manual mode) |
 | `dllm/gguf.py` | GGUF metadata reading (layers, heads, context, size, split models, chat template) |
 | `dllm/hw.py` | Memory, NVIDIA GPU, memory bandwidth, binary lookup |
@@ -67,8 +67,8 @@ The goal is that installing the agent is enough. At startup, after every update 
 accelerator:
 
 1. **It detects the devices by asking llama.cpp:** `rpc-server -d <nonexistent>` lists what it sees with its memory
-   (`Vulkan0: AMD Radeon RX 7600 XT (16368 MiB, 15800 MiB free)`). It works for NVIDIA (CUDA), AMD/Intel (Vulkan, ROCm)
-   and Apple (Metal). Module `dllm/devices.py`.
+   (`Vulkan0: AMD Radeon RX 7600 XT (16368 MiB, 15800 MiB free)`). It works for NVIDIA (CUDA) and AMD/Intel (Vulkan, ROCm).
+   Module `dllm/devices.py`.
 2. **It picks a device:** the accelerator with most memory, or the one given with `--device` (name or part of the
    description). It fixes it with `rpc-server -d`, because by default rpc-server exposes **all** accelerators. The
    Vulkan backend already discards the integrated GPU if there is a dedicated one.
@@ -298,7 +298,7 @@ Node `bw`: NVIDIA GPU 300 GB/s by default; CPU measured with a single-thread `me
   persistent `-lms` process, with fallback to one-off queries); amdgpu `sysfs` (`gpu_busy_percent`, `mem_info_vram_*`,
   hwmon `temp1_input` in m°C, `power1_average`/`power1_input` and `power1_cap` in µW); on Windows, the PDH API with the
   Task Manager counters ("GPU Engine" → busiest engine usage, "GPU Adapter Memory" → dedicated VRAM), with English names
-  so it works in any language; `ioreg` on macOS. If nothing is available, the memory reported by llama.cpp.
+  so it works in any language. If nothing is available, the memory reported by llama.cpp.
 - **Orchestrator:** keeps ~5 min of history per node; starts `llama-server` with `--metrics` and reads its `/metrics`
   every 2 s to compute generation and prompt tokens/s and requests in progress. `GET /api/telemetry` serves everything to
   the monitor (incrementally with `?since=`, with the models loaded on each node).
@@ -323,17 +323,21 @@ Node `bw`: NVIDIA GPU 300 GB/s by default; CPU measured with a single-thread `me
 ## Installer
 
 - It picks the **most recent `bNNNN` build that publishes all the usual packages** (Windows CPU/Vulkan/CUDA, Linux
-  CPU/Vulkan, macOS arm64). It ignores drafts and tags that are not builds, such as `v1.0.0`, which llama.cpp marks as
+  CPU/Vulkan/CUDA). It ignores drafts and tags that are not builds, such as `v1.0.0`, which llama.cpp marks as
   "Latest" without binaries (`bNNNN` ones are accepted even if marked pre-release, which is how llama.cpp publishes
   them). So every node finds its package in the same version as the orchestrator.
 - It selects the package from [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases) by system,
-  architecture and backend: `ubuntu[-vulkan|-rocm-X|-sycl-fp16|-cuda-X]-ARCH` (+ `cudart`), `macos-ARCH`, `win-cpu-ARCH` +
+  architecture and backend: `ubuntu[-vulkan|-rocm-X|-sycl-fp16|-cuda-X]-ARCH` (+ `cudart`), `win-cpu-ARCH` +
   overlay `win-vulkan|win-rocm-X|win-sycl|win-cuda-X` (+ `cudart`). For CUDA, the highest version the driver supports.
   With the *auto* backend, if one fails it tries the next (CUDA → Vulkan → CPU).
 - It verifies the `sha256` published by the GitHub API; extracts rejecting paths outside the destination and escaping
   links.
 - It checks the binaries start (`--version`) and gives hints if libraries are missing (Vulkan, libgomp).
-- User service: systemd `--user` (Linux), LaunchAgent (macOS), scheduled task at logon (Windows).
+- User service: systemd `--user` (Linux), scheduled task at computer startup or at logon (Windows).
+- Firewall (0.37.0, `dllm/firewall.py`): Linux, a root helper (`/usr/local/libexec/dllm-firewall`, allowed by a sudo
+  rule for that script only) that syncs DLLM's ports in ufw/firewalld; Windows, per-program rules without fixed ports.
+  Synced when DLLM starts and when a port changes.
+- Supported systems: Linux and Windows (macOS is out of the project for now).
 - Join code `DLLM1-<base64url(json)>-<crc32>`: `secret`, `orch` (IP), `beacon` (port), `tag` (llama.cpp build), `name`.
   The CRC detects copy errors, it adds no security.
 - The installer and the uninstaller are the same web server in two modes (`wizard._WebState.mode`): `setup.html` or
