@@ -44,21 +44,79 @@ def _value(f, t):
     raise ValueError(f"tipo GGUF desconocido: {t}")
 
 
+def _header(f, path):
+    if f.read(4) != b"GGUF":
+        raise ValueError(f"{os.path.basename(path)} no es un fichero GGUF")
+    version = _u32(f)
+    if version < 2:
+        raise ValueError(f"versión GGUF {version} no soportada")
+    n_tensors = _u64(f)
+    meta = {}
+    for _ in range(_u64(f)):
+        key = _str(f)
+        val = _value(f, _u32(f))
+        if val is not None:
+            meta[key] = val
+    return n_tensors, meta
+
+
 def read_metadata(path):
     with open(path, "rb") as f:
-        if f.read(4) != b"GGUF":
-            raise ValueError(f"{os.path.basename(path)} no es un fichero GGUF")
-        version = _u32(f)
-        if version < 2:
-            raise ValueError(f"versión GGUF {version} no soportada")
-        _u64(f)  # tensor_count
-        meta = {}
-        for _ in range(_u64(f)):
-            key = _str(f)
-            val = _value(f, _u32(f))
-            if val is not None:
-                meta[key] = val
-        return meta
+        return _header(f, path)[1]
+
+
+def tensor_sizes(path):
+    """{nombre: bytes} de los tensores de UN fichero GGUF (por diferencia de desplazamientos en el bloque de datos)."""
+    with open(path, "rb") as f:
+        n, meta = _header(f, path)
+        info = []
+        for _ in range(n):
+            name = _str(f)
+            f.seek(8 * _u32(f), 1)  # dimensiones
+            _u32(f)                  # tipo
+            info.append((name, _u64(f)))
+        align = int(meta.get("general.alignment", 32) or 32)
+        start = -(-f.tell() // align) * align
+        end = os.path.getsize(path) - start
+    info.sort(key=lambda x: x[1])
+    return {nm: (info[i + 1][1] if i + 1 < len(info) else end) - off for i, (nm, off) in enumerate(info)}
+
+
+# tablas de las que cada token solo lee una fila (no cuentan como memoria recorrida por token)
+_LOOKUP = re.compile(r"^(token_embd|per_layer_token_embd|token_types|position_embd)\.")
+
+
+def active_size(path, meta, size, parts=1):
+    """Bytes que se recorren al generar un token (lo que limita la velocidad, que va por ancho de banda de memoria):
+    en un MoE solo los expertos activos (expert_used_count de expert_count) y sin las tablas de embeddings (una fila
+    por token; la de salida sí se lee entera, también si comparte pesos con la de entrada). None si no se puede leer."""
+    arch = meta.get("general.architecture", "llama")
+    n_exp = meta.get(f"{arch}.expert_count") or 0
+    n_used = meta.get(f"{arch}.expert_used_count") or 0
+    frac = (n_used / n_exp) if n_exp and n_used and n_used < n_exp else 1.0
+    try:
+        sizes = {}
+        files = [path]
+        m = _SPLIT.match(os.path.basename(path))
+        if m and parts > 1:
+            d, base = os.path.dirname(path), m.group(1)
+            files = [os.path.join(d, f"{base}-{i:05d}-of-{parts:05d}.gguf") for i in range(1, parts + 1)]
+        for fp in files:
+            sizes.update(tensor_sizes(fp))
+    except (OSError, ValueError, struct.error):
+        return None
+    if not sizes:
+        return None
+    tied = "output.weight" not in sizes  # sin cabeza de salida propia: la de entrada se lee entera al final
+    tot = 0
+    for nm, b in sizes.items():
+        if "_exps." in nm:
+            tot += b * frac
+        elif _LOOKUP.match(nm) and not (tied and nm.startswith("token_embd.")):
+            continue
+        else:
+            tot += b
+    return int(min(tot, size)) or None
 
 
 _SPLIT = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$")
@@ -116,6 +174,7 @@ def read_model(path):
     arch = meta.get("general.architecture", "llama")
     g = lambda k, d=None: meta.get(f"{arch}.{k}", d)
     size, parts = total_size(path)
+    active = active_size(path, meta, size, parts)
     n_head = g("attention.head_count")
     if isinstance(n_head, list):  # por capa: se usa la mayor
         n_head = max(n_head) or None
@@ -123,6 +182,8 @@ def read_model(path):
         "path": path,
         "name": meta.get("general.name") or os.path.basename(path),
         "size": size,
+        "active_size": active,  # bytes recorridos por token (MoE: expertos activos; sin tablas de embeddings)
+        "n_expert": g("expert_count") or 0,
         "parts": parts,
         "arch": arch,
         "n_layers": g("block_count"),

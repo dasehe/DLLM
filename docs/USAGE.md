@@ -50,9 +50,13 @@ From top to bottom:
    small model can use a specific node's RAM and keep the GPU free for large ones. "Orchestrator (local RAM)" goes alone
    (not combined with nodes).
 
-   **GPU first, then RAM** (also in *Automatic*): the model fills **all the GPUs** of the cluster first (GPU1 + GPU2 +
-   …) and only what does not fit goes to RAM (RAM1 + RAM2 + …), starting with the RAM of computers already in the split
-   (same computer: no extra network hop and the same tunnel). With a **priority** you can tell it to fill one node
+   **Fastest split** (*Automatic*, `speed` strategy, default): first the GPU of a computer; if the model does not fit,
+   whichever is **faster** between that computer's RAM (no network hop) and another computer's GPU; if it still does
+   not fit, more computers, always the fastest combination (see [Architecture](ARCHITECTURE.md#scheduler)). With the
+   **compact** strategy (*Automatic split strategy* selector under the load form, or the model's *Strategy* setting)
+   the model fills **all the GPUs** of the cluster first (GPU1 + GPU2 + …) and only what does not fit goes to RAM (RAM1
+   + RAM2 + …), starting with the RAM of computers already in the split (same computer: no extra network hop and the
+   same tunnel). Choosing the same node twice, once with GPU and once with CPU, is the same as **GPU + RAM**. With a **priority** you can tell it to fill one node
    first (its GPU and then its RAM) before the others. The plan shows clearly what each computer takes (`vAI1 GPU`, `vAI1 RAM (CPU)`, `vAI2 CPU`
    with GiB and layers). It needs a recent llama.cpp whose `rpc-server` exposes several devices (`-d CUDA0,CPU`; the
    agent detects it); with an older one the node lends only its GPU. On the orchestrator's own computer it runs directly
@@ -86,8 +90,8 @@ From top to bottom:
    **Redistribute automatically when faster memory becomes free** (off by default, asks for confirmation) it is applied
    by itself, at most once every 10 minutes per model and only when the model is idle. If the panel loses its
    connection to the orchestrator, a banner says so (the operation continues on the orchestrator).
-   API: `POST /api/redistribute {slot, targets}` (`[]` = automatic), `POST /api/cluster/settings {auto_rebalance}`
-   (permission `models`); the proposal is the `rebalance` field of each slot in `/api/state`.
+   API: `POST /api/redistribute {slot, targets}` (`[]` = automatic), `POST /api/cluster/settings {auto_rebalance, plan_strategy}`
+   (permission `models`; `plan_strategy`: `speed` or `compact`); the proposal is the `rebalance` field of each slot in `/api/state`.
 4. **Downloads**: progress, speed and remaining time; **Cancel** an active one; **✕** removes a finished one from the
    list and **🧹 Clear history** removes all finished ones (models and resumable partial downloads are not touched).
 

@@ -152,7 +152,8 @@ highest memory bandwidth** and using **the minimum number of nodes** (each extra
 proportionally with the largest remainder method. Margin per node: 512 MiB + 5 % free.
 
 **GPU + RAM of the same node (0.17):** a GPU node whose `rpc-server` exposes several devices offers two entries to the
-planner: its VRAM and its RAM (`host` = the same computer, RAM bandwidth ~20 GB/s unless set). Both entries share the
+planner: its VRAM and its RAM (`host` = the same computer; RAM bandwidth measured by the agent since 0.33.0, 20 GB/s
+for older agents, or the value set in the node's settings). Both entries share the
 tunnel and count as **one network hop**, and they are kept together and in device order (GPU, then CPU) because the
 node starts a single `rpc-server -d <GPU>,CPU`; llama-server sees two remote devices and `--tensor-split` gives each its
 share. Order of preference between splits that fit (0.17.1): (1) the **priority** chosen for the nodes (bytes on
@@ -160,7 +161,38 @@ prioritized nodes), (2) no tier-3 links if possible, (3) **as much as possible o
 RAM2 + … (VRAM is always much faster), (4) the highest tier used, (5) remote computers (hops), (6) estimated time per
 token, (7) number of computers. So, with no priority set, all the cluster's GPUs are filled first (also in large
 farms: with more than 12 entries the planner fills greedily in that same order) and only what does not fit goes to RAM,
-using first the RAM of computers already in the split.
+using first the RAM of computers already in the split. Since 0.33.0 this order is the **`compact`** strategy; the
+default is **`speed`** (below).
+
+**Split strategies (0.33.0).** `speed` (default) picks the split with the **lowest estimated time per token**,
+counting the memory of each device *and* each network hop:
+
+```
+t_token ≈ Σ_i active_i / (bw_i · eff_i)  +  Σ_computers hop  +  1 ms      (eff = 0.75 GPU, 0.45 CPU/RAM)
+hop     = 2 · RTT  (+ 0.3 ms fixed RPC cost + activations there and back over the link, if remote)
+```
+
+`active_i` is the part of the bytes **read per generated token** that falls on that device: the GGUF tensor table is
+read and, in an MoE, only the active experts count (`expert_used_count / expert_count`: Qwen3-30B-A3B reads ~10 % of
+its weights per token, gpt-oss-20b ~21 %), and lookup tables (token embeddings, Gemma's per-layer embeddings) do not
+count, since only one row is read per token. Memory still reserves the whole model. GPU bandwidth comes from a table of
+common models (`hw.GPU_BW`, e.g. RTX 3060 = 360 GB/s; 300 GB/s if unknown; `--bw-gbps` or the node's settings override
+it); RAM bandwidth is measured by the agent. The constants were calibrated with real models on an RTX 3060 + CPU
+cluster: the estimate is usually within ±15 % for dense models; the CPU part of an MoE counts 1.6× slower
+(`MOE_CPU_PENALTY`: many small operations).
+
+So a model that does not fit in a computer's GPU goes to whichever is **faster**: that computer's own RAM (no network)
+or another computer's GPU (one more hop, but VRAM is ~10–20× faster than RAM); if that is not enough either, it keeps
+adding computers, always choosing the fastest combination. The search is done **by computer** (the GPU and RAM of a
+computer go together and count as one hop): exhaustive up to 12 computers (2¹² combinations, well under a second) and,
+above that, greedy by priority, tier and speed followed by local improvement (add a computer that speeds it up, drop
+one that is not needed) — so it scales to large farms. Splits within **5 %** of the fastest count as equal and the one
+with fewer remote computers (then fewer computers) wins: the estimate is rough and each computer is one more point of
+failure. **Priorities** and **avoiding tier 3** come first in both strategies. `compact` keeps the previous order (all
+GPUs before any RAM, fewer hops before speed). Manual splits with fixed layers or `placement: node` use `compact`.
+Choose it per cluster (`POST /api/cluster/settings {"plan_strategy": "speed"|"compact"}`, panel: *Automatic split
+strategy*) or per model (`plan_strategy` setting: `auto` = the cluster's). The chosen strategy is the `strategy` field
+of the plan.
 
 ### Model slots and memory ledger
 
@@ -205,8 +237,9 @@ which does not touch `rpc-server`) and classifies it (`scheduler.classify`):
 | 2 | LAN | the rest with RTT ≤ 10 ms (includes 1 GbE and the 1–10 ms gap) |
 | 3 | Wi-Fi / VPN / WAN | RTT > 10 ms |
 
-Among the splits that fit (exhaustive search up to 12 nodes; greedy above) the choice is: **lowest maximum tier → fewer
-remote nodes → lower time per token → fewer nodes**. Nodes are filled by ascending tier, so the farthest one holds fewer
+Among the splits that fit (exhaustive search up to 12 nodes; greedy above) the `compact` strategy chooses: **lowest
+maximum tier → fewer remote nodes → lower time per token → fewer nodes**; `speed` chooses by time per token including
+the hop cost (see *Split strategies*). Nodes are filled by ascending tier, so the farthest one holds fewer
 layers. A tier 3 node only enters if the model does not fit without it (and the plan warns). The thresholds are
 constants in `scheduler.py` (`TIER1_MBPS`, `TIER1_RTT_MS`, `TIER3_RTT_MS`). Limitation: bandwidth is measured with a
 single TCP stream in Python; a 2.5 GbE link may fall below `TIER1_MBPS` and count as tier 2.

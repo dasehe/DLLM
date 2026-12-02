@@ -12,7 +12,35 @@ import sys
 import time
 
 GiB = 1 << 30
-GPU_BW_DEFAULT = 300.0  # GB/s, heurística para GPU discreta; se puede forzar con --bw-gbps
+GPU_BW_DEFAULT = 300.0  # GB/s, heurística para GPU discreta desconocida; se puede forzar con --bw-gbps
+
+# Ancho de banda de memoria de las GPU más comunes (GB/s, ficha del fabricante). Se busca el modelo en la descripción
+# que da llama.cpp / nvidia-smi; la entrada más larga que encaje gana («RTX 4070 Ti Super» antes que «RTX 4070»).
+GPU_BW = {
+    "rtx 2060": 336, "rtx 2070": 448, "rtx 2080": 448, "rtx 2080 ti": 616, "gtx 1080 ti": 484, "gtx 1660": 192,
+    "rtx 3050": 224, "rtx 3060": 360, "rtx 3060 ti": 448, "rtx 3070": 448, "rtx 3070 ti": 608, "rtx 3080": 760,
+    "rtx 3080 ti": 912, "rtx 3090": 936, "rtx 3090 ti": 1008,
+    "rtx 4060": 272, "rtx 4060 ti": 288, "rtx 4070": 504, "rtx 4070 super": 504, "rtx 4070 ti": 504,
+    "rtx 4070 ti super": 672, "rtx 4080": 717, "rtx 4080 super": 736, "rtx 4090": 1008,
+    "rtx 5060": 448, "rtx 5060 ti": 448, "rtx 5070": 672, "rtx 5070 ti": 896, "rtx 5080": 960, "rtx 5090": 1792,
+    "rtx a2000": 288, "rtx a4000": 448, "rtx a5000": 768, "rtx a6000": 768, "rtx 6000 ada": 960,
+    "tesla t4": 320, "tesla p40": 347, "tesla v100": 900, "a10": 600, "l4": 300, "l40s": 864, "a100": 1555,
+    "h100 pcie": 2000, "h100": 3350,
+    "rx 6700 xt": 384, "rx 6800": 512, "rx 6800 xt": 512, "rx 6900 xt": 512, "rx 7600": 288, "rx 7700 xt": 432,
+    "rx 7800 xt": 624, "rx 7900 gre": 576, "rx 7900 xt": 800, "rx 7900 xtx": 960, "rx 9070": 640, "rx 9070 xt": 640,
+    "arc a770": 560, "arc a750": 512, "arc b580": 456,
+}
+
+
+def gpu_bandwidth(desc):
+    """GB/s de la GPU por su nombre (tabla de modelos comunes); GPU_BW_DEFAULT si no se conoce."""
+    import re as _re
+    d = " " + _re.sub(r"[^a-z0-9]+", " ", str(desc or "").lower()) + " "
+    best = None
+    for k, v in GPU_BW.items():
+        if f" {k} " in d and (best is None or len(k) > len(best[0])):
+            best = (k, v)
+    return float(best[1]) if best else GPU_BW_DEFAULT
 
 
 def free_port():
@@ -234,7 +262,10 @@ class Probe:
             backend = "cpu"
         self.backend = backend
         self.auto_backend = auto
-        self.bw = bw_gbps or (GPU_BW_DEFAULT if backend == "gpu" else cpu_bw_estimate())
+        # RAM medida siempre, también en nodos con GPU: el planificador la compara con la de otros equipos (0.33.0)
+        self.ram_bw = cpu_bw_estimate()
+        self.bw = bw_gbps or ((gpu_bandwidth(gpus[min(gpu_index, len(gpus) - 1)].get("name")) if gpus
+                               else GPU_BW_DEFAULT) if backend == "gpu" else self.ram_bw)
 
     def set_device(self, dev):
         """Acelerador elegido tras preguntar a llama.cpp (cualquier fabricante). None = se presta RAM/CPU."""
@@ -242,12 +273,12 @@ class Probe:
         if dev:
             self.backend = "gpu"
             if not self.bw_fixed:
-                self.bw = GPU_BW_DEFAULT
+                self.bw = gpu_bandwidth(dev.get("desc"))
         elif self.backend == "gpu" and self.auto_backend:
             # nvidia-smi veía una GPU, pero llama.cpp no ofrece ningún acelerador: la capacidad real es CPU/RAM
             self.backend = "cpu"
             if not self.bw_fixed:
-                self.bw = cpu_bw_estimate()
+                self.bw = self.ram_bw
 
     def hardware(self):
         total, avail = mem_info()
@@ -273,4 +304,5 @@ class Probe:
                 "ram_total": h["ram_total"], "ram_free": h["ram_free"], "backend": self.backend, "gpu": h["gpu"],
                 "reserve": self.reserve, "cap_bytes": eff["cap_bytes"], "threads": eff["threads"],
                 "mem_source": eff["mem_source"], "threads_source": eff["threads_source"],
-                "recommended": eff["recommended"], "ceiling": eff["ceiling"], "bw_gbps": round(bw, 1)}
+                "recommended": eff["recommended"], "ceiling": eff["ceiling"], "bw_gbps": round(bw, 1),
+                "ram_bw_gbps": round(getattr(self, "ram_bw", 0) or 0, 1) or None}
