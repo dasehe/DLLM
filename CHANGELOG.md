@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.9] - 2026-12-02
+
+### Corregido
+- Al borrar un modelo se quedaba su proyector de visión (`*-mmproj.gguf`, 1-2 GB) sin borrar. Ahora se borra el que
+  lleva su nombre y, si en la carpeta ya no queda ningún modelo, los que queden; nunca uno que otro modelo tenga elegido
+  en sus ajustes.
+
 ## [0.34.8] - 2026-12-02
 
 ### Corregido
