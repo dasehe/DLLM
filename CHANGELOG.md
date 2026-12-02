@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.4] - 2026-12-02
+
+### Corregido
+- Monitor: «Tokens/s (generación)» daba picos falsos (una respuesta de 2 000 tokens aparecía como ~1 000 tok/s) y 0
+  mientras se generaba, porque llama.cpp suma los tokens al terminar cada petición y se dividían entre los 2 s de la
+  ventana. Ahora se divide por el tiempo que llama.cpp dice que estuvo generando y, durante la generación, se mantiene
+  el último valor medido. Lo mismo para los tokens/s del prompt.
+
+### Añadido
+- Documentación: capturas reales de tres modelos en memoria en tres equipos y del monitor.
+
 ## [0.34.3] - 2026-12-02
 
 ### Corregido
