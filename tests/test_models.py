@@ -280,6 +280,27 @@ class TestModels(unittest.TestCase):
         again = models.Manager(self.root, self.tmp / "models.json", self.tmp / "secrets.json")
         self.assertEqual(again.settings("local/m.gguf")["system_prompt"], "Responde en 日本語 🙂 ✓ con «comillas»")
 
+    def test_borrar_modelo_borra_su_proyector(self):
+        # carpeta compartida (como ollama/): solo el proyector de ese modelo
+        d = self.root / "ollama"
+        d.mkdir(parents=True)
+        for n in ("a.gguf", "a-mmproj.gguf", "b.gguf", "b-mmproj.gguf"):
+            (d / n).write_bytes(gguf_bytes(1000))
+        self.mgr.delete("ollama/a.gguf")
+        self.assertEqual(sorted(f.name for f in d.iterdir()), ["b-mmproj.gguf", "b.gguf"])
+        # carpeta de un repo de Hugging Face: sin modelos, se van sus proyectores y la carpeta
+        r = self.root / "hf" / "org__repo"
+        r.mkdir(parents=True)
+        for n in ("m-Q4_K_M.gguf", "mmproj-F16.gguf"):
+            (r / n).write_bytes(gguf_bytes(1000))
+        self.mgr.delete("hf/org__repo/m-Q4_K_M.gguf")
+        self.assertFalse(r.exists())
+        # un proyector elegido por otro modelo no se toca aunque la carpeta quede sin modelos
+        (d / "c.gguf").write_bytes(gguf_bytes(1000))
+        self.mgr.set_settings("ollama/c.gguf", {"mmproj": "ollama/b-mmproj.gguf"})
+        self.mgr.delete("ollama/b.gguf")
+        self.assertTrue((d / "b-mmproj.gguf").exists())
+
     def test_mmproj_autodetect_and_disable(self):
         d = self.root / "local"
         d.mkdir(parents=True)
