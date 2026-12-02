@@ -4,6 +4,40 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.33.0] - 2026-12-02
+
+### Añadido
+- **Reparto automático por velocidad** (estrategia `speed`, la nueva por defecto): elige la combinación con menor tiempo
+  por token estimado contando la memoria de cada dispositivo y el coste de cada salto de red. Primero la GPU del equipo;
+  si el modelo no cabe, lo más rápido entre la RAM de ese equipo (sin red) y la GPU de otro equipo; y así con más
+  equipos. Búsqueda por equipos: exhaustiva hasta 12 y voraz con mejora local por encima (escala a granjas grandes);
+  repartos a menos de un 5 % del más rápido se consideran iguales y gana el de menos saltos de red.
+- **Estrategia configurable**: por clúster (panel: *Estrategia del reparto automático*; API
+  `POST /api/cluster/settings {"plan_strategy": "speed"|"compact"}`, campo `cluster_opts.plan_strategy` en
+  `/api/state`) y por modelo (ajuste `plan_strategy`). `compact` conserva el criterio anterior (todas las GPU antes que
+  cualquier RAM y menos saltos). El plan indica la estrategia usada (`strategy`).
+
+### Cambiado
+- La estimación de tok/s cuenta el coste real de cada salto de red (idas y vueltas del RPC, coste fijo y activaciones),
+  no solo el RTT, y usa una eficiencia distinta para CPU/RAM (0,45) y GPU (0,75), calibradas con modelos reales
+  (Gemma 4, Qwen3, DeepSeek-R1, gpt-oss) en una RTX 3060 + CPU.
+- **Bytes activos por token**: se lee la tabla de tensores del GGUF; en un MoE solo cuentan los expertos activos y las
+  tablas de embeddings no cuentan (una fila por token). Antes un MoE como Qwen3-30B-A3B o gpt-oss-20b se estimaba 5-7
+  veces más lento de lo real y el reparto lo comparaba mal con otros modelos. La parte en CPU de un MoE cuenta 1,6×
+  más lenta (medido).
+- Ancho de banda de la GPU según su modelo (tabla de GPU NVIDIA, AMD e Intel comunes; antes 300 GB/s para todas).
+- El agente mide siempre el ancho de banda de su RAM, también en nodos con GPU (`ram_bw_gbps`): antes la RAM de un
+  nodo con GPU se suponía de 20 GB/s y la de un nodo solo CPU se medía, así que el reparto podía preferir la CPU de
+  otro equipo a la RAM propia sin ser más rápida.
+- La redistribución automática con la estrategia `speed` propone o aplica cualquier reparto al menos un 15 % más rápido
+  (antes exigía además más bytes en GPU).
+
+### Corregido
+- Elegir el mismo nodo dos veces en «Dónde ejecutarlo» (una con GPU y otra con CPU) dejaba solo la última y la GPU
+  quedaba sin usar; ahora equivale a GPU + RAM y se conservan los topes de memoria de las dos entradas.
+- En Monitor/Nodos, un modelo repartido entre la GPU y la RAM del mismo nodo contaba como dos modelos y salía en dos
+  etiquetas; ahora es un modelo con una etiqueta («GPU 10.0 GiB + CPU 12.0 GiB»).
+
 ## [0.32.1] - 2026-12-01
 
 ### Cambiado

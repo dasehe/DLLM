@@ -146,7 +146,8 @@ ancho de banda de memoria** y usando **el mínimo de nodos** (cada nodo extra a�
 proporcionalmente con el método del resto mayor. Margen por nodo: 512 MiB + 5 % libre.
 
 **GPU + RAM del mismo nodo (0.17):** un nodo con GPU cuyo `rpc-server` expone varios dispositivos ofrece dos entradas al
-planificador: su VRAM y su RAM (`host` = el mismo equipo, ancho de banda de RAM ~20 GB/s salvo que se indique). Las dos
+planificador: su VRAM y su RAM (`host` = el mismo equipo; ancho de banda de RAM medido por el agente desde 0.33.0,
+20 GB/s con agentes anteriores, o el que se indique en los ajustes del nodo). Las dos
 comparten túnel y cuentan como **un solo salto de red**, y van juntas y en el orden de los dispositivos (GPU y luego
 CPU) porque el nodo arranca un único `rpc-server -d <GPU>,CPU`; llama-server ve dos dispositivos remotos y
 `--tensor-split` da a cada uno su parte. Orden de preferencia entre repartos que caben (0.17.1): (1) la **prioridad**
@@ -154,7 +155,38 @@ elegida para los nodos (bytes en nodos con prioridad), (2) sin enlaces de tier 3
 GPU**: GPU1 + GPU2 + … antes que RAM1 + RAM2 + … (la VRAM siempre es mucho más rápida), (4) el tier más alto usado,
 (5) equipos remotos (saltos), (6) tiempo estimado por token, (7) número de equipos. Así, sin prioridades, primero se
 llenan todas las GPU del clúster (también en granjas grandes: con más de 12 entradas el reparto se hace voraz en ese
-mismo orden) y solo lo que no cabe va a RAM, empezando por la de los equipos que ya están en el reparto.
+mismo orden) y solo lo que no cabe va a RAM, empezando por la de los equipos que ya están en el reparto. Desde 0.33.0
+este orden es la estrategia **`compact`**; la de por defecto es **`speed`** (abajo).
+
+**Estrategias de reparto (0.33.0).** `speed` (por defecto) elige el reparto con **menor tiempo por token estimado**,
+contando la memoria de cada dispositivo *y* cada salto de red:
+
+```
+t_token ≈ Σ_i activos_i / (bw_i · ef_i)  +  Σ_equipos salto  +  1 ms      (ef = 0,75 GPU, 0,45 CPU/RAM)
+salto   = 2 · RTT  (+ 0,3 ms de coste fijo del RPC + las activaciones de ida y vuelta por el enlace, si es remoto)
+```
+
+`activos_i` es la parte de los bytes que **se leen por token generado** que cae en ese dispositivo: se lee la tabla de
+tensores del GGUF y, en un MoE, solo cuentan los expertos activos (`expert_used_count / expert_count`: Qwen3-30B-A3B lee
+~10 % de sus pesos por token, gpt-oss-20b ~21 %), y las tablas de consulta (embeddings de tokens, los embeddings por
+capa de Gemma) no cuentan, porque de ellas solo se lee una fila por token. La memoria sigue reservando el modelo entero.
+El ancho de banda de la GPU sale de una tabla de modelos comunes (`hw.GPU_BW`, p. ej. RTX 3060 = 360 GB/s; 300 GB/s si
+no se conoce; `--bw-gbps` o los ajustes del nodo lo cambian) y el de la RAM lo mide el agente. Las constantes se han
+calibrado con modelos reales en un clúster RTX 3060 + CPU: la estimación suele quedar a ±15 % en modelos densos; la parte
+en CPU de un MoE cuenta 1,6× más lenta (`MOE_CPU_PENALTY`: muchas operaciones pequeñas).
+
+Así, un modelo que no cabe en la GPU de un equipo va a lo que sea **más rápido**: la RAM de ese mismo equipo (sin red)
+o la GPU de otro equipo (un salto más, pero la VRAM es ~10–20× más rápida que la RAM); si tampoco basta, sigue
+añadiendo equipos, siempre con la combinación más rápida. La búsqueda se hace **por equipos** (la GPU y la RAM de un
+equipo van juntas y cuentan como un salto): exhaustiva hasta 12 equipos (2¹² combinaciones, muy por debajo de un
+segundo) y, por encima, voraz por prioridad, tier y velocidad seguida de mejora local (añadir un equipo que acelere,
+quitar uno que sobre), así que escala a granjas grandes. Los repartos a menos de un **5 %** del más rápido cuentan como
+iguales y gana el de menos equipos remotos (y luego menos equipos): la estimación es gruesa y cada equipo es un punto de
+fallo más. La **prioridad** y **evitar el tier 3** mandan en las dos estrategias. `compact` mantiene el orden anterior
+(todas las GPU antes que cualquier RAM, menos saltos antes que velocidad). Los repartos con capas fijas o
+`placement: node` usan `compact`. Se elige por clúster (`POST /api/cluster/settings {"plan_strategy": "speed"|"compact"}`,
+panel: *Estrategia del reparto automático*) o por modelo (ajuste `plan_strategy`: `auto` = la del clúster). La
+estrategia usada es el campo `strategy` del plan.
 
 ### Slots de modelo y libro de memoria
 
@@ -199,8 +231,9 @@ modo «probe», que no toca `rpc-server`) y lo clasifica (`scheduler.classify`):
 | 2 | LAN | el resto con RTT ≤ 10 ms (incluye 1 GbE y el hueco 1–10 ms) |
 | 3 | Wi-Fi / VPN / WAN | RTT > 10 ms |
 
-Entre los repartos que caben (búsqueda exhaustiva hasta 12 nodos; voraz por encima) se elige: **menor tier máximo →
-menos nodos remotos → menor tiempo por token → menos nodos**. Los nodos se llenan por tier ascendente, así que el más
+Entre los repartos que caben (búsqueda exhaustiva hasta 12 nodos; voraz por encima) la estrategia `compact` elige:
+**menor tier máximo → menos nodos remotos → menor tiempo por token → menos nodos**; `speed` elige por tiempo por token
+contando el coste de los saltos (ver *Estrategias de reparto*). Los nodos se llenan por tier ascendente, así que el más
 lejano lleva menos capas. Un nodo de tier 3 solo entra si el modelo no cabe sin él (y el plan avisa). Los umbrales son
 constantes de `scheduler.py` (`TIER1_MBPS`, `TIER1_RTT_MS`, `TIER3_RTT_MS`). Limitación: el ancho de banda se mide con
 un solo flujo TCP en Python; un enlace de 2,5 GbE puede quedar por debajo de `TIER1_MBPS` y contarse como tier 2.

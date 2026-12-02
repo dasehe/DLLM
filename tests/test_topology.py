@@ -50,8 +50,15 @@ class TestTopologyPlan(unittest.TestCase):
         self.assertEqual([a["tier"] for a in p["assignments"]], [0, 3])  # el remoto va último y con menos carga
 
     def test_fewer_cuts_beats_more_nodes(self):
-        # un solo nodo remoto grande en vez de tres pequeños del mismo tier
-        p = scheduler.plan(MODEL, [nd("big", 8, 30), nd("s1", 3, 100), nd("s2", 3, 100), nd("s3", 3, 100)])
+        # «compact»: un solo nodo remoto grande en vez de tres pequeños del mismo tier
+        nodes = [nd("big", 8, 30), nd("s1", 3, 100), nd("s2", 3, 100), nd("s3", 3, 100)]
+        p = scheduler.plan(MODEL, nodes, strategy="compact")
+        self.assertEqual([a["node_id"] for a in p["assignments"]], ["big"])
+        # «speed»: los tres rápidos (≈3× más memoria por segundo compensa los dos saltos de más)
+        p = scheduler.plan(MODEL, nodes)
+        self.assertEqual(sorted(a["node_id"] for a in p["assignments"]), ["s1", "s2", "s3"])
+        # con la misma velocidad, el nodo grande: mismo tiempo y menos saltos
+        p = scheduler.plan(MODEL, [nd("big", 8, 100), nd("s1", 3, 100), nd("s2", 3, 100), nd("s3", 3, 100)])
         self.assertEqual([a["node_id"] for a in p["assignments"]], ["big"])
 
     def test_local_gpus_do_not_count_as_cuts(self):

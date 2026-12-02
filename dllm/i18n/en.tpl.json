@@ -66,6 +66,8 @@
  "el reparto nuevo no cabe, no se ha cambiado nada: {0}": "the new split does not fit, nothing has been changed: {0}",
  "enlace duro peligroso: {0} -> {1}": "dangerous hard link: {0} -> {1}",
  "estado: {0}": "state: {0}",
+ "estrategia de reparto: {0}": "split strategy: {0}",
+ "estrategia no válida: {0} (use {1})": "invalid strategy: {0} (use {1})",
  "falta {0} en la copia": "{0} is missing from the backup",
  "falta {0} en {1}": "{0} is missing in {1}",
  "grupo desconocido: {0}": "unknown group: {0}",
