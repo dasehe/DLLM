@@ -49,9 +49,14 @@ De arriba abajo:
    llena primero). Así un modelo pequeño puede usar la RAM de un nodo concreto y dejar la GPU libre para los grandes.
    «Orquestador (RAM local)» va solo (no se combina con nodos).
 
-   **Primero GPU, luego RAM** (también en *Automático*): el modelo llena primero **todas las GPU** del clúster (GPU1 +
-   GPU2 + …) y solo lo que no cabe va a RAM (RAM1 + RAM2 + …), empezando por la de los equipos que ya están en el reparto
-   (mismo equipo: sin otro salto de red y por el mismo túnel). Con una **prioridad** puedes pedir que llene antes un nodo
+   **El reparto más rápido** (*Automático*, estrategia `speed`, por defecto): primero la GPU de un equipo; si el modelo
+   no cabe, lo que sea **más rápido** entre la RAM de ese equipo (sin salto de red) y la GPU de otro equipo; si aún no
+   cabe, más equipos, siempre con la combinación más rápida (ver [Arquitectura](ARQUITECTURA.md#scheduler)). Con la
+   estrategia **compacta** (selector *Estrategia del reparto automático* bajo el formulario de carga, o el ajuste
+   *Estrategia* del modelo) el modelo llena primero **todas las GPU** del clúster (GPU1 + GPU2 + …) y solo lo que no
+   cabe va a RAM (RAM1 + RAM2 + …), empezando por la de los equipos que ya están en el reparto (mismo equipo: sin otro
+   salto de red y por el mismo túnel). Elegir el mismo nodo dos veces, una con GPU y otra con CPU, equivale a
+   **GPU + RAM**. Con una **prioridad** puedes pedir que llene antes un nodo
    concreto (su GPU y luego su RAM) que los demás. El plan muestra claramente qué coge de cada equipo (`vAI1 GPU`, `vAI1 RAM (CPU)`, `vAI2 CPU`, con GiB
    y capas). Necesita un llama.cpp reciente cuyo `rpc-server` exponga varios dispositivos (`-d CUDA0,CPU`; el agente lo
    detecta); con uno antiguo el nodo presta solo su GPU. En el propio equipo del orquestador se ejecuta directo con
@@ -86,8 +91,8 @@ De arriba abajo:
    **Redistribuir automáticamente cuando quede libre memoria más rápida** (desactivado por defecto, pide confirmación)
    se aplica solo, como mucho una vez cada 10 minutos por modelo y solo si el modelo está libre. Si el panel pierde la
    conexión con el orquestador, un aviso lo indica (la operación sigue en el orquestador).
-   API: `POST /api/redistribute {slot, targets}` (`[]` = automático), `POST /api/cluster/settings {auto_rebalance}`
-   (permiso `models`); la propuesta es el campo `rebalance` de cada hueco en `/api/state`.
+   API: `POST /api/redistribute {slot, targets}` (`[]` = automático), `POST /api/cluster/settings {auto_rebalance, plan_strategy}`
+   (permiso `models`; `plan_strategy`: `speed` o `compact`); la propuesta es el campo `rebalance` de cada hueco en `/api/state`.
 
 ### Registros
 

@@ -31,7 +31,7 @@ from .util import FastHTTPServer, Tunnel, log, probe_link
 
 RAM_SUFFIX = "#ram"           # entrada del reparto para la RAM de un nodo que también aporta su GPU
 RAM_ENTRY_OVERHEAD = 256 << 20  # buffers del dispositivo CPU de ese rpc-server
-CPU_BW_GBPS = 20  # ancho de banda de memoria supuesto al usar la RAM de un nodo con GPU (estimación gruesa)
+CPU_BW_GBPS = 20  # RAM de un nodo con GPU cuyo agente no la mide (anterior a 0.33.0): estimación gruesa
 IDLE, LOADING, READY, RECOVERING, ERROR = "IDLE", "LOADING", "READY", "RECOVERING", "ERROR"
 UNLOADING = "UNLOADING"  # descargando / cancelando la carga
 
@@ -453,10 +453,23 @@ class Cluster:
             if not isinstance(req["auto_rebalance"], bool):
                 raise ValueError("'auto_rebalance' debe ser true o false")
             cur["auto_rebalance"] = req["auto_rebalance"]
+            self.event("redistribución automática activada" if cur.get("auto_rebalance") else
+                       "redistribución automática desactivada", kind="load")
+        if "plan_strategy" in req:
+            if req["plan_strategy"] not in scheduler.STRATEGIES:
+                raise ValueError("'plan_strategy' debe ser speed o compact")
+            cur["plan_strategy"] = req["plan_strategy"]
+            self.event(f"estrategia de reparto: {cur['plan_strategy']}", kind="load")
         self._save_cluster_opts(cur)
-        self.event("redistribución automática activada" if cur.get("auto_rebalance") else
-                   "redistribución automática desactivada", kind="load")
         return cur
+
+    def plan_strategy(self, ms=None):
+        """Estrategia del reparto automático: la del modelo si la tiene; si no, la del clúster («speed» por defecto)."""
+        v = (ms or {}).get("plan_strategy")
+        if v in scheduler.STRATEGIES:
+            return v
+        v = (self.parent or self).cluster_opts().get("plan_strategy")
+        return v if v in scheduler.STRATEGIES else "speed"
 
     def suggest_targets(self, c, path, ctx, targets, max_add=4, own=True):
         """Reparto elegido a mano que no cabe: qué nodos añadir y con cuánta memoria (solo la necesaria, no todo lo que
@@ -581,14 +594,14 @@ class Cluster:
                 continue
             new_t = p.get("est_tok_s") or 0
             new_gpu = sum(a.get("bytes") or 0 for a in p.get("assignments") or [] if a.get("device") != "cpu")
-            if cur_t and new_t >= cur_t * self.REBALANCE_GAIN and new_gpu > cur_gpu:
+            faster_ok = new_gpu > cur_gpu or p.get("strategy") == "speed"  # «speed»: basta con que sea más rápido
+            if cur_t and new_t >= cur_t * self.REBALANCE_GAIN and faster_ok:
                 c.rebalance = {"est_tok_s": new_t, "current": cur_t, "gpu_gain": new_gpu - cur_gpu, "t": time.time()}
                 if auto and not c.inflight and time.time() - getattr(c, "last_rebalance", 0) > self.REBALANCE_COOLDOWN:
                     c.last_rebalance = time.time()
                     try:
                         self.reload_slot(c.slot, targets=[],
-                                         why=f"redistribución automática de {c.model}: ≈ {cur_t} → ≈ {new_t} tok/s "
-                                             "con más GPU")
+                                         why=f"redistribución automática de {c.model}: ≈ {cur_t} → ≈ {new_t} tok/s")
                     except (Busy, ValueError) as e:
                         c.event(f"redistribución automática aplazada: {e}", level="warn")
             else:
@@ -833,7 +846,8 @@ class Cluster:
     @staticmethod
     def parse_targets(targets):
         """[{node, device[, vram_gb, ram_gb]}] → {nodo: 'gpu'|'cpu'|'both'}; None/[] = automático. Valida el formato.
-        'both' = la GPU del nodo y además su RAM para las capas que no quepan en VRAM."""
+        'both' = la GPU del nodo y además su RAM para las capas que no quepan en VRAM. El mismo nodo dos veces con
+        GPU y con CPU equivale a 'both' (antes la segunda entrada pisaba a la primera y la GPU quedaba sin usar)."""
         if not targets:
             return {}
         if not isinstance(targets, list) or len(targets) > 32:
@@ -852,6 +866,9 @@ class Cluster:
             v = t.get("priority")
             if v not in (None, "") and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10):
                 raise ValueError(f"prioridad de {t['node']}: número entero entre 0 y 10")
+            prev = out.get(t["node"])
+            if prev and prev != dev:
+                dev = "both" if {prev, dev} <= {"gpu", "cpu", "both"} else dev  # GPU y CPU del mismo nodo: las dos
             out[t["node"]] = dev
         return out
 
@@ -861,9 +878,12 @@ class Cluster:
         out = {}
         for t in targets or []:
             if isinstance(t, dict) and isinstance(t.get("node"), str):
-                out[t["node"]] = {k[:-3]: (int(float(t[k]) * hw.GiB) if t.get(k) not in (None, "") else None)
-                                  for k in ("vram_gb", "ram_gb")}
-                out[t["node"]]["priority"] = t.get("priority") if t.get("priority") not in (None, "") else None
+                cur = out.setdefault(t["node"], {"vram": None, "ram": None, "priority": None})
+                for k in ("vram_gb", "ram_gb"):  # el mismo nodo en varias entradas: se suman sus topes
+                    if t.get(k) not in (None, ""):
+                        cur[k[:-3]] = (cur[k[:-3]] or 0) + int(float(t[k]) * hw.GiB)
+                if t.get("priority") not in (None, ""):
+                    cur["priority"] = max(cur["priority"] or 0, t["priority"])
         return out
 
     def make_plan(self, mpath, ctx, force_bench=True, ignore=(), targets=None, own=True):
@@ -953,7 +973,8 @@ class Cluster:
                 ok_nodes.append({"id": n.id, "host": n.id, "name": n.name,
                                  "backend": "cpu" if cpu_on_gpu else i.get("backend", "cpu"),
                                  "gpu": gpu, "device": "gpu" if gpu else "cpu", "cap_bytes": cap,
-                                 "bw_gbps": ns.get("bw_gbps") or (CPU_BW_GBPS if cpu_on_gpu else i.get("bw_gbps", 10)),
+                                 "bw_gbps": ns.get("bw_gbps") or ((i.get("ram_bw_gbps") or CPU_BW_GBPS) if cpu_on_gpu
+                                                                  else i.get("bw_gbps", 10)),
                                  "layers": ns.get("layers"), "allow_slow": bool(ns.get("allow_slow")),
                                  "priority": prio_n, **net})
                 # GPU + RAM del mismo nodo: lo que no cabe en su VRAM va a su RAM (un solo rpc-server con los dos
@@ -975,14 +996,16 @@ class Cluster:
                         ok_nodes.append({"id": n.id + RAM_SUFFIX, "host": n.id, "name": n.name, "aux": True,
                                          "backend": "cpu", "gpu": False, "device": "cpu", "cap_bytes": rcap,
                                          "overhead": RAM_ENTRY_OVERHEAD,
-                                         "bw_gbps": ns.get("ram_bw_gbps") or CPU_BW_GBPS, "layers": None,
+                                         "bw_gbps": ns.get("ram_bw_gbps") or i.get("ram_bw_gbps") or CPU_BW_GBPS,
+                                         "layers": None,
                                          "allow_slow": bool(ns.get("allow_slow")),
                                          "priority": prio_n, **net})
         place = ms.get("placement", "auto")
         if place == "auto":
             place = engine.driver_for(ms).default_placement()
         mx = 1 if place == "node" else None
-        p = scheduler.plan(m, ok_nodes, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx)
+        p = scheduler.plan(m, ok_nodes, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx,
+                           strategy=self.plan_strategy(ms))
         p["policy"] = policy
         if not p["ok"] and policy == "gpu_with_cpu_fallback":
             p = self._fallback_plan(m, ok_nodes, ctx, kt, vt, mx, skip, p)
@@ -2390,7 +2413,8 @@ class Cluster:
                           "threads_source": i.get("threads_source"), "recommended": i.get("recommended"),
                           "ceiling": i.get("ceiling")})
         nu = self.nodes_upd
-        return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance"))},
+        return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance")),
+                                 "plan_strategy": self.plan_strategy()},
                 "tiers": self.tiers_view(),
                 "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
                 "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),

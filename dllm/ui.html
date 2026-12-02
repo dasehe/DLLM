@@ -261,6 +261,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section id="slotsec"><h2>Modelos en memoria <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· cada fila ocupa memoria; el proxy /v1 elige uno por el campo «model»</span></h2>
     <label class="switch" style="margin:4px 0 8px" title="Cuando se libere memoria más rápida (p. ej. la VRAM de una GPU al descargar otro modelo), los modelos en reparto automático se recargan solos con el reparto más rápido (las peticiones esperan en cola). Si está desactivado, solo se propone"><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"> Redistribuir automáticamente cuando quede libre memoria más rápida</label>
+    <label style="margin:0 0 8px" title="Cómo elige el reparto automático los nodos y dispositivos. «Lo más rápido» estima el tiempo por token de cada combinación (memoria de cada dispositivo y saltos de red) y elige la más rápida: primero la GPU del equipo; si no cabe, lo más rápido entre su RAM y la GPU de otro equipo; y así con más equipos. «Compacta» llena todas las GPU antes que cualquier RAM y prefiere menos equipos.">Estrategia del reparto automático <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">lo más rápido (recomendado)</option><option value="compact">compacta: todas las GPU antes que la RAM, menos equipos</option></select></label>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Nº</th><th>Modelo</th><th>Estado</th><th>Dónde corre</th><th>Uso</th><th>Rendimiento</th><th></th></tr></thead><tbody id="slotlist"></tbody></table></div>
     <div class="mut" id="ledgernote" style="font-size:12px;margin-top:6px"></div>
   </section>
@@ -278,6 +279,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="adv">Lote lógico (batch)<input id="ms_batch_size" type="number" min="32" step="32" placeholder="2048"></label>
           <label class="adv">Lote físico (ubatch)<input id="ms_ubatch_size" type="number" min="16" step="16" placeholder="512"></label>
           <label>Dispositivo<select id="ms_device_policy"><option value="">automático</option><option value="gpu_strict">solo GPU (error si no cabe)</option><option value="cpu_only">solo CPU (RAM del orquestador)</option><option value="gpu_with_cpu_fallback">GPU y, si no cabe, CPU</option></select><span class="help">«Solo CPU» no gasta VRAM: útil para modelos auxiliares fijados.</span></label>
+          <label>Estrategia<select id="ms_plan_strategy"><option value="">la del clúster</option><option value="speed">lo más rápido</option><option value="compact">compacta</option></select><span class="help">Solo para el reparto automático de este modelo.</span></label>
           <label>Reparto<select id="ms_placement"><option value="">automático</option><option value="split">repartido entre nodos</option><option value="node">en un único nodo</option></select><span class="help">Los modelos pequeños (embeddings, voz) rinden más sin cruzar la red.</span></label>
           <label>GPU local directa<select id="ms_local_gpu"><option value="">automática (según el host)</option><option value="on">obligar (error si no es posible)</option><option value="off">nunca (usar siempre RPC)</option></select><span class="help">Si el modelo cabe en la GPU de este equipo se ejecuta sin RPC. «Nunca» lo reparte por RPC aunque quepa; el host también puede prohibirlo en Nodos → Configurar.</span></label>
           <label class="adv">Herramientas (function calling)<select id="ms_tools"><option value="">automático (según la plantilla)</option><option value="on">forzar activadas</option><option value="off">desactivadas</option></select><span class="help">Activa <code>--jinja</code> para que el modelo acepte <code>tools</code> y devuelva <code>tool_calls</code>.</span></label>
@@ -531,6 +533,7 @@ function netState(ok){OFF=ok?0:OFF+1;let b=$('offbar');if(!b){b=document.createE
   b.textContent=L('⚠️ Sin conexión con el orquestador: reintentando… (si estaba redistribuyendo o cargando un modelo, continúa en el orquestador; aquí se verá al volver)');b.classList.toggle('hide',OFF<2)}
 async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state').catch(e=>{if(e instanceof TypeError)netState(false);throw e});netState(true);S=s;
   if(document.activeElement!==$('autorb'))$('autorb').checked=!!(s.cluster_opts||{}).auto_rebalance;
+  if(document.activeElement!==$('planstrat'))$('planstrat').value=(s.cluster_opts||{}).plan_strategy||'speed';
   // cabecera: TODOS los modelos cargados (el proxy /v1 sirve cada uno por su nombre), y el estado que más importa
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
@@ -582,7 +585,7 @@ function nrow(n,i){const t=n.now||{},g=t.gpu,down=!n.up,off=(n.settings||{}).ena
   const st=down?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
   const pct=(v)=>v==null?'—':v.toFixed(0)+' %',rp=t.ram_total?100*(t.ram_used||0)/t.ram_total:null,vp=g&&g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
   const mini=(lb,v,txt)=>`<span class="mi"><span class="mut">${lb}</span> <span class="mbar"><i style="width:${Math.min(100,Math.max(0,v||0))}%"></i></span> <b>${txt}</b></span>`;
-  const sum=down?'<span class="nst">Sin conexión</span>':(g?mini('GPU',g.util,pct(g.util))+mini('VRAM',vp,pct(vp)):'<span class="mi mut">Sin GPU</span>')+mini('CPU',t.cpu,pct(t.cpu))+mini('RAM',rp,pct(rp))+`<span class="mi mut">${(n.models||[]).length?(n.models||[]).length+' modelo(s)':'sin modelos'}</span>`;
+  const sum=down?'<span class="nst">Sin conexión</span>':(g?mini('GPU',g.util,pct(g.util))+mini('VRAM',vp,pct(vp)):'<span class="mi mut">Sin GPU</span>')+mini('CPU',t.cpu,pct(t.cpu))+mini('RAM',rp,pct(rp))+`<span class="mi mut">${nodeSlots(n).length?nodeSlots(n).length+' modelo(s)':'sin modelos'}</span>`;
   return `<details class="nrow card" ${MOPEN.has(n.id)?'open':''} ontoggle="monToggle('${esc(n.id)}',this)"><summary><span class="nm"><span class="dot ${n.up?'up':''}"></span><b>${esc(n.name)}</b> <span class="mut">${esc(n.device_desc||'')}</span></span>${st}<span class="ms">${sum}</span></summary>${ncard(n,i)}</details>`}
 // Monitor: cada nodo con los mismos bloques, en el mismo orden y a la misma altura (GPU, consumo, CPU, RAM, red,
 // modelos). Si un dato falta se dice por qué: sin conexión, sin GPU, no está en uso, sin datos o error.
@@ -631,8 +634,11 @@ function contrib(n){if(n.cap_bytes==null)return '-';const tot=n.gpu?n.gpu.total:
 function repcell(n){const s=n.settings||{};if(s.enabled===false)return '<span class="badge b-off">desactivado</span>';
   return `${s.layers?s.layers+' capas fijas':'automático'}<br><span class="mut">~${s.bw_gbps||n.bw_gbps||'?'} GB/s${s.bw_gbps?' (fijado)':''}</span>`}
 function shortName(m){return String(m||'').replace(/\.gguf$/i,'')}
-function nodeChips(n){const m=n.models||[];
-  return m.length?m.map(x=>`<span class="chip ${x.device==='cpu'?'c-cpu':''}" title="modelo ${x.slot} · ${esc(x.state)}${x.layers?' · '+x.layers+' capas':''}">🧠 ${esc(shortName(x.model))} · <b>${dev(x.device)||'—'}</b> · ${gib(x.bytes)}</span>`).join(''):'<span class="mut">Sin modelos cargados</span>'}
+// un modelo repartido entre la GPU y la RAM del mismo nodo llega como dos entradas: es UN modelo (un chip, una cuenta)
+function nodeSlots(n){const g=new Map();for(const x of n.models||[]){const k=x.slot+'|'+x.model;if(!g.has(k))g.set(k,{slot:x.slot,model:x.model,state:x.state,parts:[]});g.get(k).parts.push(x)}return [...g.values()]}
+function nodeChips(n){const m=nodeSlots(n);
+  return m.length?m.map(x=>{const cpu=x.parts.every(p=>p.device==='cpu'),ly=x.parts.reduce((a,p)=>a+(p.layers||0),0);
+    return `<span class="chip ${cpu?'c-cpu':''}" title="modelo ${x.slot} · ${esc(x.state)}${ly?' · '+ly+' capas':''}">🧠 ${esc(shortName(x.model))} · ${x.parts.map(p=>`<b>${dev(p.device)||'—'}</b> ${gib(p.bytes)}`).join(' + ')}</span>`}).join(''):'<span class="mut">Sin modelos cargados</span>'}
 function isSlow(n){return !!(n.net&&!n.net.local&&n.net.mbps<(S.min_mbps||0))}
 function netcell(n){if(!n.net)return '<span class="mut">sin medir</span>';const slow=isSlow(n),j=n.net.joint_mbps;
   return `<span class="pill ${slow?'w':'g'}">${n.net.mbps} Mbps</span> <span class="mut">${n.net.rtt_ms} ms${n.net.local?' · local':''}${j!=null?' · en conjunto '+j+' Mbps':''}${n.net.tier!=null?' · T'+n.net.tier:''}</span>`}
@@ -879,6 +885,7 @@ function redistEnd(){RD=null;$('slotsel').disabled=false;$('models').disabled=fa
 async function redistApply(slot,tg){const x=((S&&S.slots)||[]).find(y=>y.slot===slot);if(!x)return;
   if(!confirm(shortName(x.model)+' · '+L('¿Aplicar el nuevo reparto? Se recarga en caliente: las peticiones nuevas esperan en cola hasta que vuelva a estar listo.')))return;
   try{await api('POST','/api/redistribute',{slot,targets:tg});toast(`⚖ ${shortName(x.model)}: redistribuyendo…`);if(RD===slot)redistEnd();refresh()}catch(e){alert(e.message)}}
+async function setPlanStrat(v){try{await api('POST','/api/cluster/settings',{plan_strategy:v});refresh()}catch(e){alert(e.message);refresh()}}
 async function setAutoRb(on){if(on&&!confirm(L('¿Activar la redistribución automática? Cuando se libere memoria más rápida, los modelos en reparto automático se recargarán solos (las peticiones esperan en cola mientras tanto).'))){$('autorb').checked=false;return}
   try{await api('POST','/api/cluster/settings',{auto_rebalance:on});refresh()}catch(e){alert(e.message);$('autorb').checked=!on}}
 async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}
@@ -1054,8 +1061,8 @@ async function models(){try{M=await api('GET','/api/models');const c=$('models')
 function pickModel(){const m=M.find(x=>x.name===$('models').value);if(m&&m.settings&&m.settings.ctx)$('ctx').value=m.settings.ctx;
   delete $('plan').dataset.manual;if(PROJ){PROJ=null;renderRes()}planOfSelected()}
 const SK=['ctx','cache_type_k','cache_type_v','flash_attn','batch_size','ubatch_size','parallel','cache_reuse','draft_max','draft_model','rope_scaling','rope_freq_base','rope_freq_scale',
-  'temperature','top_k','top_p','min_p','typical_p','repeat_penalty','presence_penalty','frequency_penalty','max_tokens','seed','stop','system_prompt','datetime','device_policy','placement','tools','local_gpu'];
-const TXT=new Set(['draft_model','tools','local_gpu','cache_type_k','cache_type_v','flash_attn','rope_scaling','stop','system_prompt','datetime','device_policy','placement']);
+  'temperature','top_k','top_p','min_p','typical_p','repeat_penalty','presence_penalty','frequency_penalty','max_tokens','seed','stop','system_prompt','datetime','device_policy','placement','plan_strategy','tools','local_gpu'];
+const TXT=new Set(['draft_model','tools','local_gpu','cache_type_k','cache_type_v','flash_attn','rope_scaling','stop','system_prompt','datetime','device_policy','placement','plan_strategy']);
 const KVT=['f16','q8_0','q5_1','q5_0','q4_1','q4_0','iq4_nl','bf16','f32'];
 ['ms_cache_type_k','ms_cache_type_v'].forEach(id=>$(id).innerHTML='<option value="">por defecto (f16)</option>'+KVT.map(t=>`<option>${t}</option>`).join(''));
 function editSettings(i){const m=M[i];msel=m.name;$('ms_title').textContent='Parámetros de '+m.name;const s=m.settings||{};
