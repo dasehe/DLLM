@@ -110,6 +110,7 @@ Panel, CLI, API, métricas para Prometheus/Zabbix: **[docs/es/USO.md](docs/es/US
 | [Instalación](docs/es/INSTALACION.md) | Asistente, instalación desatendida, sin Internet, GPU, cortafuegos, desinstalar |
 | [Uso](docs/es/USO.md) | Panel web, CLI, API OpenAI, carga de modelos, métricas, ejemplos |
 | [Arquitectura](docs/es/ARQUITECTURA.md) | Componentes, flujo, scheduler, puertos, límites |
+| [Mediciones de referencia](docs/es/MEDICIONES.md) | Velocidades reales por modelo y reparto, y precisión de la estimación |
 | [Seguridad](docs/es/SEGURIDAD.md) | Modelo de amenazas, autenticación, recomendaciones de despliegue |
 | [Solución de problemas](docs/es/SOLUCION-PROBLEMAS.md) | Errores frecuentes y cómo diagnosticarlos |
 | [Desarrollo](docs/es/DESARROLLO.md) | Estructura del código, tests, compilar el paquete, publicar versiones |

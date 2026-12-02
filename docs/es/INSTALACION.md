@@ -269,7 +269,7 @@ Configuración avanzada → Reglas de entrada* y dejar solo las `DLLM-*`.
 | Reglas del cortafuegos (Windows) | `DLLM-agente`, `DLLM-beacon`, `DLLM-API` |
 | Servicio Linux | `~/.config/systemd/user/dllm.service` (`systemctl --user status dllm`) |
 | Servicio macOS | `~/Library/LaunchAgents/com.dllm.plist` (registro en `~/.dllm/dllm.log`) |
-| Servicio Windows | Tarea programada `DLLM` (al iniciar sesión) |
+| Servicio Windows | Tarea programada `DLLM` (sin límite de tiempo, también con batería, se reinicia si falla): instalando como administrador, **al arrancar el equipo** como ese usuario, haya o no alguien con la sesión iniciada (sin guardar contraseña); si no, al iniciar sesión ese usuario |
 
 En Windows `~` es `%USERPROFILE%`. Para que en Linux arranque sin iniciar sesión:
 `sudo loginctl enable-linger $USER`.

@@ -107,22 +107,30 @@ class Calibration:
         def bump(k, start, r, alpha, w):
             e = self.data.setdefault(k, {"k": round(start, 4), "n": 0})
             a = max(alpha, 1 / (e["n"] + 1))  # media de verdad al principio (la 1ª medida cuenta entera), luego suave
-            e["k"] = round(min(K_MAX, max(K_MIN, e["k"] * r ** (a * w))), 4)
+            e["k"] = round(min(K_MAX, max(K_MIN, e["k"] * r ** min(1.0, a * w))), 4)
             e["n"] += 1
             e["t"] = now
             out[k] = e["k"]
 
+        def weights(ts):
+            # la culpa se reparte por la parte del tiempo de cada entrada (w_i), normalizada con Σ w² para que la
+            # estimación TOTAL se mueva lo que toca: con dos dispositivos a medias, cada uno se mueve entero (antes la
+            # mitad, y un reparto entre dos GPU tardaba el doble en converger)
+            tot = sum(ts) or 1.0
+            w = [t / tot for t in ts]
+            q = sum(x * x for x in w) or 1.0
+            return [x / q for x in w]
+
         with self.lock:
             # el general: la medida comparada con lo que habría estimado con los factores generales
             gen = [(a, t / (a.get("calib") or 1.0) * self.factor(a.get("name"), a.get("device"), moe)) for a, t in parts]
-            gtot = sum(t for _, t in gen)
-            rg = max(1e-3, t_real - fixed) / gtot
-            for a, t in gen:
-                bump(key(a.get("name"), a.get("device"), moe), 1.0, rg, ALPHA_GENERIC, t / gtot)
+            rg = max(1e-3, t_real - fixed) / sum(t for _, t in gen)
+            for (a, _), w in zip(gen, weights([t for _, t in gen])):
+                bump(key(a.get("name"), a.get("device"), moe), 1.0, rg, ALPHA_GENERIC, w)
             if model:  # el del modelo: parte del factor con el que se planificó (el general si aún no tenía)
                 r = max(1e-3, t_real - fixed) / total
-                for a, t in parts:
-                    bump(key(a.get("name"), a.get("device"), moe, model), a.get("calib") or 1.0, r, ALPHA, t / total)
+                for (a, _), w in zip(parts, weights([t for _, t in parts])):
+                    bump(key(a.get("name"), a.get("device"), moe, model), a.get("calib") or 1.0, r, ALPHA, w)
             self._save()
         return {"est_tok_s": round(1 / est, 2), "real_tok_s": round(1 / t_real, 2), "factors": out}
 
