@@ -161,6 +161,24 @@ class Aprendizaje(unittest.TestCase):
         self.assertNotIn(("b", "gpu"), {(a["host_id"], a["device"]) for a in p["assignments"]})
 
 
+class Renombrar(unittest.TestCase):
+    def test_lo_aprendido_sigue_al_nodo(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            c = calibration.Calibration(tmp / "calibration.json")
+            c.data = {"vAI|cpu|dense": {"k": 0.9, "n": 18}, "m:q.gguf|vAI|cpu": {"k": 0.88, "n": 4},
+                      "vAI1|gpu|dense": {"k": 0.8, "n": 5}}
+            moved = c.rename("vAI", "vAI2")
+            self.assertEqual(set(moved.values()), {"vAI2|cpu|dense", "m:q.gguf|vAI2|cpu"})
+            self.assertEqual(c.factor("vAI2", "cpu", False), 0.9)
+            self.assertEqual(c.factor("vAI2", "cpu", False, "q.gguf"), 0.88)
+            self.assertEqual(c.factor("vAI", "cpu", False), 1.0)          # el nombre viejo ya no existe
+            self.assertEqual(c.factor("vAI1", "gpu", False), 0.8)         # vAI1 no se toca (no es un prefijo)
+            self.assertEqual(calibration.Calibration(tmp / "calibration.json").factor("vAI2", "cpu", False), 0.9)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class Api(unittest.TestCase):
     def test_permisos(self):
         self.assertEqual(orchestrator.perm_for("GET", "/api/calibration"), "view")

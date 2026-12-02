@@ -17,6 +17,14 @@ está la [autocalibración](ARQUITECTURA.md#scheduler)).
 Red: A–B virtual (~10–24 Gbps, RTT < 0,1 ms); A–C LAN física (~1,5 Gbps medidos). llama.cpp b12856.
 Medida: tok/s de generación de la segunda de dos respuestas de 256 tokens (una sola petición), contexto 8192.
 
+## Ejemplo real
+
+Qwen3-30B-A3B (17,3 GiB) con un contexto de 40 960 tokens no cabe en una GPU: el reparto automático (estrategia `speed`)
+lo reparte entre la RTX 3060 (45 %) y la RX 7600 XT de otro equipo (55 %) en lugar de usar RAM. Captura real del panel
+(pestaña *Modelos*):
+
+![Ejemplo real: un modelo repartido entre dos GPU de dos equipos](../img/ejemplo-real-dos-gpu.png)
+
 ## Velocidad por modelo y reparto
 
 | Modelo | Tipo | Reparto | tok/s |

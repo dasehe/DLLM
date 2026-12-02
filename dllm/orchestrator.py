@@ -707,6 +707,7 @@ class Cluster:
         if old in allns:
             allns[name] = allns.pop(old)
             self._node_file().write_text(json.dumps(allns, indent=2))
+        self.calib().rename(old, name)  # lo aprendido por la autocalibración sigue valiendo con el nombre nuevo
         ren = lambda tg: [dict(t, node=name) if isinstance(t, dict) and t.get("node") == old else t for t in tg or []]
         for c in list(self.slots.values()):
             if c.targets:
