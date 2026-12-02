@@ -175,6 +175,21 @@ no se conoce; `--bw-gbps` o los ajustes del nodo lo cambian) y el de la RAM lo m
 calibrado con modelos reales en un clúster RTX 3060 + CPU: la estimación suele quedar a ±15 % en modelos densos; la parte
 en CPU de un MoE cuenta 1,6× más lenta (`MOE_CPU_PENALTY`: muchas operaciones pequeñas).
 
+**Autocalibración (0.34.0).** El orquestador lee `/metrics` de llama-server cada 2 s y, cuando un modelo genera ≥ 32
+tokens con una sola petición en curso, mide el tiempo real por token (`tokens_predicted_seconds_total`, solo generación).
+Lo compara con la estimación del plan y aprende un factor por **nodo, dispositivo (GPU/RAM) y tipo de modelo
+(denso/MoE)**; si el reparto usa varios dispositivos, la corrección se reparte según la parte del tiempo de cada uno, así
+que con repartos distintos cada factor converge al suyo. Dos niveles: el factor **general** del dispositivo (para
+modelos aún sin medir) y el de **ese modelo en ese dispositivo**, que manda en cuanto existe (cada modelo se desvía a su
+manera: en la misma CPU uno va un 15 % más rápido de lo estimado y otro un 15 % más lento). Las medidas se acumulan
+entre lecturas hasta tener ≥ 32 tokens (en CPU, 2 s son pocos tokens). Los factores se limitan a [0,3, 3], las medidas a más de 4× se
+descartan, la GPU local sin RPC (modo *directo*) no se mezcla, y se guardan en `~/.dllm/calibration.json`. El
+planificador multiplica el tiempo de cada entrada por su factor, así que con el uso el reparto automático (y la
+redistribución automática) se eligen con velocidades reales. Panel: *Autocalibrar la estimación con la velocidad real*
+(activado por defecto), factores aprendidos y *Restablecer calibración*; cada modelo cargado muestra su velocidad de
+generación medida junto a la estimada. API: `GET /api/calibration`, `POST /api/calibration {"enabled": bool}` /
+`{"reset": true[, "node": nombre]}` (permiso `models`).
+
 Así, un modelo que no cabe en la GPU de un equipo va a lo que sea **más rápido**: la RAM de ese mismo equipo (sin red)
 o la GPU de otro equipo (un salto más, pero la VRAM es ~10–20× más rápida que la RAM); si tampoco basta, sigue
 añadiendo equipos, siempre con la combinación más rápida. La búsqueda se hace **por equipos** (la GPU y la RAM de un

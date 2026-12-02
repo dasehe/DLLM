@@ -91,7 +91,10 @@ From top to bottom:
    by itself, at most once every 10 minutes per model and only when the model is idle. If the panel loses its
    connection to the orchestrator, a banner says so (the operation continues on the orchestrator).
    API: `POST /api/redistribute {slot, targets}` (`[]` = automatic), `POST /api/cluster/settings {auto_rebalance, plan_strategy}`
-   (permission `models`; `plan_strategy`: `speed` or `compact`); the proposal is the `rebalance` field of each slot in `/api/state`.
+   (permission `models`; `plan_strategy`: `speed` or `compact`). **Auto-calibrate the estimate with the real speed** (on by
+   default) corrects the estimate of each node and device with the real speed of the loaded models; *Reset calibration*
+   forgets it (see [Architecture](ARCHITECTURE.md#scheduler)). Each loaded model shows *measured generation* next to the
+   estimate.; the proposal is the `rebalance` field of each slot in `/api/state`.
 4. **Downloads**: progress, speed and remaining time; **Cancel** an active one; **✕** removes a finished one from the
    list and **🧹 Clear history** removes all finished ones (models and resumable partial downloads are not touched).
 

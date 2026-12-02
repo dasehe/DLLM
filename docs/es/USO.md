@@ -92,7 +92,10 @@ De arriba abajo:
    se aplica solo, como mucho una vez cada 10 minutos por modelo y solo si el modelo está libre. Si el panel pierde la
    conexión con el orquestador, un aviso lo indica (la operación sigue en el orquestador).
    API: `POST /api/redistribute {slot, targets}` (`[]` = automático), `POST /api/cluster/settings {auto_rebalance, plan_strategy}`
-   (permiso `models`; `plan_strategy`: `speed` o `compact`); la propuesta es el campo `rebalance` de cada hueco en `/api/state`.
+   (permiso `models`; `plan_strategy`: `speed` o `compact`). **Autocalibrar la estimación con la velocidad real**
+   (activado por defecto) corrige la estimación de cada nodo y dispositivo con la velocidad real de los modelos cargados;
+   *Restablecer calibración* la olvida (ver [Arquitectura](ARQUITECTURA.md#scheduler)). Cada modelo cargado muestra la
+   *generación medida* junto a la estimada.; la propuesta es el campo `rebalance` de cada hueco en `/api/state`.
 
 ### Registros
 

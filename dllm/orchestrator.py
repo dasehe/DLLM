@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import (__version__, auth, config, devices, gguf, hw, installer, legal_notice, models, pairing, presence,
                scheduler)
+from . import calibration
 from . import audit, backup, limits, updater, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
 from .ledger import HOST, Ledger
 from .util import FastHTTPServer, Tunnel, log, probe_link
@@ -463,6 +464,60 @@ class Cluster:
         self._save_cluster_opts(cur)
         return cur
 
+    def calib(self):
+        """Autocalibración compartida por todos los huecos (vive en el orquestador principal)."""
+        root = self.parent or self
+        if getattr(root, "_calib", None) is None:
+            root._calib = calibration.Calibration(config.home() / "calibration.json")
+        return root._calib
+
+    def calib_on(self):
+        return (self.parent or self).cluster_opts().get("auto_calibrate", True) is not False
+
+    @staticmethod
+    def calib_model(m):
+        """Nombre con el que se calibra un modelo: su fichero (el general.name del GGUF se repite entre variantes)."""
+        return os.path.basename((m or {}).get("path") or "") or None
+
+    def calib_factor(self, node, device, m):
+        if not self.calib_on():
+            return 1.0
+        return self.calib().factor(node, device, bool((m or {}).get("n_expert")), self.calib_model(m))
+
+    def calib_view(self):
+        return dict(self.calib().view(), enabled=self.calib_on())
+
+    def set_calibration(self, req):
+        if "enabled" in req:
+            if not isinstance(req["enabled"], bool):
+                raise ValueError("'enabled' debe ser true o false")
+            root = self.parent or self
+            cur = root.cluster_opts()
+            cur["auto_calibrate"] = req["enabled"]
+            root._save_cluster_opts(cur)
+            self.event("autocalibración activada" if req["enabled"] else "autocalibración desactivada", kind="load")
+        if req.get("reset"):
+            node = req.get("node")
+            if node is not None and not isinstance(node, str):
+                raise ValueError("'node' debe ser el nombre de un nodo")
+            self.calib().reset(node or None)
+            self.event(f"autocalibración restablecida ({node})" if node else "autocalibración restablecida", kind="load")
+        return self.calib_view()
+
+    def calib_measure(self, prev, cur):
+        """Una medida real de decodificación (de /metrics) corrige los factores de las entradas de este reparto."""
+        t = calibration.sample(prev, cur)
+        if t is None or not self.calib_on() or not (self.plan or {}).get("ok") or self.reloading:
+            return None
+        if self.direct:  # GPU local sin RPC: más rápida que la misma GPU por RPC; no se mezcla con los repartos
+            self.measured = {"tok_s": round(1 / t, 2), "est_tok_s": self.plan.get("est_tok_s"), "t": time.time()}
+            return None
+        mm = getattr(self, "mmeta", None) or {}
+        res = self.calib().update(self.plan, t, bool(mm.get("n_expert")), self.calib_model(mm))
+        if res:
+            self.measured = {"tok_s": res["real_tok_s"], "est_tok_s": res["est_tok_s"], "t": time.time()}
+        return res
+
     def plan_strategy(self, ms=None):
         """Estrategia del reparto automático: la del modelo si la tiene; si no, la del clúster («speed» por defecto)."""
         v = (ms or {}).get("plan_strategy")
@@ -731,7 +786,7 @@ class Cluster:
         while not self.dead:
             time.sleep(2)
             if self.state != READY or not self.llama_port:
-                prev = None
+                prev = self._cal_prev = None
                 continue
             try:
                 c = http.client.HTTPConnection("127.0.0.1", self.llama_port, timeout=2)
@@ -744,6 +799,17 @@ class Cluster:
             m = parse_prometheus(text)
             now = time.time()
             gen, prompt = m.get("llamacpp:tokens_predicted_total"), m.get("llamacpp:prompt_tokens_total")
+            cal = {"tokens": gen, "seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
+                   "busy": m.get("llamacpp:requests_processing")}
+            anchor = getattr(self, "_cal_prev", None)
+            try:
+                self.calib_measure(anchor, cal)
+            except Exception as e:  # la calibración nunca debe romper las métricas
+                log("calibración:", e)
+            # se acumula entre lecturas hasta tener tokens suficientes (en CPU, 2 s son pocos tokens); se reinicia si
+            # hay varias peticiones a la vez, si los contadores vuelven atrás o tras tomar una medida
+            if calibration.window_done(anchor, cal):
+                self._cal_prev = cal
             s = {"t": now, "requests": m.get("llamacpp:requests_processing"),
                  "deferred": m.get("llamacpp:requests_deferred"), "kv_usage": m.get("llamacpp:kv_cache_usage_ratio"),
                  "tok_s": None, "prompt_tok_s": None, "tokens_total": gen}
@@ -976,7 +1042,8 @@ class Cluster:
                                  "bw_gbps": ns.get("bw_gbps") or ((i.get("ram_bw_gbps") or CPU_BW_GBPS) if cpu_on_gpu
                                                                   else i.get("bw_gbps", 10)),
                                  "layers": ns.get("layers"), "allow_slow": bool(ns.get("allow_slow")),
-                                 "priority": prio_n, **net})
+                                 "priority": prio_n, "calib": self.calib_factor(n.name, "gpu" if gpu else "cpu", m),
+                                 **net})
                 # GPU + RAM del mismo nodo: lo que no cabe en su VRAM va a su RAM (un solo rpc-server con los dos
                 # dispositivos: mismo túnel y mismo salto de red). Necesita un rpc-server con varios dispositivos.
                 want_ram = dev == "both" or (dev is None and policy in ("auto", "gpu_with_cpu_fallback")
@@ -999,7 +1066,8 @@ class Cluster:
                                          "bw_gbps": ns.get("ram_bw_gbps") or i.get("ram_bw_gbps") or CPU_BW_GBPS,
                                          "layers": None,
                                          "allow_slow": bool(ns.get("allow_slow")),
-                                         "priority": prio_n, **net})
+                                         "priority": prio_n, "calib": self.calib_factor(n.name, "cpu", m),
+                                         **net})
         place = ms.get("placement", "auto")
         if place == "auto":
             place = engine.driver_for(ms).default_placement()
@@ -1427,7 +1495,7 @@ class Cluster:
             c = self.slots[k]
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
-                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,
+                        "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "measured": getattr(c, "measured", None), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,
                         "active_requests": c.inflight, "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),
                         "reserved": dict(self.ledger.res.get(k, {})),
@@ -1485,7 +1553,8 @@ class Cluster:
                 if recovering:
                     time.sleep(1.5)  # deja que los agentes liberen memoria antes de medir capacidad
                 with self.ledger.plan_lock:  # planificar y reservar de una vez: dos cargas no ven la misma memoria
-                    _, plan = self.make_plan(path, ctx)
+                    mm_, plan = self.make_plan(path, ctx)
+                    self.mmeta = mm_
                     self._chk(gen)
                     self.plan = plan
                     if not plan["ok"]:
@@ -2414,7 +2483,8 @@ class Cluster:
                           "ceiling": i.get("ceiling")})
         nu = self.nodes_upd
         return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance")),
-                                 "plan_strategy": self.plan_strategy()},
+                                 "plan_strategy": self.plan_strategy(), "auto_calibrate": self.calib_on()},
+                "calibration": self.calib().view()["entries"],
                 "tiers": self.tiers_view(),
                 "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
                 "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
@@ -2497,18 +2567,20 @@ _PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
     ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
-    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
+    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
 _VIEW = ("/api/state", "/api/telemetry", "/api/events", "/api/resources", "/api/models", "/api/downloads",
-         "/api/plan", "/api/hf/", "/api/access", "/api/ui/clients", "/api/me", "/metrics")
+         "/api/plan", "/api/hf/", "/api/access", "/api/ui/clients", "/api/me", "/metrics", "/api/calibration")
 
 
 def perm_for(method, path):
     """Permiso necesario para una ruta (control de acceso por roles)."""
     if path == "/api/downloads" and method == "POST":
         return "models"
+    if path == "/api/calibration" and method == "GET":
+        return "view"
     for pre, perm in _PERM_PREFIX:
         if path.startswith(pre):
             return perm
@@ -3037,6 +3109,10 @@ def make_handler(cfg, cl):
                     return self._send(202, cl.reload_slot(req.get("slot") or 0, targets=req.get("targets") or []))
                 if path == "/api/cluster/tiers" and self.command == "POST":
                     return self._send(200, cl.set_tiers(req))
+                if path == "/api/calibration":
+                    if self.command == "POST":
+                        return self._send(200, cl.set_calibration(req))
+                    return self._send(200, cl.calib_view())
                 if path == "/api/cluster/settings" and self.command == "POST":
                     return self._send(200, cl.set_cluster_opts(req))
                 if path == "/api/reload" and self.command == "POST":

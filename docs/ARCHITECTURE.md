@@ -181,6 +181,21 @@ it); RAM bandwidth is measured by the agent. The constants were calibrated with 
 cluster: the estimate is usually within ±15 % for dense models; the CPU part of an MoE counts 1.6× slower
 (`MOE_CPU_PENALTY`: many small operations).
 
+**Auto-calibration (0.34.0).** The orchestrator reads llama-server's `/metrics` every 2 s and, when a model generates
+≥ 32 tokens with a single request in progress, it measures the real time per token (`tokens_predicted_seconds_total`,
+generation only). It compares it with the plan's estimate and learns a factor per **node, device (GPU/RAM) and kind of
+model (dense/MoE)**; when the split uses several devices, the correction is shared according to each one's part of the
+time, so with different splits each factor converges to its own value. Two levels: the **general** factor of the device
+(for models not measured yet) and the factor of **that model on that device**, which takes precedence once it exists
+(each model deviates in its own way: on the same CPU one runs 15 % faster than estimated and another 15 % slower).
+Measurements accumulate across reads until there are ≥ 32 tokens (on CPU, 2 s are few tokens). Factors are bounded to [0.3, 3], measurements
+more than 4× away are discarded, the local GPU without RPC (*direct* mode) is not mixed in, and they are stored in
+`~/.dllm/calibration.json`. The planner multiplies each entry's time by its factor, so with use the automatic split
+(and the automatic redistribution) is chosen with real speeds. Panel: *Auto-calibrate the estimate with the real speed*
+(on by default), learned factors and *Reset calibration*; each loaded model shows its measured generation speed next to
+the estimate. API: `GET /api/calibration`, `POST /api/calibration {"enabled": bool}` / `{"reset": true[, "node": name]}`
+(permission `models`).
+
 So a model that does not fit in a computer's GPU goes to whichever is **faster**: that computer's own RAM (no network)
 or another computer's GPU (one more hop, but VRAM is ~10–20× faster than RAM); if that is not enough either, it keeps
 adding computers, always choosing the fastest combination. The search is done **by computer** (the GPU and RAM of a

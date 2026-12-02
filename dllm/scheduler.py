@@ -183,6 +183,12 @@ def read_bytes(model):
     return model.get("active_size") or model["size"]
 
 
+def entry_s(n, frac, model):
+    """Segundos por token que aporta una entrada que guarda la fracción `frac` del modelo (con su factor de
+    autocalibración `calib`: 1 = la estimación acierta en ese nodo y dispositivo)."""
+    return frac * read_bytes(model) / (n["bw_gbps"] * 1e9 * eff(n, model)) * (n.get("calib") or 1.0)
+
+
 def eff(n, model=None):
     """Fracción del ancho de banda medido que aprovecha llama.cpp en esta entrada (GPU o CPU/RAM; un MoE en CPU rinde
     menos)."""
@@ -211,7 +217,7 @@ def _choose(free, remaining, need, model, forced, usable, max_nodes=None):
     """Mejor subconjunto de `free` (más los nodos `forced`, ya fijados) para colocar `remaining` bytes."""
     def cost(picks):
         fo = list(forced) + [n for n, _ in picks]
-        t = sum((take / need) * read_bytes(model) / (n["bw_gbps"] * 1e9 * eff(n, model)) for n, take in picks)
+        t = sum(entry_s(n, take / need, model) for n, take in picks)
         t += sum(hop_s(n, model) for n in {host_of(n): n for n, _ in picks}.values())
         hosts = {host_of(n) for n in fo if node_tier(n) > 0}  # saltos de red: equipos remotos, no entradas
         pr = -sum(take * prio(n) for n, take in picks)          # lo más posible en los nodos con prioridad
@@ -250,7 +256,7 @@ def hop_s(n, model):
 
 def est_time(picks, need, model):
     """Tiempo por token estimado de un reparto [(entrada, bytes)] (sin el coste fijo del orquestador)."""
-    t = sum((take / need) * read_bytes(model) / (n["bw_gbps"] * 1e9 * eff(n, model)) for n, take in picks)
+    t = sum(entry_s(n, take / need, model) for n, take in picks)
     return t + sum(hop_s(n, model) for n in {host_of(n): n for n, _ in picks}.values())
 
 
@@ -462,20 +468,23 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
             keep = [i for i, ly in enumerate(layers) if ly]
             picks, layers = [picks[i] for i in keep], [layers[i] for i in keep]
             shares = [ly / n_layers for ly in layers]
-    t_tok = HOST_MS / 1000
+    t_tok = fixed = HOST_MS / 1000
     seen = set()
     for (n, take), share, ly in zip(picks, shares, layers):
-        t_tok += share * read_bytes(model) / (n["bw_gbps"] * 1e9 * eff(n, model))
+        t_i = entry_s(n, share, model)
+        t_tok += t_i
         if host_of(n) not in seen:  # un salto de red por equipo
             seen.add(host_of(n))
             t_tok += hop_s(n, model)
+            fixed += hop_s(n, model)
         res["assignments"].append({"node_id": n["id"], "host_id": host_of(n), "name": n["name"],
                                    "device": n.get("device"), "backend": n["backend"],
                                    "bytes": take, "share": round(share, 4), "layers": ly,
                                    "fixed": n["id"] in fixed_layers,
                                    "bw_gbps": n["bw_gbps"], "mbps": round(n["mbps"]), "rtt_ms": n.get("rtt_ms"),
                                    "tier": node_tier(n), "tier_name": TIER_NAMES[node_tier(n)],
-                                   "priority": prio(n)})
+                                   "priority": prio(n), "t_s": t_i, "calib": n.get("calib") or 1.0})
+    res["fixed_s"] = fixed
     res["tensor_split"] = [round(s, 4) for s in shares]
     res["est_tok_s"] = round(1 / t_tok, 2)
     res["ok"] = True

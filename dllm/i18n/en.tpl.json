@@ -44,6 +44,7 @@
  "agente activo ({0}, {1} GiB)": "agent running ({0}, {1} GiB)",
  "ajuste desconocido: {0}": "unknown setting: {0}",
  "arrancando rpc-server en {0}": "starting rpc-server on {0}",
+ "autocalibración restablecida ({0})": "auto-calibration reset ({0})",
  "aviso: a {0} se le asignan {1} GiB y su dispositivo tiene {2} GiB libres": "warning: {0} is assigned {1} GiB and its device has {2} GiB free",
  "añadir {0} ({1}, toda la que aporta)": "add {0} ({1}, all it contributes)",
  "añadir {0} ({1}, {2} GiB)": "add {0} ({1}, {2} GiB)",
