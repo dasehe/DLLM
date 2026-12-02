@@ -281,6 +281,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="adv">Lote lógico (batch)<input id="ms_batch_size" type="number" min="32" step="32" placeholder="2048"></label>
           <label class="adv">Lote físico (ubatch)<input id="ms_ubatch_size" type="number" min="16" step="16" placeholder="512"></label>
           <label>Dispositivo<select id="ms_device_policy"><option value="">automático</option><option value="gpu_strict">solo GPU (error si no cabe)</option><option value="cpu_only">solo CPU (RAM del orquestador)</option><option value="gpu_with_cpu_fallback">GPU y, si no cabe, CPU</option></select><span class="help">«Solo CPU» no gasta VRAM: útil para modelos auxiliares fijados.</span></label>
+          <label>Proyector de visión<select id="ms_mmproj_device"><option value="">automático (GPU si hay sitio)</option><option value="cpu">CPU del orquestador</option></select><span class="help">En GPU las imágenes se procesan mucho más rápido; se le reserva su memoria (la del orquestador primero, si no la de un nodo).</span></label>
           <label>Estrategia<select id="ms_plan_strategy"><option value="">la del clúster</option><option value="speed">lo más rápido</option><option value="compact">compacta</option></select><span class="help">Solo para el reparto automático de este modelo.</span></label>
           <label>Reparto<select id="ms_placement"><option value="">automático</option><option value="split">repartido entre nodos</option><option value="node">en un único nodo</option></select><span class="help">Los modelos pequeños (embeddings, voz) rinden más sin cruzar la red.</span></label>
           <label>GPU local directa<select id="ms_local_gpu"><option value="">automática (según el host)</option><option value="on">obligar (error si no es posible)</option><option value="off">nunca (usar siempre RPC)</option></select><span class="help">Si el modelo cabe en la GPU de este equipo se ejecuta sin RPC. «Nunca» lo reparte por RPC aunque quepa; el host también puede prohibirlo en Nodos → Configurar.</span></label>
@@ -802,6 +803,7 @@ function planOfSelected(s){s=s||S;if(!s)return;const m=$('models').value,sl=(s.s
   renderPlan(sl?sl.plan:null)}
 function renderPlan(p){if(!p){$('plan').innerHTML='';return}
   let h=`<div class="mut" style="margin-top:10px">${esc(p.model)} · necesita ${gib(p.need_bytes)} (KV ${gib(p.kv_bytes)}${p.kv_types&&(p.kv_types[0]!=='f16'||p.kv_types[1]!=='f16')?' en '+p.kv_types.join('/'):''})</div>`;
+  if(p.mmproj)h+=`<div class="mut" style="font-size:12px">👁 ${p.mmproj.device==='gpu'?`Proyector de visión en la GPU de <b class="notr">${esc(p.mmproj.node)}</b> (${gib(p.mmproj.bytes)} reservados)`:`Proyector de visión en la CPU del orquestador${p.mmproj.why?' · '+esc(L(p.mmproj.why)):''}`}</div>`;
   if(!p.ok)h+=`<div class="err">✗ ${esc(p.reason)}</div>`;
   if(!p.ok&&p.suggest){SUG=p.suggest;h+=`<div class="okbox" style="margin-top:6px">💡 <span>Para que quepa</span>: `+p.suggest.added.map(a=>`<span>añadir</span> <b class="notr">${esc(a.node)}</b> (<span class="notr">${a.device==='gpu'?'GPU':'RAM'}</span>${a.gb?`, <span class="notr">${a.gb} GiB</span>`:`, <span>toda la que aporta</span>`})`).join(' + ')+
     (p.suggest.est_tok_s?` · <span class="notr">≈ ${p.suggest.est_tok_s} tok/s</span>`:'')+` <button class="sm" onclick="useSug()">Usar esta sugerencia</button><div class="mut" style="font-size:12px">Solo la memoria necesaria; luego puedes darle más con los deslizantes.</div></div>`}
@@ -1079,8 +1081,8 @@ async function models(){try{M=await api('GET','/api/models');const c=$('models')
 function pickModel(){const m=M.find(x=>x.name===$('models').value);if(m&&m.settings&&m.settings.ctx)$('ctx').value=m.settings.ctx;
   delete $('plan').dataset.manual;if(PROJ){PROJ=null;renderRes()}planOfSelected()}
 const SK=['ctx','cache_type_k','cache_type_v','flash_attn','batch_size','ubatch_size','parallel','cache_reuse','draft_max','draft_model','rope_scaling','rope_freq_base','rope_freq_scale',
-  'temperature','top_k','top_p','min_p','typical_p','repeat_penalty','presence_penalty','frequency_penalty','max_tokens','seed','stop','system_prompt','datetime','device_policy','placement','plan_strategy','tools','local_gpu'];
-const TXT=new Set(['draft_model','tools','local_gpu','cache_type_k','cache_type_v','flash_attn','rope_scaling','stop','system_prompt','datetime','device_policy','placement','plan_strategy']);
+  'temperature','top_k','top_p','min_p','typical_p','repeat_penalty','presence_penalty','frequency_penalty','max_tokens','seed','stop','system_prompt','datetime','device_policy','placement','plan_strategy','mmproj_device','tools','local_gpu'];
+const TXT=new Set(['draft_model','tools','local_gpu','cache_type_k','cache_type_v','flash_attn','rope_scaling','stop','system_prompt','datetime','device_policy','placement','plan_strategy','mmproj_device']);
 const KVT=['f16','q8_0','q5_1','q5_0','q4_1','q4_0','iq4_nl','bf16','f32'];
 ['ms_cache_type_k','ms_cache_type_v'].forEach(id=>$(id).innerHTML='<option value="">por defecto (f16)</option>'+KVT.map(t=>`<option>${t}</option>`).join(''));
 function editSettings(i){const m=M[i];msel=m.name;$('ms_title').textContent='Parámetros de '+m.name;const s=m.settings||{};

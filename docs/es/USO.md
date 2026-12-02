@@ -290,6 +290,7 @@ el modelo ya cargado en el acto (*recarga en caliente*): las peticiones en curso
 | Modelo borrador · tokens del borrador | Decodificación especulativa (`-md`, `--draft-max`): un modelo pequeño de la misma familia (mismo tokenizador) propone tokens y el grande los valida; corre en la CPU del orquestador (`-ngld 0`) y su memoria no se cuenta en el reparto | Un modelo de 0,5–1B de la misma familia; sin probar con modelos reales |
 | RoPE (escalado, base, factor) | Extender el contexto más allá del de entrenamiento | Solo si sabes lo que haces; el modelo ya trae los suyos |
 | Proyector multimodal | Visión/audio: automático, ninguno o uno concreto | Automático |
+| Proyector de visión (`mmproj_device`) | Dónde va: automático (GPU del orquestador con su memoria reservada, si hay sitio) o CPU | Automático |
 
 El reparto tiene en cuenta el tipo de caché: con `q8_0` cabe aproximadamente el doble de contexto.
 
@@ -329,9 +330,15 @@ fichero, el **proyector** (`mmproj-*.gguf`). DLLM lo gestiona solo:
 Por API se usa el formato de OpenAI: partes `{"type": "image_url", "image_url": {"url": "data:image/png;base64,…"}}`
 o `{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "wav"}}` en `content`.
 
-El proyector se ejecuta en el **orquestador, en CPU** (`--no-mmproj-offload`), no se reparte entre los nodos: cuenta
-en la RAM del orquestador (cientos de MB) y procesar una imagen tarda unos segundos. Para usar un modelo multimodal
-solo como texto, elige *Ninguno* en su proyector.
+Dónde va el proyector (ajuste *Proyector de visión*, `mmproj_device`): **automático** (por defecto) lo pone en la **GPU
+del orquestador** si tiene una con sitio: el planificador le **reserva** su memoria (proyector + buffers de cálculo,
+~1 GiB más que el fichero) antes de repartir las capas, así que las capas del modelo que ya no caben allí van a otras GPU
+(`--mmproj-device`). Si el orquestador no tiene GPU, o su GPU no entra en el reparto, o no tiene sitio, el proyector va a
+la **CPU del orquestador** (`--no-mmproj-offload`) y el plan dice por qué. La GPU de un nodo no se usa para esto:
+llama.cpp (b12856) no admite el proyector en un dispositivo remoto (RPC) — `rpc-server` falla con *graph with uid N not
+found*. *CPU* fuerza la CPU. Medido con Qwen3-VL-30B-A3B y una foto de 1280×960 (1 261 tokens de imagen): 18,3 s en la
+CPU, 1,9–8,2 s en la RTX 3060 del orquestador. Para usar un modelo multimodal solo como texto, elige *Ninguno* en su
+proyector.
 
 ## Línea de comandos
 
