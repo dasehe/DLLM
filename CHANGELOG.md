@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.3] - 2026-12-02
+
+### Corregido
+- Al cambiar el nombre de un nodo se perdía lo aprendido por la autocalibración (se guarda por nombre); ahora pasa al
+  nombre nuevo como los ajustes, plantillas y repartos.
+- El plan mostraba el nombre que trae el GGUF (`general.name`), que pone quien lo empaqueta y a veces engaña (un
+  Qwen3-30B-A3B Q4_K_M se mostraba como «Qwen3 30B Gptq Fp16»); ahora muestra el nombre del fichero.
+
+### Añadido
+- Documentación: captura real de un modelo repartido entre dos GPU de dos equipos en las mediciones de referencia.
+
 ## [0.34.2] - 2026-12-02
 
 Probado en Windows 11 (suite completa, orquestador, nodo, desinstalación y reinstalación).

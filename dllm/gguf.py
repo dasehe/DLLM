@@ -180,7 +180,10 @@ def read_model(path):
         n_head = max(n_head) or None
     return {
         "path": path,
-        "name": meta.get("general.name") or os.path.basename(path),
+        # el nombre del FICHERO (lo que el usuario eligió y su cuantización); general.name lo pone quien empaqueta el GGUF
+        # y a veces engaña (un Q4_K_M de Qwen3 dice «Qwen3 30B Gptq Fp16»)
+        "name": _SPLIT.sub(r"\1", os.path.basename(path)).removesuffix(".gguf") or os.path.basename(path),
+        "title": meta.get("general.name"),
         "size": size,
         "active_size": active,  # bytes recorridos por token (MoE: expertos activos; sin tablas de embeddings)
         "n_expert": g("expert_count") or 0,
