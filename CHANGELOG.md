@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.34.0] - 2026-12-02
+
+### Añadido
+- **Autocalibración de la estimación de velocidad**: el orquestador mide la velocidad real de generación de los modelos
+  cargados (`/metrics` de llama-server, con una sola petición en curso) y aprende un factor por nodo, dispositivo
+  (GPU/RAM) y tipo de modelo (denso/MoE) que corrige la estimación; el reparto automático y la redistribución
+  automática eligen así con velocidades reales. Además, un factor por modelo y dispositivo, que manda en cuanto ese
+  modelo se ha medido (cada modelo se desvía a su manera); las primeras medidas hacen la media real, así que converge
+  en una o dos peticiones. Se guarda en `~/.dllm/calibration.json`. Panel: interruptor (activado
+  por defecto), factores aprendidos y *Restablecer calibración*; cada modelo cargado muestra la generación medida junto
+  a la estimada. API `GET/POST /api/calibration`, campos `calibration` y `cluster_opts.auto_calibrate` en `/api/state`.
+
 ## [0.33.0] - 2026-12-02
 
 ### Añadido
