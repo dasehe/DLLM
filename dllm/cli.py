@@ -581,8 +581,21 @@ def build_parser():
     return p
 
 
+def utf8_output():
+    """Salida redirigida (SSH, tubería, fichero) con una codificación que no es UTF-8 (cp1252 en Windows): los «✓»
+    y «✗» harían caer el programa con UnicodeEncodeError. Se pasa a UTF-8; una consola real no se toca."""
+    for s in (sys.stdout, sys.stderr):
+        try:
+            if s is None or s.isatty() or (s.encoding or "").lower().replace("-", "") == "utf8":
+                continue
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main():
     from . import i18n
+    utf8_output()
     if "--lang" in sys.argv[1:-1]:  # opción global: dllm --lang es status
         i = sys.argv.index("--lang")
         os.environ["DLLM_LANG"] = sys.argv[i + 1]

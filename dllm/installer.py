@@ -566,7 +566,45 @@ def launchd_plist(cmd, env=None):
 
 
 def schtasks_create(cmd):
+    """Último recurso si PowerShell falla: tarea al iniciar sesión el usuario que instala (con los límites por defecto de
+    schtasks, que paran la tarea a las 72 h; por eso se usa `windows_task_ps`)."""
     return ["schtasks", "/Create", "/TN", "DLLM", "/SC", "ONLOGON", "/TR", subprocess.list2cmdline(cmd), "/F"]
+
+
+def windows_task_ps(cmd, at_startup=False, user=None):
+    """Tarea programada de Windows con PowerShell (Register-ScheduledTask). Sin límite de tiempo (schtasks pone 72 h y
+    Windows paraba el nodo a los 3 días), también con batería y reiniciándose si falla. `at_startup` (necesita
+    administrador): arranca con el equipo como `user`, haya o no alguien con la sesión iniciada y sin guardar
+    contraseña (S4U: solo recursos locales, que es lo que usa DLLM). Si no, al iniciar sesión el usuario que instala."""
+    q = lambda x: "'" + str(x).replace("'", "''") + "'"
+    trig = "New-ScheduledTaskTrigger -AtStartup" if at_startup else "New-ScheduledTaskTrigger -AtLogOn -User $u"
+    logon = "S4U" if at_startup else "Interactive"
+    # (concatenado, no f-string: es código de PowerShell, no un texto que se traduzca)
+    ps = ("$u = " + q(user or "") + "; if (-not $u) { $u = [Security.Principal.WindowsIdentity]::GetCurrent().Name }; "
+          "$a = New-ScheduledTaskAction -Execute " + q(cmd[0]) + " -Argument " + q(subprocess.list2cmdline(cmd[1:]))
+          + "; $t = " + trig + "; "
+          "$p = New-ScheduledTaskPrincipal -UserId $u -LogonType " + logon + " -RunLevel Limited; "
+          "$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries "
+          "-DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable; "
+          "Register-ScheduledTask -TaskName DLLM -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null")
+    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]
+
+
+def is_windows_admin():
+    """¿Proceso con permisos de administrador en Windows? (False en otros sistemas o si no se puede saber)."""
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def windows_user():
+    """DOMINIO\\usuario de quien instala (para la tarea que arranca con el equipo)."""
+    u, d = os.environ.get("USERNAME"), os.environ.get("USERDOMAIN")
+    if not d or d.upper() == "WORKGROUP":  # cuenta local (por SSH Windows da WORKGROUP): el nombre del equipo
+        d = os.environ.get("COMPUTERNAME")
+    return f"{d}\\{u}" if u and d else u
 
 
 def _run(cmd, dry):
@@ -612,11 +650,21 @@ def install_service(cmd, env=None, dry_run=False):
                 "note": "" if ok else f"launchctl falló: {out[:160]}"}
     if osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # si ya estaba en marcha, se para antes de relanzarla
-        ok, out = _run(schtasks_create(cmd), dry_run)
+        # con administrador: arranca con el equipo aunque nadie inicie sesión; si no se puede, al iniciar sesión
+        ok, out = _run(windows_task_ps(cmd, True, windows_user()), dry_run) if is_windows_admin() else (False, "")
+        startup = ok
+        if not ok:
+            ok, out = _run(windows_task_ps(cmd), dry_run)
+            if not ok:  # sin PowerShell utilizable: schtasks (con su límite de 72 h)
+                ok, out = _run(schtasks_create(cmd), dry_run)
+            if ok:
+                notes.append("arranca al iniciar sesión este usuario; para que arranque con el equipo aunque nadie "
+                             "inicie sesión, instala como administrador")
         if ok:
             _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)
-        return {"kind": "schtasks", "ok": ok, "path": "Tarea programada 'DLLM'", "manual": manual,
-                "note": "" if ok else f"schtasks falló: {out[:160]}"}
+        path = "Tarea programada 'DLLM'" + (" (al arrancar el equipo)" if startup else " (al iniciar sesión)")
+        return {"kind": "schtasks", "ok": ok, "path": path, "manual": manual,
+                "note": "; ".join(notes) if ok else f"schtasks falló: {out[:160]}"}
     return {"kind": "none", "ok": False, "path": None, "note": f"sistema no soportado: {osn}", "manual": manual}
 
 

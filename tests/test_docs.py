@@ -9,7 +9,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAIRS = {"ARCHITECTURE": "ARQUITECTURA", "DEVELOPMENT": "DESARROLLO", "INSTALLATION": "INSTALACION",
          "INTEGRATIONS": "INTEGRACIONES", "ROADMAP": "ROADMAP", "SECURITY": "SEGURIDAD",
-         "TROUBLESHOOTING": "SOLUCION-PROBLEMAS", "USAGE": "USO"}
+         "TROUBLESHOOTING": "SOLUCION-PROBLEMAS", "USAGE": "USO", "BENCHMARKS": "MEDICIONES"}
 
 
 def links(path):
