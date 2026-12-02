@@ -77,6 +77,22 @@ def live_rate(tok0, tok1, sec0, sec1, dt, busy, last, nd=2):
     return last if busy and last else 0.0
 
 
+MMPROJ_COMPUTE = 1 << 30  # buffers de cálculo del proyector (imágenes grandes: ~0,5-1 GiB según el modelo)
+
+
+MMPROJ_REMOTE = False  # llama.cpp (b12856) no admite el proyector en un dispositivo RPC: rpc-server cae con
+#                        «graph with uid N not found» (probado). Si una versión lo arregla, basta con activarlo.
+
+
+def mmproj_gpu_candidates(entries, need, remote=None):
+    """GPU donde puede ir el proyector de visión, por orden: la del equipo del orquestador (la imagen no cruza la red)
+    y, si llama.cpp lo admitiera (MMPROJ_REMOTE), las de los nodos con más memoria libre. Solo las que tienen sitio."""
+    remote = MMPROJ_REMOTE if remote is None else remote
+    gpus = [e for e in entries if e.get("gpu") and (e.get("local") or remote)
+            and e["cap_bytes"] - need > scheduler.OVERHEAD_NODE + (256 << 20)]
+    return sorted(gpus, key=lambda e: (not e.get("local"), scheduler.node_tier(e), -e["cap_bytes"]))
+
+
 class Busy(Exception):
     pass
 
@@ -1163,8 +1179,34 @@ class Cluster:
         if place == "auto":
             place = engine.driver_for(ms).default_placement()
         mx = 1 if place == "node" else None
-        p = scheduler.plan(m, ok_nodes, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx,
-                           strategy=self.plan_strategy(ms))
+        p = None
+        mm = self.mmproj_need(mpath, ms)
+        if mm and not MMPROJ_REMOTE and not self._local_gpu():
+            mm["why"] = ("el orquestador no tiene GPU y llama.cpp no admite el proyector en la GPU de un nodo (RPC)")
+        if mm and policy not in ("cpu_only",) and not mm.get("why"):
+            # proyector de visión en GPU: se le reserva su memoria en una GPU ANTES de repartir las capas (primero la del
+            # orquestador, si no la de un nodo); si en ninguna cabe con el modelo, va a la CPU como antes
+            for e in mmproj_gpu_candidates(ok_nodes, mm["bytes"]):
+                trial = [dict(n, cap_bytes=n["cap_bytes"] - mm["bytes"]) if n is e else n for n in ok_nodes]
+                q = scheduler.plan(m, trial, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx,
+                                   strategy=self.plan_strategy(ms))
+                if q["ok"] and (e.get("local") or any(a["node_id"] == e["id"] for a in q["assignments"])):
+                    p = q
+                    p["mmproj"] = {"device": "gpu", "entry": e["id"], "host": e.get("host") or e["id"],
+                                   "node": e["name"], "local": bool(e.get("local")), "bytes": mm["bytes"],
+                                   "file": mm["file"]}
+                    break
+        if p is None:
+            p = scheduler.plan(m, ok_nodes, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx,
+                               strategy=self.plan_strategy(ms))
+            if mm:
+                local_gpu = any(n.get("gpu") and n.get("local") for n in ok_nodes)
+                why = mm.get("why") or ("política solo CPU" if policy == "cpu_only" else
+                                        "la GPU del orquestador no tiene sitio para el proyector junto al modelo"
+                                        if local_gpu or MMPROJ_REMOTE else
+                                        "la GPU del orquestador no entra en este reparto y llama.cpp no admite el "
+                                        "proyector en la GPU de un nodo (RPC)")
+                p["mmproj"] = {"device": "cpu", "bytes": mm["bytes"], "file": mm["file"], "why": why}
         p["policy"] = policy
         if not p["ok"] and policy == "gpu_with_cpu_fallback":
             p = self._fallback_plan(m, ok_nodes, ctx, kt, vt, mx, skip, p)
@@ -1186,8 +1228,36 @@ class Cluster:
                     rr[host] = rr.get(host, 0) + a["bytes"] + scheduler.overhead(e)
             if p.get("host_ram"):
                 rr[HOST] = p["host_ram"]
+            if (p.get("mmproj") or {}).get("device") == "gpu":
+                h = p["mmproj"]["host"]
+                vr[h] = vr.get(h, 0) + p["mmproj"]["bytes"]
             p["reserve"] = {"vram": vr, "ram": rr}
         return m, p
+
+    def _local_gpu(self):
+        """¿Ve el llama-server de este equipo alguna GPU propia? (se pregunta una vez y se guarda)"""
+        try:
+            if self._local_devs is None:
+                self._local_devs = devices.probe_llama_server(self.cfg.llama_bin)
+            return any(not devices.is_cpu(d) for d in self._local_devs)
+        except Exception:
+            return False
+
+    def mmproj_need(self, mpath, ms):
+        """Proyector de visión del modelo y la VRAM que necesita (pesos + buffers de cálculo), o None si no tiene o si
+        el ajuste `mmproj_device` es «cpu». Devuelve {"bytes", "file"[, "why"]}."""
+        if (ms or {}).get("embeddings"):
+            return None
+        try:
+            mp = self.models.mmproj_for(self.models_name(mpath))
+        except Exception:
+            mp = None
+        if not mp or not os.path.isfile(mp):
+            return None
+        need = os.path.getsize(mp) + MMPROJ_COMPUTE
+        if (ms or {}).get("mmproj_device") == "cpu":
+            return None
+        return {"bytes": need, "file": os.path.basename(mp)}
 
     def _fallback_plan(self, m, ok_nodes, ctx, kt, vt, mx, skip, full):
         """gpu_with_cpu_fallback: lo que quepa en VRAM (-ngl N) y el resto en la RAM del orquestador; si ni una capa
@@ -1752,7 +1822,6 @@ class Cluster:
                 self.event(f"proyector multimodal no disponible ({e}): se carga solo texto")
         if mp:
             self.mmproj = os.path.basename(mp)
-            self.event(f"multimodal: proyector {self.mmproj}")
         info = self.models.list_one(self.model) if hasattr(self.models, "list_one") else {}
         mode = st.get("tools", "auto")
         self.tools = mode == "on" or (mode == "auto" and bool(info.get("chat_template")))
@@ -1774,7 +1843,8 @@ class Cluster:
             "tensor_split": None if self.direct else plan["tensor_split"], "ngl": plan.get("ngl", 999),
             "device_args": (["--device", self.direct["name"]] if self.direct
                             else self._device_args(plan) if self.tunnels else []),
-            "mmproj": mp, "extra": self.cfg.llama_arg or []})
+            "mmproj": mp, "mmproj_device": self._mmproj_device(plan) if mp else None,
+            "extra": self.cfg.llama_arg or []})
         self.event("lanzando: " + " ".join(cmd))
         self.logbuf.clear()
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
@@ -1838,6 +1908,37 @@ class Cluster:
             else:
                 self._phase("cargando pesos", pct)
 
+    def _mmproj_device(self, plan):
+        """Dispositivo de llama-server para el proyector de visión según el plan: la GPU del orquestador (nombre local,
+        p. ej. Vulkan0) o el dispositivo RPC del nodo elegido. None = CPU (y se dice por qué)."""
+        m = (plan or {}).get("mmproj") or {}
+        name, where = None, None
+        if m.get("device") == "gpu":
+            if self.direct:
+                name, where = self.direct["name"], "GPU del orquestador"
+            elif m.get("local"):
+                try:
+                    if self._local_devs is None:
+                        self._local_devs = devices.probe_llama_server(self.cfg.llama_bin)
+                    loc = [d for d in self._local_devs if not devices.is_cpu(d)]
+                except RuntimeError:
+                    loc = []
+                if loc:
+                    name, where = loc[0]["name"], f"GPU del orquestador ({loc[0]['desc']})"
+            if not name:  # GPU de un nodo: su dispositivo RPC (en el orden de las entradas del reparto)
+                idx = [i for i, a in enumerate(plan.get("assignments") or []) if a.get("entry") == m.get("entry")]
+                rem = getattr(self, "_rem", None) or []
+                if idx and idx[0] < len(rem):
+                    name, where = rem[idx[0]]["name"], f"GPU de {m.get('node')}"
+        if name:
+            self.event(f"multimodal: proyector {self.mmproj} en {where} ({name}); {m['bytes'] / hw.GiB:.1f} GiB "
+                       "reservados")
+        else:
+            why = m.get("why") or ("no se encontró el dispositivo de esa GPU" if m.get("device") == "gpu"
+                                   else "ajuste del modelo")
+            self.event(f"multimodal: proyector {self.mmproj} en la CPU del orquestador ({why})")
+        return name
+
     def _device_args(self, plan):
         """Fija los dispositivos de llama-server a los remotos (uno por nodo, en el orden de --rpc).
 
@@ -1864,6 +1965,7 @@ class Cluster:
                            f"tiene {d['free'] / hw.GiB:.1f} GiB libres")
         self.event("dispositivos: " + ", ".join(f"{a['name']} → {d['desc']} ({d['free'] / hw.GiB:.1f} GiB libres)"
                                                for d, a in zip(rem, plan["assignments"])))
+        self._rem = rem
         return ["--device", ",".join(d["name"] for d in rem)]
 
     def _wait_ready(self, gen):

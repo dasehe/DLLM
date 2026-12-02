@@ -281,7 +281,8 @@ un solo flujo TCP en Python; un enlace de 2,5 GbE puede quedar por debajo de `TI
   (fichero + 1 GiB), sha256 y cabecera GGUF antes de darla por buena.
 - **Parámetros por modelo:** `~/.dllm/models.json` en el orquestador. Se inyectan en cada petición `/v1/chat/completions`
   y `/v1/completions` sin pisar los del cliente. El token de Hugging Face está en `~/.dllm/secrets.json` (600).
-- **Multimodal:** proyector elegido o detectado en la carpeta del modelo → `llama-server --mmproj … --no-mmproj-offload`.
+- **Multimodal:** proyector elegido o detectado en la carpeta del modelo → `llama-server --mmproj …` con
+  `--mmproj-device <GPU del orquestador>` si el planificador le reservó sitio allí, si no `--no-mmproj-offload` (CPU).
 
 ## Telemetría y ajustes por nodo
 
@@ -347,7 +348,8 @@ login solo para tests y solo con el orquestador en loopback.
 - La carga envía los pesos por el túnel Python (cuello de botella ≈ red). `--cache` en el agente activa la caché de
   tensores de `rpc-server` si la build la soporta.
 - Las peticiones en curso fallan durante una recuperación.
-- El proyector multimodal se ejecuta en la CPU del orquestador, no se reparte. Algunos modelos de Ollama empaquetados
+- El proyector multimodal se ejecuta en el orquestador (en su GPU si hay sitio, si no en su CPU), no se reparte, y
+  llama.cpp no lo admite en la GPU de un nodo por RPC. Algunos modelos de Ollama empaquetados
   para su motor propio no los carga llama.cpp.
 - La integración con Hugging Face y Ollama está probada contra servidores simulados que reproducen sus APIs; no se ha
   probado aún contra los servicios reales.

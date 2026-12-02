@@ -292,6 +292,7 @@ anything; API: `POST /api/reload {"slot": N}`.
 | Draft model · draft tokens | Speculative decoding (`-md`, `--draft-max`): a small model of the same family (same tokenizer) proposes tokens and the large one validates them; it runs on the orchestrator's CPU (`-ngld 0`) and its memory is not counted in the split | A 0.5–1B model of the same family; untested with real models |
 | RoPE (scaling, base, factor) | Extend the context beyond the training one | Only if you know what you are doing; the model brings its own |
 | Multimodal projector | Vision/audio: automatic, none or a specific one | Automatic |
+| Vision projector (`mmproj_device`) | Where it runs: automatic (orchestrator GPU with its memory reserved, if there is room) or CPU | Automatic |
 | Direct local GPU (`local_gpu`) | `auto` / `on` / `off` (see [Direct local GPU](#direct-local-gpu)) | Automatic |
 | Tools (`tools`) | `--jinja` for function calling: `auto` (per template), `on`, `off` | Automatic |
 
@@ -332,9 +333,15 @@ Models with vision or audio (Gemma 3/4, Qwen2.5-VL, Qwen2.5/3-Omni, Pixtral, Vox
 Through the API the OpenAI format is used: parts `{"type": "image_url", "image_url": {"url": "data:image/png;base64,…"}}`
 or `{"type": "input_audio", "input_audio": {"data": "<base64>", "format": "wav"}}` in `content`.
 
-The projector runs on the **orchestrator, on CPU** (`--no-mmproj-offload`), it is not split among nodes: it counts in the
-orchestrator's RAM (hundreds of MB) and processing an image takes a few seconds. To use a multimodal model as text only,
-choose *None* as its projector.
+Where the projector runs (setting *Vision projector*, `mmproj_device`): **automatic** (default) puts it on the
+**orchestrator's GPU** when it has one with room: the planner **reserves** its memory (projector + compute buffers,
+~1 GiB more than the file) before splitting the layers, so the model's layers that do not fit there go to other GPUs
+(`--mmproj-device`). If the orchestrator has no GPU, or its GPU is not in the split, or it has no room, the projector
+runs on the **orchestrator's CPU** (`--no-mmproj-offload`) and the plan says why. A node's GPU is not used for it:
+llama.cpp (b12856) does not support the projector on a remote (RPC) device — `rpc-server` fails with *graph with uid N
+not found*. *CPU* forces the CPU. Measured with Qwen3-VL-30B-A3B and a 1280×960 photo (1 261 image tokens): 18.3 s on
+the CPU, 1.9–8.2 s on the RTX 3060 of the orchestrator. To use a multimodal model as text only, choose *None* as its
+projector.
 
 ## Command line
 

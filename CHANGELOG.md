@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.35.0] - 2026-12-02
+
+### Añadido
+- **Proyector de visión en GPU**: en automático (nuevo ajuste por modelo *Proyector de visión*, `mmproj_device`:
+  `auto`/`cpu`) va a la GPU del orquestador si tiene sitio; el planificador le **reserva** su memoria (proyector +
+  buffers) antes de repartir las capas y llama-server lo usa con `--mmproj-device`. Si el orquestador no tiene GPU, si
+  no entra en el reparto o si no hay sitio, sigue en la CPU y el plan dice por qué (campo `mmproj` del plan, línea 👁 en
+  el panel). Medido con Qwen3-VL-30B-A3B y una foto de 1280×960: de 18,3 s en CPU a 1,9–8,2 s en la RTX 3060.
+- La GPU de un nodo no se usa para el proyector: llama.cpp (b12856) no lo admite en un dispositivo RPC (`rpc-server`
+  cae con «graph with uid N not found»); queda preparado (`MMPROJ_REMOTE`) por si una versión lo arregla.
+
 ## [0.34.9] - 2026-12-02
 
 ### Corregido

@@ -92,8 +92,10 @@ class LlamaCppDriver(EngineDriver):
             # decodificación especulativa: el borrador corre en la CPU del orquestador (-ngld 0), no se reparte
             cmd += ["-md", spec["draft"], "-ngld", "0"]
         if spec.get("mmproj"):
-            # visión/audio: el proyector se ejecuta en el orquestador (CPU), no se reparte entre los nodos
-            cmd += ["--mmproj", spec["mmproj"], "--no-mmproj-offload"]
+            # visión/audio: el proyector va a la GPU que le reservó el planificador (la del orquestador o la de un nodo,
+            # --mmproj-device) o, si no hay sitio, a la CPU del orquestador
+            cmd += ["--mmproj", spec["mmproj"]]
+            cmd += ["--mmproj-device", spec["mmproj_device"]] if spec.get("mmproj_device") else ["--no-mmproj-offload"]
         cmd += list(spec.get("extra") or [])
         return cmd
 

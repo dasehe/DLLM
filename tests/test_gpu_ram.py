@@ -367,3 +367,38 @@ class BytesActivos(unittest.TestCase):
         p1, p2 = scheduler.plan(MODEL, nodes, ctx=4096), scheduler.plan(moe, nodes, ctx=4096)
         self.assertEqual([x["bytes"] for x in p1["assignments"]], [x["bytes"] for x in p2["assignments"]])  # memoria igual
         self.assertGreater(p2["est_tok_s"], p1["est_tok_s"] * 3)
+
+
+class ProyectorEnGpu(unittest.TestCase):
+    """El proyector de visión va a una GPU con su memoria reservada: la del orquestador y, si no tiene, la de un nodo."""
+
+    def test_orden_de_las_gpu(self):
+        from dllm import orchestrator
+        G = 1 << 30
+        e = lambda i, cap, local=False, gpu=True, tier=None: dict(id=i, name=i, gpu=gpu, cap_bytes=int(cap * G),
+                                                                  local=local, tier=tier)
+        ents = [e("remota-grande", 15, tier=1), e("orq", 11, local=True, tier=0), e("cpu", 30, gpu=False),
+                e("remota", 12, tier=1), e("llena", 1.5, tier=1)]
+        # llama.cpp no admite el proyector en un dispositivo RPC: solo la GPU del orquestador
+        self.assertEqual([x["id"] for x in orchestrator.mmproj_gpu_candidates(ents, int(2.2 * G))], ["orq"])
+        self.assertEqual(orchestrator.mmproj_gpu_candidates(ents[2:], int(2.2 * G)), [])  # orquestador sin GPU: CPU
+        # si llama.cpp lo admitiera: la del orquestador primero y después la del nodo con más memoria
+        got = [x["id"] for x in orchestrator.mmproj_gpu_candidates(ents, int(2.2 * G), remote=True)]
+        self.assertEqual(got, ["orq", "remota-grande", "remota"])
+
+    def test_orden_a_llama_server(self):
+        from dllm import engine
+        d = engine.driver_for({})
+        base = {"bin": "llama-server", "model_path": "m.gguf", "port": 1, "ctx": 2048, "mmproj": "mm.gguf"}
+        c = d.build_command(dict(base, mmproj_device="RPC1"))
+        self.assertEqual(c[c.index("--mmproj-device") + 1], "RPC1")
+        self.assertNotIn("--no-mmproj-offload", c)
+        c = d.build_command(dict(base))
+        self.assertIn("--no-mmproj-offload", c)       # sin GPU con sitio: CPU, como antes
+        self.assertNotIn("--mmproj-device", c)
+
+    def test_ajuste_del_modelo(self):
+        from dllm import models
+        self.assertEqual(models.validate_settings({"mmproj_device": "cpu"}), {"mmproj_device": "cpu"})
+        with self.assertRaises(models.ModelError):
+            models.validate_settings({"mmproj_device": "tpu"})
