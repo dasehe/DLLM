@@ -825,6 +825,8 @@ class Cluster:
         """Cada 2 s lee /metrics (y /slots) de TODOS los llama-server cargados: tokens/s en directo de cada modelo, la
         suma para el monitor y las medidas de la autocalibración. Antes solo se leía el modelo principal (hueco 0): un
         modelo en otro hueco no salía en «Tokens/s» ni se calibraba."""
+        if self.parent is not None:
+            return  # un solo bucle (el del orquestador principal) lee todos los huecos: dos a la vez se pisaban
         self.llama_total = collections.deque(maxlen=150)
         while not self.dead:
             time.sleep(2)
@@ -1240,7 +1242,7 @@ class Cluster:
                 raise Busy(f"máximo de {auth.MAX_SLOTS} modelos simultáneos")
             c = Cluster(self.cfg, self.reg, slot=free[0], parent=self, pinned=pinned)
             self.slots[free[0]] = c
-        for fn in (c.watchdog, c.metrics_loop):
+        for fn in (c.watchdog,):  # las métricas de todos los huecos las lee el bucle del principal
             threading.Thread(target=fn, daemon=True).start()
         return c
 
