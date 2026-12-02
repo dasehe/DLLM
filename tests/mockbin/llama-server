@@ -115,7 +115,8 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 echoes.append(False)
         info = {"rpc": rpc, "ts": opt("-ts"), "ctx": opt("-c"), "echo_ok": echoes, "mmproj": opt("--mmproj"),
-                "mmproj_offload": "--no-mmproj-offload" not in args, "received": body,
+                "mmproj_offload": "--no-mmproj-offload" not in args,
+                "mmproj_device": opt("--mmproj-device"), "received": body,
                 "device": opt("--device"), "argv": args}
         if self.path.endswith("/embeddings"):
             inp = body.get("input")

@@ -288,7 +288,8 @@ Node `bw`: NVIDIA GPU 300 GB/s by default; CPU measured with a single-thread `me
   and GGUF header before accepting it. The history of finished downloads can be cleared.
 - **Per-model parameters:** `~/.dllm/models.json` on the orchestrator. Injected into every `/v1/chat/completions` and
   `/v1/completions` request without overriding the client's. The Hugging Face token is in `~/.dllm/secrets.json` (600).
-- **Multimodal:** projector chosen or detected in the model's folder → `llama-server --mmproj … --no-mmproj-offload`.
+- **Multimodal:** projector chosen or detected in the model's folder → `llama-server --mmproj …` with
+  `--mmproj-device <orchestrator GPU>` when the planner reserved room for it there, else `--no-mmproj-offload` (CPU).
 
 ## Telemetry and per-node settings
 
@@ -376,7 +377,8 @@ the login only for tests and only with the orchestrator on loopback.
 - Loading sends the weights through the Python tunnel (bottleneck ≈ network). `--cache` on the agent enables
   `rpc-server`'s tensor cache if the build supports it.
 - Requests in progress fail during a recovery.
-- The multimodal projector runs on the orchestrator's CPU, it is not split. Some Ollama models packaged for its own
+- The multimodal projector runs on the orchestrator (its GPU if there is room, otherwise its CPU), it is not split, and
+  llama.cpp does not support it on a node's GPU over RPC. Some Ollama models packaged for its own
   engine cannot be loaded by llama.cpp.
 - The Hugging Face and Ollama integration is tested against simulated servers that reproduce their APIs.
 - Tested with real llama.cpp on a cluster of 2 Windows computers (AMD Vulkan + NVIDIA) and on a GPU node + CPU-only node
