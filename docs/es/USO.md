@@ -411,8 +411,10 @@ Si no hay modelo listo la API responde `503` con el estado actual.
 
 Para clientes que solo hablan Ollama (Ollama CLI, la conexión Ollama de Open WebUI, Enchanted, bibliotecas de
 `ollama`…), el orquestador también sirve la API de Ollama en su propio puerto, **11434** por defecto (`--ollama-port N`,
-`0` la desactiva; `ollama_port` en la sección del orquestador de `config.json`). Si un Ollama real ya usa ese puerto, DLLM
-lo avisa en Registros y sigue sin ella: elige otro puerto.
+`0` la desactiva; `ollama_port` en la sección del orquestador de `config.json`). Si otro programa ya usa ese puerto (lo
+normal: un Ollama de verdad instalado en el mismo equipo), DLLM abre su API de Ollama en el **siguiente puerto libre**
+(11435, 11436…, hasta 10 más), lo avisa en Registros y el panel (*Conectar → Ollama*) muestra el puerto real: apunta el
+cliente a ese, o estará hablando con el otro Ollama y solo verá sus modelos.
 
 | Ollama | Qué hace DLLM |
 |---|---|

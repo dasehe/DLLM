@@ -208,3 +208,47 @@ class OllamaE2E(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(os.name == "nt", "orquestador lanzado como en los demás tests de extremo a extremo (Linux/macOS)")
+class OllamaPuertoOcupado(unittest.TestCase):
+    """Caso real: un Ollama de verdad ya escucha en 11434. Antes la API de DLLM quedaba desactivada sin decirlo en el
+    panel, que seguía anunciando 11434, y los clientes hablaban con el otro programa."""
+
+    def test_usa_el_siguiente_puerto_y_lo_dice(self):
+        import socket
+        tmp = tempfile.mkdtemp()
+        busy = socket.socket()
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        olp, op = busy.getsockname()[1], free_port()
+        env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=os.path.join(tmp, "o"))
+        log = open(os.path.join(tmp, "o.log"), "w")
+        p = subprocess.Popen([sys.executable, "-m", "dllm", "up", "--secret", SECRET, "--models-dir", tmp,
+                              "--port", str(op), "--beacon-port", str(free_port()), "--ollama-port", str(olp)],
+                             cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            OllamaE2E.op = op
+            end, acc = time.time() + 30, None
+            while time.time() < end and acc is None:
+                try:
+                    acc = OllamaE2E.api("GET", "/api/access")[1]
+                except OSError:
+                    time.sleep(0.3)
+            self.assertIsNotNone(acc, "el orquestador no arrancó")
+            self.assertNotEqual(acc["ollama_port"], olp)
+            self.assertIn(str(olp), acc["ollama_note"])
+            self.assertIn(str(acc["ollama_port"]), acc["ollama_note"])
+            st, tags = OllamaE2E.api("GET", "/api/tags", port=acc["ollama_port"])  # la API de DLLM, no la otra
+            self.assertEqual(st, 200)
+            self.assertIn("models", tags)
+        finally:
+            busy.close()
+            for sig in (signal.SIGTERM, _proc.SIGKILL):
+                try:
+                    _proc.killpg(p.pid, sig)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                time.sleep(0.5)
+            log.close()
+            shutil.rmtree(tmp, ignore_errors=True)
