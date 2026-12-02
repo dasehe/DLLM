@@ -2985,7 +2985,8 @@ def make_handler(cfg, cl):
                 if path == "/api/access":
                     local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
                     out = {"local": local, "key_required": False, "login": True,
-                           "ollama_port": getattr(cfg, "ollama_port", 0),
+                           "ollama_port": getattr(cl, "ollama_port", getattr(cfg, "ollama_port", 0)),
+                           "ollama_note": getattr(cl, "ollama_note", None),
                            "exposed": cfg.host not in ("127.0.0.1", "localhost", "::1")}
                     out["tls"] = {k: cl.tls[k] for k in ("mode", "fingerprint")} if cl.tls else None
                     if local and out["exposed"]:
@@ -3293,14 +3294,29 @@ def run(cfg):
     oport = getattr(cfg, "ollama_port", 0)
     if oport:  # API compatible con Ollama en su propio puerto (mismas reglas: fuera de loopback, API key)
         from . import ollama_api
-        try:
-            osrv = tls.TLSHTTPServer((cfg.host, oport), ollama_api.make_handler(cfg, cl))
+        osrv, used, err = None, 0, None
+        # si el puerto lo tiene otro programa (lo normal: un Ollama de verdad en 11434), el siguiente libre; antes se
+        # quedaba desactivada sin que el panel lo dijera y los clientes hablaban con el otro programa sin saberlo
+        for port in [oport] + list(range(oport + 1, oport + 11)):
+            try:
+                osrv = tls.TLSHTTPServer((cfg.host, port), ollama_api.make_handler(cfg, cl))
+                used = port
+                break
+            except OSError as e:
+                err = err or e
+        cl.ollama_port, cl.ollama_note = used, None
+        if osrv:
             osrv.ssl_ctx = ssl_ctx
             threading.Thread(target=osrv.serve_forever, daemon=True).start()
-            log(f"API compatible con Ollama en {scheme}://{cfg.host}:{oport}")
-        except OSError as e:
-            cl.event(f"API compatible con Ollama desactivada: no se puede abrir el puerto {oport} ({e}); "
-                     "¿hay un Ollama real usándolo? Usa --ollama-port con otro puerto", level="warn")
+            log(f"API compatible con Ollama en {scheme}://{cfg.host}:{used}")
+            if used != oport:
+                cl.ollama_note = (f"el puerto {oport} lo usa otro programa (¿un Ollama instalado en este equipo?): la "
+                                  f"API compatible con Ollama de DLLM está en el {used}")
+                cl.event(cl.ollama_note, level="warn")
+        else:
+            cl.ollama_note = (f"API compatible con Ollama desactivada: no se puede abrir el puerto {oport} ni los "
+                              f"siguientes ({err}); usa --ollama-port con otro puerto")
+            cl.event(cl.ollama_note, level="warn")
     srv = tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl))
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True
