@@ -14,7 +14,7 @@ The **same package** works for every computer; the wizard asks which role each o
 
 | | Minimum | Recommended |
 |---|---|---|
-| System | Windows 10/11, macOS 12+, Linux (Ubuntu 22.04+, Debian 12+, Fedora…) | — |
+| System | Windows 10/11, Linux (Ubuntu 22.04+, Debian 12+, Fedora…). macOS is out of the project for now | — |
 | Python | 3.9 | 3.11+ |
 | Network | 1 Gbps between orchestrator and nodes (cable) | 2.5/10 Gbps, same subnet |
 | Memory | Sum of the nodes' free RAM/VRAM ≥ model size + ~10 % | 2 GiB margin per node |
@@ -27,7 +27,7 @@ anyway*, asks for confirmation) without touching the minimum for the rest.
 
 ### Install with a single command
 
-**Linux and macOS** (terminal):
+**Linux** (terminal):
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)
 ```
@@ -54,12 +54,10 @@ and unzip it. Contents:
 ```
 dllm.pyz               the whole program (a single file)
 Install-DLLM.bat       wizard for Windows (double-click)
-Install-DLLM.command   wizard for macOS (double-click)
-install.sh             wizard for Linux (and macOS from a terminal)
+install.sh             wizard for Linux
 Open-DLLM.bat          open the panel on Windows (same as the DLLM shortcut)
 Uninstall-DLLM.bat     uninstaller for Windows (double-click)
-Uninstall-DLLM.command uninstaller for macOS (double-click)
-uninstall.sh           uninstaller for Linux (and macOS from a terminal)
+uninstall.sh           uninstaller for Linux
 build-llamacpp.sh      build llama.cpp from source (CUDA on Linux, etc.)
 README-INSTALL.md      summary of these instructions (LEEME-INSTALAR.md in Spanish)
 SHA256SUMS             checksums
@@ -170,8 +168,6 @@ most memory (the integrated one is discarded if there is a dedicated one). The w
 | Windows / Linux | Intel (Arc, iGPU) | `vulkan` | `sycl` (experimental, needs oneAPI), `cpu` |
 | Windows / Linux | NVIDIA with an old driver | `vulkan` | `cpu` |
 | Windows / Linux | No GPU | `cpu` | |
-| macOS Apple Silicon | — | `metal` | Unified memory counts as VRAM |
-| macOS Intel | — | `cpu` | |
 
 All computers use the same version (`bNNNN`) even if each one has a different backend: a Linux node with CUDA and a
 Windows one with Vulkan work together.
@@ -204,7 +200,7 @@ python dllm.pyz setup --tui --yes --role both --models-dir ~/models --expose
 python dllm.pyz setup --tui --yes --role node --join DLLM1-xxxxxxxx
 ```
 
-Useful `setup` options: `--backend cpu|vulkan|cuda|rocm|metal`, `--bin-dir FOLDER`, `--name NAME`, node contribution
+Useful `setup` options: `--backend cpu|vulkan|cuda|rocm|sycl`, `--bin-dir FOLDER`, `--name NAME`, node contribution
 (`--share 33`, `--mem-gb N`, `--threads N`, `--limits-mode auto|manual`; if you give a limit without `--limits-mode`, it
 becomes manual), `--no-service`, ports (`--api-port`, `--agent-port`, `--rpc-port`, `--beacon-port`), `--dry-run`
 (simulates without writing anything). Full list: `python dllm.pyz setup --help`. Language: `DLLM_LANG=es` or
@@ -233,32 +229,38 @@ gives it too, when opened on the orchestrator.
 
 ## Firewall
 
-**Windows:** the wizard creates the rules itself (*Open only the required ports…* checkbox, enabled by default; disable
-it or use `--no-firewall` to do it manually). Windows asks for administrator permission **once**. The rules are called
-`DLLM-agente`, `DLLM-beacon` and `DLLM-API`, they are limited to the Python executable DLLM uses, to the given ports and
-to the orchestrator's IP (node) or the local subnet (orchestrator), and are deleted on uninstall. If permission is
-denied, the wizard shows the equivalent commands. **Linux and macOS:** nothing is touched (needs `sudo`); the exact
-commands are shown at the end.
+**It is automatic on Linux and Windows** (0.37.0): opening and closing ports needs no commands. The wizard does it
+(*Open only the required ports…* checkbox, enabled by default; `--no-firewall` to skip it), it is kept in sync every time
+DLLM starts and when a port changes from the panel, and the uninstaller removes it. `dllm firewall status|setup|sync|remove`
+does it by hand.
 
-In the *Both* role the local agent listens only on `127.0.0.1`, so it needs no rules. Default ports:
+- **Windows:** one rule, `DLLM`, **per program** (the Python executable DLLM uses), TCP and UDP, **without fixed
+  ports**, limited to the orchestrator's IP (pure node) or to the local subnet (orchestrator or *Both*). Windows asks
+  for administrator permission **once**, at install time. Changing a port later needs nothing else. The old per-port
+  rules (`DLLM-agente`, `DLLM-beacon`, `DLLM-API`, `DLLM-Ollama`) are removed when reinstalling.
+- **Linux** (`ufw` or `firewalld`): DLLM runs as a normal user and cannot touch the firewall, so the wizard installs,
+  with `sudo` **once**, a small root-owned helper, `/usr/local/libexec/dllm-firewall`, and a sudo rule
+  (`/etc/sudoers.d/dllm-firewall`) that lets the DLLM user run **only that script** without a password. The helper
+  accepts only numeric ports, `tcp`/`udp` and an IP/CIDR origin, it only touches the rules it opened (it remembers them
+  in `/var/lib/dllm-firewall`, owned by root), and it runs nothing the user can modify. DLLM calls it to open the ports
+  of the current configuration and close the old ones (e.g. moving the Ollama API from 11434 to 11435). With no active
+  firewall it does nothing (but stays ready in case you enable one). Without `sudo` (or if it is denied), the wizard
+  says so and `dllm firewall setup` does it later.
+
+In the *Both* role the local agent listens only on `127.0.0.1`, so it needs nothing. Default ports:
 
 | Computer | Port | Purpose | Open to |
 |---|---|---|---|
 | Node | TCP 8765 | Agent control API | Only the orchestrator's IP |
 | Node | TCP 50051 | Model data (authenticated RPC proxy) | Only the orchestrator's IP |
-| Orchestrator | UDP 50999 | Node discovery | The nodes' subnet |
-| Orchestrator | TCP 8080 | Panel and API | Only if you use `--expose`, and to whoever uses it |
-| Orchestrator | TCP 11434 | Ollama-compatible API | Only if you use `--expose` and Ollama clients from other computers (the wizard does not open it) |
+| Orchestrator | UDP 50999 | Node discovery | The local subnet |
+| Orchestrator | TCP 8080 | Panel and API | The local subnet, only if exposed (`--expose`) |
+| Orchestrator | TCP 11434 | Ollama-compatible API (port configurable from the panel) | The local subnet, only if exposed |
 
-Linux example (node, orchestrator at 192.168.1.10):
-```bash
-sudo ufw allow from 192.168.1.10 to any port 8765 proto tcp
-sudo ufw allow from 192.168.1.10 to any port 50051 proto tcp
-```
-On macOS, if the *allow incoming connections* prompt appears for Python, allow it. On Windows, with the DLLM rules
-created the Defender warning should not appear; if you accepted it with an earlier version, Windows created broad rules
-for `python.exe`/`pythonw.exe` (all ports): you can delete them in *Windows Defender Firewall → Advanced settings →
-Inbound rules* and keep only the `DLLM-*` ones.
+On Windows, if you accepted the Defender warning with a very old version, Windows created broad rules for
+`python.exe`/`pythonw.exe`: you can delete them in *Windows Defender Firewall → Advanced settings → Inbound rules* and
+keep only `DLLM`.
+
 
 ## Where it is installed
 
@@ -269,9 +271,9 @@ Inbound rules* and keep only the `DLLM-*` ones.
 | Downloaded llama.cpp | `<DLLM folder>/llama.cpp/llama-<tag>-<backend>/` |
 | Models (orchestrator) | `<DLLM folder>/models/` (or the models folder you already had) |
 | Automatic safety backups before restoring | `~/.dllm/backups/` (keeps 5) |
-| Firewall rules (Windows) | `DLLM-agente`, `DLLM-beacon`, `DLLM-API` |
+| Firewall (Windows) | Rule `DLLM` (per program, no fixed ports) |
+| Firewall helper (Linux) | `/usr/local/libexec/dllm-firewall`, `/etc/sudoers.d/dllm-firewall`, `/var/lib/dllm-firewall` |
 | Linux service | `~/.config/systemd/user/dllm.service` (`systemctl --user status dllm`) |
-| macOS service | `~/Library/LaunchAgents/com.dllm.plist` (log in `~/.dllm/dllm.log`) |
 | Windows service | Scheduled task `DLLM` (no time limit, also on battery, restarts if it fails): installed as administrator, **at computer startup** as that user, whether or not anyone logs on (no password stored); otherwise at that user's logon |
 
 On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo loginctl enable-linger $USER`.
@@ -307,8 +309,8 @@ Models do not travel in the backup: the panel (System) downloads them again. See
 
 The uninstaller is a **separate program** from the installer and works the same for a node, an orchestrator or both:
 
-- **From the package:** double-click `Uninstall-DLLM.bat` (Windows) or `Uninstall-DLLM.command` (macOS), or
-  `./uninstall.sh` (Linux). It opens a page in the browser (in a terminal without a desktop, it asks by text).
+- **From the package:** double-click `Uninstall-DLLM.bat` (Windows) or `./uninstall.sh` (Linux). It opens a page in the
+  browser (in a terminal without a desktop, it asks by text).
 - It shows what is installed and three levels: **only stop** (reversible), **remove DLLM and its configuration** (models
   are kept) or **remove everything** (also the models, only if DLLM created them). "See exactly what will be done" lists
   each step.

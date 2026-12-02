@@ -14,7 +14,7 @@ from . import auth
 
 
 def listen_socket_opts(sock):
-    """Opciones de un socket que escucha. En Linux/macOS, SO_REUSEADDR (relanzar sin esperar TIME_WAIT). En Windows
+    """Opciones de un socket que escucha. En Linux, SO_REUSEADDR (relanzar sin esperar TIME_WAIT). En Windows
     SO_REUSEADDR deja que OTRO proceso escuche en el mismo puerto (los dos «funcionan» y se reparten las conexiones):
     allí se usa SO_EXCLUSIVEADDRUSE, que además hace fallar el bind si el puerto ya está ocupado."""
     if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -25,7 +25,7 @@ def listen_socket_opts(sock):
 
 class FastHTTPServer(ThreadingHTTPServer):
     """ThreadingHTTPServer sin la resolución DNS inversa (socket.getfqdn) que hace HTTPServer al arrancar:
-    en macOS y en algunas redes tarda 30 s o más y retrasa el arranque del agente y del orquestador."""
+    en algunas redes tarda 30 s o más y retrasa el arranque del agente y del orquestador."""
     daemon_threads = True
     allow_reuse_address = os.name != "nt"  # en Windows, SO_EXCLUSIVEADDRUSE (ver listen_socket_opts)
 

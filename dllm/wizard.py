@@ -29,7 +29,7 @@ from . import (__version__, auth, backup, config, devices, discovery, hw, i18n, 
 from .util import FastHTTPServer
 
 ROLES = ("orchestrator", "node", "both")
-BACKENDS = ("auto", "cpu", "vulkan", "cuda", "rocm", "sycl", "metal")
+BACKENDS = ("auto", "cpu", "vulkan", "cuda", "rocm", "sycl")
 STEPS = ["Preparación", "Instalar llama.cpp", "Guardar configuración", "Copiar programa",
          "Arranque automático", "Comprobación"]
 NEED = {"orchestrator": ["llama-server"], "node": ["rpc-server"], "both": ["llama-server", "rpc-server"]}
@@ -53,6 +53,14 @@ def _num(v, what):
     except (TypeError, ValueError):
         raise ValueError(f"{what} debe ser un número")
 
+
+
+def _tty():
+    """¿Hay una terminal donde sudo pueda pedir la contraseña? (sin ella: sudo -n, y si no basta, se avisa)"""
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
 
 class Setup:
     def __init__(self, emit=None, dry_run=False):
@@ -358,10 +366,10 @@ class Setup:
                 if shortcuts:
                     self.emit(4, "ok", " · ".join(shortcuts), label="Acceso directo")
 
-            # cortafuegos (Windows: una confirmación de administrador; Linux/macOS: comandos a mano)
+            # cortafuegos automático (Windows: una confirmación de administrador; Linux: ayudante con sudo una vez)
             fw = {"ok": False, "auto": False}
             if n["firewall"] and installer.firewall_plan(cfg):
-                fw = installer.open_firewall(cfg, dry_run=self.dry)
+                fw = installer.open_firewall(cfg, dry_run=self.dry, interactive=_tty())
                 if fw["auto"]:
                     self.emit(4, "ok" if fw["ok"] else "warn",
                               fw["detail"] if fw["ok"] else f"{fw['detail']} · ábrelo a mano con los comandos de abajo",
@@ -452,15 +460,13 @@ def native_pick_dir(initial=None, title="Carpeta de modelos de DLLM"):
     cmds = []
     if os.name == "nt":
         cmds.append(["powershell", "-NoProfile", "-STA", "-Command", _WIN_PICK])
-    elif sys.platform == "darwin":
-        cmds.append(["osascript", "-e", f'POSIX path of (choose folder with prompt "{title}")'])
     elif has_display():
         if shutil.which("zenity"):
             cmds.append(["zenity", "--file-selection", "--directory", f"--title={title}", f"--filename={init}/"])
         if shutil.which("kdialog"):
             cmds.append(["kdialog", "--getexistingdirectory", init, "--title", title])
     if has_display():
-        cmds.append([sys.executable, "-c", _TK_PICK, init, title])  # Tk: viene con Python en Windows y macOS
+        cmds.append([sys.executable, "-c", _TK_PICK, init, title])  # Tk: viene con Python en Windows
     env = dict(os.environ, DLLM_PICK_INIT=init, DLLM_PICK_TITLE=title)  # rutas por entorno: sin problemas de comillas
     for c in cmds:
         try:
@@ -993,7 +999,7 @@ def _make_web_handler(st):
 
 
 def has_display():
-    return sys.platform in ("win32", "darwin") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return sys.platform == "win32" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
 def run_web(a, mode="install"):

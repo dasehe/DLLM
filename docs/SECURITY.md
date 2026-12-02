@@ -15,7 +15,7 @@ knowledge of the cluster secret.
 | `rpc-server` | Listens only on `127.0.0.1`; reachable only through the agent's proxy |
 | Node RPC proxy (50051) | **Mutual** HMAC-SHA256 challenge-response handshake before forwarding a single byte |
 | Agent API (8765) | Every request signed: HMAC(time, method, path, body sha256); 60 s window; the signature is checked **before** reading the body; 64 MiB limit |
-| Ollama-compatible API (11434) | Same rules as the panel/API: loopback by default; exposed only with the API key (`Bearer`); cross-origin browser `POST`s rejected |
+| Ollama-compatible API (11434) | Same rules as the panel/API: loopback by default; exposed only with the API key (`Bearer`), unless keyless inference is allowed (below); cross-origin browser `POST`s rejected. Its port can be changed live (*Connect*, advanced mode; `POST /api/system/ollama-port`, permission `system`) and the Windows installer opens it in the firewall (`DLLM-Ollama`) |
 | Origin of connections to the node | `allow_ip`: by default the wizard only allows the orchestrator's IP (+ loopback) |
 | Discovery (UDP 50999) | Signed beacons; unsigned ones are ignored and logged |
 | Panel users | Sign-in always required (also locally); roles/groups/users with per-route permissions; PBKDF2-HMAC-SHA256 passwords; `HttpOnly` + `SameSite=Strict` session cookie (12 h sliding); failed logins → configurable block of the IP and (from the network) the user name, default 5 in 300 s → 300 s; logins recorded in Logs. `admin`/`admin` if no password was set at install (warned at every login) |
@@ -48,6 +48,14 @@ knowledge of the cluster secret.
   evictions; the API key is still required from the network. Only files in the models folder are loaded
   (`resolve_model` rejects paths outside it) and `pinned` models are never evicted.
 - **`--allow-ip` on the orchestrator**: filters by source IP before authentication (loopback always allowed).
+- **Inference without an API key** (off by default; *Users → Access to the models without an API key*, permission
+  `users`, `POST /api/users/open-inference {"networks": [...], "any": bool}`): from the **trusted networks** listed
+  (e.g. `192.168.1.0/24`) or, with the checkbox, from **any network**, `/v1/*` and the Ollama API accept requests
+  without a key, for clients that cannot send one. **It is less secure**: anyone who reaches the orchestrator from there
+  can use the models and take up the GPUs, and the log cannot say who it was. The panel and administration still require
+  a user or key; `0.0.0.0/0` is rejected as a network (use the checkbox on purpose); browser requests from another
+  origin are rejected (403) so that a web page cannot use it through the browser of someone on the LAN; each change is
+  logged as a security event.
 - **Slots**: the slot number (0-7) is part of the handshake label; each `rpc-server` still listens only on 127.0.0.1 and
   is only reachable through the agent's authenticated proxy.
 - **Link probe**: the RPC port handshake accepts a second mode ("probe", different HMAC label) that only allows
@@ -87,9 +95,9 @@ knowledge of the cluster secret.
 2. **Encryption**: if the network is not trusted, join the computers with **WireGuard** and use the tunnel IPs: in the
    orchestrator's wizard, advanced option *Orchestrator address for the nodes* (`--advertise-host 10.8.0.1`, or
    `dllm join-code --advertise-host 10.8.0.1`), and reinstall the nodes with that code.
-3. **Firewall** on the nodes: 8765 and 50051 only from the orchestrator's IP. On Windows the wizard creates those rules
-   (per program, port and remote IP); on Linux/macOS it shows the commands (see
-   [INSTALLATION](INSTALLATION.md#firewall)). In the *Both* role the agent listens only on `127.0.0.1`.
+3. **Firewall** on the nodes: 8765 and 50051 only from the orchestrator's IP. The firewall is automatic (0.37.0): on Windows per-program
+   rules limited to the remote IP; on Linux a root helper allowed by a sudo rule for that script only, which syncs
+   DLLM's ports in ufw/firewalld (see [INSTALLATION](INSTALLATION.md#firewall)). In the *Both* role the agent listens only on `127.0.0.1`.
 4. Enable **HTTPS** (`dllm tls enable`, or `--cert/--key` with a certificate from your CA) if the panel or the API are
    used from other computers. Do not expose port 8080 outside the LAN; if you need to, put it behind a reverse proxy
    with TLS and authentication.

@@ -367,6 +367,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section><h2>Cómo configurarlo</h2>
     <div class="tabs" id="c_tabs"></div><div id="c_snip"></div>
+    <div class="adv tool" style="margin-top:12px"><label class="mut">Puerto de la API compatible con Ollama <input id="olp_in" type="number" min="0" max="65535" style="width:100px"></label><button class="sec sm" onclick="olpSave()">Cambiar</button><span class="mut" style="font-size:12px">0 = desactivada. Se aplica al momento (sin reiniciar) y se guarda; los clientes tendrán que usar el puerto nuevo.</span><span id="olp_msg"></span></div>
   </section>
 </div>
 
@@ -389,6 +390,13 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   <section><h2>API keys</h2>
     <table><thead><tr><th>Usuario</th><th>Nombre</th><th>Inicio</th><th>Último uso</th><th>Límite</th><th></th></tr></thead><tbody id="u_keys"></tbody></table>
     <div class="mut" style="font-size:12px;margin-top:6px">Límite: peticiones por minuto que acepta cada clave (panel, <code>/v1</code> y API Ollama); al superarlo responde 429 con <code>Retry-After</code>. 0 = sin límite.</div>
+  </section>
+  <section><h2>Acceso a los modelos sin API key</h2>
+    <div class="mut" style="font-size:12px;margin-bottom:8px">Para clientes que no admiten clave (algunos que hablan Ollama). Solo afecta al chat y a los modelos (<code>/v1</code> y API de Ollama); el panel y la administración siguen pidiendo usuario o clave. Desde este mismo equipo nunca hace falta clave.</div>
+    <label class="mut" style="display:block">Redes de confianza (sin API key) <input id="oi_nets" placeholder="p. ej. 192.168.1.0/24, 10.0.0.5" style="width:340px"></label>
+    <label class="switch" style="margin:8px 0"><input type="checkbox" id="oi_any" onchange="oiAny(this)"> Permitir acceso sin API key desde <b>cualquier</b> red</label>
+    <div class="slowbox" id="oi_warn" style="font-size:12px">⚠️ Menos seguro: cualquiera que llegue al orquestador desde esas redes puede usar tus modelos y ocupar las GPU sin identificarse, y no quedará registrado quién fue. Úsalo solo en una red de confianza.</div>
+    <div class="tool" style="margin-top:8px"><button class="sec" onclick="oiSave()">Guardar</button><span id="oi_st" class="mut"></span></div>
   </section>
   <section><h2>Bloqueo de inicio de sesión</h2>
     <div class="tool"><label class="mut">Intentos fallidos <input id="sec_mf" type="number" min="1" max="100" style="width:70px"></label>
@@ -1019,12 +1027,16 @@ async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=bas
   $('c_key').textContent=k?k.slice(0,4)+'…'+k.slice(-3):'(sin clave en este navegador)';$('c_keyraw').textContent=k;$('c_keyraw').dataset.v=k;
   $('c_keynote').textContent=k?'La misma que usas para entrar en este panel.':'Si el orquestador escucha solo en loopback no hace falta; si no, usa la API key (botón arriba).';
   try{const r=await api('GET','/v1/models');CON=r.data||[]}catch(e){CON=[]}
-  try{const ac=await api('GET','/api/access');OLP=ac.ollama_port||0;OLN=ac.ollama_note||''}catch(e){OLP=0;OLN=''}
+  try{const ac=await api('GET','/api/access');OLP=ac.ollama_port||0;OLN=ac.ollama_note||'';if(document.activeElement!==$('olp_in'))$('olp_in').value=OLP;
+    if(ac.keyless&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')$('c_keynote').textContent=L('Desde tu red no hace falta API key (el administrador lo permitió); los clientes pueden dejarla vacía.')}catch(e){OLP=0;OLN=''}
   $('c_models').innerHTML=CON.length?CON.map(m=>{const d=m.dllm||{},c=d.capabilities||[];
     const caps=[c.includes('tools')?'<span class="pill g">🛠 herramientas</span>':'<span class="pill">sin herramientas</span>',c.includes('vision')?'<span class="pill g">👁 visión</span>':'',c.includes('embeddings')?'<span class="pill g">📐 embeddings</span>':c.includes('chat')?'<span class="pill g">💬 chat</span>':''].join(' ');
     return `<tr><td><code>${esc(m.id)}</code> <button class="sec sm" onclick="cp0('${esc(m.id)}')">Copiar</button></td><td>${esc(d.state||'')}</td><td>${caps}</td><td>${d.slot!=null&&!c.includes('embeddings')?`<button class="sec sm" onclick="testTools(${d.slot},this)">🛠 Probar</button>`:''}</td></tr>`}).join(''):'<tr><td colspan="4" class="mut">Ningún modelo cargado todavía: cárgalo en la pestaña Modelos.</td></tr>';
   conSnip()}
 function cp0(t){copyText(t)}
+async function olpSave(){const v=Number($('olp_in').value);if(!Number.isInteger(v))return;
+  if(!confirm(v?L('¿Mover la API compatible con Ollama al puerto')+' '+v+'? '+L('Los clientes conectados al puerto actual dejarán de llegar.'):L('¿Desactivar la API compatible con Ollama?')))return;
+  try{const r=await api('POST','/api/system/ollama-port',{port:v});$('olp_msg').innerHTML=' <span class="ok">✓ '+(r.ollama_port?L('Ahora en el puerto')+' '+r.ollama_port:L('Desactivada'))+'</span>'+(r.note?' <span class="mut">'+esc(L(r.note))+'</span>':'');conLoad()}catch(e){$("olp_msg").innerHTML=' <span class="err">'+esc(e.message)+'</span>'}}
 async function conTest(){$('c_test').className='mut';$('c_test').textContent='probando…';
   try{const t0=performance.now();const r=await api('GET','/v1/models');$('c_test').className='ok';$('c_test').textContent=`✅ responde (${Math.round(performance.now()-t0)} ms) · ${(r.data||[]).length} modelo(s)`}catch(e){$('c_test').className='err';$('c_test').textContent='✗ '+e.message}}
 function slotPopFill(){const sl=((S&&S.slots)||[]).filter(x=>x.model||x.state!=='IDLE');
@@ -1266,8 +1278,15 @@ async function uLoad(){try{U=await api('GET','/api/users')}catch(e){$('u_msg').i
   $('u_roles').innerHTML=Object.entries(U.roles).map(([r,ps])=>`<tr><td><b class="notr">${esc(r)}</b></td><td>${U.perms.map(p=>`<label class="notr" style="display:inline;margin-right:8px" title="${esc(U.perm_info[p])}"><input type="checkbox" style="width:auto" ${ps.includes(p)?'checked':''} ${r==='administrator'?'disabled':''} onchange="rToggle('${esc(r)}','${p}',this.checked)"> ${p}</label>`).join('')}</td><td>${r==='administrator'?'':`<button class="sec sm" onclick="rDel('${esc(r)}')">🗑️</button>`}</td></tr>`).join('');
   $('u_perminfo').innerHTML=U.perms.map(p=>`<b class="notr">${p}</b>: ${esc(U.perm_info[p])}`).join(' · ');
   $('u_keys').innerHTML=Object.entries(U.keys).map(([id,k])=>`<tr><td class="notr">${esc(k.user)}</td><td>${esc(k.name)}</td><td><code class="notr">${esc(k.prefix)}…</code></td><td class="mut">${when(k.last_used)}</td><td>${k.rpm?k.rpm+'/min':'—'}</td><td><button class="sec sm" onclick="kLim('${id}',${k.rpm||0})">Límite</button> <button class="sec sm" onclick="kDel('${id}')">Revocar</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Ninguna.</td></tr>';
+  oiFill();
   const sc=U.security||{};$('sec_mf').value=sc.max_fails;$('sec_w').value=sc.window;$('sec_l').value=sc.lockout;$('sec_u').checked=!!sc.user_lockout}
 function kLim(id,cur){const v=prompt('Peticiones por minuto para esta clave (0 = sin límite)',cur);if(v!==null)uPost('/api/keys/limit',{id,rpm:Number(v)},'Límite guardado.')}
+function oiFill(){const o=(U&&U.open_inference)||{};if(document.activeElement!==$('oi_nets'))$('oi_nets').value=(o.networks||[]).join(', ');$('oi_any').checked=!!o.any;
+  $('oi_st').innerHTML=o.any?' <span class="err">'+L('Activo: sin clave desde cualquier red')+'</span>':(o.networks||[]).length?' <span class="pill w">'+L('Activo para')+' <span class="notr">'+esc(o.networks.join(', '))+'</span></span>':' '+L('Desactivado: hace falta API key desde la red')}
+function oiAny(el){if(el.checked&&!confirm(L('¿Permitir el uso de los modelos SIN API key desde cualquier red? Cualquiera que llegue al orquestador podrá usarlos y ocupar las GPU sin identificarse. Es menos seguro.')))el.checked=false}
+function oiSave(){const nets=$('oi_nets').value.split(/[\s,;]+/).filter(Boolean);
+  if(nets.length&&!$('oi_any').checked&&!confirm(L('¿Permitir el uso de los modelos sin API key desde estas redes? Cualquiera en ellas podrá usarlos sin identificarse.')))return;
+  uPost('/api/users/open-inference',{networks:nets,any:$('oi_any').checked},'Guardado.')}
 function secSave(){uPost('/api/users/security',{security:{max_fails:Number($('sec_mf').value),window:Number($('sec_w').value),lockout:Number($('sec_l').value),user_lockout:$('sec_u').checked}},'Guardado.')}
 async function uPost(path,body,okmsg){try{U=await api('POST',path,body);$('u_msg').innerHTML=okmsg?'<span class="ok">'+esc(okmsg)+'</span>':'';uLoad();return true}catch(e){$('u_msg').innerHTML='<span class="err">'+esc(e.message)+'</span>';uLoad();return false}}
 async function uCreate(){if(await uPost('/api/users/create',{name:$('u_name').value.trim(),password:$('u_pw').value,groups:[$('u_grp').value]},'Usuario creado.')){$('u_name').value='';$('u_pw').value=''}}

@@ -15,7 +15,7 @@ English by default; switch to Spanish (Spain) with the selector at the top of th
 
 ## With a single command (without downloading the package)
 
-- Linux/macOS: `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)`
+- Linux: `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)`
 - Windows (PowerShell): `irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 | iex`
 
 ## In 3 steps
@@ -23,7 +23,6 @@ English by default; switch to Spanish (Spain) with the selector at the top of th
 | System | How to open the wizard |
 |---|---|
 | Windows | Double-click **Install-DLLM.bat** |
-| macOS | Double-click **Install-DLLM.command** (if it is blocked: right-click → Open) |
 | Linux | `./install.sh` (in a terminal without a desktop it opens the text wizard; force with `--tui` or `--gui`) |
 
 1. **On the main computer** → choose *Orchestrator* (or *Both* if you also want it to lend its CPU/GPU) and set the
@@ -49,14 +48,16 @@ dllm uninstall [--purge] # uninstall (with --purge also deletes configuration an
 - **Already installed?** The wizard shows the installed version and offers *Update keeping the configuration*
   (recommended), *Reconfigure*, *Reinstall from scratch* (advanced, saves a backup first) or *Uninstall*.
 - **DLLM folder** (default `~/DLLM`): llama.cpp and the models go there. Configuration and secret stay in `~/.dllm`.
-- **Firewall:** on Windows the wizard opens only the required ports, limited to your network (asks for administrator
-  permission once). On Linux/macOS it shows the exact commands.
+- **Firewall (automatic):** on Windows the wizard creates rules for DLLM's Python limited to your network (asks for
+  administrator permission once); port changes need nothing else. On Linux, with `ufw` or `firewalld` active, it
+  installs a small root helper (asks for `sudo` once) that opens DLLM's ports and closes the old ones when a port
+  changes; with no active firewall there is nothing to do. Later: `dllm firewall status|setup|sync|remove`.
 - **Node without a join code:** leave it empty in the wizard and claim it from the orchestrator's panel (Nodes →
   Computers waiting to join); confirm the verification code on the node. If it does not appear, give the orchestrator's
   IP in the node's wizard, or use Nodes → Add by IP / Search the network on the orchestrator. Without the wizard open,
   accept it on the node with `python3 ~/.dllm/dllm.pyz pair` (or the *Open-DLLM* shortcut).
 - **Opening the panel:** *DLLM* shortcut (or `Open-DLLM.bat`); the console hides and reappears if you close the browser.
-- **Uninstalling:** `Uninstall-DLLM.bat` (Windows), `Uninstall-DLLM.command` (macOS) or `./uninstall.sh` (Linux): a
+- **Uninstalling:** `Uninstall-DLLM.bat` (Windows) or `./uninstall.sh` (Linux): a
   separate program from the installer (on an orchestrator it offers to save a backup of the configuration first).
 - **Recovering an orchestrator:** install it and in the first step choose *Restore from a backup* (`.dllmbak` file).
 - All computers use the **same llama.cpp version**: the orchestrator sets it in the join code.

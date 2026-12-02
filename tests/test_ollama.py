@@ -194,6 +194,24 @@ class OllamaE2E(unittest.TestCase):
         self.assertEqual(r["embedding"], [0.1, 0.2, 0.3])
         self.assertEqual(self.ol("POST", "/api/embed", {"model": "emb.gguf"})[0], 400)
 
+    def test_zz_cambiar_puerto_en_caliente(self):
+        old, new = self.olp, free_port()
+        st, r = self.api("POST", "/api/system/ollama-port", {"port": 80})
+        self.assertEqual(st, 400)                                          # < 1024 no
+        self.assertEqual(self.api("POST", "/api/system/ollama-port", {"port": self.op})[0], 400)  # el del panel no
+        st, r = self.api("POST", "/api/system/ollama-port", {"port": new})
+        self.assertEqual((st, r["ollama_port"]), (200, new), r)
+        self.assertEqual(self.api("GET", "/api/tags", port=new)[0], 200)   # responde en el nuevo, sin reiniciar
+        with self.assertRaises(OSError):
+            self.api("GET", "/api/tags", port=old)                         # y ya no en el viejo
+        self.assertEqual(self.api("GET", "/api/access")[1]["ollama_port"], new)
+        st, r = self.api("POST", "/api/system/ollama-port", {"port": 0})
+        self.assertEqual(r["ollama_port"], 0)                              # desactivada
+        with self.assertRaises(OSError):
+            self.api("GET", "/api/tags", port=new)
+        self.assertEqual(self.api("POST", "/api/system/ollama-port", {"port": old})[1]["ollama_port"], old)
+        self.assertEqual(self.api("GET", "/api/tags", port=old)[0], 200)
+
     def test_seguridad_y_no_admitidas(self):
         st, r = self.ol("POST", "/api/chat", {"model": "tools.gguf", "messages": []},
                         headers={"Origin": "http://web-ajena.example", "X-DLLM-Lang": "en"})
@@ -210,7 +228,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipIf(os.name == "nt", "orquestador lanzado como en los demás tests de extremo a extremo (Linux/macOS)")
+@unittest.skipIf(os.name == "nt", "orquestador lanzado como en los demás tests de extremo a extremo (Linux)")
 class OllamaPuertoOcupado(unittest.TestCase):
     """Caso real: un Ollama de verdad ya escucha en 11434. Antes la API de DLLM quedaba desactivada sin decirlo en el
     panel, que seguía anunciando 11434, y los clientes hablaban con el otro programa."""

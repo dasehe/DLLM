@@ -39,8 +39,8 @@ engine comes in as a new driver:
 ## Other pending work
 - Routing does not retry if a slot dies mid-request.
 - Calibrate `TIER1_MBPS` with real measurements (the probe uses a single TCP stream in Python).
-- Run the test suite on Windows and macOS (only Linux is tested in each version).
-- Test in real environments: Windows (shortcut, hidden console, firewall with UAC), CUDA on Linux, macOS, broadcast
-  discovery between computers.
+- Test in real environments: CUDA on Linux, broadcast discovery between computers, a Linux firewall (ufw/firewalld)
+  enabled on a real node.
+- macOS is out of the project for now (supported systems: Linux and Windows).
 - Decide whether the panel may open without a key from the LAN too (today it contradicts the security rule).
 - Publish the first release.

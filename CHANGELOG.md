@@ -4,6 +4,47 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.0] - 2026-12-03
+
+Sistemas soportados: **Linux y Windows**. macOS queda fuera del proyecto por ahora.
+
+### Añadido
+- **Cortafuegos automático en Linux y Windows**: abrir y cerrar los puertos de DLLM ya no requiere comandos.
+  - Linux (ufw o firewalld): el asistente instala con `sudo` una vez un ayudante propiedad de root
+    (`/usr/local/libexec/dllm-firewall`) y una regla de sudo que solo permite ejecutar ese script. Solo acepta puertos
+    numéricos, tcp/udp y un origen IP/CIDR, solo toca las reglas que abrió (las recuerda en `/var/lib/dllm-firewall`) y no
+    ejecuta nada que el usuario pueda modificar. Sin cortafuegos activo no hace nada.
+  - Windows: una regla `DLLM` por programa (el Python de DLLM), TCP y UDP, sin fijar puertos y limitada al orquestador
+    (nodo) o a la red local; sustituye a las reglas por puerto (`DLLM-agente`, `DLLM-beacon`, `DLLM-API`, `DLLM-Ollama`).
+  - Se sincroniza al arrancar DLLM y al cambiar un puerto desde el panel (abre el nuevo, cierra el viejo) y se quita al
+    desinstalar. Nueva orden `dllm firewall status|setup|sync|remove`.
+- Incluye lo de 0.36.0 (inferencia sin API key desde redes de confianza, puerto de Ollama configurable en caliente).
+
+### Eliminado
+- **macOS**: lanzadores `Install-DLLM.command` y `Uninstall-DLLM.command`, servicio LaunchAgent, paquetes de llama.cpp
+  para macOS y backend Metal, telemetría con `ioreg`, memoria con `vm_stat`, selector de carpetas con `osascript` y
+  macOS en la CI. En macOS, `dllm` sale con un mensaje claro; `scripts/install.sh` solo admite Linux.
+
+### Cambiado
+- Documentación (inglés y español) para Linux y Windows únicamente, con el cortafuegos automático; el estado del
+  README refleja las pruebas reales (clúster Linux + Windows, dos GPU, visión, herramientas, autocalibración).
+
+## [0.36.0] - 2026-12-02
+
+### Añadido
+- **Inferencia sin API key** (desactivada por defecto) para clientes que no pueden enviar clave: *Usuarios → Acceso a
+  los modelos sin API key* con **redes de confianza** (p. ej. `192.168.1.0/24`) y una casilla **«desde cualquier red»**
+  con advertencia de que es menos seguro. Solo `/v1/*` y la API de Ollama; el panel y la administración siguen pidiendo
+  usuario o clave; peticiones de navegador de otro origen rechazadas; cada cambio queda como evento de seguridad. API
+  `POST /api/users/open-inference`; *Conectar* avisa cuando desde tu red no hace falta clave (`keyless` en
+  `/api/access`).
+- **Puerto de la API compatible con Ollama configurable desde el panel** (*Conectar*, modo avanzado): se cambia en
+  caliente sin reiniciar y se guarda en `config.json` (`0` = desactivada). API `POST /api/system/ollama-port`.
+
+### Corregido
+- Windows: el instalador no abría en el cortafuegos el puerto de la API compatible con Ollama de un orquestador
+  expuesto, así que no llegaba desde la red. Nueva regla `DLLM-Ollama` (se quita al desinstalar).
+
 ## [0.35.0] - 2026-12-02
 
 ### Añadido

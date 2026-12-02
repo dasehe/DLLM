@@ -7,7 +7,7 @@
 Tras instalar, el programa está en `~/.dllm/dllm.pyz`. Para escribir solo `dllm`, crea un alias:
 
 ```bash
-# Linux / macOS (añádelo a ~/.bashrc o ~/.zshrc)
+# Linux (añádelo a ~/.bashrc)
 alias dllm='python3 ~/.dllm/dllm.pyz'
 ```
 ```powershell
@@ -128,18 +128,18 @@ bloques en el mismo orden y a la misma altura** en todos los nodos, para compara
 resumen por nodo (estado, GPU, VRAM, CPU, RAM, modelos) que se despliega con la tarjeta completa; la vista y las filas
 abiertas se recuerdan.
 
-| Dato | NVIDIA (Windows/Linux) | AMD en Linux | AMD/Intel en Windows | Apple | Sin GPU |
-|---|---|---|---|---|---|
-| Uso de GPU | ✓ | ✓ | ✓ | ✓ | — |
-| VRAM usada / total | ✓ | ✓ | ✓ | memoria en uso | — |
-| Consumo y límite (W) | ✓ | ✓ | — | — | — |
-| Temperatura | ✓ | ✓ | — | — | — |
-| Ventilador | ✓ (%) | ✓ (rpm) | — | — | — |
-| Reloj | ✓ | — | — | — | — |
-| CPU, RAM, tráfico RPC | ✓ | ✓ | ✓ | ✓ (CPU aprox.) | ✓ |
+| Dato | NVIDIA (Windows/Linux) | AMD en Linux | AMD/Intel en Windows | Sin GPU |
+|---|---|---|---|---|
+| Uso de GPU | ✓ | ✓ | ✓ | — |
+| VRAM usada / total | ✓ | ✓ | ✓ | — |
+| Consumo y límite (W) | ✓ | ✓ | — | — |
+| Temperatura | ✓ | ✓ | — | — |
+| Ventilador | ✓ (%) | ✓ (rpm) | — | — |
+| Reloj | ✓ | — | — | — |
+| CPU, RAM, tráfico RPC | ✓ | ✓ | ✓ | ✓ |
 
-Fuentes: `nvidia-smi`, el `sysfs` del driver amdgpu, los contadores del Administrador de tareas de Windows (WDDM) e
-`ioreg`. Windows no ofrece temperatura ni consumo de GPUs AMD/Intel sin el software propietario del fabricante, por
+Fuentes: `nvidia-smi`, el `sysfs` del driver amdgpu, los contadores del Administrador de tareas de Windows (WDDM). Windows no
+ofrece temperatura ni consumo de GPUs AMD/Intel sin el software propietario del fabricante, por
 eso aparecen como «—». El **tráfico RPC** mide los datos que pasan por el nodo: si sube mientras generas, ese nodo está
 trabajando. Las gráficas guardan los últimos ~5 minutos.
 
@@ -354,6 +354,7 @@ proyector.
 | `dllm unload` | Descarga el modelo y libera los nodos |
 | `dllm join-code` | Muestra el código de unión (orquestador). En el panel: Nodos → 🔑 Código de unión (solo en el propio equipo). Paquete instalado: `python3 ~/.dllm/dllm.pyz join-code` (Windows: `py %USERPROFILE%\.dllm\dllm.pyz join-code`) |
 | `dllm doctor` | Diagnóstico del equipo local |
+| `dllm firewall status\|setup\|sync\|remove` | Cortafuegos automático: ver qué está abierto, instalar el ayudante de Linux (sudo una vez), sincronizarlo con la configuración o quitar las reglas de DLLM |
 | `dllm backup export\|import\|inspect [FICHERO]` | Copia de seguridad completa (cifrada por defecto) y restauración |
 | `dllm template list\|apply\|delete [NOMBRE]` | Plantillas de despliegue guardadas en el panel (Modelos → Plantillas) |
 | `dllm tls status\|enable\|disable [--cert C --key K]` | HTTPS del panel y la API (ver [HTTPS](#https-opcional)) |
@@ -422,7 +423,9 @@ Para clientes que solo hablan Ollama (Ollama CLI, la conexión Ollama de Open We
 normal: un Ollama de verdad instalado en el mismo equipo), DLLM abre su API de Ollama en el **siguiente puerto libre**
 (11435, 11436…, hasta 10 más), lo avisa en Registros y el panel (*Conectar → Ollama*) muestra el puerto real: apunta el
 cliente a ese, o estará hablando con el otro Ollama y solo verá sus modelos. `keep_alive` se acepta y se ignora: DLLM
-decide qué modelos siguen en memoria.
+decide qué modelos siguen en memoria. En modo avanzado, *Conectar* permite **cambiar su puerto** en caliente (sin
+reiniciar; se guarda en `config.json`; `0` la desactiva). Para clientes que no pueden enviar API key, ver *Inferencia sin
+API key* en [SEGURIDAD](SEGURIDAD.md#qué-no-protege-riesgos-asumidos).
 
 | Ollama | Qué hace DLLM |
 |---|---|
@@ -509,7 +512,7 @@ ninguna contraseña viaja en claro), y desde el propio orquestador sigue funcion
 directo y las aplicaciones locales. Por HTTPS la cookie de sesión es `Secure`. Con certificado autofirmado el navegador
 avisa la primera vez: compara la **huella** (aparece al arrancar en la terminal/registro y en *Sistema → HTTPS*) antes de
 aceptarlo. Los clientes de la API (AnythingLLM, Open WebUI…) deben usar entonces `https://IP:8080/v1` y confiar en el
-certificado (o usar el de tu CA). El autofirmado necesita `openssl` (Linux/macOS lo traen; en Windows viene con Git for
+certificado (o usar el de tu CA). El autofirmado necesita `openssl` (Linux lo trae; en Windows viene con Git for
 Windows); dura 825 días e incluye `localhost`, el nombre del equipo, `127.0.0.1` y la IP de la LAN o anunciada. El
 tráfico entre el orquestador y los nodos no cambia (autenticado, no cifrado: ver [SEGURIDAD](SEGURIDAD.md)).
 

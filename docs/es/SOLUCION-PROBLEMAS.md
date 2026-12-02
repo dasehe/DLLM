@@ -9,7 +9,7 @@ dllm doctor        # Python, configuración, binarios de llama.cpp, misma build,
 dllm status        # (en el orquestador) nodos, estado, plan y por qué se excluye cada nodo
 ```
 
-Registros: Linux `journalctl --user -u dllm -f` · macOS `~/.dllm/dllm.log` · Windows: ejecuta `dllm run` en una
+Registros: Linux `journalctl --user -u dllm -f` · Windows: ejecuta `dllm run` en una
 consola para verlo en directo (la tarea programada corre sin ventana). En el panel, **Registros** muestra las últimas
 líneas de `llama-server` cuando una carga falla.
 
@@ -34,7 +34,6 @@ fallo del driver de la GPU de una falta de memoria de cómputo (en ese caso prue
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | «DLLM necesita Python 3.9…» | Python ausente o antiguo | Acepta instalarlo o descárgalo de python.org (en Windows marca *Add to PATH*) |
-| macOS: «no se puede abrir porque es de un desarrollador no identificado» | Gatekeeper | Clic derecho → Abrir, o `xattr -dr com.apple.quarantine CARPETA` |
 | «no se pudo consultar las releases de llama.cpp» | Sin Internet, proxy o límite de la API de GitHub (60/h por IP) | Reintenta más tarde o usa `--bin-dir` con llama.cpp descargado a mano |
 | «… La versión bNNNN la fija el orquestador … no publicó ese paquete» | El orquestador se instaló con una versión de llama.cpp incompleta (DLLM ≤ 0.3.0) | Actualiza DLLM en el orquestador, vuelve a ejecutar su asistente y usa el nuevo código de unión en los nodos (los ya instalados se actualizan solos) |
 | «no hay paquete de llama.cpp para …» | Combinación sistema/backend sin binario oficial (p. ej. CUDA en Linux) | Otro backend o compilar con `build-llamacpp.sh` + `--bin-dir` |
@@ -101,7 +100,7 @@ CUDA o Vulkan, o instala el driver; el agente vuelve a detectar los dispositivos
 ## El monitor muestra «—»
 
 - Es un dato que ese sistema no ofrece sin software adicional: en Windows, la temperatura y el consumo de GPUs AMD o
-  Intel; en macOS, consumo y temperatura. Uso y VRAM sí deberían verse.
+  Intel. Uso y VRAM sí deberían verse.
 - NVIDIA sin datos: comprueba que `nvidia-smi` funciona en el nodo (viene con el driver).
 - AMD en Linux sin consumo/temperatura: kernel o driver antiguo; comprueba que existe
   `/sys/class/drm/card*/device/hwmon`.

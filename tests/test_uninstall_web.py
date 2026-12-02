@@ -5,6 +5,7 @@ Servidor simulado en proceso; las acciones destructivas de installer.uninstall_a
 import base64
 import json
 import os
+os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
 import secrets
 import sys
 import tempfile

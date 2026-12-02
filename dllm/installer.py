@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import platform
-import plistlib
 import re
 import shlex
 import shutil
@@ -72,8 +71,7 @@ def _other_gpus(osn):
 
 
 def platform_info():
-    osn = {"linux": "linux", "darwin": "macos", "windows": "windows"}.get(platform.system().lower(),
-                                                                         platform.system().lower())
+    osn = {"linux": "linux", "windows": "windows"}.get(platform.system().lower(), platform.system().lower())
     m = platform.machine().lower()
     arch = "arm64" if m in ("arm64", "aarch64") else "x64" if m in ("x86_64", "amd64") else m
     total, avail = hw.mem_info()
@@ -88,8 +86,6 @@ BACKENDS_BY_OS = {
     ("windows", "arm64"): ["cuda", "vulkan", "cpu"],
     ("linux", "x64"): ["cuda", "vulkan", "rocm", "sycl", "cpu"],
     ("linux", "arm64"): ["cuda", "vulkan", "cpu"],
-    ("macos", "arm64"): ["metal"],
-    ("macos", "x64"): ["cpu"],
 }
 MIN_CUDA = (12, 4)  # el paquete CUDA más antiguo que publica llama.cpp
 BACKEND_NOTES = {
@@ -97,17 +93,14 @@ BACKEND_NOTES = {
     "vulkan": "cualquier GPU (AMD, Intel, NVIDIA) con driver actualizado",
     "rocm": "AMD con ROCm/HIP instalado (experimental; Vulkan suele ir igual de bien)",
     "sycl": "Intel Arc con oneAPI instalado (experimental)",
-    "metal": "Apple Silicon (memoria unificada)",
     "cpu": "sin GPU",
 }
 
 
 def suggest_backends(info):
     """(sugerido, [alternativas válidas en esta plataforma, de la más rápida a la más compatible]).
-    NVIDIA con driver suficiente → CUDA; otra GPU (o NVIDIA antigua) → Vulkan; sin GPU → CPU; Mac ARM → Metal."""
+    NVIDIA con driver suficiente → CUDA; otra GPU (o NVIDIA antigua) → Vulkan; sin GPU → CPU."""
     opts = BACKENDS_BY_OS.get((info["os"], info.get("arch", "x64")), ["cpu"])
-    if info["os"] == "macos":
-        return opts[0], opts
     cuda_ok = bool(info["nvidia"]) and _ver(info["cuda"]) >= MIN_CUDA
     gpu = bool(info["nvidia"] or info["other_gpu"])
     sug = "cuda" if cuda_ok and "cuda" in opts else ("vulkan" if gpu and "vulkan" in opts else "cpu")
@@ -116,7 +109,7 @@ def suggest_backends(info):
 
 def backend_warning(backend, info):
     """Aviso si hay una GPU NVIDIA pero no se va a usar CUDA (con el motivo), o None."""
-    if not info.get("nvidia") or backend == "cuda" or info["os"] == "macos":
+    if not info.get("nvidia") or backend == "cuda":
         return None
     cuda = info.get("cuda")
     if not cuda:
@@ -149,10 +142,10 @@ def _ver(s):
 
 # ============================================================ releases
 # Paquetes que debe tener una versión para considerarla «completa»: así cualquier nodo que se una al clúster
-# (Windows CPU/Vulkan/CUDA, Linux CPU/Vulkan, Mac) encuentra el suyo de la MISMA versión que el orquestador.
+# (Windows CPU/Vulkan/CUDA, Linux CPU/Vulkan/CUDA) encuentra el suyo de la MISMA versión que el orquestador.
 CORE_ASSETS = (r"-bin-win-cpu-x64\.zip$", r"-bin-win-vulkan-x64\.zip$", r"-bin-win-cuda-[\d.]+-x64\.zip$",
                r"-bin-ubuntu-x64\.tar\.gz$", r"-bin-ubuntu-vulkan-x64\.tar\.gz$",
-               r"-bin-ubuntu-cuda-[\d.]+-x64\.tar\.gz$", r"-bin-macos-arm64\.tar\.gz$")
+               r"-bin-ubuntu-cuda-[\d.]+-x64\.tar\.gz$")
 RE_BUILD_TAG = re.compile(r"b(\d+)")
 
 
@@ -239,9 +232,7 @@ def pick_assets(assets, osn, arch, backend, cuda=None):
     """Lista de archivos a descargar: el primero trae los ejecutables, el resto se superponen."""
     ext = r"\.(?:tar\.gz|zip)$"
     extra = []
-    if osn == "macos":
-        main = _find(assets, rf"^llama-.*-bin-macos-{arch}{ext}")
-    elif osn == "linux":
+    if osn == "linux":
         if backend == "cuda":
             main, rt = _pick_cuda(assets, "ubuntu", arch, cuda)
             extra += [rt] if rt else []
@@ -491,8 +482,6 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
         for f in bin_dir.iterdir():
             if f.is_file() and not f.suffix:
                 f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
-    if info["os"] == "macos":  # quita la cuarentena de Gatekeeper de lo descargado
-        subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(target)], capture_output=True)
     build = verify_bins(bin_dir, need)
     return {"bin_dir": str(bin_dir), "tag": tag, "build": build, "backend": backend, "verified": verified}
 
@@ -554,15 +543,6 @@ def systemd_unit(cmd, env=None):
     return ("[Unit]\nDescription=DLLM (Distributed LLM)\nAfter=network-online.target\nWants=network-online.target\n\n"
             f"[Service]\nExecStart={' '.join(shlex.quote(c) for c in cmd)}\nRestart=always\nRestartSec=3\n"
             f"{envs}NoNewPrivileges=true\nPrivateTmp=true\n\n[Install]\nWantedBy=default.target\n")
-
-
-def launchd_plist(cmd, env=None):
-    log = str(config.home() / "dllm.log")
-    d = {"Label": "com.dllm", "ProgramArguments": cmd, "RunAtLoad": True, "KeepAlive": True,
-         "StandardOutPath": log, "StandardErrorPath": log}
-    if env:
-        d["EnvironmentVariables"] = env
-    return plistlib.dumps(d)
 
 
 def schtasks_create(cmd):
@@ -639,15 +619,6 @@ def install_service(cmd, env=None, dry_run=False):
         if not okl:
             notes.append("para que arranque sin iniciar sesión: sudo loginctl enable-linger " + user)
         return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "note": "; ".join(notes)}
-    if osn == "darwin":
-        pl = Path.home() / "Library/LaunchAgents/com.dllm.plist"
-        pl.parent.mkdir(parents=True, exist_ok=True)
-        pl.write_bytes(launchd_plist(cmd, env))
-        uid = str(os.getuid())
-        _run(["launchctl", "bootout", f"gui/{uid}", str(pl)], dry_run)
-        ok, out = _run(["launchctl", "bootstrap", f"gui/{uid}", str(pl)], dry_run)
-        return {"kind": "launchd", "ok": ok, "path": str(pl), "manual": manual,
-                "note": "" if ok else f"launchctl falló: {out[:160]}"}
     if osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # si ya estaba en marcha, se para antes de relanzarla
         # con administrador: arranca con el equipo aunque nadie inicie sesión; si no se puede, al iniciar sesión
@@ -673,11 +644,6 @@ def start_service(dry_run=False):
     osn = platform.system().lower()
     if osn == "linux":
         return _run(["systemctl", "--user", "start", "dllm.service"], dry_run)
-    if osn == "darwin":
-        pl = Path.home() / "Library/LaunchAgents/com.dllm.plist"
-        uid = str(os.getuid())
-        _run(["launchctl", "bootstrap", f"gui/{uid}", str(pl)], dry_run)  # por si se paró con bootout
-        return _run(["launchctl", "kickstart", f"gui/{uid}/com.dllm"], dry_run)
     if osn == "windows":
         return _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)
     return False, f"sistema no soportado: {osn}"
@@ -688,9 +654,6 @@ def stop_service(dry_run=False):
     osn = platform.system().lower()
     if osn == "linux":
         return _run(["systemctl", "--user", "stop", "dllm.service"], dry_run)
-    if osn == "darwin":
-        pl = Path.home() / "Library/LaunchAgents/com.dllm.plist"
-        return _run(["launchctl", "bootout", f"gui/{os.getuid()}", str(pl)], dry_run)
     if osn == "windows":
         return _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)
     return False, f"sistema no soportado: {osn}"
@@ -753,10 +716,6 @@ def uninstall_service(dry_run=False):
         _run(["systemctl", "--user", "disable", "--now", "dllm.service"], dry_run)
         (Path.home() / ".config/systemd/user/dllm.service").unlink(missing_ok=True)
         _run(["systemctl", "--user", "daemon-reload"], dry_run)
-    elif osn == "darwin":
-        pl = Path.home() / "Library/LaunchAgents/com.dllm.plist"
-        _run(["launchctl", "bootout", f"gui/{os.getuid()}", str(pl)], dry_run)
-        pl.unlink(missing_ok=True)
     elif osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)
         _run(["schtasks", "/Delete", "/TN", "DLLM", "/F"], dry_run)
@@ -780,6 +739,8 @@ def firewall_plan(cfg):
         out.append((f"{FW_PREFIX}-beacon", "UDP", str(o["beacon_port"]), lan))
         if o["host"] != "127.0.0.1":
             out.append((f"{FW_PREFIX}-API", "TCP", str(o["port"]), lan))
+            if o.get("ollama_port", 11434):  # API compatible con Ollama (antes no se abría: no llegaba desde la red)
+                out.append((f"{FW_PREFIX}-Ollama", "TCP", str(o.get("ollama_port", 11434)), lan))
     return out
 
 
@@ -813,13 +774,19 @@ def _ps_quote(s):
     return "'" + s.replace("'", "''") + "'"
 
 
+WIN_OLD_RULES = (f"{FW_PREFIX}-agente", f"{FW_PREFIX}-beacon", f"{FW_PREFIX}-API", f"{FW_PREFIX}-Ollama",
+                 "DLLM agent", "DLLM beacon")
+
+
 def firewall_script(cfg, programs=None):
-    """Script de PowerShell que borra las reglas DLLM anteriores y crea las nuevas (se ejecuta como administrador)."""
+    """Script de PowerShell (como administrador) que borra las reglas DLLM anteriores y crea las nuevas: POR PROGRAMA,
+    sin fijar puertos (0.37.0), así cambiar un puerto no exige volver a tocar el cortafuegos."""
+    from . import firewall
+    programs = programs if programs is not None else _fw_programs()
     lines = ["$ErrorActionPreference='Continue'"]
-    for name in sorted({n for n, *_ in firewall_plan(cfg)} | {f"{FW_PREFIX}-agente", f"{FW_PREFIX}-beacon",
-                                                               f"{FW_PREFIX}-API", "DLLM agent", "DLLM beacon"}):
+    for name in sorted(set(WIN_OLD_RULES) | {firewall.WIN_RULE}):
         lines.append(f"& netsh advfirewall firewall delete rule {_ps_quote('name=' + name)} | Out-Null")
-    for r in netsh_rules(cfg, programs):
+    for r in firewall.win_rules(cfg, programs):
         lines.append("& netsh " + " ".join(_ps_quote(x) for x in r[1:]) + " | Out-Null")
     return "\n".join(lines)
 
@@ -850,29 +817,49 @@ def firewall_rule_exists(name):
         return False
 
 
-def open_firewall(cfg, dry_run=False):
-    """Abre en el cortafuegos de Windows solo lo necesario (pide permiso de administrador una vez).
-    En Linux y macOS no se toca nada (hace falta sudo): se devuelven los comandos. {ok, auto, detail}"""
+def open_firewall(cfg, dry_run=False, interactive=False):
+    """Deja el cortafuegos abierto solo para DLLM, sin comandos a mano (0.37.0). {ok, auto, detail}
+    - Windows: reglas por programa (pide permiso de administrador una vez).
+    - Linux: instala el ayudante (sudo una vez; con `interactive` puede pedir la contraseña) y sincroniza: abre lo que
+      hace falta en ufw/firewalld y nada si no hay cortafuegos activo."""
+    from . import firewall
     plan = firewall_plan(cfg)
     if not plan:
         return {"ok": True, "auto": False, "detail": "no hace falta abrir nada"}
-    if platform.system().lower() != "windows":
-        return {"ok": False, "auto": False, "detail": "ábrelo a mano con los comandos indicados"}
+    if firewall.disabled():
+        return {"ok": True, "auto": False, "detail": "cortafuegos desactivado (DLLM_NO_FIREWALL)"}
+    osn = platform.system().lower()
     if dry_run:
         return {"ok": True, "auto": True, "detail": "(simulado)"}
+    if osn == "linux":
+        if not firewall.helper_installed() or firewall.helper_outdated():
+            ok, d = firewall.install_linux_helper(interactive=interactive)
+            if not ok:
+                return {"ok": False, "auto": False,
+                        "detail": f"no se pudo instalar el ayudante de cortafuegos ({d}): ejecuta «dllm firewall setup»"}
+        r = firewall.sync(cfg, interactive=interactive)
+        return {"ok": r["ok"], "auto": True, "detail": r["detail"].replace("\n", " · ")}
+    if osn != "windows":
+        return {"ok": False, "auto": False, "detail": f"sistema no soportado: {osn}"}
     ok, d = _run_elevated_ps(firewall_script(cfg))
-    missing = [n for n, *_ in plan if not firewall_rule_exists(n)]
-    if missing:
-        return {"ok": False, "auto": True, "detail": f"{d or 'no se crearon las reglas'}: " + ", ".join(missing)}
-    return {"ok": True, "auto": True,
-            "detail": "; ".join(f"{n}: {pr} {po} desde {rm}" for n, pr, po, rm in plan)}
+    if not firewall_rule_exists(firewall.WIN_RULE):
+        return {"ok": False, "auto": True, "detail": d or "no se creó la regla DLLM"}
+    return {"ok": True, "auto": True, "detail": f"{firewall.WIN_RULE}: Python de DLLM, cualquier puerto, desde "
+                                                f"{firewall.win_remote(cfg)}"}
 
 
-def close_firewall(dry_run=False):
-    """Quita las reglas DLLM del cortafuegos de Windows (al desinstalar)."""
-    if platform.system().lower() != "windows" or dry_run:
+def close_firewall(dry_run=False, interactive=False):
+    """Quita las reglas de DLLM del cortafuegos al desinstalar (Windows: reglas DLLM; Linux: lo que abrió el
+    ayudante, el ayudante y su regla de sudo)."""
+    from . import firewall
+    if dry_run or firewall.disabled():
         return
-    names = [f"{FW_PREFIX}-agente", f"{FW_PREFIX}-beacon", f"{FW_PREFIX}-API", "DLLM agent", "DLLM beacon"]
+    if platform.system().lower() == "linux":
+        firewall.remove_linux_helper(interactive=interactive)
+        return
+    if platform.system().lower() != "windows":
+        return
+    names = list(WIN_OLD_RULES) + [firewall.WIN_RULE]
     names += cleanup.legacy_firewall_names()  # reglas de la versión anterior
     if any(firewall_rule_exists(n) for n in names):
         _run_elevated_ps("\n".join(f"& netsh advfirewall firewall delete rule {_ps_quote('name=' + n)} | Out-Null"
@@ -897,7 +884,7 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
     done.append(("procesos cerrados: " + ", ".join(closed)) if closed else "no había procesos en marcha")
     if left:
         done.append("NO se pudieron cerrar: " + ", ".join(left) + " → ciérralos en el Administrador de tareas o reinicia el equipo")
-    if platform.system().lower() == "windows":
+    if platform.system().lower() in ("windows", "linux"):
         close_firewall(dry_run)
         done.append("reglas del cortafuegos eliminadas")
     if not purge:
@@ -932,17 +919,11 @@ def firewall_hints(cfg):
     """Comandos equivalentes para abrirlo a mano (Windows: los que ejecuta open_firewall)."""
     osn, out = platform.system().lower(), []
     plan = firewall_plan(cfg)
-    if osn == "linux":
-        for name, proto, ports, remote in plan:
-            for port in ports.split(","):
-                srcs = [x for x in remote.split(",") if x not in ("LocalSubnet", "any")]
-                for src in srcs or [None]:
-                    out.append(f"sudo ufw allow {'from ' + src + ' to any ' if src else ''}"
-                               f"{'port ' + port + ' proto ' + proto.lower() if src else port + '/' + proto.lower()}")
+    if osn == "linux" and plan:
+        out.append("dllm firewall setup   (instala el ayudante y abre los puertos; pide sudo una vez)")
     elif osn == "windows":
-        out = [" ".join(f'"{x}"' if " " in x else x for x in r) for r in netsh_rules(cfg)]
-    elif osn == "darwin" and plan:
-        out.append("(macOS) si aparece el aviso 'permitir conexiones entrantes' para Python, pulsa Permitir")
+        from . import firewall
+        out = [" ".join(f'"{x}"' if " " in x else x for x in r) for r in firewall.win_rules(cfg, _fw_programs())]
     return out
 
 

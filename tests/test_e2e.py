@@ -54,7 +54,7 @@ class E2E(unittest.TestCase):
         cls.op, cls.bp = free_port(), free_port()
         mock = os.path.join(HERE, "mockbin")
         # (nombre, memoria GiB, ancho de banda GB/s, modo): con un modelo de ~3,4 GiB hacen falta los tres.
-        # Tamaños pequeños para que quepan en los runners de CI (macOS tiene 7 GB).
+        # Tamaños pequeños para que quepan en los runners de CI.
         for name, mem, bw, mode in (("n1", 2, 100, "auto"), ("n2", 4, 20, "manual"), ("n3", 1.5, 60, "auto")):
             cls.procs[name] = cls._spawn([
                 "agent", "--secret", SECRET, "--name", name, "--port", str(free_port()),
@@ -291,6 +291,35 @@ class E2E(unittest.TestCase):
         if not LAN.startswith("127."):
             self.assertEqual(self.req("POST", "/api/node/limits", {"node": n1["id"], "reset": True}, key=None,
                                       remote=True)[0], 401)
+
+    @unittest.skipIf(LAN.startswith("127."), "hace falta una IP de LAN para hacer peticiones «desde otro equipo»")
+    def test_7b_inference_without_key_from_trusted_networks(self):
+        rem = lambda path, **kw: self.req("GET", path, key=None, remote=True, **kw)[0]
+        self.assertEqual(rem("/v1/models"), 401)                                   # por defecto: hace falta clave
+        bad = self.req("POST", "/api/users/open-inference", {"networks": ["no-es-una-red"]})
+        self.assertEqual(bad[0], 400)
+        self.assertEqual(self.req("POST", "/api/users/open-inference", {"networks": ["0.0.0.0/0"]})[0], 400)
+        st, r = self.req("POST", "/api/users/open-inference", {"networks": [LAN + "/32"], "any": False})
+        self.assertEqual(st, 200, r)
+        self.assertEqual(r["open_inference"], {"any": False, "networks": [LAN + "/32"]})
+        try:
+            self.assertEqual(rem("/v1/models"), 200)                               # red de confianza: sin clave
+            self.assertEqual(rem("/api/state"), 401)                               # el panel sigue pidiendo clave
+            self.assertEqual(self.req("POST", "/api/users/open-inference", {"networks": []}, key=None,
+                                      remote=True)[0], 401)                        # y su configuración también
+            # una web de otro origen no puede usarlo con el navegador de alguien de la LAN
+            st, _ = self.req("POST", "/v1/chat/completions", {"messages": []}, key=None, remote=True,
+                             headers={"Origin": "http://otra-web.example"})
+            self.assertEqual(st, 403)
+            self.assertTrue(self.req("GET", "/api/access", remote=True)[1]["keyless"])  # (el panel siempre con sesión)
+            self.req("POST", "/api/users/open-inference", {"networks": ["10.255.255.0/24"]})
+            self.assertEqual(rem("/v1/models"), 401)                               # otra red: con clave
+            self.req("POST", "/api/users/open-inference", {"any": True})
+            self.assertEqual(rem("/v1/models"), 200)                               # cualquier red
+            self.assertTrue(any("cualquier red" in e.get("msg", "") for e in self.get("/api/events")["events"]))
+        finally:
+            self.req("POST", "/api/users/open-inference", {"networks": [], "any": False})
+        self.assertEqual(rem("/v1/models"), 401)
 
     def test_8_node_settings_load_options_and_telemetry(self):
         nodes = {n["name"]: n for n in self.state()["nodes"]}

@@ -61,7 +61,7 @@ CUDA0: NVIDIA GeForce RTX 3060 (12287 MiB, 11200 MiB free)
         self.assertEqual(devices.choose(d, "rtx 3060")["name"], "CUDA0")       # por parte de la descripción
         self.assertIsNone(devices.choose(devices.parse("  CPU: x (1000 MiB, 900 MiB free)")))
         with self.assertRaises(ValueError):
-            devices.choose(d, "Metal0")
+            devices.choose(d, "SYCL0")
 
     def test_remote_diff_keeps_order(self):
         local = devices.parse("  CUDA0: RTX (12287 MiB, 11000 MiB free)")
@@ -112,8 +112,7 @@ class TestAutoConfigE2E(unittest.TestCase):
     @classmethod
     def _make_release(cls, tag):
         info = installer.platform_info()
-        name = (f"llama-{tag}-bin-macos-{info['arch']}.tar.gz" if info["os"] == "macos"
-                else f"llama-{tag}-bin-ubuntu-{info['arch']}.tar.gz")
+        name = f"llama-{tag}-bin-ubuntu-{info['arch']}.tar.gz"
         arc = cls.tmp / name
         with tarfile.open(arc, "w:gz") as t:
             # como las releases actuales de llama.cpp: el servidor RPC se llama ggml-rpc-server

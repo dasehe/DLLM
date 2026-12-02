@@ -8,7 +8,7 @@
 DLLM es el *plano de control* sobre el motor [`llama.cpp`](https://github.com/ggml-org/llama.cpp) (`rpc-server` +
 `llama-server`): descubre los equipos, mide la red, decide qué parte del modelo va a cada uno, lo carga, ofrece una
 API compatible con OpenAI (y otra compatible con Ollama en el puerto 11434) y un panel web, y se recupera solo si un equipo se cae. El panel incluye un **monitor en tiempo real** de cada nodo (uso de GPU, VRAM, temperatura,
-consumo, CPU, RAM, tráfico, tokens/s) para NVIDIA, AMD, Intel y Apple, y permite configurar cada nodo (capas,
+consumo, CPU, RAM, tráfico, tokens/s) para NVIDIA, AMD e Intel, y permite configurar cada nodo (capas,
 memoria, dispositivo) y cada modelo (contexto, caché K/V, flash attention, temperatura…), como en LM Studio. Desde el
 panel se **descargan modelos de Hugging Face y Ollama** (también los
 **multimodales** con visión y audio, sin configurar nada aparte) y se ajustan sus parámetros (temperatura, prompt de
@@ -29,11 +29,14 @@ memoria sume el clúster, **más contexto** puede usar el modelo.
    └──────────────────┘     LAN ≥ 1 Gbps       └──────────────┘
 ```
 
-> **Estado: demo funcional.** Probado en un clúster real de 2 equipos Windows (AMD Vulkan + NVIDIA) con
-> llama.cpp real y un modelo de 31B repartido. El resto (Linux, macOS, CUDA en Linux, varios modelos a la vez,
-> `--on-demand`, políticas de dispositivo) solo se ha probado con binarios simulados. **Problema conocido:** enviar una
-> imagen a un modelo multimodal grande repartido entre nodos puede reiniciar el modelo (en investigación). Si lo
-> pruebas, abre un *issue*. Ver [limitaciones](docs/es/ARQUITECTURA.md#límites).
+> **Sistemas soportados: Linux y Windows.** macOS queda fuera del proyecto por ahora.
+>
+> **Estado: funcional, probado en un clúster real** de dos equipos Linux (NVIDIA RTX 3060 con Vulkan, y solo CPU) y un
+> equipo Windows 11 (AMD RX 7600 XT con Vulkan), con llama.cpp real: modelos repartidos entre dos GPU de dos equipos
+> (Gemma 4 31B, Qwen3-30B-A3B, gpt-oss-20b), varios modelos a la vez, visión y llamada a herramientas (Gemma 4 26B A4B,
+> Qwen3-VL-30B-A3B), autocalibración de la estimación de velocidad y el nodo Windows como servicio que arranca solo. Ver
+> las [mediciones de referencia](docs/es/MEDICIONES.md). Sin probar aún en hardware real: CUDA en Linux, `--on-demand`.
+> Si encuentras un problema, abre un *issue*. Ver [limitaciones](docs/es/ARQUITECTURA.md#límites).
 
 ![Monitor del panel (datos simulados)](docs/img/monitor.png)
 
@@ -43,7 +46,7 @@ memoria sume el clúster, **más contexto** puede usar el modelo.
 
 | Sistema | Orden |
 |---|---|
-| Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine) y macOS — terminal | `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)` |
+| Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine) — terminal | `bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)` |
 | Windows — PowerShell | `irm https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.ps1 \| iex` |
 
 O a mano:
@@ -56,22 +59,23 @@ O a mano:
 3. **En cada equipo que quieras sumar** abre el asistente, elige **Nodo**, pega el código y decide cuánto comparte
    (automático desde el orquestador, o un límite fijo como «33 % del equipo»). Sin código, el equipo aparece en el
    panel del orquestador para **reclamarlo** y se confirma con un código de verificación. El agente detecta solo su GPU
-   (NVIDIA, AMD, Intel o Apple) y su VRAM, y se mantiene en la misma versión de llama.cpp que el orquestador.
+   (NVIDIA, AMD o Intel) y su VRAM, y se mantiene en la misma versión de llama.cpp que el orquestador.
 
 | Sistema | Abrir el asistente |
 |---|---|
 | Windows | Doble clic en `Install-DLLM.bat` |
-| macOS | Doble clic en `Install-DLLM.command` (si se bloquea: clic derecho → Abrir) |
 | Linux | `./install.sh` (navegador si hay escritorio; terminal por SSH) |
 
 Detalles y opciones: [Instalación](docs/es/INSTALACION.md#instalar-con-una-sola-orden).
 
 El asistente elige el backend más rápido para cada equipo (**CUDA** en NVIDIA, también en Linux; Vulkan en AMD/Intel;
-Metal en Mac; CPU) y, si falla, prueba el siguiente. Después abre el panel con el acceso directo **DLLM**: en el propio
+CPU) y, si falla, prueba el siguiente. Después abre el panel con el acceso directo **DLLM**: en el propio
 orquestador no pide contraseña, y el modelo recibe la **fecha y hora del servidor**.
-Todo lo pesado (llama.cpp y modelos) va a la **carpeta de DLLM** que elijas en el asistente. En Windows el asistente
-abre en el cortafuegos solo los puertos necesarios, limitados a tu red. Para quitarlo hay un programa aparte,
-separado del instalador: `Uninstall-DLLM.bat`, `Uninstall-DLLM.command` o `./uninstall.sh` (ofrece una copia previa de la
+Todo lo pesado (llama.cpp y modelos) va a la **carpeta de DLLM** que elijas en el asistente. **El cortafuegos es automático en
+los dos sistemas**: en Windows, reglas por programa limitadas a tu red (una confirmación de administrador); en Linux con
+`ufw` o `firewalld`, un pequeño ayudante de root abre los puertos de DLLM y cierra los viejos cuando cambia un puerto
+(`sudo` una vez; si no hay cortafuegos activo no hace nada). Para quitarlo hay un programa aparte, separado del
+instalador: `Uninstall-DLLM.bat` o `./uninstall.sh` (ofrece una copia previa de la
 configuración). Si pierdes un orquestador, el instalador tiene *Restaurar desde una copia*.
 
 Después abre el panel (`http://127.0.0.1:8080` en el orquestador), comprueba que ves los nodos, añade un modelo en

@@ -490,7 +490,7 @@ class Job:
 
 class Manager:
     def __init__(self, models_dir, settings_file=None, secrets_file=None):
-        # ruta real: con enlaces simbólicos (macOS /var → /private/var) o nombres cortos de Windows, las
+        # ruta real: con enlaces simbólicos o nombres cortos de Windows, las
         # comparaciones de rutas fallarían si no se resuelve
         self.root = Path(models_dir).expanduser().resolve()
         self.settings_file = Path(settings_file or (config.home() / "models.json"))
