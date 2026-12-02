@@ -55,9 +55,10 @@ python -m unittest discover -s tests -v
 | `test_core.py` | GGUF, scheduler, HMAC, handshake, beacons |
 | `test_e2e.py` | 3 agentes + orquestador: reparto, túneles, API, streaming, autenticación, recuperación, métricas (POSIX) |
 | `test_setup.py` | Selección de paquetes, extracción segura, sha256, servicios, código de unión, asistente web, instalación completa con el `.pyz` (Linux) |
+| `test_firewall.py` | Ayudante de cortafuegos de Linux con ufw/firewalld simulados (abre, cierra solo sus reglas, rechaza lo que no sea un puerto) |
 
 La tabla recoge los principales; el resto están en `tests/`. Los tests se ejecutan **en local** antes de cada commit.
-El workflow `tests` (Linux, macOS y Windows con Python 3.9 y 3.13, y paquete como artefacto) es **solo manual**:
+El workflow `tests` (Linux y Windows con Python 3.9 y 3.13, y paquete como artefacto) es **solo manual**:
 **Actions → tests → Run workflow**. No se lanza en push ni en pull requests.
 
 Variables útiles: `DLLM_HOME` (carpeta de configuración), `DLLM_BIN_DIR`, `DLLM_RELEASE_FILE` (JSON con formato de

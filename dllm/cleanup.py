@@ -148,9 +148,7 @@ def remove_legacy_service(dry_run=False):
         _run(["systemctl", "--user", "disable", "--now", f"{LEGACY}.service"])
         paths = [Path.home() / f".config/systemd/user/{LEGACY}.service", Path.home() / f".local/share/applications/{LEGACY}.desktop"]
     else:
-        pl = Path.home() / f"Library/LaunchAgents/com.{LEGACY}.plist"
-        _run(["launchctl", "bootout", f"gui/{os.getuid()}", str(pl)])
-        paths = [pl]
+        paths = []
     for p in paths:
         if p.exists():
             try:

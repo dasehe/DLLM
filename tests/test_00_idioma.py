@@ -3,6 +3,7 @@
 """Los tests comprueban los mensajes en su idioma fuente (español): se fija DLLM_LANG=es para toda la ejecución
 (este módulo se importa el primero). Las salidas en inglés, idioma por defecto, se prueban en test_i18n.py."""
 import os
+os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
 import unittest
 
 os.environ["DLLM_LANG"] = "es"

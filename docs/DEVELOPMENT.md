@@ -58,9 +58,10 @@ python -m unittest discover -s tests -v
 | `test_e2e.py` | 3 agents + orchestrator: split, tunnels, API, streaming, authentication, recovery, metrics (POSIX) |
 | `test_setup.py` | Package selection, safe extraction, sha256, services, join code, web wizard, full install with the `.pyz` (Linux) |
 | `test_i18n.py` | Every visible text has an English translation; terminal and API in English by default |
+| `test_firewall.py` | Linux firewall helper with simulated ufw/firewalld (opens, closes only its own rules, rejects anything that is not a port) |
 
 The table lists the main ones; the rest are in `tests/`. Tests run **locally** before every version (Linux in the
-development sessions; Windows and macOS are tested by the owner). Tests check messages in the source language
+development sessions; Windows on a real Windows 11 computer). Tests check messages in the source language
 (`tests/test_00_idioma.py` sets `DLLM_LANG=es`). The `tests` workflow on GitHub is **manual only** and is not used.
 
 Useful variables: `DLLM_HOME` (configuration folder), `DLLM_BIN_DIR`, `DLLM_RELEASE_FILE` (JSON in GitHub releases API

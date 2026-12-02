@@ -192,6 +192,21 @@ class TokensPorSegundoEnDirecto(unittest.TestCase):
         self.assertIsNone(r(None, 100, None, None, 2.0, False, 0.0))
 
 
+class RedesDeConfianza(unittest.TestCase):
+    def test_redes(self):
+        p, i = orchestrator.parse_networks, orchestrator.ip_in_networks
+        self.assertEqual(p(["192.168.1.7/24", "10.0.0.5", " 192.168.1.0/24 "]), ["192.168.1.0/24", "10.0.0.5/32"])
+        self.assertEqual(p(None), [])
+        for bad in (["no"], ["0.0.0.0/0"], "192.168.1.0/24", ["1.2.3.4"] * 40):
+            with self.assertRaises(ValueError):
+                p(bad)
+        self.assertTrue(i("192.168.1.40", ["192.168.1.0/24"]))
+        self.assertTrue(i("::ffff:192.168.1.40", ["192.168.1.0/24"]))   # IPv4 mapeada en IPv6
+        self.assertFalse(i("192.168.2.1", ["192.168.1.0/24"]))
+        self.assertFalse(i("no-ip", ["192.168.1.0/24"]))
+        self.assertTrue(i("fd00::5", ["fd00::/64"]))
+
+
 class Api(unittest.TestCase):
     def test_permisos(self):
         self.assertEqual(orchestrator.perm_for("GET", "/api/calibration"), "view")

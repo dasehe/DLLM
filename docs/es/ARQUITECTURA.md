@@ -24,7 +24,7 @@
 | `dllm/orchestrator.py` | Registro de nodos, planificación, ciclo de vida de `llama-server`, API, métricas |
 | `dllm/scheduler.py` | Modelo de coste, reparto y contexto máximo |
 | `dllm/models.py` | Catálogo de modelos, descargas (Hugging Face, Ollama, Ollama local), proyectores multimodales y parámetros por modelo |
-| `dllm/telemetry.py` | Telemetría del nodo: GPU (nvidia-smi, amdgpu sysfs, contadores WDDM de Windows, ioreg), CPU, RAM, tráfico RPC |
+| `dllm/telemetry.py` | Telemetría del nodo: GPU (nvidia-smi, amdgpu sysfs, contadores WDDM de Windows), CPU, RAM, tráfico RPC |
 | `dllm/limits.py` | Cuánto aporta cada nodo (memoria, hilos, modo auto/manual) |
 | `dllm/gguf.py` | Lectura de metadatos GGUF (capas, cabezas, contexto, tamaño, modelos troceados) |
 | `dllm/hw.py` | Memoria, GPU NVIDIA, ancho de banda de memoria, búsqueda de binarios |
@@ -63,8 +63,8 @@ Consecuencias:
 El objetivo es que instalar el agente baste. Al arrancar, y tras cada actualización:
 
 1. **Detecta los dispositivos preguntando a llama.cpp:** `rpc-server -d <inexistente>` lista lo que ve con su
-   memoria (`Vulkan0: AMD Radeon RX 7600 XT (16368 MiB, 15800 MiB free)`). Vale igual para NVIDIA (CUDA),
-   AMD/Intel (Vulkan, ROCm) y Apple (Metal). Módulo `dllm/devices.py`.
+   memoria (`Vulkan0: AMD Radeon RX 7600 XT (16368 MiB, 15800 MiB free)`). Vale igual para NVIDIA (CUDA) y
+   AMD/Intel (Vulkan, ROCm). Módulo `dllm/devices.py`.
 2. **Elige un dispositivo:** el acelerador con más memoria, o el indicado con `--device` (nombre o parte de la
    descripción). Lo fija con `rpc-server -d`, porque por defecto rpc-server expone **todos** los aceleradores. El backend
    Vulkan ya descarta la gráfica integrada si hay una dedicada.
@@ -291,7 +291,7 @@ un solo flujo TCP en Python; un enlace de 2,5 GbE puede quedar por debajo de `TI
   (`gpu_busy_percent`, `mem_info_vram_*`, hwmon `temp1_input` en m°C, `power1_average`/`power1_input` y
   `power1_cap` en µW); en Windows, la API PDH con los contadores del Administrador de tareas («GPU Engine» → uso del
   motor más ocupado, «GPU Adapter Memory» → VRAM dedicada), con nombres en inglés para que funcione en cualquier
-  idioma; `ioreg` en macOS. Si nada está disponible, la memoria que informa llama.cpp.
+  idioma. Si nada está disponible, la memoria que informa llama.cpp.
 - **Orquestador:** guarda ~5 min de historial por nodo; arranca `llama-server` con `--metrics` y lee su `/metrics`
   cada 2 s para calcular tokens/s de generación y de prompt y peticiones en curso. `GET /api/telemetry` sirve todo al
   monitor.
@@ -316,17 +316,21 @@ un solo flujo TCP en Python; un enlace de 2,5 GbE puede quedar por debajo de `TI
 ## Instalador
 
 - Elige la **compilación `bNNNN` más reciente que publica todos los paquetes habituales** (Windows CPU/Vulkan/CUDA,
-  Linux CPU/Vulkan, macOS arm64). Ignora borradores y etiquetas que no son compilaciones, como `v1.0.0`,
+  Linux CPU/Vulkan/CUDA). Ignora borradores y etiquetas que no son compilaciones, como `v1.0.0`,
   que llama.cpp marca como «Latest» y no trae binarios (las `bNNNN` se aceptan aunque estén marcadas como
   pre-release, que es como las publica llama.cpp). Así todos los nodos encuentran su paquete en la misma versión
   que el orquestador.
 - Selecciona el paquete de [releases de llama.cpp](https://github.com/ggml-org/llama.cpp/releases) por sistema,
-  arquitectura y backend: `ubuntu[-vulkan|-rocm-X|-sycl-fp16|-cuda-X]-ARCH` (+ `cudart`), `macos-ARCH`,
+  arquitectura y backend: `ubuntu[-vulkan|-rocm-X|-sycl-fp16|-cuda-X]-ARCH` (+ `cudart`),
   `win-cpu-ARCH` + superposición `win-vulkan|win-rocm-X|win-sycl|win-cuda-X` (+ `cudart`). Para CUDA, la versión más
   alta que admite el driver. Con backend *auto*, si uno falla prueba el siguiente (CUDA → Vulkan → CPU).
 - Verifica el `sha256` publicado por la API de GitHub; extrae rechazando rutas fuera del destino y enlaces que escapen.
 - Comprueba que los binarios arrancan (`--version`) y da pistas si faltan librerías (Vulkan, libgomp).
-- Servicio de usuario: systemd `--user` (Linux), LaunchAgent (macOS), tarea programada al iniciar sesión (Windows).
+- Servicio de usuario: systemd `--user` (Linux), tarea programada al arrancar el equipo o al iniciar sesión (Windows).
+- Cortafuegos (0.37.0, `dllm/firewall.py`): en Linux, un ayudante de root (`/usr/local/libexec/dllm-firewall`,
+  permitido por una regla de sudo solo para ese script) que sincroniza los puertos de DLLM en ufw/firewalld; en
+  Windows, reglas por programa sin puertos fijos. Se sincroniza al arrancar DLLM y al cambiar un puerto.
+- Sistemas soportados: Linux y Windows (macOS queda fuera del proyecto por ahora).
 - Código de unión `DLLM1-<base64url(json)>-<crc32>`: `secret`, `orch` (IP), `beacon` (puerto), `tag` (build
   llama.cpp), `name`. El CRC detecta errores al copiar, no aporta seguridad.
 

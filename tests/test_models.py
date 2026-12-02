@@ -315,7 +315,7 @@ class TestModels(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "enlaces simbólicos")
     def test_models_dir_through_symlink(self):
-        """La carpeta de modelos puede ser un enlace simbólico (en macOS /var lo es)."""
+        """La carpeta de modelos puede ser un enlace simbólico (p. ej. /var en algunos sistemas)."""
         real = self.tmp / "real"
         (real / "local").mkdir(parents=True)
         (real / "local" / "vis-Q4_K_M.gguf").write_bytes(gguf_bytes(10_000))

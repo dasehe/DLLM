@@ -185,15 +185,6 @@ def mem_info():
                     k, v = line.split(":", 1)
                     d[k] = int(v.split()[0]) * 1024
             return d["MemTotal"], d.get("MemAvailable", d.get("MemFree", 0))
-        if sys.platform == "darwin":
-            total = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"]))
-            out = subprocess.check_output(["vm_stat"], text=True)
-            ps = int(re.search(r"page size of (\d+)", out).group(1))
-            pages = 0
-            for k in ("free", "inactive", "speculative"):
-                m = re.search(rf"Pages {k}:\s+(\d+)", out)
-                pages += int(m.group(1)) if m else 0
-            return total, pages * ps
         if os.name == "nt":
             class MS(ctypes.Structure):
                 _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),

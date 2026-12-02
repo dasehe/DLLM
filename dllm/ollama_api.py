@@ -195,8 +195,11 @@ def make_handler(cfg, cl):
             self.wfile.flush()
 
         def _authed(self):
-            """Desde este equipo, sin clave (como Ollama); desde la red, API key de un usuario con permiso «chat»."""
+            """Desde este equipo, sin clave (como Ollama); desde la red, API key de un usuario con permiso «chat», salvo
+            que el administrador haya permitido la inferencia sin clave (redes de confianza o cualquier red)."""
             if self.client_address[0] in LOOPBACK:
+                return True
+            if getattr(cl, "open_ok", None) and cl.open_ok(self.client_address[0]):
                 return True
             authz = self.headers.get("Authorization", "")
             um = getattr(cl, "users", None)

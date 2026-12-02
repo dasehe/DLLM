@@ -226,7 +226,7 @@ class TestAuth(unittest.TestCase):
 
 class TestHTTPServer(unittest.TestCase):
     def test_no_reverse_dns_on_bind(self):
-        """HTTPServer llama a socket.getfqdn al arrancar; en macOS puede tardar 30 s. FastHTTPServer no debe."""
+        """HTTPServer llama a socket.getfqdn al arrancar; en algunas redes tarda 30 s. FastHTTPServer no debe."""
         import http.server
         from unittest import mock
         from dllm.util import FastHTTPServer

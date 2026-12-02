@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Construye el paquete distribuible: un único dllm.pyz + lanzadores para Windows/macOS/Linux.
+"""Construye el paquete distribuible: un único dllm.pyz + lanzadores para Windows y Linux.
 
 Uso: python scripts/build_package.py [--out DIR]
 Salida: <out>/dllm-package-<version>/  y  <out>/dllm-package-<version>.zip  (+ SHA256SUMS)
@@ -21,8 +21,8 @@ sys.path.insert(0, str(ROOT))
 from dllm import __version__  # noqa: E402
 
 LEGAL = ("LICENSE", "NOTICE", "AUTHORS.md")
-LAUNCHERS = {"install.sh": 0o755, "Install-DLLM.command": 0o755, "Install-DLLM.bat": 0o644, "LEEME-INSTALAR.md": 0o644, "README-INSTALL.md": 0o644,
-             "uninstall.sh": 0o755, "Uninstall-DLLM.command": 0o755, "Uninstall-DLLM.bat": 0o644,
+LAUNCHERS = {"install.sh": 0o755, "Install-DLLM.bat": 0o644, "LEEME-INSTALAR.md": 0o644, "README-INSTALL.md": 0o644,
+             "uninstall.sh": 0o755, "Uninstall-DLLM.bat": 0o644,
              "Open-DLLM.bat": 0o644}
 
 

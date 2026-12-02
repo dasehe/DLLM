@@ -14,7 +14,7 @@ El **mismo paquete** sirve para todos los equipos; el asistente pregunta qué pa
 
 | | Mínimo | Recomendado |
 |---|---|---|
-| Sistema | Windows 10/11, macOS 12+, Linux (Ubuntu 22.04+, Debian 12+, Fedora…) | — |
+| Sistema | Windows 10/11, Linux (Ubuntu 22.04+, Debian 12+, Fedora…). macOS queda fuera del proyecto por ahora | — |
 | Python | 3.9 | 3.11+ |
 | Red | 1 Gbps entre orquestador y nodos (cable) | 2,5/10 Gbps, misma subred |
 | Memoria | La suma de RAM/VRAM libre de los nodos ≥ tamaño del modelo + ~10 % | Margen de 2 GiB por nodo |
@@ -32,12 +32,10 @@ Genera `dllm-package-<versión>.zip` con `python scripts/build_package.py` (o de
 ```
 dllm.pyz               el programa completo (un solo archivo)
 Install-DLLM.bat       asistente para Windows (doble clic)
-Install-DLLM.command   asistente para macOS (doble clic)
-install.sh             asistente para Linux (y macOS por terminal)
+install.sh             asistente para Linux
 Open-DLLM.bat          abrir el panel en Windows (lo mismo que el acceso directo DLLM)
 Uninstall-DLLM.bat     desinstalador para Windows (doble clic)
-Uninstall-DLLM.command desinstalador para macOS (doble clic)
-uninstall.sh           desinstalador para Linux (y macOS por terminal)
+uninstall.sh           desinstalador para Linux
 build-llamacpp.sh      compilar llama.cpp desde fuente (CUDA en Linux, etc.)
 LEEME-INSTALAR.md      resumen de estas instrucciones
 SHA256SUMS             sumas de comprobación
@@ -47,7 +45,7 @@ SHA256SUMS             sumas de comprobación
 
 ### Instalar con una sola orden
 
-**Linux y macOS** (terminal):
+**Linux** (terminal):
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)
 ```
@@ -169,8 +167,6 @@ qué GPU ha detectado.
 | Windows / Linux | Intel (Arc, iGPU) | `vulkan` | `sycl` (experimental, necesita oneAPI), `cpu` |
 | Windows / Linux | NVIDIA con driver antiguo | `vulkan` | `cpu` |
 | Windows / Linux | Sin GPU | `cpu` | |
-| macOS Apple Silicon | — | `metal` | La memoria unificada cuenta como VRAM |
-| macOS Intel | — | `cpu` | |
 
 Todos los equipos usan la misma versión (`bNNNN`) aunque cada uno tenga un backend distinto: un nodo Linux con CUDA y
 otro Windows con Vulkan funcionan juntos.
@@ -203,7 +199,7 @@ python dllm.pyz setup --tui --yes --role both --models-dir ~/models --expose
 python dllm.pyz setup --tui --yes --role node --join DLLM1-xxxxxxxx
 ```
 
-Opciones útiles de `setup`: `--backend cpu|vulkan|cuda|rocm|metal`, `--bin-dir CARPETA`, `--name NOMBRE`,
+Opciones útiles de `setup`: `--backend cpu|vulkan|cuda|rocm|sycl`, `--bin-dir CARPETA`, `--name NOMBRE`,
 aporte del nodo (`--share 33`, `--mem-gb N`, `--threads N`, `--limits-mode auto|manual`; si das algún límite sin
 `--limits-mode`, queda en manual), `--no-service`, puertos (`--api-port`, `--agent-port`, `--rpc-port`, `--beacon-port`), `--dry-run`
 (simula sin escribir nada). Lista completa: `python dllm.pyz setup --help`.
@@ -231,32 +227,37 @@ abierto en el orquestador.
 
 ## Cortafuegos
 
-**Windows:** el asistente crea las reglas solo (casilla *Abrir en el cortafuegos…*, activada por defecto; desactívala o
-usa `--no-firewall` para hacerlo a mano). Windows pide permiso de administrador **una vez**. Las reglas se llaman
-`DLLM-agente`, `DLLM-beacon` y `DLLM-API`, se limitan al ejecutable de Python que usa DLLM, a los puertos indicados y
-a la IP del orquestador (nodo) o a la subred local (orquestador), y se borran al desinstalar. Si se deniega el permiso,
-el asistente muestra los comandos equivalentes. **Linux y macOS:** no se toca nada (requiere `sudo`); al terminar se
-muestran los comandos exactos.
+**Es automático en Linux y Windows** (0.37.0): abrir y cerrar puertos no requiere comandos. Lo hace el asistente
+(casilla *Abrir solo los puertos necesarios…*, activada por defecto; `--no-firewall` para omitirlo), se mantiene
+sincronizado cada vez que arranca DLLM y cuando cambia un puerto desde el panel, y el desinstalador lo quita.
+`dllm firewall status|setup|sync|remove` lo hace a mano.
 
-En el rol *Ambos* el agente local solo escucha en `127.0.0.1`, así que no necesita reglas. Puertos por defecto:
+- **Windows:** una regla, `DLLM`, **por programa** (el Python que usa DLLM), TCP y UDP, **sin fijar puertos**, limitada
+  a la IP del orquestador (nodo puro) o a la subred local (orquestador o *Ambos*). Windows pide permiso de
+  administrador **una vez**, al instalar. Cambiar un puerto después no requiere nada más. Las reglas por puerto antiguas
+  (`DLLM-agente`, `DLLM-beacon`, `DLLM-API`, `DLLM-Ollama`) se quitan al reinstalar.
+- **Linux** (`ufw` o `firewalld`): DLLM corre como usuario normal y no puede tocar el cortafuegos, así que el asistente
+  instala, con `sudo` **una vez**, un pequeño ayudante propiedad de root, `/usr/local/libexec/dllm-firewall`, y una
+  regla de sudo (`/etc/sudoers.d/dllm-firewall`) que permite al usuario de DLLM ejecutar **solo ese script** sin
+  contraseña. El ayudante solo acepta puertos numéricos, `tcp`/`udp` y un origen IP/CIDR, solo toca las reglas que abrió
+  (las recuerda en `/var/lib/dllm-firewall`, propiedad de root) y no ejecuta nada que el usuario pueda modificar. DLLM
+  lo llama para abrir los puertos de la configuración actual y cerrar los viejos (p. ej. al mover la API de Ollama del
+  11434 al 11435). Sin cortafuegos activo no hace nada (pero queda listo por si activas uno). Sin `sudo` (o si se
+  deniega), el asistente lo dice y `dllm firewall setup` lo hace después.
 
-| Equipo | Puerto | Para qué | Abrir a |
+En el rol *Ambos* el agente local escucha solo en `127.0.0.1`, así que no necesita nada. Puertos por defecto:
+
+| Equipo | Puerto | Para qué | Abierto a |
 |---|---|---|---|
 | Nodo | TCP 8765 | API de control del agente | Solo la IP del orquestador |
 | Nodo | TCP 50051 | Datos del modelo (proxy RPC autenticado) | Solo la IP del orquestador |
-| Orquestador | UDP 50999 | Descubrimiento de nodos | La subred de los nodos |
-| Orquestador | TCP 8080 | Panel y API | Solo si usas `--expose`, y a quien la use |
-| Orquestador | TCP 11434 | API compatible con Ollama | Solo si usas `--expose` y clientes de Ollama desde otros equipos (el asistente no lo abre) |
+| Orquestador | UDP 50999 | Descubrimiento de nodos | La subred local |
+| Orquestador | TCP 8080 | Panel y API | La subred local, solo si se expone (`--expose`) |
+| Orquestador | TCP 11434 | API compatible con Ollama (puerto configurable desde el panel) | La subred local, solo si se expone |
 
-Ejemplo Linux (nodo, orquestador en 192.168.1.10):
-```bash
-sudo ufw allow from 192.168.1.10 to any port 8765 proto tcp
-sudo ufw allow from 192.168.1.10 to any port 50051 proto tcp
-```
-En macOS, si aparece el aviso de *permitir conexiones entrantes* para Python, permítelo. En Windows, con las reglas de
-DLLM creadas no debería aparecer el aviso de Defender; si lo aceptaste con una versión anterior, Windows creó reglas
-amplias para `python.exe`/`pythonw.exe` (todos los puertos): puedes borrarlas en *Firewall de Windows Defender →
-Configuración avanzada → Reglas de entrada* y dejar solo las `DLLM-*`.
+En Windows, si aceptaste el aviso de Defender con una versión muy antigua, Windows creó reglas amplias para
+`python.exe`/`pythonw.exe`: puedes borrarlas en *Firewall de Windows Defender → Configuración avanzada → Reglas de
+entrada* y dejar solo `DLLM`.
 
 ## Dónde queda instalado
 
@@ -266,9 +267,9 @@ Configuración avanzada → Reglas de entrada* y dejar solo las `DLLM-*`.
 | Programa | `~/.dllm/dllm.pyz` |
 | llama.cpp descargado | `<carpeta de DLLM>/llama.cpp/llama-<etiqueta>-<backend>/` (instalaciones ≤ 0.3.5: `~/.dllm/llama/`) |
 | Modelos (orquestador) | `<carpeta de DLLM>/models/` (o la carpeta de modelos que ya tuvieras) |
-| Reglas del cortafuegos (Windows) | `DLLM-agente`, `DLLM-beacon`, `DLLM-API` |
+| Cortafuegos (Windows) | Regla `DLLM` (por programa, sin puertos fijos) |
+| Ayudante de cortafuegos (Linux) | `/usr/local/libexec/dllm-firewall`, `/etc/sudoers.d/dllm-firewall`, `/var/lib/dllm-firewall` |
 | Servicio Linux | `~/.config/systemd/user/dllm.service` (`systemctl --user status dllm`) |
-| Servicio macOS | `~/Library/LaunchAgents/com.dllm.plist` (registro en `~/.dllm/dllm.log`) |
 | Servicio Windows | Tarea programada `DLLM` (sin límite de tiempo, también con batería, se reinicia si falla): instalando como administrador, **al arrancar el equipo** como ese usuario, haya o no alguien con la sesión iniciada (sin guardar contraseña); si no, al iniciar sesión ese usuario |
 
 En Windows `~` es `%USERPROFILE%`. Para que en Linux arranque sin iniciar sesión:
@@ -308,8 +309,7 @@ Sirve igual para un nodo, un orquestador o ambos:
 
 El desinstalador es un **programa aparte** del instalador (el instalador ya no lleva botones de desinstalar):
 
-- **Desde el paquete:** doble clic en `Uninstall-DLLM.bat` (Windows) o `Uninstall-DLLM.command` (macOS), o
-  `./uninstall.sh` (Linux). Abre una página en el navegador (en terminal sin escritorio, hace las preguntas por texto).
+- **Desde el paquete:** doble clic en `Uninstall-DLLM.bat` (Windows) o `./uninstall.sh` (Linux). Abre una página en el navegador (en terminal sin escritorio, hace las preguntas por texto).
 - Muestra lo instalado y tres niveles: **solo detener** (reversible), **quitar DLLM y su configuración** (los modelos se
   conservan) o **quitarlo todo** (también los modelos, solo si los creó DLLM). «Ver exactamente qué se hará» lista cada paso.
 - En un orquestador ofrece **guardar antes una copia de toda la configuración** (cifrable con contraseña) fuera de la

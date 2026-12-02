@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-# Instalación de DLLM en una sola orden para Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine) y macOS:
+# Instalación de DLLM en una sola orden para Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine):
 # instala Python si falta, descarga el código (tarball de GitHub, sin git), construye el paquete y abre el asistente.
 #   bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)
 #   Opciones: se pasan a install.sh (p. ej. --tui). Variables: DLLM_SRC (def. ~/dllm-src), DLLM_REPO (def. dasehe/DLLM),
@@ -20,8 +20,8 @@ t() { if [ "$LANG_UI" = "es" ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"
 die() { t "$1" "$2" >&2; exit 1; }
 
 OS="$(uname -s)"
-case "$OS" in Linux|Darwin) ;; *) die "Unsupported system: $OS (use install.ps1 on Windows)." \
-                                      "Sistema no compatible: $OS (en Windows usa install.ps1)." ;; esac
+case "$OS" in Linux) ;; *) die "Unsupported system: $OS (DLLM supports Linux and Windows; on Windows use install.ps1)." \
+                               "Sistema no compatible: $OS (DLLM funciona en Linux y Windows; en Windows usa install.ps1)." ;; esac
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ] && [ "$OS" = "Linux" ]; then
@@ -35,7 +35,6 @@ pkg_install() {  # instala paquetes con el gestor disponible
   elif command -v pacman  >/dev/null 2>&1; then $SUDO pacman -Sy --noconfirm "$@"
   elif command -v zypper  >/dev/null 2>&1; then $SUDO zypper --non-interactive install "$@"
   elif command -v apk     >/dev/null 2>&1; then $SUDO apk add "$@"
-  elif command -v brew    >/dev/null 2>&1; then brew install "$@"
   else return 1; fi
 }
 
@@ -47,7 +46,7 @@ for c in python3 python; do
 done
 if [ -z "$PY" ]; then
   t "==> Installing Python 3" "==> Instalando Python 3"
-  if command -v pacman >/dev/null 2>&1; then pkg_install python; elif command -v brew >/dev/null 2>&1; then pkg_install python
+  if command -v pacman >/dev/null 2>&1; then pkg_install python
   else pkg_install python3; fi || die "Install Python 3.9+ from https://www.python.org/downloads/ and run this again." \
                                       "Instala Python 3.9+ desde https://www.python.org/downloads/ y vuelve a ejecutarlo."
   PY=python3

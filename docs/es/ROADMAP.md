@@ -43,8 +43,9 @@ HMAC. Cada motor entra como un driver nuevo:
 - Calibrar `TIER1_MBPS` con mediciones reales (la sonda usa un solo flujo TCP en Python).
 - Investigar el test intermitente `test_1_full_cluster_from_installer`.
 - Limpiar avisos F de ruff en tests (imports sin usar).
-- Probar en entornos reales: Windows (acceso directo, consola oculta, cortafuegos con UAC), CUDA en Linux, macOS,
-  anuncio por broadcast entre equipos.
+- Probar en entornos reales: CUDA en Linux, anuncio por broadcast entre equipos, un cortafuegos de Linux
+  (ufw/firewalld) activo en un nodo real.
+- macOS queda fuera del proyecto por ahora (sistemas soportados: Linux y Windows).
 - Decidir si el panel puede abrirse sin clave también desde la LAN (hoy contradice la regla de seguridad).
-- Corregir los tests que fallaban en la CI (Linux y Windows; en macOS se agotaba el tiempo).
+- Corregir los tests que fallaban en la CI (Linux y Windows).
 - Publicar la primera release.
