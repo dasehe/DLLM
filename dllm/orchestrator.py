@@ -37,6 +37,31 @@ IDLE, LOADING, READY, RECOVERING, ERROR = "IDLE", "LOADING", "READY", "RECOVERIN
 UNLOADING = "UNLOADING"  # descargando / cancelando la carga
 
 
+def decoded_in_flight(slots_json):
+    """Tokens generados hasta ahora por las peticiones en curso, según /slots de llama-server (n_decoded de cada
+    hueco que está procesando). None si no hay datos (p. ej. llama-server con --no-slots)."""
+    if not slots_json:
+        return None
+    try:
+        data = json.loads(slots_json)
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    tot, seen = 0, False
+    for sl in data:
+        if not isinstance(sl, dict):
+            continue
+        nt = sl.get("next_token")
+        nt = nt[0] if isinstance(nt, list) and nt else nt
+        if sl.get("is_processing") and isinstance(nt, dict) and isinstance(nt.get("n_decoded"), (int, float)):
+            tot += nt["n_decoded"]
+            seen = True
+        elif isinstance(nt, dict) or "is_processing" in sl:
+            seen = True
+    return tot if seen else None
+
+
 def live_rate(tok0, tok1, sec0, sec1, dt, busy, last, nd=2):
     """Tokens/s en directo a partir de dos lecturas de /metrics de llama-server. llama.cpp solo suma los tokens de una
     petición AL TERMINARLA: dividir ese salto entre los 2 s de la ventana daba picos falsos (una respuesta de 2 000
@@ -797,49 +822,93 @@ class Cluster:
 
     # ---------------------------------------------------------- métricas de llama-server
     def metrics_loop(self):
-        """Lee /metrics de llama-server (Prometheus) y calcula tokens/s en directo."""
-        prev = None
+        """Cada 2 s lee /metrics (y /slots) de TODOS los llama-server cargados: tokens/s en directo de cada modelo, la
+        suma para el monitor y las medidas de la autocalibración. Antes solo se leía el modelo principal (hueco 0): un
+        modelo en otro hueco no salía en «Tokens/s» ni se calibraba."""
+        self.llama_total = collections.deque(maxlen=150)
         while not self.dead:
             time.sleep(2)
-            if self.state != READY or not self.llama_port:
-                prev = self._cal_prev = None
-                continue
+            tot = {"t": time.time(), "tok_s": 0.0, "prompt_tok_s": 0.0, "requests": 0.0, "slots": 0}
+            for c in list(self.slots.values()):
+                try:
+                    s = c.metrics_tick()
+                except Exception as e:  # un hueco con problemas no debe parar las métricas de los demás
+                    log("métricas:", e)
+                    s = None
+                if s:
+                    tot["slots"] += 1
+                    for k in ("tok_s", "prompt_tok_s", "requests"):
+                        tot[k] += s.get(k) or 0
+            tot["tok_s"], tot["prompt_tok_s"] = round(tot["tok_s"], 2), round(tot["prompt_tok_s"], 1)
+            self.llama_total.append(tot)
+
+    def _get_local(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.llama_port, timeout=2)
+        try:
+            c.request("GET", path)
+            r = c.getresponse()
+            return r.read().decode("utf-8", "replace") if r.status == 200 else None
+        finally:
+            c.close()
+
+    def metrics_tick(self):
+        """Una lectura de /metrics y /slots de ESTE llama-server. Devuelve la muestra (o None si no está listo)."""
+        if self.state != READY or not self.llama_port:
+            self._mprev = self._cal_prev = None
+            return None
+        try:
+            text = self._get_local("/metrics")
+        except OSError:
+            return None
+        if text is None:
+            return None
+        m = parse_prometheus(text)
+        now = (getattr(self, "_clock", None) or time.time)()
+        gen, prompt = m.get("llamacpp:tokens_predicted_total"), m.get("llamacpp:prompt_tokens_total")
+        cal = {"tokens": gen, "seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
+               "busy": m.get("llamacpp:requests_processing")}
+        anchor = getattr(self, "_cal_prev", None)
+        try:
+            self.calib_measure(anchor, cal)
+        except Exception as e:  # la calibración nunca debe romper las métricas
+            log("calibración:", e)
+        # se acumula entre lecturas hasta tener tokens suficientes (en CPU, 2 s son pocos tokens); se reinicia si
+        # hay varias peticiones a la vez, si los contadores vuelven atrás o tras tomar una medida
+        if calibration.window_done(anchor, cal):
+            self._cal_prev = cal
+        busy = (m.get("llamacpp:requests_processing") or 0) > 0
+        # tokens que llevan generados las peticiones EN CURSO (/slots → n_decoded): llama.cpp solo suma al contador
+        # de /metrics al terminar cada petición, así que sin esto la velocidad no se movía mientras generaba
+        inflight = None
+        if busy:
             try:
-                c = http.client.HTTPConnection("127.0.0.1", self.llama_port, timeout=2)
-                c.request("GET", "/metrics")
-                r = c.getresponse()
-                text = r.read().decode("utf-8", "replace") if r.status == 200 else ""
-                c.close()
+                inflight = decoded_in_flight(self._get_local("/slots"))
             except OSError:
-                continue
-            m = parse_prometheus(text)
-            now = time.time()
-            gen, prompt = m.get("llamacpp:tokens_predicted_total"), m.get("llamacpp:prompt_tokens_total")
-            cal = {"tokens": gen, "seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
-                   "busy": m.get("llamacpp:requests_processing")}
-            anchor = getattr(self, "_cal_prev", None)
-            try:
-                self.calib_measure(anchor, cal)
-            except Exception as e:  # la calibración nunca debe romper las métricas
-                log("calibración:", e)
-            # se acumula entre lecturas hasta tener tokens suficientes (en CPU, 2 s son pocos tokens); se reinicia si
-            # hay varias peticiones a la vez, si los contadores vuelven atrás o tras tomar una medida
-            if calibration.window_done(anchor, cal):
-                self._cal_prev = cal
-            s = {"t": now, "requests": m.get("llamacpp:requests_processing"),
-                 "deferred": m.get("llamacpp:requests_deferred"), "kv_usage": m.get("llamacpp:kv_cache_usage_ratio"),
-                 "tok_s": None, "prompt_tok_s": None, "tokens_total": gen,
-                 "gen_seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
-                 "prompt_seconds": m.get("llamacpp:prompt_seconds_total")}
-            if prev:
-                busy = (s["requests"] or 0) > 0
+                inflight = None
+        s = {"t": now, "requests": m.get("llamacpp:requests_processing"),
+             "deferred": m.get("llamacpp:requests_deferred"), "kv_usage": m.get("llamacpp:kv_cache_usage_ratio"),
+             "tok_s": None, "prompt_tok_s": None, "tokens_total": gen,
+             "gen_seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
+             "prompt_seconds": m.get("llamacpp:prompt_seconds_total"),
+             "live_total": (gen or 0) + inflight if gen is not None and inflight is not None else None}
+        prev = getattr(self, "_mprev", None)
+        if prev:
+            dt = now - prev["t"]
+            if s["live_total"] is not None and prev.get("live_total") is not None and dt > 0:
+                s["tok_s"] = round(max(0.0, s["live_total"] - prev["live_total"]) / dt, 2)
+            else:
                 s["tok_s"] = live_rate(prev.get("tokens_total"), gen, prev.get("gen_seconds"), s["gen_seconds"],
-                                       now - prev["t"], busy, prev.get("tok_s"), 2)
-                s["prompt_tok_s"] = live_rate(prev.get("prompt_total"), prompt, prev.get("prompt_seconds"),
-                                              s["prompt_seconds"], now - prev["t"], busy, prev.get("prompt_tok_s"), 1)
-            s["prompt_total"] = prompt
-            prev = s
-            self.llama_hist.append(s)
+                                       dt, busy, prev.get("tok_s"), 2)
+            if not busy and s["live_total"] is None:
+                s["live_total"] = gen  # entre peticiones: la próxima lectura con /slots parte de aquí
+            s["prompt_tok_s"] = live_rate(prev.get("prompt_total"), prompt, prev.get("prompt_seconds"),
+                                          s["prompt_seconds"], dt, busy, prev.get("prompt_tok_s"), 1)
+        elif not busy:
+            s["live_total"] = gen
+        s["prompt_total"] = prompt
+        self._mprev = s
+        self.llama_hist.append(s)
+        return s
 
     def telemetry(self, since=None):
         """Con `since` (marca de tiempo de la respuesta anterior) solo envía las muestras nuevas: el panel pide cada 2 s
@@ -861,7 +930,8 @@ class Cluster:
                           "models": self.node_models(n),
                           "hist": [compact(t) for t in newer(list(n.hist))],
                           "hist_cols": ["t", "gpu_util", "vram_used", "power", "temp", "cpu", "rpc_bps"]})
-        lh = list(self.llama_hist)
+        # el monitor muestra la SUMA de todos los modelos cargados (antes solo el principal)
+        lh = list(getattr(self, "llama_total", None) or self.llama_hist)
         return {"t": time.time(), "delta": since is not None, "state": self.state, "model": self.model,
                 "llama": lh[-1] if lh else {}, "llama_hist": [[round(x["t"], 1), x.get("tok_s"), x.get("requests")]
                                                              for x in newer(lh)], "nodes": nodes}

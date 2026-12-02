@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
 """Autocalibración: medidas reales de llama-server corrigen la estimación de cada nodo y dispositivo."""
+import collections
+import json
 import os
 import shutil
 import sys
@@ -198,3 +200,62 @@ class Api(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MetricasEnDirecto(unittest.TestCase):
+    """Un llama-server simulado como el real: /metrics solo suma los tokens al TERMINAR cada petición y /slots dice
+    cuántos lleva la petición en curso. La velocidad debe moverse mientras genera y no dar picos al terminar."""
+
+    def test_velocidad_mientras_genera_y_sin_pico(self):
+        import http.server
+        import threading
+        st = {"done": 0, "secs": 0.0, "busy": 0, "dec": 0}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path == "/metrics":
+                    b = (f"llamacpp:tokens_predicted_total {st['done']}\n"
+                         f"llamacpp:tokens_predicted_seconds_total {st['secs']}\n"
+                         f"llamacpp:requests_processing {st['busy']}\n").encode()
+                else:
+                    b = json.dumps([{"id": 0, "is_processing": bool(st["busy"]),
+                                     "next_token": {"n_decoded": st["dec"]}}]).encode()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = orchestrator.Cluster.__new__(orchestrator.Cluster)
+            c.state, c.llama_port = orchestrator.READY, srv.server_address[1]
+            c.llama_hist, c.plan, c.reloading, c.direct = collections.deque(maxlen=10), None, False, None
+            c.calib_measure = lambda *a: None
+            t = [100.0]
+            c._clock = lambda: t[0]  # reloj de prueba (sin tocar time.time, que usan otros hilos)
+            if True:
+                c.metrics_tick()                                   # parado
+                st.update(busy=1, dec=40)
+                t[0] += 2
+                self.assertEqual(c.metrics_tick()["tok_s"], 20.0)  # generando: 40 tokens en 2 s (antes salía 0)
+                st.update(dec=80)
+                t[0] += 2
+                self.assertEqual(c.metrics_tick()["tok_s"], 20.0)
+                st.update(busy=0, dec=0, done=100, secs=5.0)       # termina con 100 tokens
+                t[0] += 2
+                self.assertLessEqual(c.metrics_tick()["tok_s"], 21.0)  # sin pico (antes: 100/2 = 50, o 1 000 reales)
+                t[0] += 2
+                self.assertEqual(c.metrics_tick()["tok_s"], 0.0)       # parado de nuevo
+        finally:
+            srv.shutdown()
+
+    def test_en_curso_desde_slots(self):
+        f = orchestrator.decoded_in_flight
+        self.assertEqual(f(json.dumps([{"is_processing": True, "next_token": {"n_decoded": 119}},
+                                       {"is_processing": True, "next_token": [{"n_decoded": 5}]},
+                                       {"is_processing": False, "next_token": {"n_decoded": 0}}])), 124)
+        self.assertEqual(f(json.dumps([{"is_processing": False, "next_token": {"n_decoded": 0}}])), 0)
+        self.assertIsNone(f(None))
+        self.assertIsNone(f("no es json"))
