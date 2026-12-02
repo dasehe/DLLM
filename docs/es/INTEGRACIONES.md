@@ -11,9 +11,22 @@ panel, que rellena estos datos con tu URL y clave.
 - **Contexto:** el que usaste al cargar el modelo (`--ctx`).
 
 ## AnythingLLM
-Ajustes → Proveedor de LLM → *Generic OpenAI* con la URL, la clave y el nombre del modelo. Embeddings (RAG): carga un
-modelo en «modo embeddings» y elígelo como *Generic OpenAI* en Embedder. Los `@agent skills` requieren un modelo con la
-insignia 🛠 (herramientas).
+Ajustes → Proveedor de LLM → *Generic OpenAI* con la URL (`http://IP:8080/v1`), la clave y el nombre del modelo; pon en
+*Max Tokens* la longitud de una respuesta (p. ej. 4096), no el contexto entero. Embeddings (RAG): carga un modelo en
+«modo embeddings» y elígelo como *Generic OpenAI* en Embedder. Los `@agent skills` requieren un modelo con la insignia 🛠
+(herramientas).
+
+También funciona con el proveedor **Ollama**: *Ollama Base URL* `http://IP:11434` y la API key en *Authentication
+Token*; la lista muestra los modelos cargados en DLLM. Copia la clave entera con el botón de copiar de *Conectar* (el
+panel la muestra acortada); una clave errónea da `401 "sign in or use an API key"`.
+
+> **Ollama Keep Alive no tiene efecto con DLLM.** DLLM decide qué modelos siguen en memoria: quedan cargados hasta que
+> los descargues en *Modelos* o hasta que DLLM necesite la memoria para otro (los fijados 📌 no se tocan nunca). Ni
+> «5 minutes» ni «Forever» cambian nada. La ventana de contexto es la que se usó al cargar el modelo.
+
+Ejemplo real (AnythingLLM con el proveedor Ollama, tres modelos cargados en DLLM):
+
+![Ejemplo real: AnythingLLM con el proveedor Ollama listando los modelos cargados en DLLM](../img/ejemplo-real-anythingllm-ollama.png)
 
 ## Herramientas / function calling
 1. DLLM detecta en el GGUF si la plantilla de chat admite herramientas y arranca `llama-server --jinja`.
@@ -30,5 +43,6 @@ conexión OpenAI (`/v1`) o la de Ollama; la pestaña Conectar tiene el fragmento
 Ver los fragmentos de la pestaña Conectar (`openai` SDK: `base_url`, `api_key`, `model`).
 
 ## Qué está probado
-Servidor y binarios **simulados** (tests): paso de `tools`/`tool_calls`, `--jinja`, capacidades. **No probado** aún con
-modelos reales ni con AnythingLLM/Open WebUI reales.
+Servidor y binarios **simulados** (tests): paso de `tools`/`tool_calls`, `--jinja`, capacidades. **Real**: AnythingLLM con
+el proveedor Ollama lista los modelos cargados en DLLM, y el chat por las APIs de Ollama y OpenAI funciona con modelos
+reales (Qwen3, Gemma 4). **No probado** aún: Open WebUI y los agentes de AnythingLLM con herramientas reales.
