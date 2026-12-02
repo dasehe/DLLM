@@ -25,6 +25,16 @@ lo reparte entre la RTX 3060 (45 %) y la RX 7600 XT de otro equipo (55 %) en lug
 
 ![Ejemplo real: un modelo repartido entre dos GPU de dos equipos](../img/ejemplo-real-dos-gpu.png)
 
+Tres modelos en memoria a la vez, cada uno donde se eligió: Qwen3-30B-A3B en las dos GPU (automático), Gemma 4 E2B en
+la CPU del nodo sin GPU y Gemma 4 12B en la GPU + RAM del segundo equipo. Debajo, los factores aprendidos por la
+autocalibración:
+
+![Ejemplo real: tres modelos en memoria en tres equipos](../img/ejemplo-real-modelos-en-memoria.png)
+
+La pestaña *Monitor* con los tres equipos en uso (GPU NVIDIA, solo CPU, GPU AMD en Windows):
+
+![Ejemplo real: monitor con tres nodos](../img/ejemplo-real-monitor.png)
+
 ## Velocidad por modelo y reparto
 
 | Modelo | Tipo | Reparto | tok/s |

@@ -179,6 +179,17 @@ class Renombrar(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class TokensPorSegundoEnDirecto(unittest.TestCase):
+    def test_sin_picos_falsos(self):
+        r = orchestrator.live_rate
+        # caso real: una respuesta de 2 107 tokens termina entre dos lecturas (cada 2 s); llama.cpp tardó 37,5 s
+        self.assertEqual(r(1000, 3107, 30.0, 67.5, 2.0, False, 0.0), 56.19)      # antes: 1 053,5 tok/s
+        self.assertEqual(r(3107, 3107, 67.5, 67.5, 2.0, True, 56.19), 56.19)     # generando: se mantiene el último
+        self.assertEqual(r(3107, 3107, 67.5, 67.5, 2.0, False, 56.19), 0.0)      # parado
+        self.assertEqual(r(0, 100, None, None, 2.0, False, 0.0), 50.0)           # llama.cpp sin la métrica de tiempo
+        self.assertIsNone(r(None, 100, None, None, 2.0, False, 0.0))
+
+
 class Api(unittest.TestCase):
     def test_permisos(self):
         self.assertEqual(orchestrator.perm_for("GET", "/api/calibration"), "view")

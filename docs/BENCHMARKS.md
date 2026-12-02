@@ -25,6 +25,16 @@ screenshot of the panel (*Models* tab):
 
 ![Real example: one model across two GPUs on two computers](img/ejemplo-real-dos-gpu.png)
 
+Three models in memory at the same time, each where it was chosen: Qwen3-30B-A3B across both GPUs (automatic), Gemma
+4 E2B on the CPU of the CPU-only node and Gemma 4 12B on the second computer's GPU + RAM. Below the learned
+auto-calibration factors:
+
+![Real example: three models in memory on three computers](img/ejemplo-real-modelos-en-memoria.png)
+
+The *Monitor* tab with the three computers in use (NVIDIA GPU, CPU only, AMD GPU on Windows):
+
+![Real example: monitor with three nodes](img/ejemplo-real-monitor.png)
+
 ## Speed by model and split
 
 | Model | Type | Split | tok/s |
