@@ -46,7 +46,7 @@ exige demostrar que se conoce el secreto del clúster.
   y expulsiones; la API key sigue siendo obligatoria desde la red. Solo se cargan ficheros de la carpeta de modelos
   (`resolve_model` rechaza rutas fuera de ella) y nunca se expulsan los modelos `pinned`.
 - **`--allow-ip` en el orquestador**: filtra por IP de origen antes de la autenticación (loopback siempre permitido).
-- **Inferencia sin API key** (desactivada por defecto; *Usuarios → Acceso a los modelos sin API key*, permiso `users`,
+- **Inferencia sin API key** (desactivada por defecto; *Conectar → Acceso a los modelos sin API key*, permiso `users`,
   `POST /api/users/open-inference {"networks": [...], "any": bool}`): desde las **redes de confianza** indicadas (p. ej.
   `192.168.1.0/24`) o, con la casilla, desde **cualquier red**, `/v1/*` y la API de Ollama aceptan peticiones sin clave,
   para clientes que no pueden enviarla. **Es menos seguro**: cualquiera que llegue al orquestador desde ahí puede usar los

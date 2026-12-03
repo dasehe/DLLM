@@ -443,6 +443,10 @@ def make_handler(cfg, cl):
                                 f = tc.get("function") or {}
                                 acc["function"]["name"] += f.get("name") or ""
                                 acc["function"]["arguments"] += f.get("arguments") or ""
+                            if delta.get("reasoning_content"):  # razonamiento del modelo o aviso de espera de DLLM
+                                self._line({"model": name, "created_at": now_iso(), "done": False,
+                                            "message": {"role": "assistant", "content": "",
+                                                        "thinking": delta["reasoning_content"]}})
                             if delta.get("content"):
                                 self._line({"model": name, "created_at": now_iso(), "done": False,
                                             "message": {"role": "assistant", "content": delta["content"]}})

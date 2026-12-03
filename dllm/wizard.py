@@ -24,8 +24,8 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import (__version__, auth, backup, config, devices, discovery, hw, i18n, installer, legal_notice, limits, presence,
-               users)
+from . import (__version__, auth, backup, config, devices, discovery, hw, i18n, installer, limits, short_notice,
+               presence, users)
 from .util import FastHTTPServer
 
 ROLES = ("orchestrator", "node", "both")
@@ -722,7 +722,7 @@ def run_tui(a):
     d = sp.detect()
     p = d["platform"]
     print(f"\n=== DLLM {__version__} · asistente de instalación ===")
-    print(legal_notice())
+    print(short_notice())
     gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "sin GPU detectada"
     print(f"Equipo: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
     if d["existing"] and not a.role and not a.yes:
