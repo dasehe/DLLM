@@ -1583,20 +1583,24 @@ class Cluster:
             time.sleep(0.2)
         raise RouteError(504, f"{c.model} no terminó de recargarse a tiempo", retry_after=10)
 
+    def rebalance_soon(self, delay=5):
+        """Se ha liberado memoria: en unos segundos, ¿algún otro modelo iría más rápido ahora? (sin esperar al repaso
+        periódico de cada 30 s)."""
+        def soon():
+            time.sleep(delay)
+            try:
+                self.rebalance_check()
+            except Exception as e:
+                log("rebalance:", e)
+        threading.Thread(target=soon, daemon=True).start()
+
     def drop_slot(self, slot):
         """Descarga el slot; los secundarios además desaparecen (el 0 queda vacío)."""
         c = self.slots.get(int(slot))
         if c is None:
             raise ValueError(f"el slot {slot} no existe")
         t = c.unload()
-
-        def soon():  # se ha liberado memoria: ¿algún otro modelo iría más rápido ahora?
-            time.sleep(5)
-            try:
-                self.rebalance_check()
-            except Exception as e:
-                log("rebalance:", e)
-        threading.Thread(target=soon, daemon=True).start()
+        self.rebalance_soon()
         if c.slot:
             def done():
                 if t:
@@ -3499,6 +3503,7 @@ def make_handler(cfg, cl):
                 if path == "/api/unload" and self.command == "POST":
                     if req.get("slot") in (None, 0, "0"):
                         cl.unload()
+                        cl.rebalance_soon()  # 0.38.3: también al descargar el principal (antes, hasta 30 s)
                     else:
                         cl.drop_slot(req["slot"])
                     return self._send(200, {"ok": True})
