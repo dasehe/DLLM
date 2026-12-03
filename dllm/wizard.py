@@ -288,7 +288,7 @@ class Setup:
                     try:
                         res = installer.install_llama(
                             config.llama_dir(cfg), tag, b, info,
-                            lambda pct, msg, b=b: self.emit(1, "run", f"[{b}] {msg} {pct}%"), need)
+                            lambda pct, msg, b=b: self.emit(1, "run", f"[{b}] {msg} · {pct}%"), need)
                         backend = b
                         break
                     except installer.InstallError as e:
@@ -587,7 +587,11 @@ def _print_event(ev):
     if ev["status"] == "run" and not ev["detail"]:
         return
     mark = {"run": "…", "ok": "✓", "warn": "!", "err": "✗"}[ev["status"]]
-    print(f"  [{ev['step'] + 1}/{ev['total']}] {mark} {ev['label']}: {ev['detail']}".rstrip(), flush=True)
+    # etiqueta y detalle se traducen por separado: la línea entera («[3/6] ✓ …: …») no está en el diccionario
+    out = getattr(sys.stdout, "_raw", sys.stdout)  # ya traducida: que la terminal no la vuelva a traducir
+    out.write(f"  [{ev['step'] + 1}/{ev['total']}] {mark} {i18n.tr(ev['label'])}: {i18n.tr(ev['detail'])}".rstrip()
+              + "\n")
+    out.flush()
 
 
 def _choose_role(existing=False):

@@ -131,6 +131,10 @@ def tr(text, to=None, _depth=0):
     return text if out == base else text.replace(t, out)
 
 
+# salida JSON (se deja tal cual); un paso del asistente («[3/6] ✓ …») no lo es
+_JSON = re.compile(r'\s*(\{|\[\s*(\]|[\[{"]|-?\d+(\.\d+)?\s*[,\]]|true|false|null))')
+
+
 class _TrStream:
     """Envuelve stdout/stderr para que la terminal salga en el idioma elegido sin tocar cada print()."""
 
@@ -140,12 +144,26 @@ class _TrStream:
     def write(self, s):
         # línea a línea: un texto con varias líneas (un menú) no se junta en una sola al traducirlo; y según el
         # idioma de cada momento (el asistente lo pregunta al empezar)
-        if s and s.strip() and lang() == "en" and not s.lstrip().startswith(("{", "[")) and "DLLM1-" not in s:
-            s = "".join(tr(x) if x.strip() else x for x in s.splitlines(True))
+        if s and s.strip() and lang() == "en" and not _JSON.match(s) and "DLLM1-" not in s:
+            try:
+                s = "".join(tr(x) if x.strip() else x for x in s.splitlines(True))
+            except Exception:  # traducir nunca debe impedir escribir (p. ej. si ya no existe el .pyz)
+                pass
         return self._raw.write(s)
 
     def __getattr__(self, name):
         return getattr(self._raw, name)
+
+
+def preload():
+    """Carga ya los diccionarios y fija el idioma. Para la desinstalación: borra el propio dllm.pyz (y config.json),
+    y después ya no se podrían leer para traducir lo que se muestra."""
+    os.environ["DLLM_LANG"] = lang()
+    try:
+        dictionary("en")
+        tr("zz preparando la traducción zz", "en")  # no está: recorre plantillas, trozos y expresiones
+    except Exception:
+        pass
 
 
 def install_terminal(always=False):
