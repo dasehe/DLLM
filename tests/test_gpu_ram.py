@@ -222,6 +222,35 @@ class PropioUsoNoCuentaComoAjeno(unittest.TestCase):
         n.info.update(mem_source="recomendado", cap_bytes=8 * GiB)
         self.assertEqual(cl.vram_cap(n), 11 * GiB)                          # nunca más que el máximo del nodo
 
+    def test_medida_limpia_se_usa_tal_cual(self):
+        # 0.37.5: el agente solo mide la VRAM libre sin modelos de DLLM en la GPU (gpu.clean); entonces no se le suma
+        # lo reservado (contaría dos veces) y tampoco se queda en una medida tomada con un modelo cargado
+        from dllm import orchestrator
+        from dllm.ledger import Ledger
+        from types import SimpleNamespace
+        cl = orchestrator.Cluster.__new__(orchestrator.Cluster)
+        cl.ledger = Ledger()
+        cl.ledger.reserve(0, vram={"g": 8 * GiB})
+        n = SimpleNamespace(id="g", info={"backend": "gpu", "cap_bytes": int(10.6 * GiB), "mem_source": "recomendado",
+                                          "ceiling": 11 * GiB, "gpu": {"total": 12 * GiB, "clean": True}})
+        self.assertEqual(cl.vram_cap(n), int(10.6 * GiB))
+
+    def test_agente_no_mide_con_motores_en_marcha(self):
+        from unittest import mock
+        from dllm import agent, cleanup
+        ag = agent.Agent.__new__(agent.Agent)
+        ag.rpc_bin = "/home/u/DLLM/llama.cpp/b1/rpc-server"
+        procs = [{"pid": 10, "ppid": 1, "name": "python3", "cmd": "python3 /home/u/.dllm/dllm.pyz run", "exe": "python3"},
+                 {"pid": 11, "ppid": 10, "name": "llama-server", "cmd": "/home/u/DLLM/llama.cpp/b1/llama-server -m x",
+                  "exe": "/home/u/DLLM/llama.cpp/b1/llama-server"}]
+        with mock.patch.object(cleanup, "list_processes", return_value=procs):
+            self.assertTrue(ag.engines_running())       # el llama-server del orquestador del mismo equipo cuenta
+        ajeno = [{"pid": 20, "ppid": 1, "name": "llama-server", "cmd": "/opt/otro/llama-server", "exe": "/opt/otro/llama-server"}]
+        with mock.patch.object(cleanup, "list_processes", return_value=procs[:1] + ajeno):
+            self.assertFalse(ag.engines_running())      # un llama.cpp ajeno no es nuestro: su uso sí es «ajeno»
+        with mock.patch.object(cleanup, "list_processes", side_effect=OSError("ps")):
+            self.assertTrue(ag.engines_running())       # en la duda, no medir
+
 
 class RpcMultiDevice(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "binarios simulados POSIX")
