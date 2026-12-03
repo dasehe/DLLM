@@ -22,6 +22,12 @@ class TestLicense(unittest.TestCase):
         self.assertIn("AGPL-3.0-or-later", n)
         self.assertIn("7.b", n)
         self.assertIn(dllm.ATTRIBUTION.split(" — ")[1], n)
+        # 0.37.4: atribución también en la documentación de los derivados, nombre (7.e) y versión en inglés
+        self.assertIn("7.e", n)
+        self.assertIn("documentación principal", n)
+        self.assertIn("ADDITIONAL TERMS", n)
+        for readme in ("README.md", "README.es.md"):
+            self.assertIn("NOTICE", (ROOT / readme).read_text(encoding="utf-8"), readme)
 
     def test_every_source_file_has_spdx_header(self):
         files = list((ROOT / "dllm").glob("*.py")) + list((ROOT / "scripts").glob("*.py")) + \
