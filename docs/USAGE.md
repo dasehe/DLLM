@@ -438,13 +438,15 @@ decides which models stay in memory. In advanced mode, *Connect* lets you **chan
 | `POST /api/embed` · `POST /api/embeddings` | Translated to `/v1/embeddings` (model loaded in embeddings mode) |
 | `POST /api/pull` | Downloads the model from the Ollama registry into the DLLM models folder (same as *Add models → Ollama*), with progress |
 | `create`, `copy`, `delete`, `push`, `blobs` | `501`: manage models from the panel |
+| `/v1/*` (`http://IP:11434/v1`) | The OpenAI API, passed through unchanged (like a real Ollama, which also serves it on its port): for clients that use the Ollama URL with OpenAI requests, such as the AnythingLLM mobile app |
 
 Model names: the DLLM name (`ollama/qwen2.5-7b.gguf`), with or without `:latest`, or the Ollama name of a model
 downloaded with DLLM (`qwen2.5:7b`). `num_ctx` is ignored: the context is set when loading the model. Requests go through
 the same router, per-model parameters, queue and metrics as `/v1`. Security: on loopback it needs no key; if the
 orchestrator is exposed, it requires `Authorization: Bearer API_KEY` (many Ollama clients cannot send it: use them on the
 orchestrator itself or through a tunnel), and browser requests from another origin are rejected. Tested with simulated
-binaries; **not tested yet with real Ollama clients**.
+binaries. A route DLLM does not know answers `404 "route not found"` and is
+logged in *Logs* with its method and path, so you can see what the client asked for.
 
 ### Control API
 
