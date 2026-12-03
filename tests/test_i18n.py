@@ -112,6 +112,37 @@ class TerminalYApi(unittest.TestCase):
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertIn("este equipo no es un orquestador", r.stdout + r.stderr)
 
+    def test_pasos_del_asistente_en_terminal(self):
+        # 0.37.1: las líneas «[3/6] ✓ …» no son JSON; etiqueta y detalle se traducen por separado y una sola vez
+        import io
+        from unittest import mock
+        from dllm import wizard
+        raw = io.StringIO()
+        with mock.patch.dict(os.environ, {"DLLM_LANG": "en"}), mock.patch.object(sys, "stdout", i18n._TrStream(raw)):
+            wizard._print_event({"status": "ok", "step": 1, "total": 6, "label": "Dispositivo",
+                                 "detail": "GPU detectada: RTX (Vulkan0, 12.0 GiB)"})
+            wizard._print_event({"status": "run", "step": 1, "total": 6, "label": "Instalar llama.cpp",
+                                 "detail": "[cpu] extrayendo llama.tar.gz · 100%"})
+            print("  [3/6] ✓ Guardar configuración: /x")
+            print('["no", "traducir"]')
+        self.assertEqual(raw.getvalue().splitlines(), [
+            "  [2/6] ✓ Device: GPU detected: RTX (Vulkan0, 12.0 GiB)",
+            "  [2/6] … Install llama.cpp: [cpu] extracting llama.tar.gz · 100%",
+            "  [3/6] ✓ Save configuration: /x",
+            '["no", "traducir"]'])
+
+    def test_terminal_sin_diccionario(self):
+        # 0.37.1: la desinstalación borra el propio .pyz; precargado, se sigue traduciendo, y si fallase se escribe igual
+        import io
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"DLLM_LANG": "en"}):
+            i18n.preload()
+            self.assertTrue(i18n._TPL and i18n._KEYS)
+            raw = io.StringIO()
+            with mock.patch.object(i18n, "tr", side_effect=FileNotFoundError(2, "no existe")):
+                i18n._TrStream(raw).write("· borrado /x\n")
+            self.assertEqual(raw.getvalue(), "· borrado /x\n")
+
     def test_lang_de_la_peticion(self):
         self.assertEqual(i18n.request_lang({"X-DLLM-Lang": "es"}), "es")
         self.assertEqual(i18n.request_lang({}, "a=1&lang=en"), "en")
