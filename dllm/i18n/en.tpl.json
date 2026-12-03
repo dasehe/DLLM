@@ -8,6 +8,7 @@
  "({0} reservados)": "({0} reserved)",
  "1.er token {0} s": "1st token {0} s",
  "=== Listo: DLLM {0} → {1} ===": "=== Done: DLLM {0} → {1} ===",
+ "API Ollama: ruta no encontrada {0} {1} (desde {2})": "Ollama API: route not found {0} {1} (from {2})",
  "API compatible con Ollama desactivada: no se puede abrir el puerto {0} ni los siguientes ({1}); usa --ollama-port con otro puerto": "Ollama-compatible API disabled: cannot open port {0} nor the next ones ({1}); use --ollama-port with another port",
  "API compatible con Ollama {0}": "Ollama-compatible API {0}",
  "Adjunto: {0} ({1} MB) · se enviará con el próximo mensaje": "Attachment: {0} ({1} MB) · it will be sent with the next message",

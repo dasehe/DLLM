@@ -434,13 +434,15 @@ API key* en [SEGURIDAD](SEGURIDAD.md#qué-no-protege-riesgos-asumidos).
 | `POST /api/embed` · `POST /api/embeddings` | Se traducen a `/v1/embeddings` (modelo cargado en modo embeddings) |
 | `POST /api/pull` | Descarga el modelo del registro de Ollama a la carpeta de modelos de DLLM (igual que *Añadir modelos → Ollama*), con progreso |
 | `create`, `copy`, `delete`, `push`, `blobs` | `501`: gestiona los modelos desde el panel |
+| `/v1/*` (`http://IP:11434/v1`) | La API OpenAI, tal cual (como un Ollama de verdad, que también la ofrece en su puerto): para clientes que usan la URL de Ollama con peticiones OpenAI, como la app móvil de AnythingLLM |
 
 Nombres de modelo: el de DLLM (`ollama/qwen2.5-7b.gguf`), con o sin `:latest`, o el nombre de Ollama de un modelo
 descargado con DLLM (`qwen2.5:7b`). `num_ctx` se ignora: el contexto se fija al cargar el modelo. Las peticiones pasan
 por el mismo enrutador, parámetros por modelo, cola y métricas que `/v1`. Seguridad: en loopback no pide clave; si el
 orquestador está expuesto, exige `Authorization: Bearer API_KEY` (muchos clientes de Ollama no pueden enviarla: úsalos en
 el propio orquestador o por un túnel), y rechaza peticiones de navegador de otro origen. Probado con binarios
-simulados; **sin probar aún con clientes reales de Ollama**.
+simulados. Una ruta que DLLM no conoce responde `404 "route not found"` y queda en
+*Registros* con su método y ruta, para ver qué pidió el cliente.
 
 ### API de control
 

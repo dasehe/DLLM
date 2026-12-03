@@ -3,8 +3,8 @@
 """API compatible con Ollama (puerto propio, 11434 por defecto) para usar DLLM desde clientes que solo hablan Ollama.
 
 Traduce /api/chat, /api/generate, /api/embed(dings), /api/tags, /api/show, /api/ps, /api/version y /api/pull al
-proxy OpenAI del propio orquestador (/v1/*), así se reutilizan el enrutado por modelo, los parámetros por modelo, la
-cola y las métricas. Mismas reglas de seguridad: fuera de loopback exige la API key (Authorization: Bearer) y rechaza
+proxy OpenAI del propio orquestador (/v1/*), y pasa /v1/* tal cual (Ollama también ofrece la API OpenAI en su puerto);
+así se reutilizan el enrutado por modelo, los parámetros por modelo, la cola y las métricas. Mismas reglas de seguridad: fuera de loopback exige la API key (Authorization: Bearer) y rechaza
 peticiones de navegador de otro origen. Las respuestas en streaming son NDJSON, como Ollama."""
 import hashlib
 import http.client
@@ -112,7 +112,7 @@ def tool_calls_from_oai(tcs):
 def make_handler(cfg, cl):
     up_host = "127.0.0.1" if cfg.host in ("0.0.0.0", "", "127.0.0.1", "localhost", "::", "::1") else cfg.host
 
-    def upstream(path, body):
+    def upstream(path, body, method="POST"):
         t = getattr(cl, "tls", None)
         if t and up_host != "127.0.0.1":  # el orquestador escucha en una IP concreta con HTTPS: hablarle en HTTPS
             ctx = ssl.create_default_context(cafile=t["cert"])
@@ -123,7 +123,8 @@ def make_handler(cfg, cl):
         headers = {"Content-Type": "application/json", "X-DLLM-Lang": "en"}
         if cfg.api_key:
             headers["Authorization"] = "Bearer " + cfg.api_key
-        c.request("POST", path, body=json.dumps(body).encode(), headers=headers)
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        c.request(method, path, body=data if method == "POST" else None, headers=headers)
         return c, c.getresponse()
 
     def known_models():
@@ -261,6 +262,8 @@ def make_handler(cfg, cl):
                     return self._json(200, {"models": self.tags()})
                 if path == "/api/ps":
                     return self._json(200, {"models": self.ps()})
+                if path.startswith("/v1/"):  # Ollama también ofrece la API OpenAI en su puerto (http://IP:11434/v1)
+                    return self.openai(path)
                 if self.command not in ("POST", "DELETE"):
                     raise ApiError(405, "método no permitido")
                 req = self._body()
@@ -278,6 +281,7 @@ def make_handler(cfg, cl):
                     return self.pull(req)
                 if path in ("/api/create", "/api/copy", "/api/delete", "/api/push") or path.startswith("/api/blobs"):
                     raise ApiError(501, "DLLM no admite esta operación de Ollama: gestiona los modelos desde el panel")
+                log(f"API Ollama: ruta no encontrada {self.command} {path} (desde {self.client_address[0]})")
                 raise ApiError(404, "ruta no encontrada")
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
@@ -289,6 +293,38 @@ def make_handler(cfg, cl):
                     return self._json(500, {"error": f"{type(e).__name__}: {e}"})
                 except OSError:
                     pass
+
+        # ------------------------------------------------------------ API OpenAI en el puerto de Ollama
+        def openai(self, path):
+            """Pasa /v1/* tal cual al proxy OpenAI del orquestador (la petición ya está autorizada aquí) y devuelve la
+            respuesta tal cual, también en streaming (SSE)."""
+            if self.command not in ("GET", "POST"):
+                raise ApiError(405, "método no permitido")
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                raise ApiError(413, "petición demasiado grande")
+            raw = self.rfile.read(n) if n else b""
+            q = urlparse(self.path).query
+            c, r = upstream(path + (f"?{q}" if q else ""), raw, self.command)
+            try:
+                self.send_response(r.status)
+                for k, v in r.getheaders():
+                    if k.lower() not in ("transfer-encoding", "content-length", "connection", "server", "date"):
+                        self.send_header(k, v)
+                length = r.getheader("Content-Length")
+                if length is not None:
+                    self.send_header("Content-Length", length)
+                else:
+                    self.close_connection = True  # sin longitud (streaming): el final lo marca el cierre
+                self.end_headers()
+                while True:
+                    chunk = r.read1(65536) if hasattr(r, "read1") else r.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            finally:
+                c.close()
 
         # ------------------------------------------------------------ catálogo
         def tags(self):

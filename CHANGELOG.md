@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.2] - 2026-12-03
+
+### Añadido
+- **API OpenAI en el puerto de Ollama** (`http://IP:11434/v1/*`): como un Ollama de verdad, que también la ofrece en su
+  puerto. La app móvil de AnythingLLM con el proveedor Ollama envía ahí sus peticiones y recibía
+  `404 "route not found"`. Se pasa tal cual al proxy OpenAI del orquestador (también en streaming), con las mismas
+  reglas de acceso que el resto de la API de Ollama (API key o inferencia sin clave desde redes de confianza).
+- Las rutas desconocidas de la API de Ollama quedan en *Registros* con método, ruta e IP, para ver qué pide un cliente.
+
 ## [0.37.1] - 2026-12-03
 
 ### Corregido

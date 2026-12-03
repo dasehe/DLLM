@@ -194,6 +194,25 @@ class OllamaE2E(unittest.TestCase):
         self.assertEqual(r["embedding"], [0.1, 0.2, 0.3])
         self.assertEqual(self.ol("POST", "/api/embed", {"model": "emb.gguf"})[0], 400)
 
+    def test_api_openai_en_el_puerto_de_ollama(self):
+        # 0.37.2: clientes que usan http://IP:11434/v1 (AnythingLLM móvil, Continue…) como con Ollama
+        st, r = self.ol("GET", "/v1/models")
+        self.assertEqual(st, 200, r)
+        self.assertIn("tools.gguf", [m["id"] for m in r["data"]])
+        st, r = self.ol("POST", "/v1/chat/completions", {"model": "tools.gguf", "stream": False,
+                                                         "messages": [{"role": "user", "content": "hola"}]})
+        self.assertEqual(st, 200, r)
+        self.assertEqual(r["choices"][0]["message"]["content"], "mock")
+        st, txt = self.ol("POST", "/v1/chat/completions", {"model": "tools.gguf", "stream": True,
+                                                           "messages": [{"role": "user", "content": "hola"}]}, raw=True)
+        self.assertEqual(st, 200)
+        self.assertIn("data: [DONE]", txt)
+        st, r = self.ol("POST", "/v1/embeddings", {"model": "emb.gguf", "input": "a"})
+        self.assertEqual((st, r["data"][0]["embedding"]), (200, [0.1, 0.2, 0.3]))
+        self.assertEqual(self.ol("POST", "/v1/chat/completions", {"model": "tools.gguf", "messages": []},
+                                 headers={"Origin": "http://web-ajena.example"})[0], 403)
+        self.assertEqual(self.ol("POST", "/no-existe", {})[0], 404)
+
     def test_zz_cambiar_puerto_en_caliente(self):
         old, new = self.olp, free_port()
         st, r = self.api("POST", "/api/system/ollama-port", {"port": 80})

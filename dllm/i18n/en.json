@@ -218,6 +218,7 @@
 "AMD con ROCm/HIP instalado (experimental; Vulkan suele ir igual de bien)": "AMD with ROCm/HIP installed (experimental; Vulkan usually works as well)",
 "API HTTP del agente": "Agent HTTP API",
 "API Key:": "API Key:",
+"API Ollama: ruta no encontrada": "Ollama API: route not found",
 "API OpenAI-compatible en": "OpenAI-compatible API at",
 "API compatible con Ollama": "Ollama-compatible API",
 "API compatible con Ollama (para clientes que solo hablan Ollama):": "Ollama-compatible API (for clients that only speak Ollama):",
