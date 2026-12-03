@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.38.1] - 2026-12-03
+
+### Cambiado
+- **Documentación con capturas reales** del clúster de pruebas (dos GPU y un nodo de CPU): Monitor, Nodos, Modelos,
+  Conectar y Chat sustituyen a las de datos simulados (README, USAGE/USO). Las direcciones IP y la clave aparecen
+  sustituidas por ejemplos.
+
+### Corregido
+- Panel en inglés: el origen del aporte de un nodo («recomendado», «fijo», «fijado en el nodo») y el número de
+  peticiones de cada modelo salían en español.
+
 ## [0.38.0] - 2026-12-03
 
 ### Cambiado

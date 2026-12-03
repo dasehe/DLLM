@@ -1341,6 +1341,8 @@
 "fichero de copia no válido": "invalid backup file",
 "fichero no válido: debe ser un .gguf del repositorio": "invalid file: must be a .gguf from the repository",
 "fichero vacío o demasiado grande para ser una copia de DLLM": "empty file or too large to be a DLLM backup",
+"fijado en el nodo": "set on the node",
+"fijo": "fixed",
 "firma inválida": "invalid signature",
 "formato de copia no soportado (": "unsupported backup format (",
 "formato no válido:": "invalid format:",

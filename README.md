@@ -41,7 +41,7 @@ context** the model can use.
 > [reference measurements](docs/BENCHMARKS.md). Not tested on real hardware yet: CUDA on Linux, `--on-demand`. If you
 > find a problem, open an *issue*. See [limitations](docs/ARCHITECTURE.md#limits).
 
-![Panel monitor (simulated data)](docs/img/monitor.png)
+![Panel monitor: a real cluster of three computers generating with a model split across two GPUs](docs/img/monitor.png)
 
 ## Install in 3 steps
 
