@@ -38,7 +38,7 @@ memoria sume el clúster, **más contexto** puede usar el modelo.
 > las [mediciones de referencia](docs/es/MEDICIONES.md). Sin probar aún en hardware real: CUDA en Linux, `--on-demand`.
 > Si encuentras un problema, abre un *issue*. Ver [limitaciones](docs/es/ARQUITECTURA.md#límites).
 
-![Monitor del panel (datos simulados)](docs/img/monitor.png)
+![Monitor del panel: un clúster real de tres equipos generando con un modelo repartido entre dos GPU](docs/img/monitor.png)
 
 ## Instalación en 3 pasos
 
