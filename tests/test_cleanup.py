@@ -78,7 +78,8 @@ class KillAll(unittest.TestCase):
         proc = subprocess.Popen([sys.executable, str(pyz)])
         try:
             time.sleep(0.5)
-            closed, left = cleanup.kill_all()
+            # solo ese proceso: sin filtro cerraría TODO DLLM del equipo, también un servicio real en marcha (0.38.2)
+            closed, left = cleanup.kill_all(list_fn=lambda: [p for p in cleanup.list_processes() if p["pid"] == proc.pid])
             self.assertTrue(any(str(proc.pid) in c for c in closed), closed)
             self.assertEqual(left, [])
             self.assertIsNotNone(proc.wait(timeout=10))

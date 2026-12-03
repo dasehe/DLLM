@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.38.2] - 2026-12-03
+
+### Corregido
+- **Los tests ya no cierran el DLLM real del equipo.** `test_cleanup` probaba `cleanup.kill_all()` sin filtro, que cierra
+  todos los procesos de DLLM de la máquina: pasar la suite en un nodo en servicio reiniciaba su DLLM y descargaba los
+  modelos. Ahora solo actúa sobre el proceso que crea el propio test.
+- La desinstalación (0.37.1) fijaba `DLLM_LANG` en el entorno del proceso para seguir traduciendo tras borrar el
+  programa; ahora lo guarda dentro del módulo de idiomas, sin que lo hereden otros procesos ni el resto de tests.
+
 ## [0.38.1] - 2026-12-03
 
 ### Cambiado

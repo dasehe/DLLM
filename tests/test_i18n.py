@@ -137,6 +137,7 @@ class TerminalYApi(unittest.TestCase):
         from unittest import mock
         with mock.patch.dict(os.environ, {"DLLM_LANG": "en"}):
             i18n.preload()
+            self.addCleanup(setattr, i18n, "_PINNED", None)
             self.assertTrue(i18n._TPL and i18n._KEYS)
             raw = io.StringIO()
             with mock.patch.object(i18n, "tr", side_effect=FileNotFoundError(2, "no existe")):
