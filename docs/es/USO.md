@@ -38,6 +38,8 @@ equipos** que da el asistente o el botón **API key** del panel en el orquestado
 
 ### Pestaña Modelos
 
+![Pestaña Modelos (clúster real): recursos, el plan de un modelo con visión repartido entre dos GPU y los modelos en memoria](../img/ejemplo-real-modelos.png)
+
 De arriba abajo:
 
 1. **Recursos del clúster**: VRAM, RAM y núcleos de CPU totales, lo **reservado** por los modelos cargados y lo libre,
@@ -119,7 +121,7 @@ seguridad.
 
 ### Monitor
 
-![Monitor (datos simulados)](../img/monitor.png)
+![Monitor (clúster real: dos GPU y un nodo de CPU, dos peticiones en curso)](../img/monitor.png)
 
 Arriba: estado, **tokens/s** de generación con su gráfica, peticiones en curso (y uso del contexto si llama.cpp lo
 publica) y nodos activos con la VRAM total en uso. Debajo, una tarjeta por nodo, actualizada cada 2–3 s, con **los mismos
@@ -215,7 +217,7 @@ Detalles en [ARQUITECTURA](ARQUITECTURA.md).
 
 ### Configurar cada nodo
 
-![Configurar un nodo (modo avanzado, datos simulados)](../img/nodos.png)
+![Nodos en modo avanzado (clúster real; direcciones IP sustituidas por ejemplos)](../img/nodos.png)
 
 **Nodos → Configurar**:
 
@@ -588,6 +590,12 @@ lista de modelos (`/v1/models`) incluye sus capacidades (`tools`, `vision`, `emb
 real de función para comprobarlo. DLLM arranca `llama-server` con `--jinja` si la plantilla del modelo admite
 herramientas (ajuste `tools`: `auto`/`on`/`off`), de modo que `tools`/`tool_calls` del protocolo OpenAI funcionan tal
 cual; **no ejecuta las herramientas**: lo hace el front-end. Ver [INTEGRACIONES.md](INTEGRACIONES.md).
+
+![Pestaña Conectar (real; dirección y clave sustituidas por ejemplos)](../img/ejemplo-real-conectar.png)
+
+La pestaña **Chat** es una prueba rápida contra cualquier modelo cargado, con la velocidad de cada respuesta:
+
+![Chat de prueba (real): Qwen3-VL-30B-A3B repartido entre dos GPU, unos 60 tok/s](../img/ejemplo-real-chat.png)
 
 ## Copia de seguridad y recuperación
 

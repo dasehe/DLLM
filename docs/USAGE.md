@@ -39,6 +39,8 @@ model, live tokens/s, the **Advanced mode** switch and the **language selector**
 
 ### Models tab
 
+![Models tab (real cluster): resources, the plan for a vision model split across two GPUs, and the models in memory](img/ejemplo-real-modelos.png)
+
 From top to bottom:
 
 1. **Cluster resources**: total VRAM, RAM and CPU cores, what loaded models **reserve** and what is free, in total and
@@ -118,7 +120,7 @@ It is not included in backups.
 
 ### Monitor
 
-![Monitor (simulated data)](img/monitor.png)
+![Monitor (real cluster: two GPUs and a CPU node, two requests in progress)](img/monitor.png)
 
 At the top: state, generation **tokens/s** with its chart, requests in progress (and context usage if llama.cpp
 publishes it) and active nodes with the total VRAM in use. Below, one card per node, updated every 2–3 s, with the **same blocks in the
@@ -214,7 +216,7 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 
 ### Configuring each node
 
-![Configuring a node (advanced mode, simulated data)](img/nodos.png)
+![Nodes in advanced mode (real cluster; IP addresses replaced with examples)](img/nodos.png)
 
 **Nodes → Configure**:
 
@@ -594,6 +596,12 @@ Python; the model list (`/v1/models`) includes their capabilities (`tools`, `vis
 real function call to check it. DLLM starts `llama-server` with `--jinja` if the model template supports tools (`tools`
 setting: `auto`/`on`/`off`), so OpenAI-protocol `tools`/`tool_calls` work as is; **it does not run the tools**: the
 front-end does. See [INTEGRATIONS](INTEGRATIONS.md).
+
+![Connect tab (real; address and key replaced with examples)](img/ejemplo-real-conectar.png)
+
+The **Chat** tab is a quick test against any loaded model, with the speed of each reply:
+
+![Test chat (real): Qwen3-VL-30B-A3B split across two GPUs, about 60 tok/s](img/ejemplo-real-chat.png)
 
 ## Backup and recovery
 
