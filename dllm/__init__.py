@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-__version__ = "0.37.6"
+__version__ = "0.38.0"
 
 # Avisos legales apropiados (GNU AGPL v3, secciones 5.d, 7.b y 13). Ver NOTICE.
 # Quien distribuya una versión modificada debe conservar ATTRIBUTION y apuntar SOURCE_URL a su propio código.
@@ -11,5 +11,11 @@ SOURCE_URL = "https://github.com/dasehe/dllm"
 
 
 def legal_notice():
+    """Avisos legales completos (autoría, copyright, licencia, código fuente): `dllm about` y «Acerca de» del panel."""
     return (f"{ATTRIBUTION}\n{COPYRIGHT}\nSoftware libre bajo licencia GNU {LICENSE_ID}, SIN NINGUNA GARANTÍA.\n"
             f"Código fuente: {SOURCE_URL}")
+
+
+def short_notice():
+    """Línea breve para la salida habitual (versión, arranque, asistente): remite a los avisos completos."""
+    return f"Software libre bajo licencia GNU {LICENSE_ID}, sin garantía · código fuente: {SOURCE_URL} · autoría: dllm about"

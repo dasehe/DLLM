@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import __version__, auth, config, hw, legal_notice
+from . import __version__, auth, config, hw, legal_notice, short_notice
 
 
 def _sigterm(*_):
@@ -439,8 +439,8 @@ def cmd_uninstall(a):
 # ---------------------------------------------------------------- parser
 def build_parser():
     p = argparse.ArgumentParser(prog="dllm", description="Distributed LLM: inferencia distribuida sobre llama.cpp RPC",
-                                epilog=legal_notice(), formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--version", action="version", version=f"dllm {__version__}\n{legal_notice()}")
+                                epilog=short_notice(), formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version", version=f"dllm {__version__}\n{short_notice()}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("setup", help="asistente de instalación (navegador o terminal)")
@@ -509,6 +509,9 @@ def build_parser():
                    help="Windows: esconde esta consola; reaparece si cierras el navegador con DLLM en marcha")
     s.add_argument("--no-watch", action="store_true", help="solo abrir el navegador y salir")
     s.set_defaults(fn=cmd_open)
+
+    s = sub.add_parser("about", help="autoría, copyright, licencia y código fuente (avisos legales completos)")
+    s.set_defaults(fn=lambda a: print(f"dllm {__version__}\n{legal_notice()}\nTérminos adicionales y resumen: fichero NOTICE"))
 
     s = sub.add_parser("uninstall", help="desinstala DLLM de este equipo (agente y/o orquestador)")
     s.add_argument("--purge", action="store_true", help="borra también configuración y llama.cpp descargado")

@@ -19,7 +19,7 @@ Ajustes → Proveedor de LLM → *Generic OpenAI* con la URL (`http://IP:8080/v1
 También funciona con el proveedor **Ollama**: *Ollama Base URL* `http://IP:11434` y la API key en *Authentication
 Token*; la lista muestra los modelos cargados en DLLM. Copia la clave entera con el botón de copiar de *Conectar* (el
 panel la muestra acortada); una clave errónea da `401 "sign in or use an API key"`. Sin clave: permite la *inferencia
-sin API key* para tu red en *Usuarios*. La app móvil también funciona con `http://IP:11434` (envía peticiones OpenAI a
+sin API key* para tu red en *Conectar*. La app móvil también funciona con `http://IP:11434` (envía peticiones OpenAI a
 `/v1`, que DLLM sirve en ese puerto desde la 0.37.2).
 
 > **Ollama Keep Alive no tiene efecto con DLLM.** DLLM decide qué modelos siguen en memoria: quedan cargados hasta que

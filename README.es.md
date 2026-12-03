@@ -136,8 +136,8 @@ pero **el tráfico entre ellos no va cifrado**: úsalo en una red de confianza, 
 
 ## Licencia y autoría
 
-**DLLM — idea original y desarrollo inicial de David Serrano Hernando.**
-© 2026 David Serrano Hernando y colaboradores de DLLM.
+La idea original, el diseño y el desarrollo inicial de DLLM tienen un autor reconocido: ver [`NOTICE`](NOTICE) y
+[`AUTHORS.md`](AUTHORS.md) (también en *Acerca de*, al pie del panel, o con `dllm about`).
 
 Software libre bajo la **[GNU AGPL-3.0-or-later](LICENSE)** con términos adicionales de atribución (ver
 [`NOTICE`](NOTICE)): cualquiera puede usarlo, estudiarlo, modificarlo, redistribuirlo y continuar el proyecto,
@@ -150,8 +150,8 @@ En la práctica:
   Usarlo sin modificarlo no obliga a nada más.
 - **Nadie puede cerrarlo**: quien distribuya una versión modificada, o la ofrezca a otros como servicio en red, debe
   publicar el código fuente completo de su versión bajo esta misma licencia y dejar que cualquiera lo obtenga sin coste.
-- **La autoría original se conserva siempre**: la atribución a David Serrano Hernando debe seguir en el código, en las
-  interfaces (panel, asistente, `dllm --version`) y en la documentación de cualquier obra derivada.
+- **La autoría original se conserva siempre**: la atribución de `NOTICE` debe seguir en el código, en los avisos
+  legales de las interfaces (*Acerca de* del panel, `dllm about`) y en la documentación de cualquier obra derivada.
 - **El nombre no se presta**: una versión modificada no puede presentarse como el DLLM original ni como respaldada por
   su autor (sí puede decir con veracidad que está «basada en DLLM»).
 

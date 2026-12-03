@@ -270,8 +270,28 @@ class Targets(unittest.TestCase):
             t0 = time.time()
             self.assertEqual(self.api("POST", "/api/reload", {"slot": s})[0], 202)
             time.sleep(0.8)  # en plena parada del proceso anterior
+            import threading
+            out = {}
+
+            def streamed():  # 0.38.0: en streaming llega enseguida un aviso de espera y después la respuesta normal
+                c = http.client.HTTPConnection("127.0.0.1", self.op, timeout=120)
+                c.request("POST", "/v1/chat/completions", body=json.dumps(
+                    {"model": "other.gguf", "stream": True, "messages": [{"role": "user", "content": "hola"}]}),
+                    headers={"Content-Type": "application/json", "X-DLLM-Lang": "en"})
+                r = c.getresponse()
+                out["status"], out["body"] = r.status, r.read().decode()
+                c.close()
+            th = threading.Thread(target=streamed)
+            th.start()
             st, j = self.api("POST", "/v1/chat/completions", {"model": "other.gguf", "messages": []})
             self.assertEqual(st, 200, j)
+            th.join(120)
+            self.assertEqual(out.get("status"), 200)
+            body = out.get("body", "")
+            self.assertIn('"reasoning_content"', body)
+            self.assertIn("will not be cancelled", body)
+            self.assertLess(body.index("dllm-wait"), body.index("tok0"))   # el aviso, antes que la respuesta
+            self.assertIn("data: [DONE]", body)
             self.wait(lambda: self.slots()[s]["state"] == "READY" and not self.slots()[s]["reloading"], 60, "recargado")
             ev = [e["msg"] for e in self.api("GET", "/api/events?q=replanificando")[1]["events"] if e["t"] >= t0]
             self.assertEqual(ev, [])

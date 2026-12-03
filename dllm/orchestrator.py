@@ -24,7 +24,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import (__version__, auth, config, devices, gguf, hw, installer, legal_notice, models, pairing, presence,
-               scheduler)
+               scheduler, short_notice)
 from . import calibration
 from . import audit, backup, limits, updater, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
 from .ledger import HOST, Ledger
@@ -1568,14 +1568,18 @@ class Cluster:
         threading.Thread(target=run, daemon=True).start()
         return {"accepted": True, "slot": c.slot, "model": name, "ctx": ctx}
 
-    def _wait_reload(self, c):
-        """La petición espera a que termine la recarga del slot `c` (cola)."""
-        end = time.time() + c.cfg.load_timeout + 180
+    def _wait_reload(self, c, on_wait=None):
+        """La petición espera a que termine la recarga del slot `c` (cola). `on_wait(c, segundos)` se llama mientras
+        espera (el proxy lo usa para avisar al cliente en streaming de que su petición sigue en cola)."""
+        t0 = time.time()
+        end = t0 + c.cfg.load_timeout + 180
         while time.time() < end:
             if not c.reloading and c.state == READY:
                 return c
             if not c.reloading and c.state != READY:
                 raise RouteError(503, f"la recarga de {c.model} falló: {c.error or c.state}")
+            if on_wait:
+                on_wait(c, time.time() - t0)
             time.sleep(0.2)
         raise RouteError(504, f"{c.model} no terminó de recargarse a tiempo", retry_after=10)
 
@@ -1639,8 +1643,8 @@ class Cluster:
                 return nm
         return None
 
-    def route(self, model, cap):
-        """Elige el slot que atiende la petición. Lanza RouteError(estado, mensaje)."""
+    def route(self, model, cap, on_wait=None):
+        """Elige el slot que atiende la petición. Lanza RouteError(estado, mensaje). `on_wait`: ver _wait_reload."""
         deadline = time.time() + getattr(self.cfg, "queue_timeout", 30.0)
         c = self.find_slot(model)
         if c is None and model and getattr(self.cfg, "on_demand", False):
@@ -1652,15 +1656,15 @@ class Cluster:
         if c is None and model:  # ese modelo se está recargando: la petición espera en cola
             r = self.find_slot(model, (LOADING, RECOVERING))
             if r is not None and r.reloading:
-                c = self._wait_reload(r)
+                c = self._wait_reload(r, on_wait)
         if c is None:
             c = self.default_slot(cap)  # nombre desconocido o ausente: como siempre, el modelo cargado
         if c is None:
             r = next((x for x in self.slots.values() if x.reloading), None)
             if r is not None:
-                c = self._wait_reload(r)
+                c = self._wait_reload(r, on_wait)
         if c is not None and c.reloading:
-            c = self._wait_reload(c)
+            c = self._wait_reload(c, on_wait)
         if c is None:
             st = self.slots[0].state
             raise RouteError(503, f"modelo no listo (estado {st})")
@@ -2965,6 +2969,7 @@ def make_handler(cfg, cl):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "dllm"
+        _early = None  # aviso de espera de la petición en curso (ver _wait_notice)
 
         def log_message(self, *a):
             pass
@@ -3514,11 +3519,15 @@ def make_handler(cfg, cl):
             path = urlparse(self.path).path
             if path == "/v1/models" and self.command == "GET":
                 return self._send(200, cl.models_listing())
+            self._early = self._wait_notice(path, body)
             try:
-                c = cl.route(extract_model(body, self.headers.get("Content-Type", "")), engine.capability_of(path))
+                c = cl.route(extract_model(body, self.headers.get("Content-Type", "")), engine.capability_of(path),
+                             on_wait=self._early["tick"] if self._early else None)
             except RouteError as e:
                 cl.req_errors += 1
                 cl.event(f"petición rechazada ({e.status}): {e}", level="warn", kind="route")
+                if self._early and self._early["started"]:
+                    return self._sse_error(e.status, str(e))
                 return self._send(e.status, oai_error(e.status, str(e)),
                                   headers={"Retry-After": e.retry_after} if e.retry_after else None)
             with c.lock:
@@ -3538,6 +3547,65 @@ def make_handler(cfg, cl):
                         cl.event(f"petición {path} → {status}: {err or 'error del modelo'}", level="error",
                                  node=None, kind="request", detail={"slot": c.slot, "model": c.model, "path": path})
 
+        # ---- aviso mientras una petición en streaming espera a que el modelo termine de recargarse (0.38.0)
+        def _wait_notice(self, path, body):
+            """Para /v1/chat/completions con stream: si la petición tiene que esperar a una recarga o redistribución,
+            la respuesta empieza ya y cada ~10 s llega un aviso como «razonamiento» (reasoning_content): los clientes
+            lo muestran aparte («pensando») y no se mezcla con la respuesta ni con el historial. Nada se cancela."""
+            if path != "/v1/chat/completions" or not body:
+                return None
+            try:
+                req = json.loads(body)
+            except ValueError:
+                return None
+            if not isinstance(req, dict) or not req.get("stream"):
+                return None
+            lang = i18n.request_lang(self.headers, urlparse(self.path).query)
+            st = {"started": False, "last": 0.0, "gone": False, "model": str(req.get("model") or "")}
+
+            def tick(c, waited):
+                if st["gone"] or (st["started"] and time.time() - st["last"] < 10) or waited < 1.0:
+                    return
+                try:
+                    if not st["started"]:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Transfer-Encoding", "chunked")
+                        self.send_header("Cache-Control", "no-cache")
+                        self.end_headers()
+                        st["started"] = True
+                        msg = i18n.tr("⏳ El modelo se está recargando (por ejemplo, una redistribución para ir más "
+                                      "rápido). Tu petición espera en cola y no se cancela…", lang)
+                    else:
+                        msg = "\n" + i18n.tr(f"⏳ Sigue esperando ({int(waited)} s)…", lang)
+                    self._sse({"id": "dllm-wait", "object": "chat.completion.chunk", "created": int(time.time()),
+                               "model": st["model"], "choices": [{"index": 0, "finish_reason": None,
+                                                                  "delta": {"role": "assistant",
+                                                                            "reasoning_content": msg}}]})
+                    st["last"] = time.time()
+                except OSError:
+                    st["gone"] = True  # el cliente se fue: la petición sigue su curso, ya no hay a quién avisar
+            st["tick"] = tick
+            return st
+
+        def _chunk(self, data):
+            self.wfile.write(f"{len(data):X}\r\n".encode() + data + b"\r\n")
+            self.wfile.flush()
+
+        def _sse(self, obj):
+            self._chunk(b"data: " + json.dumps(obj, ensure_ascii=False).encode() + b"\n\n")
+
+        def _sse_error(self, status, msg):
+            """Error cuando la respuesta (en streaming) ya había empezado con el aviso de espera."""
+            self._st = (status, msg)
+            try:
+                self._sse({"error": oai_error(status, msg)["error"]})
+                self._chunk(b"data: [DONE]\n\n")
+                self.wfile.write(b"0\r\n\r\n")
+            except OSError:
+                pass
+            self.close_connection = True
+
         def _forward(self, c, path, body):
             if body and path in ("/v1/chat/completions", "/v1/completions"):
                 # parámetros por defecto del modelo (temperatura, prompt de sistema…) sin pisar los del cliente
@@ -3555,18 +3623,30 @@ def make_handler(cfg, cl):
                 cl.req_errors += 1
                 up.close()
                 self._st = (502, f"llama-server no responde: {e}")
+                if self._early and self._early["started"]:
+                    return self._sse_error(502, f"llama-server no responde: {e}")
                 return self._send(502, oai_error(502, f"llama-server no responde: {e}"))
+            early = bool(self._early and self._early["started"])
             try:
                 ctype = r.getheader("Content-Type", "application/json")
                 self._st = (r.status, "" if r.status < 500 else f"HTTP {r.status} de llama-server")
                 if r.getheader("Content-Length") is not None:
-                    return self._send(r.status, raw=r.read(), ctype=ctype)
-                # streaming (SSE): reenvío troceado
-                self.send_response(r.status)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Transfer-Encoding", "chunked")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
+                    raw = r.read()
+                    if early:  # la respuesta ya empezó en streaming: el error va como evento SSE
+                        try:
+                            err = json.loads(raw).get("error")
+                            msg = err.get("message") if isinstance(err, dict) else str(err or raw[:300])
+                        except (ValueError, AttributeError):
+                            msg = raw[:300].decode("utf-8", "replace")
+                        return self._sse_error(r.status, msg)
+                    return self._send(r.status, raw=raw, ctype=ctype)
+                # streaming (SSE): reenvío troceado (si ya empezó con el aviso de espera, sigue en la misma respuesta)
+                if not early:
+                    self.send_response(r.status)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
                 while True:
                     chunk = r.read1(8192)
                     if not chunk:
@@ -3655,7 +3735,7 @@ def run(cfg):
     srv = tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl))
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True
-    log(legal_notice().replace("\n", " · "))
+    log(f"DLLM {__version__} · " + short_notice())
     log(f"DLLM {__version__} · UI y API en {scheme}://{cfg.host}:{cfg.port} · modelos: {cfg.models_dir}")
     if cl.tls:
         log(f"HTTPS ({cl.tls['mode']}) · huella SHA-256 del certificado: {cl.tls['fingerprint']}")

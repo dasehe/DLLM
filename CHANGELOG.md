@@ -4,6 +4,23 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.38.0] - 2026-12-03
+
+### Cambiado
+- **Acceso a los modelos sin API key, en *Conectar*** (antes en *Usuarios*): está junto a la URL, la clave y los
+  ejemplos de configuración, que es donde se busca. Solo lo ven y cambian los usuarios con permiso `users`.
+- **Aviso mientras el modelo se recarga**: si una petición en streaming (`/v1/chat/completions` o `/api/chat` de la
+  API de Ollama) llega durante una recarga o redistribución, espera en cola sin cancelarse y la respuesta empieza en el
+  acto con un aviso cada ~10 s («⏳ The model is being reloaded… will not be cancelled», «⏳ Still waiting (35 s)…»)
+  enviado como razonamiento (`reasoning_content`; en Ollama, `message.thinking`): los clientes lo muestran aparte y no
+  entra en la respuesta ni en el historial. Las peticiones sin streaming esperan sin aviso. La API de Ollama traslada
+  también el razonamiento de los modelos que lo emiten.
+- **Autoría en «Acerca de»**: el pie del panel, del asistente y del desinstalador muestra solo la licencia y el enlace
+  al código fuente; la autoría y el copyright completos están en **Acerca de** (al pie) y en la nueva orden
+  `dllm about`. `dllm --version`, la ayuda, el arranque del orquestador y el asistente de terminal muestran una línea
+  breve que remite a `dllm about`. README y paquetes remiten a `NOTICE`. Los avisos legales siguen accesibles desde
+  todas las interfaces, como exige la AGPL; `NOTICE` lo refleja en sus ejemplos.
+
 ## [0.37.6] - 2026-12-03
 
 ### Corregido

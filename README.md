@@ -142,8 +142,8 @@ The panel requires **signing in** (users, groups and roles; API keys per user) a
 
 ## License and authorship
 
-**DLLM — original idea and initial development by David Serrano Hernando.**
-© 2026 David Serrano Hernando and DLLM contributors.
+The original idea, design and initial development of DLLM have a known author: see [`NOTICE`](NOTICE) and
+[`AUTHORS.md`](AUTHORS.md) (also *About* at the bottom of the panel, or `dllm about`).
 
 Free software under the **[GNU AGPL-3.0-or-later](LICENSE)** with additional attribution terms (see
 [`NOTICE`](NOTICE)): anyone may use, study, modify, redistribute and continue the project, as long as they keep it
@@ -156,8 +156,8 @@ In practice:
   unmodified carries no other obligation.
 - **Nobody can close it**: whoever distributes a modified version, or offers it to others as a network service, must
   publish the complete source code of that version under this same license and let anyone obtain it at no charge.
-- **The original authorship is always kept**: the attribution to David Serrano Hernando must stay in the code, in the
-  interfaces (panel, wizard, `dllm --version`) and in the documentation of any derived work.
+- **The original authorship is always kept**: the attribution in `NOTICE` must stay in the code, in the legal notices
+  of the interfaces (*About* in the panel, `dllm about`) and in the documentation of any derived work.
 - **The name is not lent**: a modified version cannot present itself as the original DLLM or as endorsed by its author
   (it may truthfully say it is "based on DLLM").
 

@@ -48,7 +48,7 @@ knowledge of the cluster secret.
   evictions; the API key is still required from the network. Only files in the models folder are loaded
   (`resolve_model` rejects paths outside it) and `pinned` models are never evicted.
 - **`--allow-ip` on the orchestrator**: filters by source IP before authentication (loopback always allowed).
-- **Inference without an API key** (off by default; *Users → Access to the models without an API key*, permission
+- **Inference without an API key** (off by default; *Connect → Access to the models without an API key*, permission
   `users`, `POST /api/users/open-inference {"networks": [...], "any": bool}`): from the **trusted networks** listed
   (e.g. `192.168.1.0/24`) or, with the checkbox, from **any network**, `/v1/*` and the Ollama API accept requests
   without a key, for clients that cannot send one. **It is less secure**: anyone who reaches the orchestrator from there
