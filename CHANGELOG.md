@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.6] - 2026-12-03
+
+### Corregido
+- **Una redistribución o recarga en caliente se tomaba por una caída del modelo.** Al empezar a cargar, el hueco seguía
+  figurando «listo» mientras se paraba el `llama-server` anterior (con un modelo grande en GPU tarda un poco): el
+  vigilante lo veía muerto y lo pasaba a «recuperando» (y lo apuntaba como fallo), y la recarga dejaba de retener las
+  peticiones nuevas, que recibían `503 model not ready (state RECOVERING)` en vez de esperar en cola. Visto en real
+  tras una petición larga: la autocalibración propuso un reparto más rápido y la redistribución automática cortó el
+  chat. Ahora el estado pasa a «cargando» antes de parar nada.
+
 ## [0.37.5] - 2026-12-03
 
 ### Corregido

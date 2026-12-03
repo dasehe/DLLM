@@ -153,4 +153,14 @@ class H(BaseHTTPRequestHandler):
             self._j(200, {"choices": [{"message": {"role": "assistant", "content": "mock"}}], "mock": info})
 
 
+_stop = os.environ.get("MOCK_STOP_DELAY_FILE")
+if _stop:  # parada lenta (como el real al liberar la GPU): si existe el fichero, tarda esos segundos en salir
+    import signal
+
+    def _term(*_):
+        if os.path.exists(_stop):
+            time.sleep(float(open(_stop).read().strip() or 0))
+        os._exit(0)
+    signal.signal(signal.SIGTERM, _term)
+
 ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

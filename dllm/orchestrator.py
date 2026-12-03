@@ -1460,6 +1460,10 @@ class Cluster:
             gen = self.gen
             self.desired = (name, ctx)
             self.targets = targets or None
+            # el estado cambia YA, antes de parar el llama-server anterior (0.38.1): si no, durante esa parada el
+            # vigilante veía «listo» con el proceso muerto y lo trataba como una caída (RECOVERING), y una recarga o
+            # redistribución dejaba de retener las peticiones nuevas (503 en vez de esperar en cola)
+            self.state, self.error = LOADING, ""
         threading.Thread(target=self._load_worker, args=(path, name, ctx, gen, False), daemon=True).start()
 
     # ---------------------------------------------------------- slots (varios modelos a la vez)
