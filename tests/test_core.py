@@ -236,5 +236,44 @@ class TestHTTPServer(unittest.TestCase):
         srv.server_close()
 
 
+class TestServidorSilencioso(unittest.TestCase):
+    """0.37.3: un cliente que corta la conexión no deja una traza en el registro; otros errores sí."""
+
+    def run_server(self, exc):
+        import contextlib
+        import io
+        import socket
+        import threading
+        from http.server import BaseHTTPRequestHandler
+        from dllm.util import FastHTTPServer
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                raise exc
+
+            def log_message(self, *a):
+                pass
+
+        srv = FastHTTPServer(("127.0.0.1", 0), H)
+        srv.daemon_threads = False  # para que server_close espere al hilo de la petición
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with socket.create_connection(srv.server_address, timeout=5) as c:
+                c.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                c.recv(10)
+            srv.shutdown()
+            srv.server_close()
+        return err.getvalue()
+
+    def test_desconexion_del_cliente_sin_traza(self):
+        self.assertEqual(self.run_server(ConnectionResetError(104, "Connection reset by peer")), "")
+        self.assertEqual(self.run_server(BrokenPipeError(32, "Broken pipe")), "")
+
+    def test_otros_errores_con_traza(self):
+        self.assertIn("ValueError: fallo real", self.run_server(ValueError("fallo real")))
+
+
 if __name__ == "__main__":
     unittest.main()
