@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.4] - 2026-12-03
+
+### Cambiado
+- **Licencia reforzada (sigue siendo GNU AGPL-3.0-or-later)**. `NOTICE` amplía los términos adicionales de la
+  sección 7: la atribución al autor original debe figurar también en la documentación de toda obra derivada (7.b), y
+  la licencia no concede el uso del nombre «DLLM» ni del de su autor para presentar derivados como el original o como
+  respaldados por él (7.e). Añade un resumen «en la práctica» y la traducción al inglés de los términos adicionales.
+  El README (inglés y español) resume lo mismo: uso libre para particulares y empresas, nadie puede cerrarlo, la
+  autoría original se conserva siempre.
+
 ## [0.37.3] - 2026-12-03
 
 ### Corregido
