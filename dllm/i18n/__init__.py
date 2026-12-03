@@ -13,6 +13,7 @@ import sys
 LANGS = {"en": "English", "es": "Español (España)"}
 DEFAULT = "en"
 _CACHE = {}
+_PINNED = None
 
 
 def dictionary(lang="en"):
@@ -81,6 +82,8 @@ def lang():
     v = (os.environ.get("DLLM_LANG") or "").lower()[:2]
     if v in LANGS:
         return v
+    if _PINNED:  # fijado por preload(): config.json puede haber desaparecido (desinstalación)
+        return _PINNED
     try:
         from . import config
         v = ((config.load() or {}).get("lang") or "").lower()[:2]
@@ -158,7 +161,8 @@ class _TrStream:
 def preload():
     """Carga ya los diccionarios y fija el idioma. Para la desinstalación: borra el propio dllm.pyz (y config.json),
     y después ya no se podrían leer para traducir lo que se muestra."""
-    os.environ["DLLM_LANG"] = lang()
+    global _PINNED
+    _PINNED = lang()  # sin tocar el entorno del proceso (los procesos hijos y los tests heredarían el valor)
     try:
         dictionary("en")
         tr("zz preparando la traducción zz", "en")  # no está: recorre plantillas, trozos y expresiones
