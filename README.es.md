@@ -144,5 +144,18 @@ Software libre bajo la **[GNU AGPL-3.0-or-later](LICENSE)** con términos adicio
 siempre que lo mantenga bajo la misma licencia (también si lo ofrece como servicio en red), conserve la atribución
 al autor original e indique claramente que su versión es modificada.
 
+En la práctica:
+
+- **Uso libre y gratuito**, para particulares y empresas (también dentro de una empresa, con fines profesionales).
+  Usarlo sin modificarlo no obliga a nada más.
+- **Nadie puede cerrarlo**: quien distribuya una versión modificada, o la ofrezca a otros como servicio en red, debe
+  publicar el código fuente completo de su versión bajo esta misma licencia y dejar que cualquiera lo obtenga sin coste.
+- **La autoría original se conserva siempre**: la atribución a David Serrano Hernando debe seguir en el código, en las
+  interfaces (panel, asistente, `dllm --version`) y en la documentación de cualquier obra derivada.
+- **El nombre no se presta**: una versión modificada no puede presentarse como el DLLM original ni como respaldada por
+  su autor (sí puede decir con veracidad que está «basada en DLLM»).
+
+Los detalles, en [`NOTICE`](NOTICE) (español e inglés) y [`LICENSE`](LICENSE) (texto oficial).
+
 Las contribuciones son bienvenidas con firma DCO, sin cesión de derechos: ver [CONTRIBUTING.md](CONTRIBUTING.md)
 y [AUTHORS.md](AUTHORS.md).

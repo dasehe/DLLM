@@ -16,8 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 TÉRMINOS ADICIONALES (sección 7 de la GNU AGPL versión 3)
 -------------------------------------------------------------------------------------------------
 
-Conforme a la sección 7, apartados b) y c), de la GNU AGPL v3, este programa se distribuye con los
-siguientes términos adicionales, que forman parte de su licencia:
+Conforme a la sección 7, apartados b), c) y e), de la GNU AGPL v3, este programa se distribuye con
+los siguientes términos adicionales, que forman parte de su licencia:
 
 1. Atribución (sección 7.b). Toda copia del programa, y toda obra basada en él, debe conservar
    íntegro este fichero NOTICE y la siguiente atribución de autoría:
@@ -25,17 +25,38 @@ siguientes términos adicionales, que forman parte de su licencia:
        "DLLM — idea original y desarrollo inicial de David Serrano Hernando
         (https://github.com/dasehe/dllm)"
 
-   Cuando el programa, o una obra basada en él, muestre "Avisos legales apropiados" (Appropriate
-   Legal Notices) en una interfaz de usuario —por ejemplo el panel web o la salida de
-   `dllm --version`—, esos avisos deben incluir dicha atribución.
+   Esa atribución debe figurar también:
+   a) en los "Avisos legales apropiados" (Appropriate Legal Notices) que el programa, o una obra
+      basada en él, muestre en una interfaz de usuario —por ejemplo el panel web, el asistente de
+      instalación o la salida de `dllm --version`—, y
+   b) en la documentación principal que acompañe a una obra basada en él (su README o equivalente).
 
 2. Versiones modificadas (sección 7.c). Las versiones modificadas deben indicarse de forma
    razonable como distintas de la versión original (por ejemplo, en su nombre, en su documentación
    o en los avisos legales), sin dar a entender que son la versión original de DLLM ni que cuentan
    con el respaldo de su autor.
 
+3. Nombre y autoría (sección 7.e). Esta licencia no concede ningún derecho a usar el nombre "DLLM"
+   ni el nombre de su autor para promocionar o presentar productos o servicios derivados como si
+   fueran el original o estuvieran respaldados por él. Esto no impide mencionarlos para cumplir la
+   atribución del punto 1 ni para describir con veracidad el origen de una obra ("basado en DLLM").
+
 Estos términos no limitan ninguna otra libertad que concede la GNU AGPL: cualquiera puede usar,
 estudiar, modificar, redistribuir y continuar el proyecto, siempre bajo esta misma licencia.
+
+-------------------------------------------------------------------------------------------------
+QUÉ SIGNIFICA EN LA PRÁCTICA (resumen informativo; lo que vale es LICENSE y los términos de arriba)
+-------------------------------------------------------------------------------------------------
+
+- Usarlo es libre y gratuito, para particulares y para empresas, también dentro de una empresa y con
+  fines profesionales. Usarlo sin modificarlo no obliga a nada más.
+- Nadie puede convertirlo en software cerrado. Quien distribuya una versión modificada, o la ofrezca
+  a otros como servicio por red (sección 13), debe publicar el código fuente completo de su versión
+  bajo esta misma licencia y permitir obtenerlo sin coste adicional.
+- Toda obra derivada sigue siendo AGPL: sus usuarios reciben las mismas libertades y la puede
+  copiar, mejorar y compartir gratis cualquiera.
+- La autoría original (David Serrano Hernando) se conserva siempre, en el código, en las
+  interfaces y en la documentación.
 
 -------------------------------------------------------------------------------------------------
 COMPONENTES DE TERCEROS
@@ -44,3 +65,46 @@ COMPONENTES DE TERCEROS
 DLLM no incluye código de terceros en su paquete. Durante la instalación descarga y ejecuta, como
 programas independientes, los binarios oficiales de llama.cpp (https://github.com/ggml-org/llama.cpp),
 distribuidos por sus autores bajo licencia MIT.
+
+=================================================================================================
+ENGLISH TRANSLATION (for reference; both versions have the same meaning)
+=================================================================================================
+
+DLLM (Distributed LLM) — Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+Original idea, design and initial development: David Serrano Hernando
+Original repository: https://github.com/dasehe/dllm
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+Affero General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY. See LICENSE.
+
+ADDITIONAL TERMS (section 7 of the GNU AGPL version 3, items b, c and e)
+
+1. Attribution (7.b). Every copy of the program, and every work based on it, must keep this NOTICE
+   file intact and the following author attribution:
+       "DLLM — idea original y desarrollo inicial de David Serrano Hernando
+        (https://github.com/dasehe/dllm)"
+   That attribution must also appear (a) in the Appropriate Legal Notices that the program or a
+   work based on it displays in a user interface (e.g. the web panel, the setup wizard or the
+   output of `dllm --version`), and (b) in the main documentation that accompanies a work based on
+   it (its README or equivalent).
+2. Modified versions (7.c). Modified versions must be reasonably marked as different from the
+   original version, without implying that they are the original DLLM or endorsed by its author.
+3. Name and authorship (7.e). This license grants no right to use the name "DLLM" or its author's
+   name to promote or present derived products or services as the original or as endorsed by him.
+   This does not prevent mentioning them to comply with item 1 or to truthfully describe the
+   origin of a work ("based on DLLM").
+
+These terms do not limit any other freedom granted by the GNU AGPL: anyone may use, study, modify,
+redistribute and continue the project, always under this same license.
+
+IN PRACTICE (informative summary; LICENSE and the terms above are what count)
+- Use is free of charge for individuals and companies, also inside a company for professional work.
+  Using it unmodified carries no other obligation.
+- Nobody can turn it into closed software. Whoever distributes a modified version, or offers it to
+  others as a network service (section 13), must publish the complete source code of that version
+  under this same license and let anyone obtain it at no additional charge.
+- Every derived work stays AGPL: its users get the same freedoms, and anyone can copy, improve and
+  share it for free.
+- The original authorship (David Serrano Hernando) is always kept, in the code, in the interfaces and
+  in the documentation.
