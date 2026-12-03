@@ -36,6 +36,15 @@ class FastHTTPServer(ThreadingHTTPServer):
         host, port = self.server_address[:2]
         self.server_name, self.server_port = host, port
 
+    # el cliente se va a mitad de petición (el navegador cierra conexiones keep-alive, un móvil cambia de red…): es
+    # normal y no merece una traza de 20 líneas en el registro. Cualquier otro error se sigue mostrando entero.
+    QUIET_ERRORS = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, TimeoutError)
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], self.QUIET_ERRORS):
+            return
+        super().handle_error(request, client_address)
+
     def get_request(self):
         # sin TCP_NODELAY, las cabeceras y el cuerpo de cada respuesta salen en dos envíos y el segundo espera al
         # ACK retardado del cliente: ~40 ms extra por petición entre equipos (no en local)

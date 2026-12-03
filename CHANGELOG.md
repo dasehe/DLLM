@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.3] - 2026-12-03
+
+### Corregido
+- **Registro más limpio**: cuando un cliente corta la conexión a mitad de petición (el navegador cierra conexiones
+  keep-alive, un móvil cambia de red…), el panel, la API de Ollama y los agentes ya no escriben una traza de
+  `ConnectionResetError`/`BrokenPipeError` en el registro. Los demás errores se siguen mostrando completos.
+
 ## [0.37.2] - 2026-12-03
 
 ### Añadido
