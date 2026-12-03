@@ -50,7 +50,7 @@ class Targets(unittest.TestCase):
                    ["agent", "--secret", SECRET, "--name", "cpu1", "--port", str(free_port()),
                     "--rpc-port", str(free_port()), "--bin-dir", mock, "--backend", "cpu", "--mem-gb", "6",
                     "--bw-gbps", "40", "--announce-to", f"127.0.0.1:{bp}", "--beacon-interval", "0.5"])
-        cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o"), MOCK_LOAD_DELAY="3"),
+        cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o"), MOCK_LOAD_DELAY="3", MOCK_STOP_DELAY_FILE=os.path.join(cls.tmp, "stopdelay")),
                    ["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mock,
                     "--beacon-port", str(bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
@@ -256,6 +256,28 @@ class Targets(unittest.TestCase):
         self.assertTrue(ev)
         self.assertEqual(self.api("POST", "/api/reload", {"slot": 7})[0], 400)
         self.api("POST", "/api/unload", {"slot": s})
+
+    def test_6b_reload_with_slow_stop_is_not_a_crash(self):
+        # 0.38.1: mientras se para el llama-server anterior (lento al liberar la GPU), el hueco ya no figura «listo»:
+        # el vigilante no lo toma por una caída (RECOVERING) y las peticiones nuevas esperan en cola en vez de dar 503
+        stop = os.path.join(self.tmp, "stopdelay")
+        st, r = self.api("POST", "/api/load", {"model": "other.gguf", "ctx": 2048, "slot": "new"})
+        s = r["slot"]
+        self.wait(lambda: self.slots()[s]["state"] == "READY", 60, "listo")
+        with open(stop, "w") as f:
+            f.write("2")
+        try:
+            t0 = time.time()
+            self.assertEqual(self.api("POST", "/api/reload", {"slot": s})[0], 202)
+            time.sleep(0.8)  # en plena parada del proceso anterior
+            st, j = self.api("POST", "/v1/chat/completions", {"model": "other.gguf", "messages": []})
+            self.assertEqual(st, 200, j)
+            self.wait(lambda: self.slots()[s]["state"] == "READY" and not self.slots()[s]["reloading"], 60, "recargado")
+            ev = [e["msg"] for e in self.api("GET", "/api/events?q=replanificando")[1]["events"] if e["t"] >= t0]
+            self.assertEqual(ev, [])
+        finally:
+            os.remove(stop)
+            self.api("POST", "/api/unload", {"slot": s})
 
     def test_7_gpu_and_ram_of_the_same_node(self):
         write_gguf(os.path.join(self.tmp, "models", "mid.gguf"), 9 * GiB)
