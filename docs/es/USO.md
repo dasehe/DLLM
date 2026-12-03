@@ -31,7 +31,7 @@ equipos** que da el asistente o el botón **API key** del panel en el orquestado
 | **Nodos** | Tarjetas de nodo (modelos cargados, red, aporte) o vista de **Lista** (una fila desplegable por nodo; se recuerdan la vista y las filas abiertas), **Añadir por IP**, **Buscar en la red**, **Medir la red** (su recuadro de resultado se queda cerrado al cerrarlo u ocultarlo hasta que vuelvas a medir; la medición sigue en segundo plano), **⚙ Clasificación de la red (T0–T3)** (administradores: los umbrales de T1 LAN rápida —Mbps y RTT—, de T3 Wi-Fi/VPN/WAN —RTT— y la velocidad mínima para usar un nodo, con **Valores por defecto**), **Eliminar**, y **Configurar** cada uno (ver [Configurar cada nodo](#configurar-cada-nodo)); **Equipos esperando unirse** para reclamar los instalados sin código ([INSTALACION](INSTALACION.md#unir-un-nodo-sin-código-reclamarlo-desde-el-orquestador)) |
 | **Modelos** | Recursos del clúster, cargar o **simular** un modelo eligiendo nodos y GPU/CPU, modelos en memoria, parámetros de cada modelo, añadir desde Hugging Face u Ollama (ver [Modelos](#pestaña-modelos)) |
 | **Chat** | Conversaciones de prueba (con historial) en **pestañas** (＋ abre otra): cada pestaña tiene su **Modelo**, así se prueban varios modelos a la vez. Bajo cada respuesta: tok/s, tiempo hasta el primer token, tokens del prompt y de la respuesta, duración y, si los nodos informan del consumo de la GPU, W y Wh aproximados; y un resumen por pestaña. **Detalles** (por pestaña) muestra el razonamiento del modelo (modelos que razonan) y un panel en directo: dónde se ejecuta (nodo, GPU o RAM, capas, memoria) y, en cada parte, lo que aplica: en GPU su uso, VRAM, reloj, temperatura y potencia; en RAM/CPU el uso de CPU, la RAM, la frecuencia y la potencia de la CPU (Linux, si RAPL es legible); además, los tokens que va generando y los totales de la pestaña. **Sin razonamiento** (por pestaña; solo aparece si la plantilla del modelo lo admite) pide al modelo que responda sin pensar antes (`chat_template_kwargs.enable_thinking=false`; solo modelos cuya plantilla lo admite, p. ej. Qwen3 o GLM). Adjunta imagen/audio si es multimodal |
-| **Conectar** | URL, clave y fragmentos para front-ends; prueba de herramientas (ver [Conectar](#conectar-front-ends-y-herramientas)) |
+| **Conectar** | URL, clave y fragmentos para front-ends; prueba de herramientas; acceso a los modelos sin API key desde redes de confianza (administradores) (ver [Conectar](#conectar-front-ends-y-herramientas)) |
 | **Registros** | Qué ha pasado, dónde y por qué: eventos con nivel, modelo y nodo, filtros y búsqueda, último fallo con la causa (ver [Registros](#registros)) |
 | **Sistema** | Copia de seguridad y restauración (ver [Copia de seguridad](#copia-de-seguridad-y-recuperación)) |
 | **Usuarios** | Usuarios, grupos, roles y API keys (ver [Usuarios](#usuarios-grupos-y-roles)) |
@@ -82,7 +82,9 @@ De arriba abajo:
    liberada. **Simular** muestra el resultado. Si el reparto elegido no cabe, lo avisa antes de tocar nada y propone qué nodos
    añadir y con cuánta memoria (solo la necesaria; **Usar esta sugerencia** rellena el formulario y puedes darles más con
    los deslizantes). **Aplicar la redistribución** lo vuelve a comprobar, pide confirmación y recarga el modelo en
-   caliente con el reparto nuevo: las peticiones nuevas esperan en cola (no fallan) mientras recarga. Si aun así falla la carga con el reparto
+   caliente con el reparto nuevo: las peticiones nuevas esperan en cola (no fallan) mientras recarga; los chats en streaming
+   reciben al momento, como «razonamiento» que el cliente muestra aparte, un aviso de que el modelo se recarga y la
+   petición no se cancela. Si aun así falla la carga con el reparto
    nuevo, vuelve al anterior. Un cambio sin
    ningún corte necesitaría tener los dos repartos cargados a la vez, lo que normalmente no es posible al mover dentro
    de la misma GPU, así que no se hace.

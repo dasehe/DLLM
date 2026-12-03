@@ -69,5 +69,5 @@ dllm uninstall [--purge] # uninstall (with --purge also deletes configuration an
 Full documentation (usage, API, security, troubleshooting): https://github.com/dasehe/dllm/tree/main/docs
 
 ## License
-DLLM — original idea and initial development by David Serrano Hernando. Free software under GNU AGPL-3.0-or-later (see
-`LICENSE` and `NOTICE`).
+Free software under GNU AGPL-3.0-or-later. Authorship, copyright and additional terms: `NOTICE` (also *About* in the
+panel, or `dllm about`).

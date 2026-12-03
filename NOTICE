@@ -27,8 +27,8 @@ los siguientes términos adicionales, que forman parte de su licencia:
 
    Esa atribución debe figurar también:
    a) en los "Avisos legales apropiados" (Appropriate Legal Notices) que el programa, o una obra
-      basada en él, muestre en una interfaz de usuario —por ejemplo el panel web, el asistente de
-      instalación o la salida de `dllm --version`—, y
+      basada en él, muestre en una interfaz de usuario —por ejemplo la sección «Acerca de» del panel
+      web y del asistente de instalación, o la orden `dllm about`—, y
    b) en la documentación principal que acompañe a una obra basada en él (su README o equivalente).
 
 2. Versiones modificadas (sección 7.c). Las versiones modificadas deben indicarse de forma
@@ -55,8 +55,8 @@ QUÉ SIGNIFICA EN LA PRÁCTICA (resumen informativo; lo que vale es LICENSE y lo
   bajo esta misma licencia y permitir obtenerlo sin coste adicional.
 - Toda obra derivada sigue siendo AGPL: sus usuarios reciben las mismas libertades y la puede
   copiar, mejorar y compartir gratis cualquiera.
-- La autoría original (David Serrano Hernando) se conserva siempre, en el código, en las
-  interfaces y en la documentación.
+- La autoría original se conserva siempre, en el código, en los avisos legales de las interfaces
+  y en la documentación.
 
 -------------------------------------------------------------------------------------------------
 COMPONENTES DE TERCEROS
@@ -85,8 +85,8 @@ ADDITIONAL TERMS (section 7 of the GNU AGPL version 3, items b, c and e)
        "DLLM — idea original y desarrollo inicial de David Serrano Hernando
         (https://github.com/dasehe/dllm)"
    That attribution must also appear (a) in the Appropriate Legal Notices that the program or a
-   work based on it displays in a user interface (e.g. the web panel, the setup wizard or the
-   output of `dllm --version`), and (b) in the main documentation that accompanies a work based on
+   work based on it displays in a user interface (e.g. the "About" section of the web panel and of
+   the setup wizard, or the `dllm about` command), and (b) in the main documentation that accompanies a work based on
    it (its README or equivalent).
 2. Modified versions (7.c). Modified versions must be reasonably marked as different from the
    original version, without implying that they are the original DLLM or endorsed by its author.
@@ -106,5 +106,5 @@ IN PRACTICE (informative summary; LICENSE and the terms above are what count)
   under this same license and let anyone obtain it at no additional charge.
 - Every derived work stays AGPL: its users get the same freedoms, and anyone can copy, improve and
   share it for free.
-- The original authorship (David Serrano Hernando) is always kept, in the code, in the interfaces and
-  in the documentation.
+- The original authorship is always kept, in the code, in the legal notices of the interfaces and in
+  the documentation.

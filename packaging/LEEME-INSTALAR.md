@@ -69,5 +69,5 @@ Documentación completa en español (uso, API, seguridad, solución de problemas
 English: `README-INSTALL.md` y https://github.com/dasehe/dllm/tree/main/docs
 
 ## Licencia
-DLLM — idea original y desarrollo inicial de David Serrano Hernando. Software libre bajo GNU AGPL-3.0-or-later
-(ver `LICENSE` y `NOTICE`).
+Software libre bajo GNU AGPL-3.0-or-later. Autoría, copyright y términos adicionales: `NOTICE` (también en *Acerca de*,
+al pie del panel, o con `dllm about`).

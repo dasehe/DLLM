@@ -18,7 +18,7 @@ mode" and choose it as *Generic OpenAI* in Embedder. `@agent skills` need a mode
 It also works with the **Ollama** provider: *Ollama Base URL* `http://IP:11434` and the API key in *Authentication
 Token*; the list shows the models loaded in DLLM. Copy the whole key with the copy button in *Connect* (the panel shows
 it shortened); a wrong key gives `401 "sign in or use an API key"`. Without a key at all: allow *inference without an
-API key* for your network in *Users*. The mobile app also works with `http://IP:11434` (it sends OpenAI requests to
+API key* for your network in *Connect*. The mobile app also works with `http://IP:11434` (it sends OpenAI requests to
 `/v1`, which DLLM serves on that port since 0.37.2).
 
 > **Ollama Keep Alive has no effect with DLLM.** DLLM decides which models stay in memory: they stay loaded until you
