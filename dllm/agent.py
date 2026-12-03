@@ -94,6 +94,8 @@ class Agent:
             self.multi_device = devices.rpc_multi_device(self.rpc_bin)
             forced_cpu = self.a.backend == "cpu"
             dev = None if forced_cpu else devices.choose(self.devices, getattr(self.a, "device", None))
+            if dev:
+                dev["clean"] = not self.engines_running()  # ¿medida sin modelos de DLLM ocupando la GPU?
             self.device, self.device_error = dev, ""
             self.probe.set_device(dev)
             self.gpu_warning = ""
@@ -127,13 +129,28 @@ class Agent:
                 except Exception:
                     pass
                 continue
-            if self.device and not self.rpc_running() and self.update.get("state") != "descargando":
+            # solo sin modelos de DLLM en la GPU: ni rpc-server de este agente ni llama-server del orquestador del
+            # mismo equipo (0.37.5). Medida con un modelo cargado, la VRAM «libre» quedaba baja y el nodo aportaba
+            # menos de lo que tiene (vAI1: 8,5 en vez de 11 GB y un tercio menos de velocidad)
+            if self.device and not self.rpc_running() and self.update.get("state") != "descargando" \
+                    and not self.engines_running():
                 try:
                     for d in devices.probe_rpc_server(self.rpc_bin):
                         if d["name"] == self.device["name"]:
-                            self.device.update(free=d["free"], total=d["total"])
+                            self.device.update(free=d["free"], total=d["total"], clean=True)
                 except RuntimeError:
                     pass
+
+    def engines_running(self):
+        """¿Hay algún motor de llama.cpp de DLLM en marcha en este equipo (rpc-server o el llama-server de un
+        orquestador)? En la duda (no se pueden listar procesos), sí."""
+        from . import cleanup
+        extra = (os.path.dirname(self.rpc_bin),) if self.rpc_bin else ()
+        try:
+            procs = cleanup.list_processes()
+        except Exception:
+            return True
+        return any(cleanup._stem(p["name"]).lower() in cleanup.ENGINES and cleanup.is_ours(p, extra) for p in procs)
 
     # ------------------------------------------------------------ actualización de DLLM
     def update_dllm(self, data, sha256, version):

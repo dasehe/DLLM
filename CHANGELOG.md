@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.5] - 2026-12-03
+
+### Corregido
+- **Un nodo con GPU aportaba menos VRAM de la que tiene** (modo automático, valor recomendado). El agente vuelve a medir
+  la VRAM libre cada minuto, pero solo se abstenía si su propio `rpc-server` estaba en marcha: en el equipo del
+  orquestador el modelo lo ejecuta `llama-server`, así que medía con un modelo cargado y se quedaba con esa cifra.
+  Visto en real con una RTX 3060 de 12 GB: aportaba 8,5 GB en vez de ~10,6, cabían 12 capas en lugar de 18 y
+  Qwen3-VL-30B-A3B iba a 24 tok/s en vez de 50. Ahora solo mide sin ningún motor de llama.cpp de DLLM en marcha en
+  el equipo, y el orquestador usa esa medida tal cual (sin sumarle lo reservado por los modelos, que contaría dos
+  veces). Con agentes anteriores se mantiene la corrección de antes.
+
 ## [0.37.4] - 2026-12-03
 
 ### Cambiado
