@@ -872,6 +872,8 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
     - purge: borra llama.cpp descargado y la configuración (~/.dllm: secreto, ajustes, programa);
     - models: borra también la carpeta de modelos, pero SOLO si es la que creó DLLM (<carpeta de DLLM>/models)."""
     cfg = cfg if cfg is not None else (config.load() or {})
+    from . import i18n
+    i18n.preload()  # se va a borrar el propio programa: después no podría traducir lo que se muestra
     done = []
     uninstall_service(dry_run)
     if not dry_run:

@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.37.1] - 2026-12-03
+
+### Corregido
+- **Asistente en terminal en inglés**: los pasos de la instalación («[3/6] ✓ Guardar configuración: …») salían en
+  español aunque se eligiera inglés, porque la terminal tomaba por JSON toda línea que empieza por «[». Ahora solo se
+  dejan sin traducir las líneas que de verdad son JSON; la etiqueta y el detalle de cada paso se traducen por separado
+  y una sola vez (traducir dos veces estropeaba palabras: «GPU detected» → «GPU oftected»). El progreso de descarga
+  se muestra como «[vulkan] descargando … · 64%».
+- **Desinstalar con `dllm uninstall --purge`** terminaba con `FileNotFoundError` y «lost sys.stderr» (visto en
+  Windows; también en Linux): borra el propio `dllm.pyz` y luego no podía leer los diccionarios para mostrar el
+  resultado. Ahora se cargan antes de borrar, y la terminal escribe el texto sin traducir si alguna vez no puede
+  traducirlo. La desinstalación ya se completaba; solo fallaba el mensaje final.
+
 ## [0.37.0] - 2026-12-03
 
 Sistemas soportados: **Linux y Windows**. macOS queda fuera del proyecto por ahora.
