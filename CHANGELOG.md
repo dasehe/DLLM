@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.38.3] - 2026-12-03
+
+### Corregido
+- **Al descargar el modelo principal, los demás tardaban hasta 30 s en aprovechar la memoria liberada.** La revisión
+  rápida de repartos (a los ~5 s) solo se lanzaba al descargar un modelo secundario; con el principal había que
+  esperar al repaso periódico. Ahora se lanza en los dos casos.
+- Tests de reparto (`test_targets`) independientes entre sí: el 7 empieza con el clúster vacío y el 11 limpia aunque
+  falle. En el runner de GitHub (más lento) fallaban los dos y la release no se publicaba desde la 0.37.0.
+
 ## [0.38.2] - 2026-12-03
 
 ### Corregido

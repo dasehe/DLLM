@@ -300,6 +300,7 @@ class Targets(unittest.TestCase):
             self.api("POST", "/api/unload", {"slot": s})
 
     def test_7_gpu_and_ram_of_the_same_node(self):
+        self._clear()  # el plan cuenta con la GPU libre: nada de tests anteriores ocupándola
         write_gguf(os.path.join(self.tmp, "models", "mid.gguf"), 9 * GiB)
         tg = [{"node": "gpu1", "device": "both"}]
         p = self.plan("mid.gguf", targets=tg)
@@ -408,8 +409,11 @@ class Targets(unittest.TestCase):
         before = gpu()
         self.assertTrue(any(a["device"] == "cpu" for a in self.slots()[s]["assignments"]))  # no cabía entero en GPU
         self.assertEqual(self.api("POST", "/api/cluster/settings", {"auto_rebalance": "si"})[0], 400)
+        self.addCleanup(self._clear)  # aunque falle, no deja modelos ocupando la GPU a los tests siguientes
+        self.addCleanup(self.api, "POST", "/api/cluster/settings", {"auto_rebalance": False})
         self.api("POST", "/api/unload", {"slot": 0})       # se libera la VRAM
-        self.wait(lambda: self.slots()[s].get("rebalance"), 30, "propuesta de redistribución")
+        # 0.38.3: descargar el principal también revisa los repartos a los ~5 s (antes esperaba al repaso de 30 s)
+        self.wait(lambda: self.slots()[s].get("rebalance"), 15, "propuesta de redistribución")
         rb = self.slots()[s]["rebalance"]
         self.assertGreater(rb["est_tok_s"], rb["current"])
         st, o = self.api("POST", "/api/cluster/settings", {"auto_rebalance": True})
