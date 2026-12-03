@@ -277,7 +277,8 @@ class Probe:
         gpu = None
         dev = getattr(self, "device", None)
         if dev:
-            gpu = {"name": dev["desc"], "total": dev["total"], "free": dev["free"], "device": dev["name"]}
+            gpu = {"name": dev["desc"], "total": dev["total"], "free": dev["free"], "device": dev["name"],
+                   "clean": bool(dev.get("clean"))}
         elif self.backend == "gpu":
             gpus = nvidia_gpus()
             gpu = gpus[min(self.gpu_index, len(gpus) - 1)] if gpus else None

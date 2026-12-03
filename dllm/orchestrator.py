@@ -1111,14 +1111,17 @@ class Cluster:
                                                              for x in newer(lh)], "nodes": nodes}
 
     def vram_cap(self, n):
-        """VRAM que aporta un nodo. En modo automático el agente la calcula con la VRAM libre, que baja cuando
-        nuestros propios modelos ya la ocupan (p. ej. 133 MB «de aporte» con un modelo de 10 GiB cargado): se le
-        suma lo que tienen reservado nuestros modelos, sin pasar del máximo del nodo."""
+        """VRAM que aporta un nodo. En modo automático el agente la calcula con la VRAM libre. Desde 0.37.5 solo la
+        mide sin modelos de DLLM en la GPU (gpu.clean) y entonces vale tal cual. Si la midió con nuestros modelos
+        cargados (agente anterior, o arrancado con un modelo ya en marcha) baja de más (p. ej. 133 MB «de aporte» con un
+        modelo de 10 GiB cargado): se le suma lo que tienen reservado nuestros modelos, sin pasar del máximo del nodo."""
         i = n.info or {}
         cap = int(i.get("cap_bytes") or 0)
         if i.get("backend", "cpu") == "cpu" or not str(i.get("mem_source") or "").startswith("recomendado"):
             return cap
         g = i.get("gpu") or {}
+        if g.get("clean"):  # 0.37.5: VRAM libre medida sin modelos de DLLM cargados: ya es lo que aporta
+            return cap
         top = int(i.get("ceiling") or g.get("total") or cap)
         if g.get("total"):  # el recomendado nunca pasa de esta fracción de la VRAM total
             top = min(top, int(g["total"] * limits.RECOMMENDED_FRACTION_GPU))
