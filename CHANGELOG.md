@@ -4,6 +4,23 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Añadido
+- `packaging/`: `deb/build-deb.sh` (probado: construye el `.deb` y `dllm --version` funciona al extraerlo) y borradores
+  **sin probar** de Dockerfile/compose, manifiesto de Scoop y de winget (ver `packaging/README-PACKAGING.md`).
+
+### Cambiado
+- `docs/ROADMAP.md` y `docs/es/ROADMAP.md` reescritos con el estado real.
+
+## [0.43.0] - 2026-12-06
+
+### Añadido
+- **`POST /v1/responses`** (API Responses de OpenAI): se traduce a chat/completions con instrucciones, mensajes, imágenes
+  (`input_image`), herramientas de función y su resultado, formato JSON (`text.format`) y streaming con los eventos
+  `response.*`. Sin estado: `previous_response_id` y las herramientas alojadas (búsqueda web, etc.) se rechazan con `400`.
+- **`POST /v1/rerank`** (reordenar documentos para RAG): un modelo con el ajuste `reranking: true` se arranca con
+  `--reranking`, anuncia la capacidad `rerank` en `/v1/models` y solo atiende esa ruta. Panel: selector «Modo reranking».
+- Tests: traducción y streaming troceado de Responses, y pruebas de extremo a extremo de ambas rutas.
+
 ## [0.42.0] - 2026-12-06
 
 ### Añadido

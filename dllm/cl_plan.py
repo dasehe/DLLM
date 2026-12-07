@@ -368,7 +368,7 @@ class PlanMixin:
     def mmproj_need(self, mpath, ms):
         """Proyector de visión del modelo y la VRAM que necesita (pesos + buffers de cálculo), o None si no tiene o si
         el ajuste `mmproj_device` es «cpu». Devuelve {"bytes", "file"[, "why"]}."""
-        if (ms or {}).get("embeddings"):
+        if (ms or {}).get("embeddings") or (ms or {}).get("reranking"):
             return None
         try:
             mp = self.models.mmproj_for(self.models_name(mpath))

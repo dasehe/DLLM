@@ -673,6 +673,11 @@ curl http://127.0.0.1:8080/v1/embeddings -d '{"model":"nomic-embed.gguf","input"
 - El proxy `/v1/*` enruta por el campo `model` (también en formularios multipart) y por la capacidad de la ruta:
   un modelo con el ajuste `embeddings: true` atiende `/v1/embeddings` y no `/v1/chat/completions` (y al revés → `400`).
   Con un nombre desconocido o sin `model`, responde el modelo principal.
+- `POST /v1/responses` (API Responses de OpenAI) se traduce a chat/completions: `instructions`, entrada de texto/imagen,
+  herramientas de función y sus resultados, JSON de `text.format` y streaming con eventos `response.*`. Sin estado:
+  `previous_response_id` y las herramientas alojadas (búsqueda web…) devuelven `400`.
+- `POST /v1/rerank` (reordenar para RAG): ajuste del modelo `reranking: true` (arranca con `--reranking`; el modelo anuncia
+  la capacidad `rerank` y solo atiende esta ruta). Cuerpo: `{"model","query","documents":[...],"top_n"}`.
 - `placement` (ajuste del modelo): `split` reparte entre nodos; `node` lo fija a un único nodo; `auto` (por defecto) usa
   `node` para embeddings y `split` para el resto.
 - `device_policy` (ajuste del modelo): `auto`, `gpu_strict`, `cpu_only` (en la RAM del orquestador, sin VRAM),

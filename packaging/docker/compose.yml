@@ -1,0 +1,10 @@
+# SIN PROBAR: borrador. Con network_mode host el contenedor usa la red del equipo (necesario para ver los nodos).
+services:
+  dllm:
+    build: {context: ../.., dockerfile: packaging/docker/Dockerfile}
+    network_mode: host
+    restart: unless-stopped
+    volumes: [dllm-config:/home/dllm/.config]
+    # command: ["run"]   # ajusta a la subcomanda que uses tras configurar con `dllm setup`
+volumes:
+  dllm-config: {}

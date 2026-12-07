@@ -678,6 +678,11 @@ curl http://127.0.0.1:8080/v1/embeddings -d '{"model":"nomic-embed.gguf","input"
 - The `/v1/*` proxy routes by the `model` field (also in multipart forms) and by the route's capability: a model with
   the `embeddings: true` setting serves `/v1/embeddings` and not `/v1/chat/completions` (and the other way round → `400`).
   With an unknown name or without `model`, the main model answers.
+- `POST /v1/responses` (OpenAI Responses API) is translated to chat completions: `instructions`, text/image input,
+  function tools and their outputs, `text.format` JSON and streaming with `response.*` events. It is stateless:
+  `previous_response_id` and hosted tools (web search…) return `400`.
+- `POST /v1/rerank` (RAG re-ranking): set the model setting `reranking: true` (starts with `--reranking`; the model then
+  advertises the `rerank` capability and only serves this route). Body: `{"model","query","documents":[...],"top_n"}`.
 - `placement` (model setting): `split` spreads across nodes; `node` pins it to a single node; `auto` (default) uses
   `node` for embeddings and `split` for the rest.
 - `device_policy` (model setting): `auto`, `gpu_strict`, `cpu_only` (in the orchestrator's RAM, no VRAM),
