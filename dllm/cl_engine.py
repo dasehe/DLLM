@@ -62,6 +62,7 @@ class EngineMixin:
                 self._wait_ready(gen)
                 self._set(READY)
                 self._oom_retries = 0
+                self.models.touch(name)  # para saber qué modelos hace tiempo que no se cargan
                 self.load_seconds = round(time.time() - t_load0)  # para estimar la pausa de una recarga
                 (self.parent or self).persist_slots()  # ya se conocen los nodos que usa
                 self.event(f"{name} listo en {len(used)} nodo(s)"
