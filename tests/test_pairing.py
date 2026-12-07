@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _proc  # noqa: E402
 from dllm import pairing  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 
 class TestCrypto(unittest.TestCase):
@@ -70,6 +71,7 @@ class TestCrypto(unittest.TestCase):
         self.assertEqual((got[0]["secret"], got[0]["orch_ip"]), ("s" * 43, "10.0.0.5"))
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "usa binarios simulados con shebang y grupos de procesos POSIX")
 class TestPairingE2E(unittest.TestCase):
     """Agente sin secreto + orquestador reales: reclamar desde el panel, aceptar en el nodo y verlo unido."""

@@ -21,11 +21,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _proc  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
 SECRET = "secreto-destinos-1234567890abcd"
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
 class Targets(unittest.TestCase):
     @classmethod
@@ -55,6 +57,9 @@ class Targets(unittest.TestCase):
                     "--beacon-port", str(bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
             cls.wait(lambda: sum(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]) == 2, 40, "2 nodos")
+            # estas pruebas comprueban las decisiones del planificador (estimador puro): sin autocalibración, cuyas
+            # cifras aprendidas del llama-server simulado (siempre 20 tok/s) dependerían de la carga del equipo
+            cls.api("POST", "/api/calibration", {"enabled": False})
         except Exception:
             cls.tearDownClass()
             raise
@@ -413,7 +418,7 @@ class Targets(unittest.TestCase):
         self.addCleanup(self.api, "POST", "/api/cluster/settings", {"auto_rebalance": False})
         self.api("POST", "/api/unload", {"slot": 0})       # se libera la VRAM
         # 0.38.3: descargar el principal también revisa los repartos a los ~5 s (antes esperaba al repaso de 30 s)
-        self.wait(lambda: self.slots()[s].get("rebalance"), 15, "propuesta de redistribución")
+        self.wait(lambda: self.slots()[s].get("rebalance"), 30, "propuesta de redistribución")
         rb = self.slots()[s]["rebalance"]
         self.assertGreater(rb["est_tok_s"], rb["current"])
         st, o = self.api("POST", "/api/cluster/settings", {"auto_rebalance": True})

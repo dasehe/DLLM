@@ -21,11 +21,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _proc  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
 SECRET = "secreto-multimodelo-1234567890"
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
 class MultiModel(unittest.TestCase):
     @classmethod

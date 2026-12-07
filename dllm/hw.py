@@ -51,7 +51,19 @@ def free_port():
     return p
 
 
-SLOT_PORTS = (18081, 18180)  # llama-server de cada slot: puertos internos consecutivos, solo 127.0.0.1
+def _slot_ports():
+    """Rango de puertos de los llama-server de cada slot (solo 127.0.0.1). DLLM_SLOT_PORTS=desde-hasta lo cambia (las
+    pruebas en paralelo reparten rangos distintos para no pisarse)."""
+    try:
+        a, b = (int(x) for x in os.environ.get("DLLM_SLOT_PORTS", "").split("-"))
+        if 1024 <= a < b <= 65535:
+            return (a, b)
+    except ValueError:
+        pass
+    return (18081, 18180)
+
+
+SLOT_PORTS = _slot_ports()
 
 
 def slot_port(taken=()):

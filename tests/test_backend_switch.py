@@ -10,6 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dllm import agent, installer, orchestrator  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _patch import patch_orch  # noqa: E402
 
 
 def fake_agent():
@@ -100,7 +102,7 @@ class OrchestratorBackend(unittest.TestCase):
         for bad in (("n9", "cuda"), ("n1", "rocm")):
             with self.assertRaises(ValueError):
                 cl.set_node_backend(*bad)
-        with mock.patch.object(orchestrator, "call_agent") as ca:
+        with patch_orch("call_agent", mock.MagicMock()) as ca:
             r = cl.set_node_backend("n1", "cuda")
         self.assertEqual(ca.call_args[0][4], {"tag": "b100", "backend": "cuda"})
         self.assertEqual(r["backend"], "cuda")
@@ -114,7 +116,7 @@ class OrchestratorBackend(unittest.TestCase):
         cl.cfg = SimpleNamespace(llama_bin=None)
         cl.reg.get("n1").info["rpc_build"] = "12856 (?)"
         with mock.patch.object(orchestrator.config, "load", return_value={}), \
-                mock.patch.object(orchestrator, "call_agent") as ca:
+                patch_orch("call_agent", mock.MagicMock()) as ca:
             cl.set_node_backend("n1", "cuda")
         self.assertEqual(ca.call_args[0][4]["tag"], "b12856")
 
