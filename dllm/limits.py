@@ -22,7 +22,7 @@ RECOMMENDED_FRACTION_GPU = 0.95
 def pool(hw):
     """(total, libre) de la memoria que se presta: VRAM si el nodo usa GPU, si no RAM."""
     g = hw.get("gpu")
-    if g:
+    if g and not hw.get("igpu"):   # una GPU integrada usa la RAM del equipo: su «VRAM» es la RAM (0.46.0)
         return g["total"], g["free"]
     return hw["ram_total"], hw["ram_free"]
 
@@ -39,14 +39,14 @@ def reserve_for(hw):
     aprende un margen mayor para ese nodo (ver vram_margin)."""
     r = hw["reserve"]
     g = hw.get("gpu")
-    if g and r == DEFAULT_RESERVE:
+    if g and not hw.get("igpu") and r == DEFAULT_RESERVE:
         return min(r, max(GPU_RESERVE_MIN, int(g["total"] * GPU_RESERVE_FRACTION)))
     return r
 
 
 def recommend(hw):
     total, free = pool(hw)
-    frac = RECOMMENDED_FRACTION_GPU if hw.get("gpu") else RECOMMENDED_FRACTION
+    frac = RECOMMENDED_FRACTION_GPU if hw.get("gpu") and not hw.get("igpu") else RECOMMENDED_FRACTION
     mem = min(free - reserve_for(hw), int(total * frac))
     # cores//2 ≈ núcleos físicos: es lo que mejor rinde en llama.cpp y lo que usa rpc-server por defecto
     return {"mem_bytes": max(0, int(mem)), "threads": max(1, hw["cores"] // 2)}
