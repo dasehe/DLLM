@@ -19,10 +19,15 @@ Es una intención, no un compromiso.
 - **Calidad**: orquestador dividido en módulos, ejecutor de tests en paralelo, probado con Python 3.9.
 
 ## Próximamente (ideas, sin orden)
+- **Inglés como idioma de desarrollo; español descargado a petición** (decidido para la siguiente versión). Todo el código, los mensajes, los comentarios y la documentación
+  se escriben en inglés; la interfaz está en inglés por defecto. Al elegir español se descarga el fichero de traducción del repositorio del proyecto la primera vez (se avisa al
+  usuario antes) y se actualiza en cada actualización de DLLM si hay uno más nuevo. Lo que no tenga traducción se muestra en inglés. Objetivos: menos código (sin textos fuente en español,
+  sin `en.json`/`en.tpl.json` que mantener ni extractor) y un paquete más ligero. A decidir al implementarlo: el fichero se fija a la etiqueta de la release y se comprueba con un SHA-256
+  (solo datos, nunca código), una copia incluida o importación manual para equipos sin Internet, y la documentación en español se queda en el repositorio.
 - **Empaquetado**: `.deb`, manifiestos de winget/Scoop y Dockerfile (borradores en `packaging/`; los que no se hayan
   probado lo indican).
-- **Pruebas en hardware real**: CUDA, ufw/firewalld activo en un nodo, instalador gráfico de Windows, actualizar y
-  reiniciar en Windows, el panel en el móvil con un clúster en marcha.
+- **Pruebas en hardware real pendientes**: CUDA en Windows, ROCm/SYCL, un servidor con varias GPU, ufw/firewalld activo en un nodo, instalador gráfico de Windows,
+  el panel en el móvil con un clúster en marcha. (CUDA en Linux, reiniciar y actualizar en Windows y varios modelos a la vez están probados.)
 - Calibrar `TIER1_MBPS` con mediciones reales (la sonda usa un solo flujo TCP en Python).
 - **Windows con varias GPU**: hoy una GPU por equipo. Un pequeño sondeo de Vulkan (`vulkan-1.dll` por `ctypes`) podría enlazar cada dispositivo
   Vulkan con los contadores por GPU del sistema mediante el LUID; hace falta un equipo Windows con dos GPU reales para verificarlo.

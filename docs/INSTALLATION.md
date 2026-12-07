@@ -182,12 +182,13 @@ DLLs and would also be blocked).
 driver (`nvidia-smi` must work; in a VM, with the GPU in *passthrough*). To build it yourself:
 `LLAMA_REF=b1234 ./build-llamacpp.sh cuda` (same tag as the orchestrator) and *Use an already installed llama.cpp*.
 
-**Several GPUs in one computer:** one is lent (the one with most memory). To choose another: `dllm agent --device CUDA1`,
-or `"device"` in the agent configuration.
+**Several GPUs in one computer:** by default the one with most memory is lent plus, on a server, the **identical** ones (all as one node; see
+[USAGE](USAGE.md#machines-with-several-gpus-0450)); a dedicated GPU is preferred over an integrated one. To choose others: `dllm agent --device CUDA1`
+or `--device CUDA0,CUDA1`, or `"device"` in the agent configuration. **Windows lends one GPU per computer.**
 
 **Example: two Windows PCs with an RTX 3060 (12 GB) and an RX 7600 XT (16 GB).** Install the orchestrator on one of them
 with the **Both** role (or on a third computer as *Orchestrator*) and the other as **Node**. The NVIDIA one uses CUDA and
-the AMD one Vulkan, detected on their own. Together they contribute ~24 GiB of VRAM: enough for a 32B in Q4_K_M with ~8k
+the AMD one Vulkan, detected on their own (CUDA on Linux is tested on real hardware; CUDA on Windows is not yet). Together they contribute ~24 GiB of VRAM: enough for a 32B in Q4_K_M with ~8k
 context or a 27B with more. If the model fits in a single GPU, DLLM uses only that one (directly, without RPC, when it is
 the orchestrator's own GPU). Connect both by cable.
 

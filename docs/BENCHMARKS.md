@@ -48,6 +48,22 @@ The *Monitor* tab with the three computers in use (NVIDIA GPU, CPU only, AMD GPU
 | gpt-oss-20b MXFP4 | MoE 4/32 | A GPU + A RAM · A GPU + B CPU · A GPU + C GPU | 36.5 · 20.3 · 51.0 |
 | Qwen3-30B-A3B Q4_K_M | MoE 8/128 | A GPU + A RAM · A GPU + B CPU · A GPU + C GPU | 15.1 · 17.0 · 57.5 |
 
+## CUDA, several models and the CPU/GPU measurement (0.43–0.48, December 2026)
+
+Same cluster (A now runs **CUDA 13.5** on Linux, driver 620; C is still Vulkan on Windows), llama.cpp b12931. Single-request generation unless stated.
+
+| Measurement | Result |
+|---|---|
+| Qwen3-VL-30B-A3B Q4_K_M, context 32768, split A + C | **31–38 tok/s with Vulkan on A → 64–69 tok/s with CUDA on A** (0.43.1) |
+| *Measure CPU and GPU* (Llama 3.2 3B Q4, 128-token prompt, 24 generated) | A: CUDA **116 tok/s** (prompt 3190) vs CPU 16 (prompt 119) · C: Vulkan **83** (prompt 1739) vs CPU 18 (prompt 209) |
+| Seven models loaded at once (Gemma 4 e2b and e4b, Qwen3 4B, Llama 3.2 3B, nomic-embed, bge-reranker, Qwen3-VL 30B) | each one alone: e2b 132–147, e4b 34 (split), Qwen3-4B 65, Llama 3.2 3B 78–81, Qwen3-VL 14–18 tok/s (the big one is left in the memory that remains) |
+| Four chat models answering at the same time | 137 + 34 + 66 + 80 ≈ 317 tok/s together; each one loses 20–35 % because they share the two GPUs |
+| 10 requests to one model (4 lanes) · 16 requests across 4 models | all served: 1.9 s · ≈190 tok/s aggregated |
+| Copy of a 4.3 GB model between two DLLM over the LAN | 10 s (≈500 MB/s), identical SHA-256 |
+| Intel UHD 630 (integrated, Linux, Vulkan) vs its CPU, Gemma 4 e2b | prompt 77 vs 79 tok/s, generation **7.4 vs 15.7**: the old integrated GPU is slower than the CPU, which is why DLLM warns about it |
+
+The split of a tiny model across two computers can be much slower than estimated (a 3 GB model: ≈120 tok/s estimated, ≈28 measured); since 0.48.1 the calibration learns that cost per node and model.
+
 ## Accuracy of the estimate
 
 Real / estimated (1.00 = exact):
