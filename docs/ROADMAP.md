@@ -13,6 +13,8 @@ This is intent, not commitment.
 - **Operation**: restore of loaded models after a restart, prudent automatic redistribution, adaptive VRAM margin with
   OOM learning, request retry when a slot dies, priority queue with session affinity, automatic firewall.
 - **Models**: downloads from Hugging Face, copy between DLLM instances with SHA-256 verification.
+- **Hardware**: a server with several identical GPUs is one node; integrated GPUs (memory = RAM, counted once), warnings for old GPUs,
+  *Measure CPU and GPU* (every device) with a recommendation when a node has several compute sources; dedicated GPU preferred on hybrid laptops.
 - **Quality**: orchestrator split into modules, parallel test runner, Python 3.9 tested.
 
 ## Next (ideas, in no order)
@@ -21,6 +23,9 @@ This is intent, not commitment.
 - **Real-hardware checks**: CUDA, an active ufw/firewalld on a node, the Windows GUI installer, Windows
   update + restart, the panel on a phone against a live cluster.
 - Calibrate `TIER1_MBPS` with real measurements (the probe uses a single TCP stream in Python).
+- **Windows with several GPUs**: today one GPU per computer. A small Vulkan probe (`vulkan-1.dll` through `ctypes`) could link each Vulkan device to
+  the system's per-GPU counters by LUID; it needs a Windows machine with two real GPUs to be verified.
+- Test on real hardware: a laptop with an Iris Xe (Windows and Linux), a hybrid laptop (dedicated + integrated), a server with two GPUs.
 - Stateful `/v1/responses` (`previous_response_id`) and hosted tools.
 - Automatic redistribution of models between nodes when the cluster changes (today it is proposed and applied prudently).
 - macOS is out of scope for now (supported systems: Linux and Windows).

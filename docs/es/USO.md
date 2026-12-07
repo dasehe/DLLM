@@ -545,6 +545,7 @@ simulados. Una ruta que DLLM no conoce responde `404 "route not found"` y queda 
 | `GET/POST /api/hf/token` | `{"token": "hf_…"}` (vacío = borrar) | `{"set": true/false}` |
 | `POST /api/node/settings` | `{"node": "IP:8765", "enabled": true, "layers": 20, "bw_gbps": 360}` (`null` = automático) | Ajustes del nodo en el orquestador |
 | `POST /api/node/settings` | `{"node": "IP:8765", "igpu_mode": "auto"}` (`auto`, `gpu` o `cpu`) | Nodo con GPU integrada: usar la GPU o la CPU (ver *GPU integradas*) |
+| `POST /api/node/settings` | `{"node": "IP:8765", "bench_ignore": true}` | Deja de recomendar la medida CPU/GPU en ese nodo (`false` la vuelve a activar); la recomendación va en el `bench_advice` de cada nodo en `/api/state` |
 | `POST /api/node/devbench` · `GET /api/node/devbench` | `{"node": "IP:8765"}` | Mide la GPU del nodo frente a su CPU con un modelo pequeño (`llama-bench` por RPC) y guarda el resultado; el `GET` da el estado del trabajo |
 | `POST /api/node/settings` | `{"node": "IP:8765", "allow_slow": true, "confirm": true}` | Modo forzado para una red lenta; sin `confirm: true` responde `400` |
 | `POST /api/nodes/add` | `{"host": "192.168.1.25", "port": 8765}` | `{"state": "añadido"\|"reclamando", ...}`; con `reclamando` incluye `sas` |

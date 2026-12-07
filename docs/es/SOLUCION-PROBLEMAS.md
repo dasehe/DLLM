@@ -94,7 +94,16 @@ CUDA o Vulkan, o instala el driver; el agente vuelve a detectar los dispositivos
 - El panel muestra en *Dispositivo* lo que ha detectado. Si sale «CPU» en un equipo con GPU: el paquete de llama.cpp
   instalado no tiene backend de GPU (reinstala el nodo eligiendo `cuda`/`vulkan`) o faltan los drivers (Vulkan en
   AMD/Intel, driver NVIDIA reciente para CUDA).
-- Con varias GPUs se usa la de más memoria; para otra, `--device` (p. ej. `CUDA1` o `7600`).
+- Con varias GPU **iguales** (un servidor) DLLM las presta todas como un solo nodo; con distintas presta la mayor (para otra, o para
+  todas, *Dispositivo* en los ajustes del nodo o `--device`, p. ej. `CUDA1`, `CUDA0,CUDA1` o `7600`).
+  **Windows presta una GPU por equipo** (la tarjeta lo avisa).
+- Portátil con **GPU dedicada e integrada**: por defecto se presta la dedicada (la integrada comparte la RAM que ya ofrece la CPU).
+  *Medir CPU y GPU* en los ajustes del nodo compara todos los dispositivos y puede cambiar a la más rápida.
+- Una **GPU antigua o integrada puede ir más lenta que la CPU** (una UHD 630 generaba a la mitad que la CPU): la tarjeta del nodo lo avisa
+  y recomienda medir; hasta entonces, una integrada antigua se usa como CPU. El Vulkan de llama.cpp necesita Vulkan 1.2 y
+  `storageBuffer16BitAccess`: las GPU muy antiguas (integradas de la era Haswell, Kepler) pueden no aparecer en la lista de dispositivos.
+- NVIDIA con CUDA en Linux y el monitor dice *llama.cpp no ve la GPU: faltan bibliotecas* (`libcudart`…): corregido en la 0.43.1 (el runtime
+  de CUDA se extraía junto a la carpeta de llama.cpp, no dentro); actualiza DLLM y vuelve a poner el nodo en `cuda`.
 - Comprobación manual en el nodo: `ggml-rpc-server -d x` (`rpc-server` en builds antiguas) lista los dispositivos que ve llama.cpp.
 
 ## El monitor muestra «—»
