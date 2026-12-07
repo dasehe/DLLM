@@ -122,6 +122,21 @@ solo se añade, rota a 5 MiB × 5) **sin secretos**: contraseñas, claves, token
 copias se sustituyen por `***`. Las consultas de solo lectura y el chat por `/v1` no se auditan. No va en las copias de
 seguridad.
 
+### Restaurar como estaba y sugerir el reparto óptimo (0.48.0)
+
+- **Restaurar.** Tras reiniciar, los modelos cargados vuelven **donde estaban** (mismos nodos y dispositivos, guardados con cada modelo) si
+  esos nodos están en línea y cabe; si no, el planificador los coloca solo como antes. El registro de eventos dice cuál fue el caso.
+  Vuelven con la **memoria que usaba cada uno en cada nodo** (así sale el mismo reparto sea cual sea el orden de carga) y por orden de
+  **prioridad** (más abajo) y después en el orden en que se colocaron la última vez.
+- **Prioridad del modelo** (*Parámetros → Prioridad del modelo*, ajuste `priority`, 1-10, por defecto 5): decide quién elige antes los mejores nodos
+  al restaurar y cuánto pesa cada modelo al optimizar.
+- **Optimizar reparto** (*Modelos → Optimizar reparto*): el planificador coloca los modelos uno tras otro, así que el orden en que se cargaron cambia el
+  resultado (un modelo grande puede dejar a los pequeños en la CPU). Aquí se prueban varios órdenes sobre un **libro de memoria de prueba** (no se toca
+  nada) y se propone el que maximiza la suma, ponderada por la prioridad, del logaritmo de la velocidad estimada de cada modelo. La propuesta lista cada
+  modelo antes → después con su velocidad, cuántos se mueven y la pausa estimada. *Aplicar* libera los modelos que cambian de sitio, los recarga en el orden calculado
+  (sus peticiones esperan en cola) y guarda el reparto nuevo para el próximo reinicio; *Ignorar* la descarta. Tras restaurar dos o más modelos la propuesta se
+  calcula sola y, si merece la pena, se sugiere en el panel y en el registro. Los modelos con el reparto fijado a mano no se mueven nunca.
+
 ### Equipos con varias GPU (0.45.0)
 
 Un servidor con varias GPU es **un solo nodo**: un agente, un `rpc-server` por modelo que expone todas las GPU que presta
@@ -546,6 +561,7 @@ simulados. Una ruta que DLLM no conoce responde `404 "route not found"` y queda 
 | `POST /api/node/settings` | `{"node": "IP:8765", "enabled": true, "layers": 20, "bw_gbps": 360}` (`null` = automático) | Ajustes del nodo en el orquestador |
 | `POST /api/node/settings` | `{"node": "IP:8765", "igpu_mode": "auto"}` (`auto`, `gpu` o `cpu`) | Nodo con GPU integrada: usar la GPU o la CPU (ver *GPU integradas*) |
 | `POST /api/node/settings` | `{"node": "IP:8765", "bench_ignore": true}` | Deja de recomendar la medida CPU/GPU en ese nodo (`false` la vuelve a activar); la recomendación va en el `bench_advice` de cada nodo en `/api/state` |
+| `GET /api/optimize` · `POST /api/optimize` | — · `{"action": "plan"}` (calcula, `202`) · `{"action": "apply"}` (`202`) · `{"action": "dismiss"}` | Mejor reparto de todos los modelos cargados: estado (`idle`, `running`, `ready`, `none`, `applying`, `done`, `error`) y `proposal` (ganancia, pausa, antes/después de cada modelo); permiso `models` |
 | `POST /api/node/devbench` · `GET /api/node/devbench` | `{"node": "IP:8765"}` | Mide la GPU del nodo frente a su CPU con un modelo pequeño (`llama-bench` por RPC) y guarda el resultado; el `GET` da el estado del trabajo |
 | `POST /api/node/settings` | `{"node": "IP:8765", "allow_slow": true, "confirm": true}` | Modo forzado para una red lenta; sin `confirm: true` responde `400` |
 | `POST /api/nodes/add` | `{"host": "192.168.1.25", "port": 8765}` | `{"state": "añadido"\|"reclamando", ...}`; con `reclamando` incluye `sas` |

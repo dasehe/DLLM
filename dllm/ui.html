@@ -278,6 +278,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <label style="margin:0 0 8px" title="Cómo elige el reparto automático los nodos y dispositivos. «Lo más rápido» estima el tiempo por token de cada combinación (memoria de cada dispositivo y saltos de red) y elige la más rápida: primero la GPU del equipo; si no cabe, lo más rápido entre su RAM y la GPU de otro equipo; y así con más equipos. «Compacta» llena todas las GPU antes que cualquier RAM y prefiere menos equipos.">Estrategia del reparto automático <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">lo más rápido (recomendado)</option><option value="compact">compacta: todas las GPU antes que la RAM, menos equipos</option></select></label>
     <label class="switch" style="margin:0 0 4px" title="Compara la velocidad real de los modelos cargados con la estimada y corrige la estimación de cada nodo y dispositivo (GPU o RAM; modelos densos y MoE por separado). Así el reparto automático acierta más con el uso."><input type="checkbox" id="autocal" onchange="setAutoCal(this.checked)"> Autocalibrar la estimación con la velocidad real</label> <button class="sec sm" onclick="resetCal()">Restablecer calibración</button>
     <div id="calinfo" class="mut" style="font-size:12px;margin:0 0 8px"></div>
+    <div id="optbox"></div>
+    <div class="row" style="margin:0 0 8px"><button class="sec sm" id="optbtn" onclick="optPlan()" title="Calcula el mejor reparto de todos los modelos cargados a la vez (según la prioridad de cada uno) y lo propone; no cambia nada hasta que lo confirmes.">Optimizar reparto</button><span class="mut" id="optmsg" style="font-size:12px"></span></div>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Nº</th><th>Modelo</th><th>Estado</th><th>Dónde corre</th><th>Uso</th><th>Rendimiento</th><th></th></tr></thead><tbody id="slotlist"></tbody></table></div>
     <div class="mut" id="ledgernote" style="font-size:12px;margin-top:6px"></div>
   </section>
@@ -305,6 +307,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="adv">Reutilizar caché del prompt (tokens)<input id="ms_cache_reuse" type="number" min="0" max="65536" step="1" placeholder="desactivado"><span class="help">Con conversaciones largas evita reprocesar lo ya visto (p. ej. 256).</span></label>
           <label class="adv">Modelo borrador (decodificación especulativa)<select id="ms_draft_model"></select><span class="help">Un modelo pequeño de la misma familia propone tokens y el grande los valida: más tokens/s. Corre en la CPU del orquestador.</span></label>
           <label class="adv">Tokens del borrador (máx.)<input id="ms_draft_max" type="number" min="1" max="64" step="1" placeholder="auto"></label>
+          <label>Prioridad del modelo<input id="ms_priority" type="number" min="1" max="10" step="1" placeholder="5"><span class="help">1-10. Al restaurar y al optimizar el reparto, los de más prioridad eligen primero los mejores nodos.</span></label>
           <label class="adv">Peticiones simultáneas<input id="ms_parallel" type="number" min="1" max="64" step="1" placeholder="auto"><span class="help">El contexto se reparte entre ellas.</span></label>
           <label class="adv">RoPE · escalado<select id="ms_rope_scaling"><option value="">del modelo</option><option>none</option><option>linear</option><option>yarn</option></select></label>
           <label class="adv">RoPE · frecuencia base<input id="ms_rope_freq_base" type="number" step="any" min="1" placeholder="del modelo"></label>
@@ -976,7 +979,21 @@ const where=(x,nm)=>x.assignments&&x.assignments.length?x.assignments.map(a=>`${
 function progHtml(p){if(!p)return'';const fmt=v=>v>=60?Math.floor(v/60)+' min '+(v%60)+' s':v+' s';
   return `<div class="lprog"><div class="mut" style="font-size:12px"><span>${esc(p.phase)}</span>${p.pct!=null?` <b class="notr">${p.pct} %</b>`:''} · <span class="notr">${fmt(p.elapsed||0)}</span>${p.eta!=null?` · <span>quedan</span> <span class="notr">≈ ${fmt(p.eta)}</span>`:''}</div>`+
     (p.pct!=null?`<div class="lbar"><div style="width:${p.pct}%"></div></div>`:'<div class="lbar ind"><div></div></div>')+'</div>'}
-function renderSlots(){const sl=(S&&S.slots||[]).filter(x=>x.model||x.slot===0||x.state!=='IDLE');
+function optLay(l){return (l||[]).map(t=>`${esc(t.node)} <span class="badge ${t.device==='cpu'?'b-off':'b-use'}">${t.device==='both'?'GPU + RAM':t.device==='gpu'?'GPU':'RAM'}</span>`).join(' + ')||'—'}
+function renderOpt(){const o=(S&&S.optimize)||{},b=$('optbox');if(!b)return;const p=o.proposal;
+  if(o.state==='running'){b.innerHTML='<div class="okbox"><span>Calculando el reparto óptimo…</span></div>';return}
+  if(o.state==='applying'){const g=o.progress||{};b.innerHTML=`<div class="okbox"><span>Optimizando el reparto…</span> ${g.done||0}/${g.total||'?'}</div>`;return}
+  if(o.state==='ready'&&p){const rows=p.items.map(i=>`<tr><td>${esc(shortName(i.model))} <span class="mut">★${i.priority}</span></td><td>${optLay(i.from.layout)} <span class="mut">${i.from.est_tok_s} tok/s</span></td><td>${i.moves?'→':'='}</td><td>${optLay(i.to.layout)} <span class="mut">${i.to.est_tok_s} tok/s</span></td></tr>`).join('');
+    b.innerHTML=`<div class="okbox" style="margin-bottom:8px"><b>${p.worth?L('Se sugiere un reparto mejor'):L('Reparto calculado')}</b>: +${p.gain_pct} % <span class="mut">(${L('mejora media ponderada por la prioridad de cada modelo')})</span> · ${p.moved} <span>modelo(s) cambian de sitio</span> · <span>pausa estimada</span> ≈ ${p.pause_s} s<table style="margin-top:6px"><tbody>${rows}</tbody></table>
+      <div class="row" style="margin-top:6px"><button class="sm" onclick="optApply()">Aplicar</button><button class="sec sm" onclick="optDismiss()">Ignorar</button><span class="mut" style="font-size:12px">Los modelos que se mueven se recargan; sus peticiones esperan en cola.</span></div></div>`;return}
+  if(o.state==='none'){b.innerHTML=`<div class="mut" style="font-size:12px;margin-bottom:6px">${L('El reparto actual ya es el mejor que encuentra el planificador.')}</div>`;return}
+  if(o.state==='done'&&o.applied){b.innerHTML=`<div class="okbox" style="margin-bottom:8px">${L('Reparto optimizado')}: ${o.applied.moved} <span>modelo(s) movido(s)</span></div>`;return}
+  if(o.state==='error'){b.innerHTML=`<div class="warn" style="margin-bottom:8px">${esc(o.error||'')}</div>`;return}
+  b.innerHTML=''}
+async function optPlan(){$('optmsg').textContent='';try{await api('POST','/api/optimize',{action:'plan'});refresh()}catch(e){$('optmsg').textContent=e.message}}
+async function optApply(){if(!confirm(L('Se recargarán los modelos que cambian de sitio. ¿Continuar?')))return;try{await api('POST','/api/optimize',{action:'apply'});refresh()}catch(e){alert(e.message)}}
+async function optDismiss(){try{await api('POST','/api/optimize',{action:'dismiss'});refresh()}catch(e){alert(e.message)}}
+function renderSlots(){renderOpt();const sl=(S&&S.slots||[]).filter(x=>x.model||x.slot===0||x.state!=='IDLE');
   const nm=id=>{const n=(S.nodes||[]).find(x=>x.id===id);return n?n.name:id};
   $('slotlist').innerHTML=sl.length?sl.map(x=>{const m=x.metrics||{},busy=x.state==='LOADING'||x.state==='RECOVERING',gone=x.state==='UNLOADING';
     const tt=x.state==='READY'&&x.model?`<button class="sec sm" onclick="testTools(${x.slot},this)" title="Comprueba que el modelo llama a una herramienta de ejemplo">🛠 Probar</button> <button class="sec sm" onclick="reloadSlot(${x.slot})" title="Vuelve a cargar el modelo con sus ajustes actuales; las peticiones nuevas esperan en cola">⟳ Recargar</button> <button class="sec sm" onclick="redist(${x.slot})" title="Cambiar dónde se ejecuta este modelo (GPU, RAM, nodos, cuánta VRAM usa): se simula primero y se aplica con confirmación">⚖ Redistribuir</button> `:'';
@@ -1151,7 +1168,7 @@ async function models(){try{M=await api('GET','/api/models');const c=$('models')
 }catch(e){}}
 function pickModel(){const m=M.find(x=>x.name===$('models').value);if(m&&m.settings&&m.settings.ctx)$('ctx').value=m.settings.ctx;
   delete $('plan').dataset.manual;if(PROJ){PROJ=null;renderRes()}planOfSelected()}
-const SK=['ctx','cache_type_k','cache_type_v','flash_attn','batch_size','ubatch_size','parallel','cache_reuse','draft_max','draft_model','rope_scaling','rope_freq_base','rope_freq_scale',
+const SK=['ctx','cache_type_k','cache_type_v','flash_attn','batch_size','ubatch_size','parallel','priority','cache_reuse','draft_max','draft_model','rope_scaling','rope_freq_base','rope_freq_scale',
   'temperature','top_k','top_p','min_p','typical_p','repeat_penalty','presence_penalty','frequency_penalty','max_tokens','seed','stop','system_prompt','datetime','device_policy','placement','plan_strategy','mmproj_device','tools','local_gpu'];
 const TXT=new Set(['draft_model','tools','local_gpu','cache_type_k','cache_type_v','flash_attn','rope_scaling','stop','system_prompt','datetime','device_policy','placement','plan_strategy','mmproj_device']);
 const KVT=['f16','q8_0','q5_1','q5_0','q4_1','q4_0','iq4_nl','bf16','f32'];

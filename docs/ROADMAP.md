@@ -26,6 +26,9 @@ This is intent, not commitment.
 - **Windows with several GPUs**: today one GPU per computer. A small Vulkan probe (`vulkan-1.dll` through `ctypes`) could link each Vulkan device to
   the system's per-GPU counters by LUID; it needs a Windows machine with two real GPUs to be verified.
 - Test on real hardware: a laptop with an Iris Xe (Windows and Linux), a hybrid laptop (dedicated + integrated), a server with two GPUs.
+- **Learn the cost of a network hop per node**: a small model split across two computers was estimated at about 120 tok/s and measured about 28,
+  because each hop costs far more than the planner assumes when the model is tiny. The autocalibration only corrects the per-device speed; learning an additive per-node
+  hop cost would make the optimizer (and the automatic placement) avoid splitting small models.
 - Stateful `/v1/responses` (`previous_response_id`) and hosted tools.
 - Automatic redistribution of models between nodes when the cluster changes (today it is proposed and applied prudently).
 - macOS is out of scope for now (supported systems: Linux and Windows).

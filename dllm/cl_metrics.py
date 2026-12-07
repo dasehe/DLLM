@@ -182,7 +182,7 @@ class MetricsMixin:
                 "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
                 "ctx": self.ctx, "plan": self.plan, "recoveries": self.recoveries, "nodes": nodes,
-                "slots": self.slots_view(),
+                "slots": self.slots_view(), "optimize": self._opt_view(),
                 "ledger": self.ledger.view(self._ledger_caps()),
                 "events": list(self.events)[-40:], "event_counts": self.elog.counts(), "llama_log": list(self.logbuf)[-15:], "last_crash": self.last_crash,
                 "llama_build": self.llama_build, "min_mbps": self.cfg.min_mbps, "jobs": {k: dict(v) for k, v in self.jobs.items()},

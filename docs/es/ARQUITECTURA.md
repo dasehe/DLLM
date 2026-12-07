@@ -215,6 +215,14 @@ de modo que cada slot tiene su canal independiente sin abrir puertos nuevos. `le
 slot y nodo: disponible = aporte − reservas de los otros slots − margen (256 MiB si ya hay otro slot en el nodo), y
 «planificar + reservar» se hace bajo un cerrojo común. Un agente anterior a 0.5.0 no admite slots > 0 (se excluye).
 
+### Restaurar y optimización global (0.48.0)
+
+`loaded.json` guarda por modelo `layout` (`[{node, device}]` con `PersistMixin.layout_of(plan)`). `restore_loaded` ordena por el ajuste `priority` y pasa el
+reparto como `layout_hint`; `_load_worker` planifica con él como `targets` blandos (nunca pasa a `c.targets`, que es el reparto manual) y, si no cabe, vuelve al automático.
+`cl_optimize.OptimizeMixin` simula repartos con un `Ledger` de prueba instalado en un thread-local (`orch_base._SCRATCH`, que lee la propiedad `Cluster.ledger`), así que
+`make_plan` se reutiliza tal cual; puntúa cada orden con Σ prioridad · ln(tok/s estimados). Aplicar libera los slots que se mueven (`reloading` retiene las peticiones) y llama a
+`request_load` en el orden calculado con el reparto nuevo como pista.
+
 ### Varias GPU en un equipo (0.45.0)
 
 El agente informa `extra_gpus` (las GPU prestadas tras la primera, cada una con su `cap_bytes`) y `lent_devices`;

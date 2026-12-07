@@ -297,7 +297,7 @@ SETTING_RULES = {
     "max_tokens": (int, 1, 1048576), "seed": (int, -1, 2 ** 31 - 1),
     # carga (se aplican al lanzar llama-server)
     "ctx": (int, 256, 4194304), "batch_size": (int, 32, 65536), "ubatch_size": (int, 16, 65536),
-    "parallel": (int, 1, 64), "rope_freq_base": (float, 1.0, 1e8), "rope_freq_scale": (float, 0.001, 100.0),
+    "parallel": (int, 1, 64), "priority": (int, 1, 10), "rope_freq_base": (float, 1.0, 1e8), "rope_freq_scale": (float, 0.001, 100.0),
     # reutilizar la caché KV entre peticiones con prefijo común (desplazando trozos de al menos N tokens)
     "cache_reuse": (int, 0, 65536),
     # decodificación especulativa: un modelo pequeño propone tokens y el grande los valida
