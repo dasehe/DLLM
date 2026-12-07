@@ -86,7 +86,10 @@ De arriba abajo:
    los deslizantes). **Aplicar la redistribución** lo vuelve a comprobar, pide confirmación y recarga el modelo en
    caliente con el reparto nuevo: las peticiones nuevas esperan en cola (no fallan) mientras recarga; los chats en streaming
    reciben al momento, como «razonamiento» que el cliente muestra aparte, un aviso de que el modelo se recarga y la
-   petición no se cancela. Si aun así falla la carga con el reparto
+   petición no se cancela. **La redistribución automática es prudente**: solo se aplica sola si la ganancia estimada es de al menos un 30 % y el
+   modelo lleva 5 min sin actividad (ambos ajustables en modo avanzado: `rebalance_min_gain_pct`, `rebalance_idle_s`); la
+   propuesta siempre muestra la ganancia y la pausa estimada, y por debajo de esos mínimos queda como propuesta para que
+   la apliques tú. Si aun así falla la carga con el reparto
    nuevo, vuelve al anterior. Un cambio sin
    ningún corte necesitaría tener los dos repartos cargados a la vez, lo que normalmente no es posible al mover dentro
    de la misma GPU, así que no se hace.
@@ -388,8 +391,8 @@ Cada nodo comparte memoria (RAM, o VRAM si usa GPU NVIDIA) e hilos de CPU. Al in
 - **Automático (recomendado):** lo gestiona el orquestador. En el panel, botón **Configurar** del nodo:
   - *Porcentaje del equipo:* p. ej. 33 % de un equipo con 16 GiB y 12 hilos → ~5,3 GiB y 4 hilos.
   - *Memoria / hilos exactos:* tienen prioridad sobre el porcentaje.
-  - *Usar recomendado:* RAM: hasta el 75 % (sin pasar de la libre menos 1 GiB). VRAM de GPU: la libre menos 1 GiB
-    (máx. 95 %). Hilos: la mitad.
+  - *Usar recomendado:* RAM: hasta el 75 % (sin pasar de la libre menos 1 GiB). VRAM de GPU: la libre menos un margen del 4 %
+    de la VRAM (256 MiB–1 GiB; máx. 95 %). Hilos: la mitad.
 - **Manual:** los límites se fijan en el propio nodo y el panel solo los muestra. Para cambiarlos, vuelve a ejecutar el
   asistente en ese nodo, o usa `dllm setup --role node --join … --share 33` (o `--mem-gb`, `--threads`).
 
@@ -553,7 +556,21 @@ eventos por minuto (el resto se cuentan como *descartados*). Los mensajes siguen
 
 Si un nodo **en uso** deja de responder (10 s) o `llama-server` termina, el orquestador replanifica con los nodos que
 quedan y vuelve a cargar el modelo (estado `RECOVERING`). Si ya no cabe, queda en `ERROR` y lo reintenta solo cuando
-cambie el conjunto de nodos (p. ej. cuando el equipo caído vuelva). Las peticiones en curso durante la caída fallan.
+cambie el conjunto de nodos (p. ej. cuando el equipo caído vuelva).
+
+Una petición que **esperaba respuesta** cuando murió `llama-server` se reintenta una vez tras la recuperación (el
+cliente no se entera o, en streaming, recibe el aviso de «recargando»). Si murió **a mitad de una respuesta**, no se
+puede reintentar: un cliente en streaming recibe un evento de error claro y `[DONE]` en vez de un corte mudo.
+
+**Los modelos se recuerdan.** Los modelos fijados que están cargados (con su contexto y reparto manual) se guardan en
+`loaded.json`; al reiniciar DLLM (actualización, reinicio, corte de luz) se recargan cuando vuelven los nodos que
+usaban (espera hasta 2 min y carga con los que estén). Lo que descargues a mano no se recarga. *Modelos → Recargar los
+modelos al reiniciar DLLM* lo desactiva.
+
+**Margen de memoria.** Un nodo con GPU deja el 4 % de su VRAM (de 256 MiB a 1 GiB) en vez de 1 GiB fijo. Si al cargar aun
+así falta VRAM, el orquestador deja 512 MiB más en esa GPU (hasta 3 GiB), lo guarda y reintenta una vez; `POST
+/api/cluster/settings {"vram_margin_reset": true}` borra lo aprendido. Los reinicios (actualizaciones) reintentan el
+enlace al puerto durante 20 s (`DLLM_BIND_WAIT`) en vez de salir.
 
 ## Consejos de rendimiento
 

@@ -155,6 +155,10 @@ class MetricsMixin:
                           "ceiling": i.get("ceiling")})
         nu = self.nodes_upd
         return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance")),
+                                 "restore_on_start": self.cluster_opts().get("restore_on_start") is not False,
+                                 "vram_margin": self.cluster_opts().get("vram_margin") or {},
+                                 "rebalance_min_gain_pct": self.rebalance_policy()[0],
+                                 "rebalance_idle_s": self.rebalance_policy()[1],
                                  "plan_strategy": self.plan_strategy(), "auto_calibrate": self.calib_on()},
                 "calibration": self.calib().view()["entries"],
                 "tiers": self.tiers_view(),

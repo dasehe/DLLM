@@ -565,7 +565,7 @@ def windows_task_ps(cmd, at_startup=False, user=None):
           + "; $t = " + trig + "; "
           "$p = New-ScheduledTaskPrincipal -UserId $u -LogonType " + logon + " -RunLevel Limited; "
           "$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries "
-          "-DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable; "
+          "-DontStopIfGoingOnBatteries -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable; "
           "Register-ScheduledTask -TaskName DLLM -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null")
     return ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]
 

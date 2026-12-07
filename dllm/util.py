@@ -53,6 +53,30 @@ class FastHTTPServer(ThreadingHTTPServer):
         return sock, addr
 
 
+def bind_retry(make, what="puerto", timeout=None, every=2.0):
+    """Crea un servidor (make()) reintentando mientras el puerto siga ocupado: al reiniciar tras una actualización, el
+    proceso anterior puede tardar unos segundos en liberarlo, y salir de golpe dejaba el servicio parado hasta que el
+    gestor de servicios lo reintentaba (hasta un minuto en Windows). Tras `timeout` s (20 por defecto; DLLM_BIND_WAIT)
+    lanza el último error."""
+    if timeout is None:
+        try:
+            timeout = float(os.environ.get("DLLM_BIND_WAIT", "20"))
+        except ValueError:
+            timeout = 20.0
+    end = time.time() + timeout
+    warned = False
+    while True:
+        try:
+            return make()
+        except OSError as e:
+            if time.time() >= end:
+                raise
+            if not warned:
+                log(f"{what} ocupado ({e}): se reintenta durante {int(timeout)} s")
+                warned = True
+            time.sleep(every)
+
+
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
 
