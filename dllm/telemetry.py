@@ -178,7 +178,7 @@ def amdgpu_sysfs(root=None):
 
 
 # ============================================================ Windows (PDH, cualquier fabricante)
-def aggregate_wddm(engine_items, memory_items):
+def aggregate_wddm(engine_items, memory_items, shared_items=None):
     """engine_items: {instancia: % uso} de «GPU Engine»; memory_items: {instancia: bytes} de «GPU Adapter Memory».
     Como el Administrador de tareas: uso de una GPU = el motor más ocupado (sumando procesos)."""
     per_engine = {}
@@ -194,8 +194,14 @@ def aggregate_wddm(engine_items, memory_items):
         m = re.search(r"(luid_0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)", name)
         if m and v is not None:
             mem[m.group(1).lower()] = mem.get(m.group(1).lower(), 0) + v
-    return {luid: {"util": min(100.0, util.get(luid, 0.0)), "vram_used": int(mem.get(luid, 0))}
-            for luid in set(util) | set(mem)}
+    shared = {}
+    for name, v in (shared_items or {}).items():   # memoria compartida con la RAM: es la que usa una GPU integrada
+        m = re.search(r"(luid_0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)", name)
+        if m and v is not None:
+            shared[m.group(1).lower()] = shared.get(m.group(1).lower(), 0) + v
+    return {luid: {"util": min(100.0, util.get(luid, 0.0)), "vram_used": int(mem.get(luid, 0)),
+                   "shared_used": int(shared.get(luid, 0))}
+            for luid in set(util) | set(mem) | set(shared)}
 
 
 class _Pdh:
@@ -225,6 +231,10 @@ class _Pdh:
                         (r"\GPU Adapter Memory(*)\Dedicated Usage", self.memory)):
             if self.pdh.PdhAddEnglishCounterW(self.query, path, 0, ctypes.byref(h)) != 0:
                 raise OSError(f"contador no disponible: {path}")
+        self.shared = ctypes.c_void_p()   # opcional: no en todas las versiones de Windows
+        if self.pdh.PdhAddEnglishCounterW(self.query, r"\GPU Adapter Memory(*)\Shared Usage", 0,
+                                          ctypes.byref(self.shared)) != 0:
+            self.shared = None
         self.pdh.PdhCollectQueryData(self.query)
 
     def _array(self, counter):
@@ -245,7 +255,8 @@ class _Pdh:
     def sample(self):
         if self.pdh.PdhCollectQueryData(self.query) != 0:
             return {}
-        return aggregate_wddm(self._array(self.engine), self._array(self.memory))
+        return aggregate_wddm(self._array(self.engine), self._array(self.memory),
+                              self._array(self.shared) if self.shared else None)
 
 
 
@@ -438,8 +449,10 @@ class Sampler:
                 self._pdh = self._pdh or _Pdh()
                 per = self._pdh.sample()
                 if per:
-                    best = max(per.values(), key=lambda x: x["vram_used"])  # la GPU dedicada es la que tiene VRAM
-                    g = {"util": best["util"], "vram_used": best["vram_used"], "source": "windows"}
+                    igpu = bool(device.get("igpu"))   # una integrada usa sobre todo memoria compartida con la RAM
+                    used = lambda x: x["vram_used"] + (x.get("shared_used", 0) if igpu else 0)
+                    best = max(per.values(), key=used)  # la GPU dedicada es la que tiene VRAM
+                    g = {"util": best["util"], "vram_used": used(best), "source": "windows"}
             except (OSError, AttributeError, ValueError):
                 self._pdh_failed = True
         g = dict(g or {"source": "llama.cpp"})

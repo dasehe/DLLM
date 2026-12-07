@@ -106,6 +106,15 @@ llamacpp:kv_cache_usage_ratio 0.25
             shutil.rmtree(root)
 
 
+class TestWddmCompartida(unittest.TestCase):
+    def test_memoria_compartida_de_una_igpu(self):
+        a = "luid_0x00000000_0x0000aaaa_phys_0"
+        r = telemetry.aggregate_wddm({f"pid_1_{a}_eng_0_engtype_3D": 30.0}, {a: 100 << 20}, {a: 2 << 30})
+        k = a[a.index("luid"):a.index("_phys")]
+        self.assertEqual((r[k]["vram_used"], r[k]["shared_used"], r[k]["util"]), (100 << 20, 2 << 30, 30.0))
+        self.assertEqual(telemetry.aggregate_wddm({}, {a: 5})[k]["shared_used"], 0)   # sin el contador: 0
+
+
 class TestMixedGpus(unittest.TestCase):
     """Equipo con NVIDIA y AMD a la vez (0.44.0): cada dispositivo prestado se mide con SU gpu, y se listan todas."""
     NV = {"index": "0", "name": "NVIDIA GeForce RTX 3060", "util": 90.0, "vram_used": 4 * GiB, "vram_total": 12 * GiB,
