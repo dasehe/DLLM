@@ -4,6 +4,30 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.47.1] - 2026-12-07
+
+### Corregido
+- **Proyector multimodal equivocado con varios modelos en la misma carpeta** (las descargas de Ollama van todas a `ollama/`): la detección
+  automática daba a cualquier modelo sin proyector el de otro (p. ej. el de Gemma a Qwen3 o Llama), y la carga fallaba con «mismatch
+  between text model and mmproj». Ahora cada proyector es del modelo cuyo nombre lo precede (`gemma4-e2b-it-qat` →
+  `gemma4-e2b-it-qat-mmproj`); los genéricos (`mmproj-F16.gguf` de un repositorio de Hugging Face) siguen valiendo para los de su carpeta.
+  Detectado al cargar cuatro modelos pequeños a la vez en el clúster real.
+- **Autocalibración con varios modelos a la vez**: la velocidad medida mientras OTRO modelo generaba en los mismos equipos (GPU compartida) se
+  aprendía como si fuera la del reparto, y el planificador acababa creyendo 2-3 veces más lenta una GPU sana (con 4 modelos concurrentes se
+  aprendieron factores de 2,6 y 3,0 en una RTX 3060). Ahora la medida solo vale si ningún otro slot genera en esos equipos.
+- **Reiniciar con muchos modelos cargados perdía algunos**: al parar el servicio (systemd) mueren a la vez el orquestador y los `llama-server`, los
+  vigilantes los «recuperaban» durante el apagado y la lista de modelos guardada se reescribía con los que iban volviendo (con 7 modelos solo
+  volvieron 4). Ahora, al recibir SIGTERM, los vigilantes no recuperan nada y la lista guardada no se toca.
+- `scripts/run_tests.py` ya no falla en una consola de Windows con cp1252 (los ✓/✗); las pruebas de telemetría no dependen de que el equipo sea
+  Windows.
+
+### Probado en el clúster real (0.47.1)
+- Hasta **7 modelos a la vez** (cuatro de chat pequeños, embeddings, reranking y Qwen3-VL 30B) en vAI1 (CUDA) + DSH (Vulkan, Windows):
+  chat, visión, herramientas, `/v1/responses`, `/v1/embeddings`, `/v1/rerank`, 16 peticiones simultáneas repartidas entre modelos y 10 al mismo
+  modelo con cola, recuperación al matar un `llama-server` y al reiniciar el agente de Windows, reinicio completo del orquestador con
+  restauración de los 7, copia de un modelo de 4,3 GB entre dos DLLM por la red (huella SHA-256 idéntica) y la medida CPU/GPU en CUDA y en
+  Vulkan/Windows.
+
 ## [0.47.0] - 2026-12-07
 
 ### Añadido

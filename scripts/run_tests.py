@@ -40,6 +40,9 @@ def run_module(name, fast, slot):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):   # consola de Windows (cp1252) por SSH: los ✓ y ✗ no cabían
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("modules", nargs="*", help="módulos a ejecutar (por defecto, todos)")
     ap.add_argument("--fast", action="store_true", help="omite las pruebas de extremo a extremo (DLLM_FAST=1)")

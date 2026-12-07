@@ -379,6 +379,8 @@ class EngineMixin:
         tick = 0
         while not self.dead:
             time.sleep(1)
+            if CLOSING.is_set():   # apagando: llama-server y rpc-server mueren con el servicio; no hay nada que recuperar
+                return
             tick += 1
             if tick % 5 == 0 and not self.slot:
                 try:

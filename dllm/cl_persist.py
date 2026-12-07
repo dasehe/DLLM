@@ -14,6 +14,8 @@ class PersistMixin:
     def persist_slots(self):
         """Guarda qué modelos fijados (pinned) hay cargados, con su contexto y reparto manual. Se llama al cargar,
         descargar o cambiar el reparto; NO al apagar (el apagado no es «descargar»: al volver se recargan)."""
+        if CLOSING.is_set():   # apagando: se conserva lo guardado (no se reescribe con los modelos que van cayendo)
+            return
         root = self.parent or self
         entries = []
         for k, c in sorted(list(root.slots.items())):

@@ -18,6 +18,8 @@ from . import __version__, auth, config, hw, legal_notice, short_notice
 
 
 def _sigterm(*_):
+    from .util import CLOSING
+    CLOSING.set()   # antes que nada: los vigilantes no deben «recuperar» los modelos que mueren con el apagado (0.47.1)
     raise KeyboardInterrupt
 
 

@@ -338,5 +338,28 @@ class TestModels(unittest.TestCase):
         self.assertIsNone(self.mgr.hf_token())
 
 
+class TestProyectorDeCadaModelo(unittest.TestCase):
+    """0.47.1: en una carpeta con varios modelos (las descargas de Ollama), cada proyector es de SU modelo."""
+
+    def test_ollama_varios_modelos_en_una_carpeta(self):
+        sib = ["ollama/gemma4-e2b-it-qat.gguf", "ollama/gemma4-e2b-it-qat-mmproj.gguf", "ollama/gemma4-e4b-it-qat.gguf",
+               "ollama/gemma4-e4b-it-qat-mmproj.gguf", "ollama/qwen3-4b.gguf", "ollama/llama3.2-3b.gguf"]
+        f = lambda m: models.mmproj_for_model(m, sib)
+        self.assertEqual(f("ollama/gemma4-e2b-it-qat.gguf"), ["ollama/gemma4-e2b-it-qat-mmproj.gguf"])
+        self.assertEqual(f("ollama/gemma4-e4b-it-qat.gguf"), ["ollama/gemma4-e4b-it-qat-mmproj.gguf"])
+        self.assertEqual(f("ollama/qwen3-4b.gguf"), [])            # un modelo de texto no hereda el de otro
+        self.assertEqual(f("ollama/llama3.2-3b.gguf"), [])
+
+    def test_repositorio_de_hf_con_un_proyector_generico(self):
+        sib = ["hf/x/Model-Q4_K_M.gguf", "hf/x/Model-Q8_0.gguf", "hf/x/mmproj-F16.gguf"]
+        for m in sib[:2]:
+            self.assertEqual(models.mmproj_for_model(m, sib), ["hf/x/mmproj-F16.gguf"])   # vale para todos
+
+    def test_el_nombre_mas_largo_manda(self):
+        sib = ["ollama/m.gguf", "ollama/m-q8.gguf", "ollama/m-q8-mmproj.gguf"]
+        self.assertEqual(models.mmproj_for_model("ollama/m-q8.gguf", sib), ["ollama/m-q8-mmproj.gguf"])
+        self.assertEqual(models.mmproj_for_model("ollama/m.gguf", sib), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
