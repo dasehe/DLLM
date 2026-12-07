@@ -7,11 +7,14 @@ import json
 import os
 import sys
 
-mode = "gpu"
+mode, dev = "gpu", ""
 f = os.environ.get("MOCK_BENCH_ARGS")
 if f and os.path.exists(f):
     d = json.load(open(f))
-    if "-d" in d and d[d.index("-d") + 1].split(",")[0].upper() == "CPU":
-        mode = "cpu"
-vals = json.loads(os.environ.get("MOCK_BENCH", '{"gpu": [120, 8], "cpu": [40, 14]}'))[mode]
+    if "-d" in d:
+        dev = d[d.index("-d") + 1].split(",")[0]
+        if dev.upper() == "CPU":
+            mode = "cpu"
+tabla = json.loads(os.environ.get("MOCK_BENCH", '{"gpu": [120, 8], "cpu": [40, 14]}'))
+vals = tabla.get(dev) or tabla[mode]   # por nombre de dispositivo (Vulkan0…) o, si no, gpu/cpu
 print(json.dumps([{"n_prompt": 128, "n_gen": 0, "avg_ts": vals[0]}, {"n_prompt": 0, "n_gen": 24, "avg_ts": vals[1]}]))

@@ -151,6 +151,18 @@ recognises them by name and treats them differently from a dedicated GPU:
   or if it processes the prompt twice as fast and generates at 60 % or more. Example: a UHD 630 gave 77 tok/s processing the prompt and
   7.4 generating against 79 and 15.7 on the CPU, so the CPU wins there.
 
+#### Laptops with a dedicated GPU **and** an integrated one (0.47.0)
+
+A laptop such as an i7 with *HD Graphics 4600* plus a *GeForce GT 740M* offers three devices: the dedicated GPU, the integrated GPU and
+the CPU. DLLM lends **one** GPU per node: by default the **dedicated** one (it adds new memory; the integrated GPU shares the RAM the
+CPU already offers) and the CPU's RAM goes with it as usual. You can pick the integrated one in *Device*. **Measure CPU and GPU** now tests
+**every device** (each GPU and the CPU) and shows them side by side; if another GPU is faster than the one lent, a button *Use that GPU*
+applies it. Whenever a node has several compute sources (an integrated GPU, an old GPU or two different GPUs) the Nodes page and its card **recommend
+measuring** with *Measure now*; *Ignore* silences it for that node (a measurement taken with other devices stops counting and the advice returns).
+Old dedicated GPUs get a conservative speed estimate (their memory is narrow: a GT 740M reads about 28 GB/s, little more than
+dual-channel DDR3 RAM), so on such machines the CPU can win: measure before relying on them. llama.cpp's Vulkan backend also needs Vulkan 1.2
+and `storageBuffer16BitAccess`, which Haswell-era integrated GPUs and Kepler cards may not offer; then they simply do not appear in the list.
+
 ### Monitor
 
 ![Monitor (real cluster: two GPUs and a CPU node, two requests in progress)](img/monitor.png)
