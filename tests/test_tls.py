@@ -25,6 +25,7 @@ sys.path[:0] = [ROOT, HERE]
 import _proc  # noqa: E402
 from dllm import config, tls  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 HAVE_OPENSSL = shutil.which("openssl") is not None
 
@@ -133,6 +134,7 @@ class TLSUnit(unittest.TestCase):
         self.assertEqual(a[a.index("--tls-cert") + 1], "/c.pem")
 
 
+@slow
 @unittest.skipUnless(HAVE_OPENSSL and os.name != "nt", "hace falta openssl (binarios simulados POSIX)")
 class TLSOrchestrator(unittest.TestCase):
     @classmethod

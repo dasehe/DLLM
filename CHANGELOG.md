@@ -4,6 +4,23 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.39.0] - 2026-12-06
+
+### Cambiado
+- **`orchestrator.py` dividido** (3.750 líneas): la base (`orch_base.py`: estados, nodos, llamadas a los agentes), los
+  métodos de `Cluster` por tema (`cl_opts`, `cl_plan`, `cl_slots`, `cl_engine`, `cl_rebalance`, `cl_nodes`,
+  `cl_metrics`) y el manejador HTTP (`api_http.py`). El núcleo (`Cluster`, `run`) y las reexportaciones siguen en
+  `orchestrator.py`: `from dllm import orchestrator` funciona igual. Sin cambios de comportamiento.
+- **Tests más rápidos**: `python scripts/run_tests.py` ejecuta un proceso por módulo y en paralelo (~2 min en lugar de ~5),
+  con `--fast` (sin las pruebas de extremo a extremo, segundos) y el tiempo de cada módulo. Las pruebas E2E llevan
+  `@slow`; `DLLM_SLOT_PORTS=desde-hasta` fija el rango de puertos internos de `llama-server` (cada proceso en
+  paralelo usa uno distinto).
+- Los tests de reparto (`test_targets`) no usan la autocalibración (dependía de la carga del equipo).
+
+### Corregido
+- La revisión de repartos tras descargar un modelo se reintenta a los 5, 12 y 25 s (antes, una sola vez a los 5 s, y
+  si la memoria aún no se había liberado del todo había que esperar al repaso de 30 s).
+
 ## [0.38.3] - 2026-12-03
 
 ### Corregido

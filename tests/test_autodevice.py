@@ -33,6 +33,7 @@ from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _proc  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB, MiB = 1 << 30, 1 << 20
 SECRET = "s3cret-autodevice"
@@ -70,6 +71,7 @@ CUDA0: NVIDIA GeForce RTX 3060 (12287 MiB, 11200 MiB free)
         self.assertEqual([x["name"] for x in devices.remote(local, both)], ["RPC0[a:1]", "RPC1[b:2]"])
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "usa binarios simulados con shebang y grupos de procesos POSIX")
 class TestAutoConfigE2E(unittest.TestCase):
     @classmethod

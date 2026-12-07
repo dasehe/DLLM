@@ -24,6 +24,7 @@ sys.path[:0] = [ROOT, HERE]
 import _proc  # noqa: E402
 from dllm import __version__, selfupdate  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 SECRET = "s" * 32
 
@@ -99,6 +100,7 @@ class SelfUpdateUnit(unittest.TestCase):
             rs.assert_called_once()
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "binarios simulados POSIX")
 class SelfUpdateE2E(unittest.TestCase):
     @classmethod

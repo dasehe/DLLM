@@ -33,6 +33,7 @@ from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _proc  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
 ASSETS = [{"name": n, "url": "x", "size": 1, "sha256": None} for n in [
@@ -578,6 +579,7 @@ class TestDryRun(unittest.TestCase):
 
 
 # =====================================================================================
+@slow
 @unittest.skipUnless(sys.platform.startswith("linux"), "e2e del instalador probado en Linux")
 class TestInstallE2E(unittest.TestCase):
     @classmethod

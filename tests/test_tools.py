@@ -22,6 +22,7 @@ import _proc  # noqa: E402
 from dllm import engine, gguf  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
 SECRET = "secreto-herramientas-1234567890ab"
@@ -74,6 +75,7 @@ class TestGgufTemplate(unittest.TestCase):
                          [True, False, True])
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
 class ToolsE2E(unittest.TestCase):
     @classmethod

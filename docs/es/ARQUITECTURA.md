@@ -21,7 +21,10 @@
 | Módulo | Responsabilidad |
 |---|---|
 | `dllm/agent.py` | Agente de nodo: lanza/vigila `rpc-server`, proxy autenticado, beacons, benchmark, límites |
-| `dllm/orchestrator.py` | Registro de nodos, planificación, ciclo de vida de `llama-server`, API, métricas |
+| `dllm/orchestrator.py` | Núcleo del orquestador (`Cluster`, arranque) |
+| `dllm/orch_base.py` | Estados, errores, registro de nodos, llamadas a los agentes |
+| `dllm/cl_opts.py` `cl_plan.py` `cl_slots.py` `cl_engine.py` `cl_rebalance.py` `cl_nodes.py` `cl_metrics.py` | Los métodos de `Cluster` por tema (opciones, planificación, huecos y enrutado, ciclo de vida de `llama-server`, redistribución, administración de nodos, métricas) |
+| `dllm/api_http.py` | Manejador HTTP: panel, API de control, proxy `/v1`, permisos por ruta |
 | `dllm/scheduler.py` | Modelo de coste, reparto y contexto máximo |
 | `dllm/models.py` | Catálogo de modelos, descargas (Hugging Face, Ollama, Ollama local), proyectores multimodales y parámetros por modelo |
 | `dllm/telemetry.py` | Telemetría del nodo: GPU (nvidia-smi, amdgpu sysfs, contadores WDDM de Windows), CPU, RAM, tráfico RPC |

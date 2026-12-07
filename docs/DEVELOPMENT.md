@@ -8,7 +8,10 @@
 dllm/                 Python package (standard library only)
   cli.py              entry point and subcommands
   agent.py            node agent
-  orchestrator.py     orchestrator, API, recovery
+  orchestrator.py     orchestrator core (Cluster, startup) and re-exports
+  orch_base.py        states, errors, nodes and registry, calls to the agents
+  cl_*.py             Cluster methods by topic: opts, plan, slots, engine, rebalance, nodes, metrics (mixins)
+  api_http.py         HTTP handler: panel, control API, /v1 proxy, permissions per route
   scheduler.py        splitting
   gguf.py  hw.py      model metadata, hardware
   auth.py  util.py    HMAC, handshake, tunnel
@@ -49,8 +52,15 @@ DLLM_HOME=/tmp/a python -m dllm run & DLLM_HOME=/tmp/b python -m dllm run &
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+python scripts/run_tests.py            # whole suite, one process per module, in parallel (about 2 min)
+python scripts/run_tests.py --fast     # without the end-to-end tests (seconds): to iterate
+python scripts/run_tests.py test_i18n  # only some modules
+python -m unittest discover -s tests -v   # the classic way, one process (about 5 min)
 ```
+
+The end-to-end tests (they start real agents and orchestrators with simulated binaries) are marked `@slow`
+(`tests/_speed.py`; `DLLM_FAST=1` skips them). When a test needs to replace a function of the orchestrator
+(`call_agent`, `bench_node`…) use `patch_orch` from `tests/_patch.py`: the code of `Cluster` lives in several modules.
 
 | File | Covers |
 |---|---|

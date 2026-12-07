@@ -21,6 +21,7 @@ import _proc  # noqa: E402
 from dllm import ollama_api  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
 SECRET = "secreto-ollama-api-1234567890abcd"
@@ -50,6 +51,7 @@ class Translation(unittest.TestCase):
             ollama_api.messages_to_oai("hola")
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
 class OllamaE2E(unittest.TestCase):
     @classmethod
