@@ -45,6 +45,7 @@ class Rpc:
         self.tail = collections.deque(maxlen=40)
         self.last_exit = None  # cómo murió la última vez (ver exit_record)
         self.device_pref = None  # 'cpu': usar la CPU del nodo para este modelo
+        self.gpus = None  # índices de las GPU prestadas que expone (0.45.0); None = solo la principal
 
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
@@ -70,6 +71,8 @@ class Agent:
         self.llama_backend = getattr(a, "llama_backend", None)
         self.update = {"state": "inactiva"}
         self.devices, self.device, self.device_error = [], None, ""
+        self.gpu_note = ""
+        self.lent = []  # GPU que presta el nodo (la principal es self.device); varias en un servidor (0.45.0)
         self.gpu_warning = ""
         self.allow = set(a.allow_ip or [])
         self.announce = list(a.announce_to or [])
@@ -82,7 +85,8 @@ class Agent:
         self.rpcs = {}  # slot → Rpc (un rpc-server por modelo cargado; el 0 es el de siempre)
         self.restarts = 0
         self.detect_devices()
-        self.sampler = telemetry.Sampler(lambda: self.device)
+        self.sampler = telemetry.Sampler(lambda: self.device, lent_fn=lambda: self.lent,
+                                         devices_fn=lambda: [d for d in self.devices if not devices.is_cpu(d)])
 
     # ------------------------------------------------------------ dispositivos
     def detect_devices(self):
@@ -93,10 +97,29 @@ class Agent:
             self.devices = devices.probe_rpc_server(self.rpc_bin)
             self.multi_device = devices.rpc_multi_device(self.rpc_bin)
             forced_cpu = self.a.backend == "cpu"
-            dev = None if forced_cpu else devices.choose(self.devices, getattr(self.a, "device", None))
-            if dev:
-                dev["clean"] = not self.engines_running()  # ¿medida sin modelos de DLLM ocupando la GPU?
+            want = getattr(self.a, "device", None)
+            if forced_cpu or str(want or "").strip().upper() == "CPU":
+                lent = []
+            else:
+                lent = devices.choose_many(self.devices, want)
+            self.gpu_note = ""
+            accel = [d for d in self.devices if not devices.is_cpu(d)]
+            if len(lent) > 1 and os.name == "nt":
+                # Windows: el uso de cada GPU no se puede medir por separado (los contadores del sistema no dicen cuál
+                # es cuál) y no se ha probado repartir un modelo entre varias: se presta una sola por equipo
+                n_acc = len(accel)
+                lent, self.gpu_note = lent[:1], (f"Windows: este equipo tiene {n_acc} GPU y DLLM presta solo una "
+                                                 "por equipo; las demás quedan libres")
+            elif len(accel) > 1 and len(lent) == 1 and not want and not getattr(self, "multi_device", False):
+                n_acc = len(accel)
+                self.gpu_note = (f"Este equipo tiene {n_acc} GPU y su rpc-server solo admite una: "
+                                 "actualiza llama.cpp para prestarlas todas")
+            dev = lent[0] if lent else None
+            clean = not self.engines_running() if lent else True
+            for d in lent:
+                d["clean"] = clean  # ¿medida sin modelos de DLLM ocupando la GPU?
             self.device, self.device_error = dev, ""
+            self.lent = lent if getattr(self, "multi_device", False) else lent[:1]  # varias GPU: rpc-server con -d a,b
             self.probe.set_device(dev)
             self.gpu_warning = ""
             if dev is None and not forced_cpu:
@@ -110,9 +133,12 @@ class Agent:
                         from . import installer
                         self.gpu_warning += " " + installer.gpu_backend_problem(os.path.dirname(self.rpc_bin), bk) + "."
                     log("aviso: " + self.gpu_warning)
-            if dev:
-                log(f"dispositivo: {dev['name']} · {dev['desc']} · {dev['total'] / hw.GiB:.1f} GiB "
-                    f"({dev['free'] / hw.GiB:.1f} libres)")
+            for d in self.lent:
+                log(f"dispositivo: {d['name']} · {d['desc']} · {d['total'] / hw.GiB:.1f} GiB "
+                    f"({d['free'] / hw.GiB:.1f} libres)")
+            if len(self.lent) > 1:
+                n_lent = len(self.lent)
+                log(f"este equipo presta {n_lent} GPU (se reparten como un solo nodo)")
             elif self.devices:
                 log("sin acelerador utilizable: se presta CPU y RAM")
         except (RuntimeError, ValueError) as e:
@@ -136,8 +162,9 @@ class Agent:
                     and not self.engines_running():
                 try:
                     for d in devices.probe_rpc_server(self.rpc_bin):
-                        if d["name"] == self.device["name"]:
-                            self.device.update(free=d["free"], total=d["total"], clean=True)
+                        for mine in self.lent or [self.device]:
+                            if d["name"] == mine["name"]:
+                                mine.update(free=d["free"], total=d["total"], clean=True)
                 except RuntimeError:
                     pass
 
@@ -318,12 +345,14 @@ class Agent:
         r.port = hw.free_port()  # puerto nuevo cada vez: evita choques con sockets en TIME_WAIT
         cmd = [self.rpc_bin, "-H", "127.0.0.1", "-p", str(r.port)]
         cmd += ["-t", str(self.probe.snapshot(self.limits)["threads"])]  # límite real de CPU
-        if r.device_pref == "gpu+cpu":  # GPU y RAM del nodo en el mismo rpc-server (por ese orden)
-            cmd += ["-d", self.device["name"] + "," + next(d["name"] for d in self.devices if devices.is_cpu(d))]
+        gpus = self.rpc_gpu_names(r)
+        cpu = next((d["name"] for d in self.devices if devices.is_cpu(d)), None)
+        if r.device_pref == "gpu+cpu":  # GPU(s) y RAM del nodo en el mismo rpc-server (por ese orden)
+            cmd += ["-d", ",".join(gpus + [cpu])]
         elif r.device_pref == "cpu":
-            cmd += ["-d", next(d["name"] for d in self.devices if devices.is_cpu(d))]  # RAM del nodo, GPU libre
+            cmd += ["-d", cpu]  # RAM del nodo, GPU libre
         elif self.device:
-            cmd += ["-d", self.device["name"]]  # solo la GPU elegida (por defecto rpc-server las expone todas)
+            cmd += ["-d", ",".join(gpus)]  # solo la(s) GPU elegida(s) (por defecto rpc-server las expone todas)
         elif self.a.backend == "cpu" and any(devices.is_cpu(d) for d in self.devices):
             cmd += ["-d", next(d["name"] for d in self.devices if devices.is_cpu(d))]
         if self.a.cache:
@@ -333,6 +362,13 @@ class Agent:
                                   text=True, encoding="utf-8", errors="replace", bufsize=1)
         threading.Thread(target=self._read, args=(r, r.proc), daemon=True).start()
         log(f"rpc-server (slot {r.slot}) lanzado:", " ".join(cmd))
+
+    def rpc_gpu_names(self, r):
+        """Nombres de las GPU que expone este rpc-server, en el orden del reparto (índice 0 = la principal). Sin
+        `r.gpus` (orquestador anterior a 0.45.0) solo la principal."""
+        lent = self.lent or ([self.device] if self.device else [])
+        idx = r.gpus if getattr(r, "gpus", None) else [0]
+        return [lent[i]["name"] for i in idx if 0 <= i < len(lent)] or [lent[0]["name"]] if lent else []
 
     @staticmethod
     def _read(r, proc):
@@ -354,7 +390,7 @@ class Agent:
             r.want = False
             self._kill_one(r)
 
-    def start_rpc(self, slot=0, device=None):
+    def start_rpc(self, slot=0, device=None, gpus=None):
         """device: 'cpu' fuerza el dispositivo CPU de rpc-server para este modelo (la RAM del nodo, dejando la GPU libre
         para otros); 'gpu+cpu' expone la GPU y la RAM a la vez (lo que no cabe en VRAM va a la RAM del nodo); None o
         'gpu' usa el dispositivo elegido del agente."""
@@ -372,6 +408,10 @@ class Agent:
             r = self.rpcs.setdefault(slot, Rpc(slot))
             self._kill_one(r)
             r.want, r.device_pref = True, (device or None)
+            n_lent = len(self.lent or ([self.device] if self.device else []))
+            if gpus is not None and not (isinstance(gpus, list) and gpus and all(isinstance(i, int) and 0 <= i < max(1, n_lent) for i in gpus)):
+                raise ValueError("gpus no válido: lista de índices de las GPU prestadas")
+            r.gpus = sorted(set(gpus)) if gpus else None
             self._spawn(r)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -496,7 +536,8 @@ class Agent:
         if dev_changed:  # "" = automático (el de más memoria); si no, nombre o parte de la descripción
             want = (body.get("device") or "").strip() or None
             if want and want.upper() != "CPU":
-                devices.choose(self.devices, want)  # ValueError con la lista si no existe
+                for part in want.split(","):
+                    devices.choose(self.devices, part.strip())  # ValueError con la lista si no existe
         new = limits.validate(body, self.probe.hardware())
         self.limits = new
         if dev_changed:
@@ -529,7 +570,9 @@ class Agent:
                   "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0),
                   "devices": self.devices, "device": self.device and self.device["name"],
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
-                  "gpu_warning": self.gpu_warning,
+                  "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note,
+                  "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
+                  "lent_devices": [d["name"] for d in self.lent],
                   "auto_update": self.auto_update, "dllm_update": self.dllm_update,
                   "pyz": selfupdate.current_pyz() is not None, "dllm_backup": selfupdate.has_backup(),
                   "dllm_last": self.dllm_last, "llama_backend": self.llama_backend, "update": self.update,
@@ -625,7 +668,7 @@ def make_handler(agent):
                     try:
                         req = json.loads(body or b"{}")
                         slot = int(req.get("slot", 0))
-                        agent.start_rpc(slot, req.get("device"))
+                        agent.start_rpc(slot, req.get("device"), req.get("gpus"))
                     except (ValueError, TypeError, AttributeError) as e:
                         return self._send(400, {"error": str(e)})
                     self._send(200, {"ok": True, "rpc_port": agent.a.rpc_port, "slot": slot})

@@ -116,7 +116,7 @@ class MetricsMixin:
         for n in self.reg.all():
             i = n.info
             nodes.append({"id": n.id, "name": n.name, "up": self.reg.is_up(n), "used": any(n.id in c.used for c in list(self.slots.values())),
-                          "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "cores": i.get("cores"),
+                          "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "gpu_note": i.get("gpu_note"), "cores": i.get("cores"),
                           "threads": i.get("threads"), "cap_bytes": i.get("cap_bytes"),
                           "settings": self.node_settings(n.name), "now": i.get("telemetry") or {},
                           "models": self.node_models(n),
@@ -127,6 +127,16 @@ class MetricsMixin:
         return {"t": time.time(), "delta": since is not None, "state": self.state, "model": self.model,
                 "llama": lh[-1] if lh else {}, "llama_hist": [[round(x["t"], 1), x.get("tok_s"), x.get("requests")]
                                                              for x in newer(lh)], "nodes": nodes}
+
+
+    def _ledger_caps(self):
+        """Aporte de VRAM de cada GPU prestada por clave del libro (nodo, o nodo#gN en un servidor con varias)."""
+        caps = {}
+        for n in self.reg.all():
+            caps[n.id] = n.info.get("cap_bytes") or 0
+            for k, g in self.extra_gpus(n):
+                caps[self.gpu_key(n.id, k)] = self.vram_cap_extra(n, g, k)
+        return caps
 
 
     def snapshot(self):
@@ -140,6 +150,7 @@ class MetricsMixin:
                           "rpc_bin": i.get("rpc_bin"), "rpc_build": i.get("rpc_build"),
                           "device": i.get("device"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"),
                           "devices": i.get("devices"), "update": i.get("update"),
+                          "extra_gpus": i.get("extra_gpus") or [], "gpu_note": i.get("gpu_note"), "lent_devices": i.get("lent_devices") or [],
                           "auto_update": i.get("auto_update"), "settings": self.node_settings(n.name),
                           "version": i.get("version"), "dllm_update": i.get("dllm_update"), "pyz": i.get("pyz"),
                           "llama_backend": i.get("llama_backend"), "llama_backends": i.get("llama_backends"),
@@ -167,7 +178,7 @@ class MetricsMixin:
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
                 "ctx": self.ctx, "plan": self.plan, "recoveries": self.recoveries, "nodes": nodes,
                 "slots": self.slots_view(),
-                "ledger": self.ledger.view({n.id: n.info.get("cap_bytes") or 0 for n in self.reg.all()}),
+                "ledger": self.ledger.view(self._ledger_caps()),
                 "events": list(self.events)[-40:], "event_counts": self.elog.counts(), "llama_log": list(self.logbuf)[-15:], "last_crash": self.last_crash,
                 "llama_build": self.llama_build, "min_mbps": self.cfg.min_mbps, "jobs": {k: dict(v) for k, v in self.jobs.items()},
                 "scan_default": discovery.default_range(config.lan_ip()), **self.pending_view()}
@@ -213,7 +224,8 @@ class MetricsMixin:
             lab = f'node="{n.name}"'
             L.append(f"dllm_node_rpc_restarts_total{{{lab}}} {n.info.get('rpc_restarts') or 0}")
             L.append(f"dllm_node_ram_free_bytes{{{lab}}} {n.info.get('ram_free') or 0}")
-            L.append(f"dllm_node_vram_reserved_bytes{{{lab}}} {self.ledger.reserved(n.id, 'vram')}")
+            L.append(f"dllm_node_vram_reserved_bytes{{{lab}}} "
+                     f"{self.ledger.reserved(n.id, 'vram') + sum(self.ledger.reserved(self.gpu_key(n.id, k), 'vram') for k, _ in self.extra_gpus(n))}")
         for lv, cnt in self.elog.counts().items():
             L.append(f'dllm_events_total{{level="{lv}"}} {cnt}')
         return "\n".join(L) + "\n"

@@ -121,6 +121,19 @@ credential (`session`, `key:<id>`, `local-token`, `password`), IP, action, param
 keys, tokens, passphrases and backup contents are replaced by `***`. Read-only queries and `/v1` chat are not audited.
 It is not included in backups.
 
+### Machines with several GPUs (0.45.0)
+
+A server with several GPUs is **one node**: one agent, one `rpc-server` per model exposing all the GPUs it lends (`-d GPU0,GPU1`),
+one tunnel and one network hop. Memory is counted per GPU (each one has its own reservation in the ledger) and the machine's
+RAM and CPU are counted **once**. The split treats each GPU as a separate piece, so a model that fits in one GPU uses one and a
+larger one spreads over several, in order. Monitor and Nodes show the machine as a single card with each lent GPU inside.
+Limits and notes:
+- One llama.cpp package (CUDA, Vulkan…) per node: GPUs of different families (NVIDIA + AMD with the CUDA package) are not
+  lent together; the other family shows as *free*. The memory limit (*exact memory*) applies to **each** GPU.
+- **Windows lends one GPU per machine** (the system counters cannot tell which GPU is which, and splitting over several was not
+  tested there): the card says so and lists the GPUs llama.cpp sees, without per-GPU usage.
+- A model that runs without RPC on the orchestrator's own GPU (*direct* mode) uses one GPU; with several GPUs it goes over RPC.
+
 ### Monitor
 
 ![Monitor (real cluster: two GPUs and a CPU node, two requests in progress)](img/monitor.png)
@@ -239,7 +252,7 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 | Allow updating DLLM | Orchestrator | Whether *Update DLLM* can send this orchestrator's version to the node (default: yes). The node can also forbid it with `--no-dllm-update` |
 | Fixed layers | Orchestrator | How many model layers this node holds; the rest is split automatically. Useful for manual tuning |
 | Memory bandwidth | Orchestrator | Ranks nodes by speed (faster ones fill first). E.g.: RTX 3060 = 360, RX 7600 XT = 288 GB/s |
-| Device | Node | Which GPU it lends (or CPU). Automatic = the one with most memory |
+| Device | Node | Which GPU it lends (or CPU). Automatic = the one with most memory and, on a server, the others that are identical (same model and family). *All GPUs* lends every one (mixed models, or an integrated GPU) |
 | llama.cpp backend | Node | Changes the technology of the node's llama.cpp (e.g. **Vulkan → CUDA** on an NVIDIA card): *Install and switch* downloads the same version as the orchestrator for that backend (official package, sha256), restarts its `rpc-server` and detects the GPU again. Only the backends possible on that computer are offered (★ = suggested). The node must not have models loaded. On the orchestrator's own computer, direct mode switches to it too. The panel shows the result (device detected or the error). If the new backend does not see the GPU the previous one did, the node **goes back** to the previous one and says why: on Linux, CUDA needs the CUDA 12 runtime (`libcudart.so.12`, `libcublas.so.12`; e.g. `sudo apt install nvidia-cuda-toolkit`), which the llama.cpp package does not include |
 | Percentage / memory / threads | Node | How much it contributes (see [Managing what each node contributes](#managing-what-each-node-contributes)) |
 

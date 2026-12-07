@@ -215,6 +215,16 @@ de modo que cada slot tiene su canal independiente sin abrir puertos nuevos. `le
 slot y nodo: disponible = aporte − reservas de los otros slots − margen (256 MiB si ya hay otro slot en el nodo), y
 «planificar + reservar» se hace bajo un cerrojo común. Un agente anterior a 0.5.0 no admite slots > 0 (se excluye).
 
+### Varias GPU en un equipo (0.45.0)
+
+El agente informa `extra_gpus` (las GPU prestadas tras la primera, cada una con su `cap_bytes`) y `lent_devices`;
+`devices.choose_many` las elige (automático: la mayor y las idénticas (mismo modelo y familia)). El orquestador crea una
+entrada de reparto por GPU: la primera conserva el id del nodo y las demás usan `<nodo>#gN` (`gx`, `gidx`) con `host` = el nodo, de
+modo que el planificador ya cuenta un salto de red por equipo. Las claves del libro siguen el id de la entrada (`vram` por GPU) y la
+`ram` queda bajo el id del nodo, contada una vez. Las entradas de un equipo se ordenan por `gidx` (GPU y luego RAM), que es el orden
+de `-d` de su único `rpc-server` (`/rpc/start` recibe `gpus: [índices]`); `_device_args` empareja luego dispositivos remotos y
+asignaciones uno a uno. Windows presta una sola GPU.
+
 ### Política de dispositivo, memoria y cola
 
 `device_policy` (ajuste del modelo): `auto` (por defecto: todos los nodos, `-ngl 999`), `gpu_strict`, `cpu_only` y

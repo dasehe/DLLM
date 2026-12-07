@@ -549,5 +549,5 @@ class NodesMixin:
             for a in c.plan.get("assignments") or []:
                 if a.get("node_id") == n.id:
                     out.append({"slot": k, "model": c.model, "state": c.state, "device": a.get("device"),
-                                "bytes": a.get("bytes"), "layers": a.get("layers")})
+                                "bytes": a.get("bytes"), "layers": a.get("layers"), "gidx": a.get("gidx", 0)})
         return out

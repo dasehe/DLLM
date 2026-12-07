@@ -376,8 +376,10 @@ def host_gpus():
 
 
 class Sampler:
-    def __init__(self, device_fn, interval=None):
+    def __init__(self, device_fn, interval=None, lent_fn=None, devices_fn=None):
         self.device_fn = device_fn  # devuelve el dispositivo elegido por el agente (o None)
+        self.lent_fn = lent_fn      # todas las GPU que presta (varias en un servidor, 0.45.0)
+        self.devices_fn = devices_fn  # aceleradores que ve llama.cpp: lista de GPU donde el sistema no da otra (Windows)
         self.interval = interval or (3.0 if os.name == "nt" else 2.0)
         self.cpu = _Cpu()
         self.rapl = _Rapl() if sys.platform.startswith("linux") else None
@@ -396,17 +398,32 @@ class Sampler:
                 self.tx += n
 
     @staticmethod
-    def _all_gpus(lent):
-        """Lista de las GPU del equipo (solo si hay más de una) marcando la que presta DLLM."""
+    def _llama_gpus(devs, lent_names):
+        """GPU según llama.cpp (nombre, memoria y la libre medida al detectar): sin uso por GPU. Es lo único que hay
+        en Windows y con fabricantes sin lectura propia."""
+        return [{"index": d["name"], "name": d.get("desc") or d["name"], "util": None,
+                 "vram_used": max(0, d["total"] - d["free"]), "vram_total": d["total"], "temp": None, "power": None,
+                 "source": "llama.cpp", "used": d["name"] in lent_names} for d in devs]
+
+    @staticmethod
+    def _all_gpus(lent, others=()):
+        """Lista de las GPU del equipo (solo si hay más de una) marcando las que presta DLLM: la principal (`lent`) y
+        las demás prestadas (`others`, descripciones de llama.cpp: se asocian por nombre y fabricante)."""
         allg = host_gpus()
         if len(allg) < 2:
             return []
+        marked = set()
+        if lent and not lent.get("unused"):
+            marked.add((lent.get("source"), lent.get("index")))
+        pool = list(allg)
+        for dv in others:
+            c = _match([x for x in pool if (x.get("source"), x.get("index")) not in marked], dv)
+            if c:
+                marked.add((c.get("source"), c.get("index")))
         out = []
         for c in allg:
-            used = bool(lent and not lent.get("unused") and c.get("source") == lent.get("source")
-                        and c.get("index") == lent.get("index"))
             out.append({k: c.get(k) for k in ("index", "name", "util", "vram_used", "vram_total", "temp", "power",
-                                                "source")} | {"used": used})
+                                                "source")} | {"used": (c.get("source"), c.get("index")) in marked})
         return out
 
     def _gpu(self, device):
@@ -454,7 +471,12 @@ class Sampler:
         except Exception:
             s["gpu"] = None
         try:
-            s["gpus"] = self._all_gpus(s["gpu"])
+            lent = list(self.lent_fn() or []) if self.lent_fn else []
+            s["gpus"] = self._all_gpus(s["gpu"], lent[1:])
+            if not s["gpus"] and self.devices_fn:
+                devs = list(self.devices_fn() or [])
+                if len(devs) > 1:
+                    s["gpus"] = self._llama_gpus(devs, {d["name"] for d in ([lent[0]] if lent else [])} | {d["name"] for d in lent})
         except Exception:
             s["gpus"] = []
         self.latest = s

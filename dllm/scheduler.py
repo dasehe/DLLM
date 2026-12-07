@@ -360,7 +360,7 @@ def max_context(model, usable_bytes, step=256, k_type="f16", v_type="f16"):
 
 
 def label(n):
-    return n["name"] + (" (RAM)" if n.get("aux") else "")
+    return n["name"] + (" (RAM)" if n.get("aux") else f" GPU {n['gidx'] + 1}" if n.get("gx") else "")
 
 
 def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max_nodes=None, strategy="speed"):
@@ -387,7 +387,7 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
                                     "reason": f"red {n['mbps']:.0f} Mbps < mínimo {min_mbps:.0f} Mbps "
                                               "(en Nodos puedes usarlo igualmente, modo forzado)"})
         elif n["cap_bytes"] - overhead(n) < 256 << 20:
-            if not n.get("aux"):  # la RAM extra de un nodo con GPU: si no hay, simplemente no se ofrece
+            if not n.get("aux") and not n.get("gx"):  # la RAM extra o una GPU más de un equipo: si no hay, no se ofrece
                 res["excluded"].append({"node": n["name"], "reason": "memoria libre insuficiente"})
         else:
             elig.append(n)
@@ -450,7 +450,8 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
         first.setdefault(host_of(n), order[n["id"]])
     # en orden de velocidad, también los fijados, y juntas las entradas del mismo equipo (GPU antes que su RAM: es el
     # orden en que su rpc-server expone los dispositivos)
-    picks.sort(key=lambda p: (first[host_of(p[0])], p[0].get("device") == "cpu", order[p[0]["id"]]))
+    # (varias GPU del mismo equipo: por su número, que es el orden de -d en su rpc-server)
+    picks.sort(key=lambda p: (first[host_of(p[0])], p[0].get("device") == "cpu", p[0].get("gidx", 0), order[p[0]["id"]]))
     if fixed_layers:
         free_picks = [(n, t) for n, t in picks if n["id"] not in fixed_layers]
         rest = n_layers - sum(fixed_layers.values())
@@ -478,7 +479,8 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
             t_tok += hop_s(n, model)
             fixed += hop_s(n, model)
         res["assignments"].append({"node_id": n["id"], "host_id": host_of(n), "name": n["name"],
-                                   "device": n.get("device"), "backend": n["backend"],
+                                   "device": n.get("device"), "backend": n["backend"], "gidx": n.get("gidx", 0),
+                                   "gpu_label": n.get("gpu_label"),
                                    "bytes": take, "share": round(share, 4), "layers": ly,
                                    "fixed": n["id"] in fixed_layers,
                                    "bw_gbps": n["bw_gbps"], "mbps": round(n["mbps"]), "rtt_ms": n.get("rtt_ms"),
