@@ -226,6 +226,8 @@ def make_handler(cfg, cl):
                     UM.update_user(name, req.get("groups"), req.get("disabled"))
                     if req.get("password"):
                         UM.set_password(name, str(req["password"]))
+                elif path == "/api/users/priority":
+                    UM.set_priority(name, req.get("priority"))
                 elif path == "/api/users/delete":
                     UM.delete_user(name)
                 elif path == "/api/groups/set":
@@ -351,6 +353,7 @@ def make_handler(cfg, cl):
                 if path in ("/api/login", "/api/logout", "/api/me") or path.startswith("/api/me/"):
                     return self._auth_routes(path)
                 actor, perms = self._principal()
+                self._actor, self._perms = actor, perms
                 need = perm_for(self.command, path)
                 if audited(self.command, path):
                     self._audit(None, actor)
@@ -628,6 +631,35 @@ def make_handler(cfg, cl):
                     return self._sse_error(e.status, str(e))
                 return self._send(e.status, oai_error(e.status, str(e)),
                                   headers={"Retry-After": e.retry_after} if e.retry_after else None)
+            # cola de admisión (gate.py): carriles = huecos paralelos del modelo; las de mayor prioridad pasan primero
+            actor, perms = getattr(self, "_actor", None), getattr(self, "_perms", set())
+            prio = self._priority(actor, perms)
+            cap, explicit = c.gate_capacity()
+            c.gate.set_capacity(cap)
+            skey = self._session_key(actor, path, body) if explicit else None
+            lang = i18n.request_lang(self.headers, urlparse(self.path).query)
+
+            def waiting(waited, ahead):
+                if self._early:
+                    self._early["tick"](c, waited, i18n.tr(f"⏳ En cola: {ahead} petición(es) por delante "
+                                                           f"(prioridad {prio})…", lang))
+            try:
+                lane = c.gate.acquire(prio, timeout=cl.GATE_TIMEOUT, prefer=c.sessions.get(skey) if skey else None,
+                                      on_wait=waiting)
+            except gate.GateTimeout as e:
+                cl.req_errors += 1
+                cl.event(f"petición rechazada (429): {e.waited:.0f} s en cola ({e.ahead} por delante)", level="warn",
+                         kind="route")
+                msg = f"el modelo está saturado: {e.waited:.0f} s en cola; vuelve a intentarlo en un momento"
+                if self._early and self._early["started"]:
+                    return self._sse_error(429, msg)
+                return self._send(429, oai_error(429, msg), headers={"Retry-After": 10})
+            if skey:
+                c.sessions[skey] = lane
+                c.sessions.move_to_end(skey)
+                while len(c.sessions) > cl.SESSIONS_MAX:
+                    c.sessions.popitem(last=False)
+                body = self._with_id_slot(body, lane)
             with c.lock:
                 c.inflight += 1
             c.last_used = time.time()
@@ -635,6 +667,7 @@ def make_handler(cfg, cl):
             try:
                 self._forward(c, path, body)
             finally:
+                c.gate.release(lane)
                 with c.lock:
                     c.inflight -= 1
                 c.last_used = time.time()
@@ -644,6 +677,52 @@ def make_handler(cfg, cl):
                     if status >= 500:
                         cl.event(f"petición {path} → {status}: {err or 'error del modelo'}", level="error",
                                  node=None, kind="request", detail={"slot": c.slot, "model": c.model, "path": path})
+
+        def _priority(self, actor, perms):
+            """Prioridad de la petición: la del usuario (1 = primero … 9 = último); sin clave, KEYLESS_PRIORITY. Un
+            administrador puede fijarla por petición con la cabecera X-DLLM-Priority (trabajos por lotes, p. ej.)."""
+            if actor is None:
+                p = cl.KEYLESS_PRIORITY
+            else:
+                p = UM.get_priority(actor)
+            h = self.headers.get("X-DLLM-Priority")
+            if h and "users" in (perms or ()):
+                try:
+                    p = min(gate.MAX_PRIORITY, max(gate.MIN_PRIORITY, int(h)))
+                except ValueError:
+                    pass
+            return p
+
+        def _session_key(self, actor, path, body):
+            """Identifica una conversación (quién + su comienzo: sistema y primer mensaje) para devolverla al mismo
+            carril y aprovechar la caché de contexto de ese hueco."""
+            if path not in ("/v1/chat/completions", "/v1/completions") or not body:
+                return None
+            try:
+                req = json.loads(body)
+            except ValueError:
+                return None
+            if not isinstance(req, dict):
+                return None
+            msgs = req.get("messages")
+            if isinstance(msgs, list):
+                head = [m for m in msgs if isinstance(m, dict) and m.get("role") in ("system", "user")][:2]
+                text = json.dumps([[m.get("role"), m.get("content")] for m in head], ensure_ascii=False)
+            else:
+                text = str(req.get("prompt") or "")[:800]
+            who = actor or ("ip:" + self.client_address[0])
+            return hashlib.sha1(f"{who}|{req.get('model')}|{text[:4000]}".encode("utf-8", "replace")).hexdigest()
+
+        @staticmethod
+        def _with_id_slot(body, lane):
+            try:
+                req = json.loads(body)
+            except ValueError:
+                return body
+            if isinstance(req, dict) and "id_slot" not in req:
+                req["id_slot"] = lane
+                return json.dumps(req).encode()
+            return body
 
         # ---- aviso mientras una petición en streaming espera a que el modelo termine de recargarse (0.38.0)
         def _wait_notice(self, path, body):
@@ -661,7 +740,7 @@ def make_handler(cfg, cl):
             lang = i18n.request_lang(self.headers, urlparse(self.path).query)
             st = {"started": False, "last": 0.0, "gone": False, "model": str(req.get("model") or "")}
 
-            def tick(c, waited):
+            def tick(c, waited, notice=None):
                 if st["gone"] or (st["started"] and time.time() - st["last"] < 10) or waited < 1.0:
                     return
                 try:
@@ -672,10 +751,10 @@ def make_handler(cfg, cl):
                         self.send_header("Cache-Control", "no-cache")
                         self.end_headers()
                         st["started"] = True
-                        msg = i18n.tr("⏳ El modelo se está recargando (por ejemplo, una redistribución para ir más "
-                                      "rápido). Tu petición espera en cola y no se cancela…", lang)
+                        msg = notice or i18n.tr("⏳ El modelo se está recargando (por ejemplo, una redistribución para ir más "
+                                                "rápido). Tu petición espera en cola y no se cancela…", lang)
                     else:
-                        msg = "\n" + i18n.tr(f"⏳ Sigue esperando ({int(waited)} s)…", lang)
+                        msg = "\n" + (notice or i18n.tr(f"⏳ Sigue esperando ({int(waited)} s)…", lang))
                     self._sse({"id": "dllm-wait", "object": "chat.completion.chunk", "created": int(time.time()),
                                "model": st["model"], "choices": [{"index": 0, "finish_reason": None,
                                                                   "delta": {"role": "assistant",

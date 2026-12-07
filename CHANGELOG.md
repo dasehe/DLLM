@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.41.0] - 2026-12-06
+
+### Añadido
+- **Cola de admisión con prioridades por modelo** (`dllm/gate.py`): cada modelo atiende a la vez tantas peticiones como
+  huecos paralelos tiene (`parallel` o los 4 de llama-server) y las demás esperan ordenadas por prioridad (1–9, por
+  llegada a igual prioridad). Prioridad por usuario (*Usuarios → Prioridad*, 5 por defecto; sin clave, 7) y, para
+  administradores, la cabecera `X-DLLM-Priority`. Aviso «En cola» en streaming; `429` tras `DLLM_QUEUE_WAIT` s.
+- **Se ve la cola**: peticiones en espera, espera p95 y huecos en uso por modelo (tabla de Modelos, `/api/state`) y en
+  Prometheus (`dllm_slot_queued_requests`, `dllm_slot_queue_wait_p95_ms`).
+- **Afinidad de sesión**: con `parallel` fijado, una conversación vuelve al hueco de llama-server que usó (`id_slot`)
+  si está libre, para aprovechar su caché de contexto.
+
 ## [0.40.0] - 2026-12-06
 
 ### Añadido
