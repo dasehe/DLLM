@@ -468,7 +468,7 @@ class Agent:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listen_socket_opts(srv)  # en Windows, exclusivo: otro proceso no puede escuchar en el mismo puerto
         srv.bind((self.listen, self.a.rpc_port))
-        srv.listen(16)
+        srv.listen(128)
         while True:
             c, addr = srv.accept()
             threading.Thread(target=self._proxy_conn, args=(c, addr), daemon=True).start()

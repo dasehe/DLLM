@@ -29,6 +29,12 @@ class EngineMixin:
                     if hint:   # restaurar «como estaba»: mismos nodos y dispositivos si siguen en línea y cabe
                         mm2, p2 = self.make_plan(path, ctx, targets=hint)
                         names = ", ".join(f"{t['node']} ({t['device']})" for t in hint)
+                        if not p2.get("ok") and any(k in t for t in hint for k in ("vram_gb", "ram_gb")):
+                            # con la memoria justa de antes no cabe (la RAM libre cambia): los mismos nodos y dispositivos, sin cifras
+                            mm3, p3 = self.make_plan(path, ctx, targets=self.layout_nocaps(hint))
+                            if p3.get("ok"):
+                                mm2, p2 = mm3, p3
+                                names += ", " + "sin ajustar la memoria"
                         if p2.get("ok"):
                             mm_, plan = mm2, p2
                             self.event(f"{name}: en su reparto anterior ({names})", kind="load")

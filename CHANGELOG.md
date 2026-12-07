@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.2] - 2026-12-08
+
+### Documentación
+- README, hoja de ruta, instalación, solución de problemas y mediciones al día: **CUDA en Linux está probado** (RTX 3060, CUDA 13.5, 64–69 tok/s frente a 31–38 con Vulkan);
+  qué sigue sin probar (CUDA en Windows, ROCm/SYCL, servidor con varias GPU, iGPU moderna, ufw activo, instalador gráfico) y cómo se eligen varias GPU.
+
+### Corregido
+- **Conexiones perdidas o reseteadas en ráfagas**: los servidores (panel/API, API de Ollama y agente) escuchaban con la cola de conexiones por defecto (5): con
+  16 clientes a la vez a veces fallaban 2 con «Connection reset by peer», y con 200 se perdía un tercio. Ahora la cola es de 256 (128 en el agente, 64 en los túneles).
+  Detectado en la batería completa sobre el clúster real.
+- **Restaurar «como estaba» cuando la memoria justa de antes ya no cabe** (la RAM libre cambia entre arranques): se prueban los mismos nodos y dispositivos
+  sin cifras de memoria antes de caer al reparto automático (un modelo repartido entre tres equipos volvía a uno solo).
+
 ## [0.48.1] - 2026-12-08
 
 ### Añadido

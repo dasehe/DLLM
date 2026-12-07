@@ -57,6 +57,11 @@ class PersistMixin:
                 t[k] = round(t.get(k, 0) + (a.get("bytes") or 0) * 1.08 / (1 << 30) + 0.05, 1)
         return out
 
+    @staticmethod
+    def layout_nocaps(layout):
+        """El mismo reparto sin las cifras de memoria: solo nodos y dispositivos."""
+        return [{"node": t["node"], "device": t["device"]} for t in layout or []]
+
     def saved_slots(self):
         try:
             d = json.loads(self._loaded_file().read_text())

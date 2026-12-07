@@ -18,10 +18,15 @@ This is intent, not commitment.
 - **Quality**: orchestrator split into modules, parallel test runner, Python 3.9 tested.
 
 ## Next (ideas, in no order)
+- **English as the development language; Spanish downloaded on demand** (decided for the next version). All code, messages, comments and docs are written in English; the
+  interface is in English by default. Choosing Spanish downloads the translation file from the project repository the first time (the user is told before it
+  happens), and it is refreshed on every DLLM update when a newer one exists. Anything without a translation is shown in English. Goals: less code (no
+  Spanish source strings, no `en.json`/`en.tpl.json` to keep in sync, no extractor) and a lighter package. To decide when implementing: the file is pinned to the
+  release tag and checked with a SHA-256 (data only, never code), a bundled copy or manual import for computers without Internet, and the Spanish docs stay in the repository.
 - **Packaging**: `.deb`, winget/Scoop manifests and a Dockerfile (drafts in `packaging/`, see the status in each file;
   untested ones are labelled).
-- **Real-hardware checks**: CUDA, an active ufw/firewalld on a node, the Windows GUI installer, Windows
-  update + restart, the panel on a phone against a live cluster.
+- **Real-hardware checks still pending**: CUDA on Windows, ROCm/SYCL, a server with several GPUs, an active ufw/firewalld on a node, the Windows GUI installer,
+  the panel on a phone against a live cluster. (CUDA on Linux, Windows restart and update, and several models at once are tested.)
 - Calibrate `TIER1_MBPS` with real measurements (the probe uses a single TCP stream in Python).
 - **Windows with several GPUs**: today one GPU per computer. A small Vulkan probe (`vulkan-1.dll` through `ctypes`) could link each Vulkan device to
   the system's per-GPU counters by LUID; it needs a Windows machine with two real GPUs to be verified.
