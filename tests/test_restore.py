@@ -100,13 +100,47 @@ class Cluster(unittest.TestCase):
             except Exception:
                 pass
             time.sleep(0.3)
-        raise AssertionError(f"tiempo agotado: {what}")
+        logs = "\n".join(open(os.path.join(cls.tmp, f), errors="replace").read()[-1800:] for f in sorted(os.listdir(cls.tmp))
+                         if f.endswith(".log"))
+        raise AssertionError(f"tiempo agotado: {what}\n{logs}")
 
     def slots(self):
         return {s["slot"]: s for s in self.api("GET", "/api/state")[1]["slots"]}
 
     def ready(self, n=1):
         return lambda: sum(1 for s in self.slots().values() if s["state"] == "READY") >= n
+
+
+class ApagadoNoReescribe(unittest.TestCase):
+    """0.47.1: con el proceso apagándose (SIGTERM) no se reescribe la lista de modelos guardados."""
+
+    def test_persist_slots_no_hace_nada_apagando(self):
+        import tempfile
+        from pathlib import Path
+        from dllm.cl_persist import PersistMixin
+        from dllm.util import CLOSING
+
+        class C(PersistMixin):
+            parent = None
+            slots = {}
+
+            def __init__(self, f):
+                self.f = f
+
+            def _loaded_file(self):
+                return self.f
+
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "loaded.json"
+            f.write_text('{"v": 1, "slots": [{"slot": 1}]}')
+            CLOSING.set()
+            try:
+                C(f).persist_slots()
+                self.assertEqual(f.read_text(), '{"v": 1, "slots": [{"slot": 1}]}')   # intacto
+            finally:
+                CLOSING.clear()
+            C(f).persist_slots()
+            self.assertEqual(json.loads(f.read_text())["slots"], [])                  # sin apagar sí se escribe
 
 
 @slow
@@ -129,6 +163,23 @@ class Restore(Cluster):
         self.assertEqual(got, {("small.gguf", 2048), ("other.gguf", 3072)})
         ev = self.api("GET", "/api/events?q=recuperando")[1]["events"]
         self.assertTrue(any("2 modelo(s)" in e["msg"] for e in ev), ev)
+
+    def test_1b_apagar_con_muchos_modelos_no_pierde_ninguno(self):
+        """0.47.1: al parar el servicio mueren a la vez el orquestador y los llama-server; los vigilantes no deben
+        «recuperarlos» ni reescribir la lista guardada con los que van cayendo (con 7 modelos se perdían 3)."""
+        for i in range(3):
+            write_gguf(os.path.join(self.models, f"extra{i}.gguf"), GiB // 8)
+            st, r = self.api("POST", "/api/load", {"model": f"extra{i}.gguf", "ctx": 512, "slot": "new"})
+            self.assertEqual(st, 202, r)
+            self.wait(self.ready(3 + i), 60, f"extra{i} listo " + str({k: (v["state"], v["error"]) for k, v in self.slots().items()}))
+        nombres = {e["model"] for e in json.load(open(os.path.join(self.tmp, "o", "loaded.json")))["slots"]}
+        self.assertEqual(len(nombres), 5, nombres)
+        self.stop_orch()
+        despues = {e["model"] for e in json.load(open(os.path.join(self.tmp, "o", "loaded.json")))["slots"]}
+        self.assertEqual(despues, nombres)                   # el apagado no toca la lista guardada
+        self.start_orch()
+        self.wait(self.ready(5), 120, "los cinco modelos recargados solos")
+        self.assertEqual({s["model"] for s in self.slots().values() if s["model"]}, nombres)
 
     def test_2_lo_descargado_a_mano_no_vuelve(self):
         self.wait(self.ready(1), 30, "algo cargado")

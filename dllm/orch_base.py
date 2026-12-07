@@ -28,7 +28,7 @@ from . import (__version__, auth, config, devices, gguf, hw, installer, legal_no
 from . import calibration
 from . import audit, backup, limits, updater, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
 from .ledger import HOST, Ledger
-from .util import FastHTTPServer, Tunnel, bind_retry, log, probe_link
+from .util import CLOSING, FastHTTPServer, Tunnel, bind_retry, log, probe_link
 
 RAM_SUFFIX = "#ram"           # entrada del reparto para la RAM de un nodo que también aporta su GPU
 RAM_ENTRY_OVERHEAD = 256 << 20  # buffers del dispositivo CPU de ese rpc-server

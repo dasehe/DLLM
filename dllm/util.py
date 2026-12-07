@@ -53,6 +53,9 @@ class FastHTTPServer(ThreadingHTTPServer):
         return sock, addr
 
 
+CLOSING = threading.Event()   # el proceso se está apagando (SIGTERM): nadie debe «recuperar» lo que se está parando
+
+
 def bind_retry(make, what="puerto", timeout=None, every=2.0):
     """Crea un servidor (make()) reintentando mientras el puerto siga ocupado: al reiniciar tras una actualización, el
     proceso anterior puede tardar unos segundos en liberarlo, y salir de golpe dejaba el servicio parado hasta que el

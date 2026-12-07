@@ -25,6 +25,22 @@ def gpu(i, vram, ram, calib=(1.0, 1.0), local=True):
                  overhead=256 << 20, bw_gbps=60, calib=calib[1], **net)]
 
 
+class Contencion(unittest.TestCase):
+    def test_otro_modelo_generando_en_los_mismos_equipos(self):
+        c = calibration.contended
+        self.assertTrue(c(["a", "b"], [(["b"], 1)]))                 # comparte el equipo b y está generando
+        self.assertFalse(c(["a"], [(["b"], 3)]))                     # otros equipos: no molesta
+        self.assertFalse(c(["a"], [(["a"], 0)]))                     # mismo equipo pero parado
+        self.assertFalse(c(["a"], []))
+        self.assertFalse(c([], [(["a"], 1)]))
+
+    def test_con_contencion_la_medida_no_vale(self):
+        prev = {"tokens": 100, "seconds": 2.0, "busy": 1}
+        cur = {"tokens": 300, "seconds": 5.0, "busy": 2}             # metrics_tick marca busy=2 si hay contención
+        self.assertIsNone(calibration.sample(prev, cur))
+        self.assertTrue(calibration.window_done(prev, cur))          # y la ventana se reinicia
+
+
 class Muestras(unittest.TestCase):
     def test_sample(self):
         s = calibration.sample

@@ -128,7 +128,9 @@ class TestMixedGpus(unittest.TestCase):
         with mock.patch.object(telemetry, "nvidia_smi", lambda: [dict(g) for g in nv]), \
                 mock.patch.object(telemetry, "amdgpu_sysfs", lambda *a, **k: [dict(g) for g in amd]), \
                 mock.patch.object(telemetry.sys, "platform", "linux"):
-            return telemetry.Sampler(lambda: dev, interval=0.1).sample()
+            sm = telemetry.Sampler(lambda: dev, interval=0.1)
+            sm._pdh_failed = True   # en Windows de verdad habría contadores del sistema: aquí solo cuentan las fuentes simuladas
+            return sm.sample()
 
     def test_la_amd_prestada_no_toma_los_datos_de_la_nvidia(self):
         r = self.sample({"name": "Vulkan1", "desc": "AMD Radeon RX 7600 XT", "total": 12 * GiB, "free": 11 * GiB})
