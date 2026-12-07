@@ -16,6 +16,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   vuelve a recomendarse; el reparto automático sigue funcionando sin medir (usa las reglas prudentes de siempre).
 - Ancho de banda de GPU antiguas y móviles (GT 7xx/9xxM, MX, Quadro K/P…) y estimación prudente (40 GB/s) para una antigua no conocida,
   en vez de suponer una GPU de sobremesa.
+- Documentación al día: README (EN/ES), INTEGRACIONES (Responses y rerank), DESARROLLO (tests nuevos y binarios simulados), SOLUCIÓN DE
+  PROBLEMAS (varias GPU, híbridos, GPU antiguas, CUDA en Linux), SEGURIDAD (medida CPU/GPU), ROADMAP y versión de los manifiestos de
+  `packaging/`.
 
 ## [0.46.1] - 2026-12-07
 

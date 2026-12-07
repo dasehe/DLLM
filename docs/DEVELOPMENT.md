@@ -38,7 +38,7 @@ git clone https://github.com/dasehe/dllm && cd dllm
 python -m dllm --help          # nothing to install
 ```
 
-To test without real llama.cpp, point `--bin-dir` at `tests/mockbin` (they simulate `rpc-server` and `llama-server`).
+To test without real llama.cpp, point `--bin-dir` at `tests/mockbin` (they simulate `rpc-server`, `llama-server` and `llama-bench`; `MOCK_DEVICES` lists their devices, `MOCK_BENCH` their speeds).
 With real llama.cpp: `./scripts/build-llamacpp.sh cpu` and `--bin-dir llama.cpp/build/bin`.
 
 Two "computers" on the same machine: use a different `DLLM_HOME` and different ports:
@@ -68,6 +68,10 @@ The end-to-end tests (they start real agents and orchestrators with simulated bi
 | `test_e2e.py` | 3 agents + orchestrator: split, tunnels, API, streaming, authentication, recovery, metrics (POSIX) |
 | `test_setup.py` | Package selection, safe extraction, sha256, services, join code, web wizard, full install with the `.pyz` (Linux) |
 | `test_i18n.py` | Every visible text has an English translation; terminal and API in English by default |
+| `test_restore.py` · `test_concurrency.py` · `test_gate.py` | Restoring loaded models, request retry, priority queue and session affinity (reusable `Cluster` fixture) |
+| `test_model_share.py` | Copying models between DLLM computers: hashes, `Range`, verification |
+| `test_api_extra.py` | `/v1/responses` (translation, streaming, tools) and `/v1/rerank` |
+| `test_multigpu.py` · `test_igpu.py` · `test_llama_libs.py` | Several GPUs per node, integrated/old GPUs, the CPU/GPU measurement, CUDA runtime libraries |
 | `test_firewall.py` | Linux firewall helper with simulated ufw/firewalld (opens, closes only its own rules, rejects anything that is not a port) |
 
 The table lists the main ones; the rest are in `tests/`. Tests run **locally** before every version (Linux in the

@@ -90,7 +90,16 @@ Check with `rpc-server --list-devices` and `python3 ~/.dllm/dllm.pyz doctor`.
 - The panel shows in *Device* what it detected. If it says "CPU" on a computer with a GPU: the installed llama.cpp
   package has no GPU backend (reinstall the node choosing `cuda`/`vulkan`) or drivers are missing (Vulkan on AMD/Intel,
   recent NVIDIA driver for CUDA).
-- With several GPUs the one with most memory is used; for another, `--device` (e.g. `CUDA1` or `7600`).
+- With several **identical** GPUs (a server) DLLM lends all of them as one node; with different ones it lends the biggest
+  (for another, or for all of them, *Device* in the node settings or `--device`, e.g. `CUDA1`, `CUDA0,CUDA1` or `7600`).
+  **Windows lends one GPU per computer** (the card says so).
+- Laptop with a **dedicated and an integrated GPU**: the dedicated one is lent by default (the integrated one shares the RAM the
+  CPU already offers). *Measure CPU and GPU* in the node settings compares every device and can switch to the fastest.
+- An **old or integrated GPU can be slower than the CPU** (a UHD 630 generated at half the CPU's speed): the node card warns about it and
+  recommends measuring; until measured, an old integrated GPU is used as a CPU. llama.cpp's Vulkan backend needs Vulkan 1.2 and
+  `storageBuffer16BitAccess`: very old GPUs (Haswell-era integrated, Kepler) may not appear in the device list at all.
+- NVIDIA with CUDA on Linux and the monitor says *llama.cpp does not see the GPU: missing libraries* (`libcudart`…): fixed in 0.43.1
+  (the CUDA runtime was extracted next to, not inside, the llama.cpp folder); update DLLM and switch the node to `cuda` again.
 - Manual check on the node: `ggml-rpc-server -d x` (`rpc-server` in old builds) lists the devices llama.cpp sees.
 
 ## The monitor shows "—"

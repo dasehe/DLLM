@@ -40,6 +40,13 @@ A model without a tool template still answers chat, but the front-end must use i
 Use `http://IP:11434` as the Ollama URL (see [USAGE](USAGE.md#ollama-compatible-api)). Open WebUI can use either the
 OpenAI connection (`/v1`) or the Ollama one; the Connect tab has the snippet.
 
+## Clients of the OpenAI Responses API, and re-ranking
+`POST /v1/responses` is translated to chat completions (text and image input, function tools, JSON output, streaming events). It is
+stateless: send the whole conversation in `input` (`previous_response_id` and hosted tools such as web search answer `400`).
+`POST /v1/rerank` (Cohere/Jina style: `query`, `documents`, `top_n`) needs a model with the setting `reranking: true`; it then shows the
+`rerank` capability in `/v1/models` and only serves that route. Both are tested with simulated binaries; the Responses API was also
+used against a real model (Qwen3-VL).
+
 ## Open WebUI, curl, Python
 See the snippets in the Connect tab (`openai` SDK: `base_url`, `api_key`, `model`).
 

@@ -546,6 +546,7 @@ logged in *Logs* with its method and path, so you can see what the client asked 
 | `GET/POST /api/hf/token` | `{"token": "hf_…"}` (empty = delete) | `{"set": true/false}` |
 | `POST /api/node/settings` | `{"node": "IP:8765", "enabled": true, "direct_local": true, "layers": 20, "bw_gbps": 360}` (`null` = automatic) | Node settings on the orchestrator |
 | `POST /api/node/settings` | `{"node": "IP:8765", "igpu_mode": "auto"}` (`auto`, `gpu` or `cpu`) | Node with an integrated GPU: use the GPU or the CPU (see *Integrated GPUs*) |
+| `POST /api/node/settings` | `{"node": "IP:8765", "bench_ignore": true}` | Stops recommending the CPU/GPU measurement on that node (`false` brings it back); the recommendation itself comes in each node's `bench_advice` in `/api/state` |
 | `POST /api/node/devbench` · `GET /api/node/devbench` | `{"node": "IP:8765"}` | Measures the node's GPU against its CPU with a small model (`llama-bench` over RPC) and keeps the result; the `GET` returns the job state |
 | `POST /api/node/settings` | `{"node": "IP:8765", "allow_slow": true, "confirm": true}` | Forced mode for a slow network; without `confirm: true` answers `400` |
 | `POST /api/nodes/add` | `{"host": "192.168.1.25", "port": 8765}` | `{"state": "añadido"\|"reclamando", ...}`; with `reclamando` it includes `sas` |
