@@ -228,6 +228,13 @@ class OptsMixin:
         return self.calib().factor(node, device, bool((m or {}).get("n_expert")), self.calib_model(m))
 
 
+    def split_extra(self, node, m):
+        """Coste aprendido (s/token) de repartir entre equipos con este nodo para este modelo."""
+        if not self.calib_on():
+            return 0.0
+        return self.calib().split_s(node, self.calib_model(m))
+
+
     def calib_view(self):
         return dict(self.calib().view(), enabled=self.calib_on())
 

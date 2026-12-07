@@ -121,6 +121,14 @@ credential (`session`, `key:<id>`, `local-token`, `password`), IP, action, param
 keys, tokens, passphrases and backup contents are replaced by `***`. Read-only queries and `/v1` chat are not audited.
 It is not included in backups.
 
+### Learning what splitting across machines really costs (0.48.1)
+
+Besides the speed of each device, the auto-calibration now learns the **cost of splitting a model across two or more computers**, per node and per model, from real
+measurements (a tiny model split between two computers was estimated at about 120 tok/s and ran at about 28: each hop costs far more than the planner assumed, and it varies
+with the model). Splits are measured only when the placement spans two or more computers; the per-device factors keep being learned from single-computer placements. The cost
+(milliseconds per token for each remote node) is shown next to the learned factors, is included in the estimates, and makes the automatic placement and *Optimize placement*
+avoid splitting models that pay for it. *Reset* in the calibration clears it too.
+
 ### Restoring as it was, and suggesting the best placement (0.48.0)
 
 - **Restore.** After a restart the loaded models come back **where they were** (same nodes and devices, saved with each model) if

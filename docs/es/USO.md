@@ -122,6 +122,14 @@ solo se añade, rota a 5 MiB × 5) **sin secretos**: contraseñas, claves, token
 copias se sustituyen por `***`. Las consultas de solo lectura y el chat por `/v1` no se auditan. No va en las copias de
 seguridad.
 
+### Aprender lo que cuesta de verdad repartir entre equipos (0.48.1)
+
+Además de la velocidad de cada dispositivo, la autocalibración aprende ahora el **coste de repartir un modelo entre dos o más equipos**, por nodo y por modelo, con medidas
+reales (un modelo diminuto repartido entre dos equipos se estimó en unos 120 tok/s y fue a unos 28: cada salto cuesta mucho más de lo que suponía el planificador y varía
+según el modelo). Solo se mide cuando el reparto usa dos o más equipos; los factores de cada dispositivo siguen aprendiéndose con repartos de un solo equipo. El coste
+(milisegundos por token de cada nodo remoto) aparece junto a los factores aprendidos, entra en las estimaciones y hace que el reparto automático y *Optimizar reparto* eviten
+repartir los modelos a los que les sale caro. *Restablecer* la calibración también lo borra.
+
 ### Restaurar como estaba y sugerir el reparto óptimo (0.48.0)
 
 - **Restaurar.** Tras reiniciar, los modelos cargados vuelven **donde estaban** (mismos nodos y dispositivos, guardados con cada modelo) si
