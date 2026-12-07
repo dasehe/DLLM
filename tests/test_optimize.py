@@ -46,6 +46,14 @@ class Unidades(unittest.TestCase):
         self.assertGreater(lay[0]["ram_gb"], 1.0)
         self.assertNotIn("ram_gb", lay[1])
 
+    def test_sin_mejora_no_se_propone_nada(self):
+        """0.48.1: una simulación igual o peor que lo actual (la estimación no es exacta) no se sugiere como «mejora»."""
+        import inspect
+        from dllm.cl_optimize import OptimizeMixin
+        src = inspect.getsource(OptimizeMixin.optimize_compute)
+        self.assertIn("gain < 1.0", src)
+        self.assertIn('prop["worth"]', inspect.getsource(OptimizeMixin.optimize_start))
+
     def test_prioridad_del_modelo_se_valida(self):
         d = tempfile.mkdtemp()
         try:
@@ -169,7 +177,7 @@ class Optimizar(unittest.TestCase):
         self.wait(lambda: self.api("GET", "/api/optimize")[1]["state"] in ("ready", "none"), 60, "propuesta")
         o = self.api("GET", "/api/optimize")[1]
         if o["state"] == "ready":
-            self.assertGreater(o["proposal"]["gain_pct"], 0)
+            self.assertGreaterEqual(o["proposal"]["gain_pct"], 1.0)   # nunca se «sugiere» una mejora negativa o nula
         self.api("POST", "/api/optimize", {"action": "dismiss"})
 
     def test_3_con_prioridad_a_los_pequeños_se_propone_darles_la_gpu(self):

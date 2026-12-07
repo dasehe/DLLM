@@ -27,9 +27,7 @@ Es una intención, no un compromiso.
 - **Windows con varias GPU**: hoy una GPU por equipo. Un pequeño sondeo de Vulkan (`vulkan-1.dll` por `ctypes`) podría enlazar cada dispositivo
   Vulkan con los contadores por GPU del sistema mediante el LUID; hace falta un equipo Windows con dos GPU reales para verificarlo.
 - Pruebas en hardware real: un portátil con Iris Xe (Windows y Linux), un portátil híbrido (dedicada + integrada), un servidor con dos GPU.
-- **Aprender el coste del salto de red por nodo**: un modelo pequeño repartido entre dos equipos se estimó en unos 120 tok/s y midió unos 28, porque cada salto cuesta
-  mucho más de lo que supone el planificador cuando el modelo es diminuto. La autocalibración solo corrige la velocidad por dispositivo; aprender un coste de salto aditivo por nodo
-  haría que el optimizador (y el reparto automático) evitasen repartir los modelos pequeños.
+- Una estimación inicial del coste de repartir para un modelo nunca medido (hoy parte del promedio del nodo y se aprende tras la primera ejecución).
 - `/v1/responses` con estado (`previous_response_id`) y herramientas alojadas.
 - Redistribución automática de modelos entre nodos al cambiar el clúster (hoy se propone y se aplica con prudencia).
 - macOS queda fuera por ahora (sistemas soportados: Linux y Windows).

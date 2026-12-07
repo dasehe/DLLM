@@ -129,7 +129,7 @@ class OptimizeMixin:
                           "to": {"layout": new, "hint": self.layout_of(p, True), "est_tok_s": p.get("est_tok_s"),
                                  "assignments": [{k: a.get(k) for k in ("name", "device", "gidx", "bytes")}
                                                  for a in p.get("assignments") or []]}})
-        if not moved:
+        if not moved or gain < 1.0:   # nada que mover o ninguna mejora (la simulación puede salir algo peor que lo actual)
             return None
         thr = float(root.cluster_opts().get("rebalance_min_gain_pct", self.OPT_MIN_GAIN_PCT) or self.OPT_MIN_GAIN_PCT)
         pause = sum(int(getattr(root.slots[i["slot"]], "load_seconds", None) or 30) for i in items if i["moves"])
@@ -148,7 +148,7 @@ class OptimizeMixin:
             try:
                 prop = self.optimize_compute(source)
                 root.opt = {"state": "ready" if prop else "none", "t": time.time(), "source": source, "proposal": prop}
-                if prop:
+                if prop and prop["worth"]:
                     self.event(f"se sugiere un reparto mejor para {prop['moved']} modelo(s): +{prop['gain_pct']} % "
                                f"(pausa ≈ {prop['pause_s']} s); Modelos → Optimizar reparto", kind="load")
                 elif source == "manual":

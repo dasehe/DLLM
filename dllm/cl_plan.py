@@ -377,7 +377,7 @@ class PlanMixin:
                                                                   else i.get("bw_gbps", 10)),
                                  "layers": ns.get("layers"), "allow_slow": bool(ns.get("allow_slow")),
                                  "priority": prio_n, "calib": self.calib_factor(n.name, "gpu" if gpu else "cpu", m),
-                                 **net})
+                                 "split_s": self.split_extra(n.name, m), **net})
                 if gpu:  # servidor con varias GPU (0.45.0): una entrada por GPU adicional, mismo equipo y mismo túnel
                     first = ok_nodes[-1]
                     for k, g in self.extra_gpus(n):
@@ -428,7 +428,7 @@ class PlanMixin:
                                          "layers": None,
                                          "allow_slow": bool(ns.get("allow_slow")),
                                          "priority": prio_n, "calib": self.calib_factor(n.name, "cpu", m),
-                                         **net})
+                                         "split_s": self.split_extra(n.name, m), **net})
         place = ms.get("placement", "auto")
         if place == "auto":
             place = engine.driver_for(ms).default_placement()

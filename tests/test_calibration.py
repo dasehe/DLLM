@@ -25,6 +25,62 @@ def gpu(i, vram, ram, calib=(1.0, 1.0), local=True):
                  overhead=256 << 20, bw_gbps=60, calib=calib[1], **net)]
 
 
+class CosteDeRepartir(unittest.TestCase):
+    """0.48.1: un modelo pequeño repartido entre dos equipos va mucho más lento de lo que dice el planificador (el salto cuesta
+    más con un modelo diminuto); se aprende como coste por equipo remoto y modelo, y hace que se evite repartirlo."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.c = calibration.Calibration(Path(self.d) / "c.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    @staticmethod
+    def nodos(c, model):
+        net = {"mbps": 10000, "rtt_ms": 0.2}
+        ns = [dict(id="a", host="a", name="a", backend="cuda", device="gpu", gpu=True, cap_bytes=3 * GiB, bw_gbps=360, local=True, tier=0, **net),
+              dict(id="b", host="b", name="b", backend="vulkan", device="gpu", gpu=True, cap_bytes=3 * GiB, bw_gbps=300, local=False, tier=1, **net)]
+        for n in ns:
+            n["calib"] = c.factor(n["name"], "gpu", False, model)
+            n["split_s"] = c.split_s(n["name"], model)
+        return ns
+
+    def test_aprende_y_lo_aplica_solo_si_hay_dos_equipos(self):
+        m = dict(MODEL, size=int(3.5 * GiB), name="peque")
+        p = scheduler.plan(m, self.nodos(self.c, "peque.gguf"), ctx=2048)
+        self.assertEqual(len({a["host_id"] for a in p["assignments"]}), 2)               # no cabe en a: se reparte
+        real = 1 / p["est_tok_s"] + 0.025                                                 # el reparto real: 25 ms más por token
+        for _ in range(3):
+            p = scheduler.plan(m, self.nodos(self.c, "peque.gguf"), ctx=2048)
+            self.c.update(p, 1 / p["est_tok_s"] + (real - 1 / p["est_tok_s"]), False, "peque.gguf")
+        self.assertAlmostEqual(self.c.split_s("b", "peque.gguf"), 0.025, delta=0.004)
+        self.assertEqual(self.c.split_s("a", "peque.gguf"), 0.0)                          # el equipo local no cuenta
+        p2 = scheduler.plan(m, self.nodos(self.c, "peque.gguf"), ctx=2048)
+        self.assertAlmostEqual(1 / p2["est_tok_s"], real, delta=0.003)
+        # un modelo que cabe en un solo equipo no paga ese coste
+        solo = scheduler.plan(dict(MODEL, size=GiB), self.nodos(self.c, "peque.gguf"), ctx=2048)
+        self.assertEqual(len({a["host_id"] for a in solo["assignments"]}), 1)
+        self.assertEqual(solo.get("split_s"), {})
+
+    def test_el_del_modelo_manda_sobre_el_general_y_se_guarda(self):
+        m = dict(MODEL, size=int(3.5 * GiB), name="peque")
+        p = scheduler.plan(m, self.nodos(self.c, "uno.gguf"), ctx=2048)
+        self.c.update(p, 1 / p["est_tok_s"] + 0.03, False, "uno.gguf")
+        self.assertGreater(self.c.split_s("b", "uno.gguf"), 0.02)
+        self.assertGreater(self.c.split_s("b", "otro.gguf"), 0.0)                         # un modelo nuevo parte del general
+        p = scheduler.plan(m, self.nodos(self.c, "uno.gguf"), ctx=2048)
+        self.c.update(p, 1 / p["est_tok_s"] + 0.05, False, "uno.gguf")                      # este modelo resulta ir peor
+        p = scheduler.plan(m, self.nodos(self.c, "dos.gguf"), ctx=2048)
+        self.c.update(p, 1 / p["est_tok_s"] - 0.02, False, "dos.gguf")                      # y otro, mejor de lo estimado
+        self.assertLess(self.c.split_s("b", "otro.gguf"), self.c.split_s("b", "uno.gguf"))   # el general queda entre ambos
+        c2 = calibration.Calibration(Path(self.d) / "c.json")                              # persistencia
+        self.assertEqual(c2.split_s("b", "uno.gguf"), self.c.split_s("b", "uno.gguf"))
+        self.assertEqual(c2.view()["splits"][0]["node"], "b")
+        self.c.reset("b")
+        self.assertEqual(self.c.split_s("b", "uno.gguf"), 0.0)
+
+
 class Contencion(unittest.TestCase):
     def test_otro_modelo_generando_en_los_mismos_equipos(self):
         c = calibration.contended
@@ -140,12 +196,14 @@ class Aprendizaje(unittest.TestCase):
         def plan():
             for n in nodes:
                 n["calib"] = self.c.factor(n["name"], "gpu", False, "x.gguf")
+                n["split_s"] = self.c.split_s(n["name"], "x.gguf")   # 0.48.1: lo que falta de un reparto entre equipos es de ese reparto
             return scheduler.plan(m, nodes, ctx=2048)
         p0 = plan()
         real = 1 / (p0["est_tok_s"] / 1.2)
         for _ in range(3):
             self.c.update(plan(), real, False, "x.gguf")
         self.assertAlmostEqual(plan()["est_tok_s"] / (p0["est_tok_s"] / 1.2), 1.0, delta=0.03)
+        self.assertEqual(self.c.factor("b", "gpu", False, "x.gguf"), 1.0)   # y los factores de cada GPU no se tocan
 
     def test_moe_y_denso_por_separado(self):
         nodes = gpu("g", 12, 14)[:1]

@@ -219,6 +219,7 @@ def _choose(free, remaining, need, model, forced, usable, max_nodes=None):
         fo = list(forced) + [n for n, _ in picks]
         t = sum(entry_s(n, take / need, model) for n, take in picks)
         t += sum(hop_s(n, model) for n in {host_of(n): n for n, _ in picks}.values())
+        t += split_extra({host_of(n): n for n in fo})
         hosts = {host_of(n) for n in fo if node_tier(n) > 0}  # saltos de red: equipos remotos, no entradas
         pr = -sum(take * prio(n) for n, take in picks)          # lo más posible en los nodos con prioridad
         tiers = [node_tier(n) for n in fo] or [0]
@@ -242,6 +243,15 @@ def _choose(free, remaining, need, model, forced, usable, max_nodes=None):
     return best
 
 
+def split_extra(hosts):
+    """Coste por token de repartir el modelo entre equipos que el planificador no ve (0.48.1): lo aprende la autocalibración
+    de cada nodo (y de cada modelo: unos mueven mucho más que otros por el enlace) midiendo repartos reales. Solo cuenta si el
+    reparto usa DOS o más equipos. `hosts`: {equipo: entrada}."""
+    if len(hosts) < 2:
+        return 0.0
+    return sum(n.get("split_s") or 0.0 for n in hosts.values())
+
+
 def hop_s(n, model):
     """Coste por token (segundos) de llegar al equipo de `n`: idas y vueltas del RPC y, si es remoto, el coste fijo del
     RPC y el envío de las activaciones (ida y vuelta) por su enlace. Un equipo cuenta una vez aunque aporte GPU y RAM."""
@@ -257,7 +267,8 @@ def hop_s(n, model):
 def est_time(picks, need, model):
     """Tiempo por token estimado de un reparto [(entrada, bytes)] (sin el coste fijo del orquestador)."""
     t = sum(entry_s(n, take / need, model) for n, take in picks)
-    return t + sum(hop_s(n, model) for n in {host_of(n): n for n, _ in picks}.values())
+    hs = {host_of(n): n for n, _ in picks}
+    return t + sum(hop_s(n, model) for n in hs.values()) + split_extra(hs)
 
 
 def _fill_fast(entries, remaining, usable):
@@ -486,6 +497,12 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
                                    "bw_gbps": n["bw_gbps"], "mbps": round(n["mbps"]), "rtt_ms": n.get("rtt_ms"),
                                    "tier": node_tier(n), "tier_name": TIER_NAMES[node_tier(n)],
                                    "priority": prio(n), "t_s": t_i, "calib": n.get("calib") or 1.0})
+    hs = {host_of(n): n for n, _ in picks}
+    sx = split_extra(hs)
+    if sx:
+        t_tok += sx
+        fixed += sx
+    res["split_s"] = {n["name"]: n.get("split_s") or 0.0 for n in hs.values()} if len(hs) >= 2 else {}
     res["fixed_s"] = fixed
     res["tensor_split"] = [round(s, 4) for s in shares]
     res["est_tok_s"] = round(1 / t_tok, 2)

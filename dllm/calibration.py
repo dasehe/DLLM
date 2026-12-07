@@ -21,6 +21,7 @@ ALPHA = 0.4          # cuánto se mueve el factor del modelo con cada medida (me
                      # las primeras medidas hacen la media real: 1, 1/2, 1/3… hasta llegar a ALPHA)
 ALPHA_GENERIC = 0.15  # el general se mueve menos: lo empujan modelos distintos
 K_MIN, K_MAX = 0.3, 3.0
+MAX_SPLIT_S = 0.12   # coste máximo aprendido de repartir entre equipos (por equipo remoto y token)
 MIN_TOKENS = 32      # tokens generados mínimos para que una medida cuente
 MAX_SKEW = 4.0       # medidas más de 4× lejos de la estimación se descartan (probablemente no son de decodificación)
 
@@ -79,10 +80,14 @@ class Calibration:
         self.path = path
         self.lock = threading.Lock()
         self.data = {}
+        self.split = {}   # «modelo|nodo» (o «*|nodo», el general) → {"s": segundos por token, "n": medidas}
         try:
             d = json.loads(path.read_text())
             if isinstance(d, dict):
                 self.data = {k: v for k, v in d.items() if isinstance(v, dict) and isinstance(v.get("k"), (int, float))}
+                sp = d.get("_split")
+                if isinstance(sp, dict):
+                    self.split = {k: v for k, v in sp.items() if isinstance(v, dict) and isinstance(v.get("s"), (int, float))}
         except (OSError, ValueError):
             pass
 
@@ -90,10 +95,15 @@ class Calibration:
         e = (self.data.get(key(node, device, moe, model)) if model else None) or self.data.get(key(node, device, moe))
         return float(e["k"]) if e else 1.0
 
+    def split_s(self, node, model=None):
+        """Segundos por token que cuesta repartir entre equipos con este nodo: el de este modelo si lo conocemos, si no el general."""
+        e = (self.split.get(f"{model}|{node}") if model else None) or self.split.get(f"*|{node}")
+        return float(e["s"]) if e else 0.0
+
     def _save(self):
         try:
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=1, sort_keys=True))
+            tmp.write_text(json.dumps(dict(self.data, _split=self.split), indent=1, sort_keys=True))
             tmp.replace(self.path)
         except OSError:
             pass
@@ -111,6 +121,30 @@ class Calibration:
             return None
         out = {}
         now = int(time.time())
+        hosts = {}
+        for a in (plan or {}).get("assignments") or []:
+            hosts.setdefault(a.get("host_id") or a.get("node_id"), a)
+        remote = [a for a in hosts.values() if (a.get("tier") or 0) > 0]
+        if len(hosts) >= 2 and remote:
+            # reparto entre equipos: lo que falta (o sobra) respecto a la estimación es del reparto, no de cada dispositivo
+            # (esos factores se aprenden con repartos de un solo equipo) → se aprende como coste por equipo remoto
+            share = (t_real - est) / len(remote)
+            used = plan.get("split_s") or {}
+            with self.lock:
+                for a in remote:
+                    node, cur = a.get("name"), float(used.get(a.get("name")) or 0.0)
+                    target = min(MAX_SPLIT_S, max(0.0, cur + share))
+                    for kk, alpha in (((f"{model}|{node}" if model else None), ALPHA), (f"*|{node}", ALPHA_GENERIC)):
+                        if not kk:
+                            continue
+                        e = self.split.setdefault(kk, {"s": cur, "n": 0})
+                        al = max(alpha, 1 / (e["n"] + 1))
+                        e["s"] = round(min(MAX_SPLIT_S, max(0.0, e["s"] + al * (target - e["s"]))), 5)
+                        e["n"] += 1
+                        e["t"] = now
+                        out["split:" + kk] = e["s"]
+                self._save()
+            return {"est_tok_s": round(1 / est, 2), "real_tok_s": round(1 / t_real, 2), "factors": out}
 
         def bump(k, start, r, alpha, w):
             e = self.data.setdefault(k, {"k": round(start, 4), "n": 0})
@@ -145,7 +179,9 @@ class Calibration:
     def view(self):
         with self.lock:
             return {"entries": [dict(parse(k), key=k, k=v["k"], samples=v.get("n", 0), t=v.get("t"))
-                                for k, v in sorted(self.data.items())]}
+                                for k, v in sorted(self.data.items())],
+                    "splits": [{"model": (k.split("|", 1)[0] if not k.startswith("*|") else None), "node": k.split("|", 1)[1],
+                                "ms": round(v["s"] * 1000, 1), "samples": v.get("n", 0)} for k, v in sorted(self.split.items())]}
 
     def rename(self, old, new):
         """Un nodo cambia de nombre: lo aprendido para él pasa al nombre nuevo (si ya había datos con el nombre nuevo,
@@ -161,6 +197,14 @@ class Calibration:
                 if nk not in self.data or self.data[nk].get("n", 0) < e.get("n", 0):
                     self.data[nk] = e
                 moved[k] = nk
+            for k in list(self.split):   # el coste de repartir también viaja con el nodo
+                mdl, node = k.split("|", 1)
+                if node == old:
+                    nk = f"{mdl}|{new}"
+                    e = self.split.pop(k)
+                    if nk not in self.split or self.split[nk].get("n", 0) < e.get("n", 0):
+                        self.split[nk] = e
+                    moved[k] = nk
             if moved:
                 self._save()
         return moved
@@ -168,5 +212,6 @@ class Calibration:
     def reset(self, node=None):
         with self.lock:
             self.data = {k: v for k, v in self.data.items() if node and parse(k)["node"] != node}
+            self.split = {k: v for k, v in self.split.items() if node and k.split("|", 1)[1] != node}
             self._save()
         return self.view()
