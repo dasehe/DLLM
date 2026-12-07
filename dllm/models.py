@@ -290,7 +290,7 @@ ENUMS = {"cache_type_k": KV_TYPES, "cache_type_v": KV_TYPES, "flash_attn": ("aut
          "device_policy": ("auto", "gpu_strict", "cpu_only", "gpu_with_cpu_fallback"),
          "tools": ("auto", "on", "off"), "local_gpu": ("auto", "on", "off"),
          "plan_strategy": ("auto", "speed", "compact"), "mmproj_device": ("auto", "cpu")}
-BOOLS = ("embeddings",)
+BOOLS = ("embeddings", "reranking")
 # ajuste → opción de llama-server (comprobadas en su documentación)
 LOAD_FLAGS = {"cache_type_k": "-ctk", "cache_type_v": "-ctv", "flash_attn": "-fa", "batch_size": "-b",
               "ubatch_size": "-ub", "parallel": "-np", "rope_freq_base": "--rope-freq-base",

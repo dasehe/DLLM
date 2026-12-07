@@ -331,8 +331,8 @@ class SlotsMixin:
         c = self.slots.get(int(slot))
         if not c or c.state != READY or not c.llama_port:
             raise ValueError("el modelo no está listo")
-        if "embeddings" in c.driver.capabilities():
-            raise ValueError("un modelo de embeddings no usa herramientas")
+        if {"embeddings", "rerank"} & c.driver.capabilities():
+            raise ValueError("un modelo de embeddings o de reranking no usa herramientas")
         body = {"model": c.model, "temperature": 0, "max_tokens": 200, "stream": False,
                 "messages": [{"role": "user", "content": "¿Qué tiempo hace ahora mismo en Madrid? Usa la herramienta."}],
                 "tools": [{"type": "function", "function": {
