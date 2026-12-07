@@ -229,7 +229,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <fieldset id="ne_agent"><legend>En el nodo</legend>
         <div id="ne_manual" class="warn hide">Este nodo fija sus límites localmente (modo manual). Para cambiarlos, vuelve a ejecutar el asistente en ese equipo.</div>
         <div id="ne_auto" class="form">
-          <label>Dispositivo<select id="ne_dev"></select><span class="help">Qué GPU presta (o CPU). Automático = la de más memoria.</span></label>
+          <label>Dispositivo<select id="ne_dev"></select><span class="help">Qué GPU presta (o CPU). Automático = la de más memoria y, en un servidor, las iguales.</span></label>
           <label><span>Porcentaje del equipo: <b id="ne_sharev">50</b> %</span><input id="ne_share" type="range" min="5" max="100" step="5" value="50" oninput="$('ne_sharev').textContent=this.value"></label>
           <label>Memoria exacta (GiB)<input id="ne_mem" type="number" step="0.5" min="0.25" placeholder="según el %"></label>
           <label>Hilos de CPU exactos<input id="ne_thr" type="number" step="1" min="1" placeholder="según el %"></label>
@@ -628,15 +628,18 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   const badge=down?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
   let h=`<div class="card ncard ${down?'down':''}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.device_desc||(n.backend==='cpu'?'CPU':'—'))}${g&&g.source?` · ${esc(g.source)}`:''}</div></div>${badge}</div>`;
   h+=`<div class="mwarn">${n.gpu_warning?`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`:''}</div>`;
+  if(n.gpu_note&&!down)h+=`<div class="mut" style="font-size:12px;margin:4px 0">ℹ️ ${esc(n.gpu_note)}</div>`;
   const gl=down?[]:(t.gpus||[]);
-  if(gl.length>1)h+=`<div class="mut hostgpus" style="font-size:12px;margin:4px 0"><b>${gl.length}</b> <span>GPU en este equipo</span> · <span>DLLM presta una; las demás quedan libres</span>${(n.devices||[]).filter(d=>!/^cpu/i.test(d.name)).length<gl.length?` · <span>este llama.cpp solo ve</span> <b>${(n.devices||[]).filter(d=>!/^cpu/i.test(d.name)).length}</b>`:''}:`+gl.map(x=>`<div>${x.used?'▶':'·'} <span class="notr">${esc(x.name||'GPU')}</span> ${x.vram_total?gib(x.vram_used)+' / '+gib(x.vram_total):''}${x.util!=null?' · '+x.util.toFixed(0)+' %':''} <span class="badge ${x.used?'b-use':''}">${x.used?'<span>prestada</span>':'<span>libre</span>'}</span></div>`).join('')+`</div>`;
+  if(gl.length>1)h+=`<div class="mut hostgpus" style="font-size:12px;margin:4px 0"><b>${gl.length}</b> <span>GPU en este equipo</span> · ${gl.filter(x=>x.used).length>1?`<b>${gl.filter(x=>x.used).length}</b> <span>GPU prestadas (se reparten como un solo nodo); las demás quedan libres</span>`:'<span>DLLM presta una; las demás quedan libres</span>'}${(n.devices||[]).filter(d=>!/^cpu/i.test(d.name)).length<gl.length?` · <span>este llama.cpp solo ve</span> <b>${(n.devices||[]).filter(d=>!/^cpu/i.test(d.name)).length}</b>`:''}:`+gl.map(x=>`<div>${x.used?'▶':'·'} <span class="notr">${esc(x.name||'GPU')}</span> ${x.vram_total?gib(x.vram_used)+' / '+gib(x.vram_total):''}${x.util!=null?' · '+x.util.toFixed(0)+' %':''} <span class="badge ${x.used?'b-use':''}">${x.used?'<span>prestada</span>':'<span>libre</span>'}</span></div>`).join('')+`</div>`;
   // GPU: uso y VRAM
   let b;
   if(down)b=`<div class="nbody">${ST.off}</div>`;
   else if(!g&&!n.gpu)b=`<div class="nbody">${ST.nogpu}<div class="mut" style="font-size:12px">Presta CPU y RAM.</div></div>`;
   else if(!g)b=`<div class="nbody">${terr?ST.err(terr):ST.nodata}</div>`;
   else{const vp=g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
-    b=meter('Uso',g.util,val(g.util,fmt(g.util,0,' %')))+meter('VRAM',vp,g.vram_used!=null&&g.vram_total?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:ST.nodata)+`<svg class="spark" id="sg${i}" title="uso de GPU"></svg>`}
+    const lentg=gl.filter(x=>x.used);
+    if(lentg.length>1)b=lentg.map((x,k)=>`<div class="mut" style="font-size:12px"><span class="notr">GPU ${k+1}</span> ${esc(x.name||'')}</div>`+meter('Uso',x.util,val(x.util,fmt(x.util,0,' %')))+meter('VRAM',x.vram_total?100*(x.vram_used||0)/x.vram_total:null,x.vram_used!=null&&x.vram_total?`${gib(x.vram_used)} / ${gib(x.vram_total)}`:ST.nodata)).join('')+`<svg class="spark" id="sg${i}" title="uso de GPU"></svg>`;
+    else b=meter('Uso',g.util,val(g.util,fmt(g.util,0,' %')))+meter('VRAM',vp,g.vram_used!=null&&g.vram_total?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:ST.nodata)+`<svg class="spark" id="sg${i}" title="uso de GPU"></svg>`}
   h+=blk('GPU',b,'b-gpu');
   // consumo y temperatura
   if(down)b=`<div class="nbody">${ST.off}</div>`;
@@ -669,6 +672,7 @@ function repcell(n){const s=n.settings||{};if(s.enabled===false)return '<span cl
 function shortName(m){return String(m||'').replace(/\.gguf$/i,'')}
 // un modelo repartido entre la GPU y la RAM del mismo nodo llega como dos entradas: es UN modelo (un chip, una cuenta)
 function nodeSlots(n){const g=new Map();for(const x of n.models||[]){const k=x.slot+'|'+x.model;if(!g.has(k))g.set(k,{slot:x.slot,model:x.model,state:x.state,parts:[]});g.get(k).parts.push(x)}return [...g.values()]}
+function gname(a,all){return esc(a.name)+(a.device==='gpu'&&(all||[]).filter(x=>x.name===a.name&&x.device==='gpu').length>1?` <span class="notr">GPU ${(a.gidx||0)+1}</span>`:'')}
 function nodeChips(n){const m=nodeSlots(n);
   return m.length?m.map(x=>{const cpu=x.parts.every(p=>p.device==='cpu'),ly=x.parts.reduce((a,p)=>a+(p.layers||0),0);
     return `<span class="chip ${cpu?'c-cpu':''}" title="modelo ${x.slot} · ${esc(x.state)}${ly?' · '+ly+' capas':''}">🧠 ${esc(shortName(x.model))} · ${x.parts.map(p=>`<b>${dev(p.device)||'—'}</b> ${gib(p.bytes)}`).join(' + ')}</span>`}).join(''):'<span class="mut">Sin modelos cargados</span>'}
@@ -779,8 +783,10 @@ function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)retu
   $('ne_prio').value=s.priority??'';$('ne_useram').checked=s.use_ram!==false;$('ne_dllmupd').checked=s.dllm_update!==false;$('ne_ramgb').value=s.ram_gb??'';
   const man=n.limits_mode==='manual';$('ne_manual').classList.toggle('hide',!man);$('ne_auto').classList.toggle('hide',man);$('ne_autob').classList.toggle('hide',man);
   llamaBox(n);
-  const devs=(n.devices||[]);$('ne_dev').innerHTML='<option value="">Automático (el de más memoria)</option>'+devs.map(d=>`<option value="${esc(d.name)}">${esc(d.name)} · ${esc(d.desc)} (${gib(d.total)})</option>`).join('')+(devs.some(d=>/^cpu/i.test(d.name))?'':'<option value="CPU">CPU (no prestar GPU)</option>');
+  const devs=(n.devices||[]),accs=devs.filter(d=>!/^cpu/i.test(d.name)),lent=(n.lent_devices||[]).join(',');
+  $('ne_dev').innerHTML='<option value="">Automático (el de más memoria y las iguales)</option>'+devs.map(d=>`<option value="${esc(d.name)}">${esc(d.name)} · ${esc(d.desc)} (${gib(d.total)})</option>`).join('')+(accs.length>1?`<option value="${esc(accs.map(d=>d.name).join(','))}">${L('Todas las GPU')} (${accs.length})</option>`:'')+(devs.some(d=>/^cpu/i.test(d.name))?'':'<option value="CPU">CPU (no prestar GPU)</option>');
   $('ne_dev').value=n.backend==='cpu'&&n.device==null&&devs.length?'CPU':'';if(n.device&&devs.some(d=>d.name===n.device))$('ne_dev').value=n.device;
+  if((n.lent_devices||[]).length>1&&[...$('ne_dev').options].some(o=>o.value===lent))$('ne_dev').value=lent;
   $('ne_share').value=l.share||50;$('ne_sharev').textContent=l.share||50;$('ne_mem').value=l.mem_gb??'';$('ne_thr').value=l.threads??'';
   $('ne_msg1').textContent=$('ne_msg2').textContent='';$('nedit').classList.remove('hide');$('nedit').scrollIntoView({behavior:'smooth',block:'nearest'})}
 async function updDllm(id){if(!confirm(id==='all'?'¿Enviar esta versión de DLLM a todos los nodos con otra versión? Su agente se reinicia (los modelos que usen esos nodos se recuperan solos).':'¿Actualizar DLLM en este nodo? Su agente se reinicia (si hay modelos usándolo, se recuperan solos).'))return;
@@ -819,7 +825,7 @@ async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing
   catch(e){$('ne_msg1').className='err';$('ne_msg1').textContent=e.message}}
 async function saveLimits(reset){if(!editing)return;const n=S.nodes.find(x=>x.id===editing)||{};
   const b=reset?{node:editing,reset:true}:{node:editing,share:+$('ne_share').value,mem_gb:$('ne_mem').value||null,threads:$('ne_thr').value||null};
-  const dv=$('ne_dev').value,curdev=n.device||((n.backend==='cpu'&&(n.devices||[]).length)?'CPU':'');if(!reset&&dv!==curdev)b.device=dv;
+  const dv=$('ne_dev').value,curdev=(n.lent_devices||[]).length>1?n.lent_devices.join(','):n.device||((n.backend==='cpu'&&(n.devices||[]).length)?'CPU':'');if(!reset&&dv!==curdev)b.device=dv;
   try{const r=await api('POST','/api/node/limits',b);$('ne_msg2').className='ok';$('ne_msg2').textContent=`Guardado: ${gib(r.cap_bytes)} y ${r.threads} hilos`+(r.in_use?' · se aplica al recargar el modelo':'');refresh()}
   catch(e){$('ne_msg2').className='err';$('ne_msg2').textContent=e.message}}
 
@@ -835,8 +841,8 @@ function renderPlan(p){if(!p){$('plan').innerHTML='';return}
   if(!p.ok)h+=`<div class="err">✗ ${esc(p.reason)}</div>`;
   if(!p.ok&&p.suggest){SUG=p.suggest;h+=`<div class="okbox" style="margin-top:6px">💡 <span>Para que quepa</span>: `+p.suggest.added.map(a=>`<span>añadir</span> <b class="notr">${esc(a.node)}</b> (<span class="notr">${a.device==='gpu'?'GPU':'RAM'}</span>${a.gb?`, <span class="notr">${a.gb} GiB</span>`:`, <span>toda la que aporta</span>`})`).join(' + ')+
     (p.suggest.est_tok_s?` · <span class="notr">≈ ${p.suggest.est_tok_s} tok/s</span>`:'')+` <button class="sm" onclick="useSug()">Usar esta sugerencia</button><div class="mut" style="font-size:12px">Solo la memoria necesaria; luego puedes darle más con los deslizantes.</div></div>`}
-  else{h+='<div class="bar">'+p.assignments.map((a,i)=>`<div style="width:${a.share*100}%;background:${colors[i%6]}" title="${esc(a.name)}">${esc(a.name)}${a.entry&&a.entry.endsWith('#ram')?' RAM':a.device==='gpu'?' GPU':''} ${(a.share*100).toFixed(0)}%</div>`).join('')+'</div>';
-    h+='<table>'+p.assignments.map(a=>`<tr><td>${esc(a.name)}</td><td><span class="badge ${a.device==='cpu'?'b-off':'b-use'}">${a.entry&&a.entry.endsWith('#ram')?'<span data-en="RAM (CPU)">RAM (CPU)</span>':dev(a.device)||esc(a.backend)}</span>${a.priority?` <span class="mut" title="Prioridad del nodo">★${a.priority}</span>`:''}</td><td>${gib(a.bytes)}</td><td>${a.layers} capas${a.fixed?' (fijas)':''}</td><td>${a.mbps==null?'local':a.mbps+' Mbps · '+a.rtt_ms+' ms'}</td></tr>`).join('')+'</table>';
+  else{h+='<div class="bar">'+p.assignments.map((a,i)=>`<div style="width:${a.share*100}%;background:${colors[i%6]}" title="${esc(a.name)}${a.gpu_label?' · '+esc(a.gpu_label):''}">${gname(a,p.assignments)}${a.entry&&a.entry.endsWith('#ram')?' RAM':a.device==='gpu'&&(a.gidx||0)===0&&p.assignments.filter(x=>x.name===a.name&&x.device==='gpu').length<2?' GPU':''} ${(a.share*100).toFixed(0)}%</div>`).join('')+'</div>';
+    h+='<table>'+p.assignments.map(a=>`<tr><td>${gname(a,p.assignments)}${a.gpu_label?` <span class="mut">${esc(a.gpu_label)}</span>`:''}</td><td><span class="badge ${a.device==='cpu'?'b-off':'b-use'}">${a.entry&&a.entry.endsWith('#ram')?'<span data-en="RAM (CPU)">RAM (CPU)</span>':dev(a.device)||esc(a.backend)}</span>${a.priority?` <span class="mut" title="Prioridad del nodo">★${a.priority}</span>`:''}</td><td>${gib(a.bytes)}</td><td>${a.layers} capas${a.fixed?' (fijas)':''}</td><td>${a.mbps==null?'local':a.mbps+' Mbps · '+a.rtt_ms+' ms'}</td></tr>`).join('')+'</table>';
     h+=p.est_tok_s?`<div style="margin-top:6px">≈ <b>${p.est_tok_s} tok/s</b> <span class="mut">(estimación gruesa)</span></div>`:`<div class="mut" style="margin-top:6px">${esc(p.policy||'')} · sin estimación de velocidad</div>`}
   if(p.max_ctx)h+=`<div>Contexto máximo con la memoria de los nodos: <b>${p.max_ctx}</b> tokens${p.ctx_train?` <span class="mut">(el modelo admite hasta ${p.ctx_train})</span>`:''} <button class="sec sm" onclick="$('ctx').value=${p.max_ctx};plan()">Usar</button></div>`;
   h+=(p.excluded||[]).map(e=>`<div class="mut">✗ ${esc(e.node)}: ${esc(e.reason)}</div>`).join('');
@@ -936,7 +942,7 @@ async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert
 
 /* ---------- modelos en memoria ---------- */
 async function dropSlot(n,txt){if(txt&&!confirm(txt))return;try{await api('POST','/api/unload',{slot:n});refresh();loadRes()}catch(e){alert(e.message)}}
-const where=(x,nm)=>x.assignments&&x.assignments.length?x.assignments.map(a=>`${esc(a.name)} <span class="badge ${a.device==='cpu'?'b-off':'b-use'}">${dev(a.device)||esc(a.backend||'')}</span> ${gib(a.bytes)}${x.direct?' <span class="pill g" title="Sin RPC: llama-server usa la GPU de este equipo directamente">directa</span>':''}`).join('<br>'):(x.policy==='cpu_only'?'orquestador <span class="badge b-off">CPU</span>':'<span class="mut">—</span>');
+const where=(x,nm)=>x.assignments&&x.assignments.length?x.assignments.map(a=>`${gname(a,x.assignments)} <span class="badge ${a.device==='cpu'?'b-off':'b-use'}">${dev(a.device)||esc(a.backend||'')}</span> ${gib(a.bytes)}${x.direct?' <span class="pill g" title="Sin RPC: llama-server usa la GPU de este equipo directamente">directa</span>':''}`).join('<br>'):(x.policy==='cpu_only'?'orquestador <span class="badge b-off">CPU</span>':'<span class="mut">—</span>');
 // progreso de la carga: fase, barra con el % de los pesos (llama.cpp lo informa) y tiempo estimado
 function progHtml(p){if(!p)return'';const fmt=v=>v>=60?Math.floor(v/60)+' min '+(v%60)+' s':v+' s';
   return `<div class="lprog"><div class="mut" style="font-size:12px"><span>${esc(p.phase)}</span>${p.pct!=null?` <b class="notr">${p.pct} %</b>`:''} · <span class="notr">${fmt(p.elapsed||0)}</span>${p.eta!=null?` · <span>quedan</span> <span class="notr">≈ ${fmt(p.eta)}</span>`:''}</div>`+

@@ -83,6 +83,28 @@ def choose(devs, preferred=None):
     return max(accel, key=lambda d: (d["total"], d["free"])) if accel else None
 
 
+def choose_many(devs, preferred=None):
+    """GPU que presta el nodo, la principal primero (0.45.0). `preferred` puede ser una lista separada por comas
+    (varias GPU elegidas a mano) o un solo dispositivo (se presta solo ese). Sin indicar nada (automático): la de más
+    memoria y, además, las IGUALES (mismo modelo y familia: CUDA, Vulkan…): un servidor con 4 GPU iguales las presta
+    todas; una integrada junto a una dedicada, o una GPU más pequeña, no (se eligen a mano con «Todas las GPU»)."""
+    if preferred and "," in str(preferred):
+        out = []
+        for part in str(preferred).split(","):
+            d = choose(devs, part.strip())
+            if d and d not in out:
+                out.append(d)
+        return out
+    first = choose(devs, preferred)
+    if first is None:
+        return []
+    if preferred:
+        return [first]
+    fam = kind(first)
+    return [first] + [d for d in devs if d is not first and not is_cpu(d) and kind(d) == fam
+                      and d["desc"] == first["desc"]]
+
+
 def remote(local, with_rpc):
     """Dispositivos que aparecen al añadir --rpc: los remotos, en el orden en que los enumera llama.cpp."""
     names = {d["name"] for d in local}

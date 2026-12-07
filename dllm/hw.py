@@ -296,6 +296,18 @@ class Probe:
             gpu = gpus[min(self.gpu_index, len(gpus) - 1)] if gpus else None
         return {"cores": self.cores, "ram_total": total, "ram_free": avail, "gpu": gpu, "reserve": self.reserve}
 
+    def extra_snapshot(self, dev, lim=None):
+        """Capacidad de una GPU adicional del mismo equipo (el límite fijado se aplica a cada GPU)."""
+        from . import limits
+        total, avail = mem_info()
+        gpu = {"name": dev["desc"], "total": dev["total"], "free": dev["free"], "device": dev["name"],
+               "clean": bool(dev.get("clean"))}
+        eff = limits.resolve(lim, {"cores": self.cores, "ram_total": total, "ram_free": avail, "gpu": gpu,
+                                   "reserve": self.reserve})
+        return {"device": dev["name"], "desc": dev["desc"], "total": dev["total"], "free": dev["free"],
+                "clean": bool(dev.get("clean")), "cap_bytes": eff["cap_bytes"], "ceiling": eff["ceiling"],
+                "bw_gbps": round(self.bw if self.bw_fixed else gpu_bandwidth(dev.get("desc")), 1)}
+
     def snapshot(self, lim=None):
         """Estado del nodo con los límites aplicados (lim: {share, mem_gb, threads})."""
         from . import limits

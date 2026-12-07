@@ -84,6 +84,31 @@ class PlanMixin:
         return max(0, max(cap, min(top, cap + self.ledger.reserved(n.id, "vram"))) - margin)
 
 
+    @staticmethod
+    def gpu_key(node_id, k):
+        """Clave del libro de memoria de la GPU nº k de un equipo (la principal usa el id del nodo, como siempre)."""
+        return node_id if not k else f"{node_id}#g{k}"
+
+
+    def extra_gpus(self, n):
+        """GPU adicionales que presta un equipo (servidor con varias): [(k, info)] con k = 1, 2… Solo con un
+        rpc-server que admita varios dispositivos y sin capas fijas en el nodo (que serían de toda la máquina)."""
+        i = n.info or {}
+        if not i.get("multi_device") or i.get("backend", "cpu") == "cpu" or self.node_settings(n.name).get("layers"):
+            return []
+        return list(enumerate(i.get("extra_gpus") or [], 1))
+
+
+    def vram_cap_extra(self, n, g, k):
+        """VRAM que aporta una GPU adicional: lo que calculó el agente (como `vram_cap` para la principal)."""
+        cap = int(g.get("cap_bytes") or 0)
+        margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)
+        if not g.get("clean"):  # medida con modelos nuestros cargados: se le devuelve lo que tienen reservado
+            top = min(int(g.get("ceiling") or g.get("total") or cap), int((g.get("total") or cap) * limits.RECOMMENDED_FRACTION_GPU))
+            cap = max(cap, min(top, cap + self.ledger.reserved(self.gpu_key(n.id, k), "vram")))
+        return max(0, cap - margin)
+
+
     def resources(self, extra=None, skip=()):
         """Recursos del clúster: VRAM, RAM y núcleos por nodo y en total, con lo ya reservado por los modelos cargados.
         `extra` = {"vram": {nodo: bytes}, "ram": {nodo|@host: bytes}} (la reserva de un plan simulado): añade los
@@ -100,8 +125,20 @@ class PlanMixin:
             ram_total = int(i.get("ram_total") or (0 if gpu else cap))
             vres = self.ledger.reserved(n.id, "vram", skip)
             rres = self.ledger.reserved(n.id, "ram", skip)
+            gpus = []
+            if gpu:
+                gpus.append({"device": i.get("device"), "desc": i.get("device_desc"), "cap": cap, "reserved": vres,
+                             "total": (i.get("gpu") or {}).get("total")})
+                for k, g in self.extra_gpus(n):
+                    key = self.gpu_key(n.id, k)
+                    gcap, gres = self.vram_cap_extra(n, g, k), self.ledger.reserved(key, "vram", skip)
+                    gpus.append({"device": g.get("device"), "desc": g.get("desc"), "cap": gcap, "reserved": gres,
+                                 "total": g.get("total")})
+                    cap, vres = cap + gcap, vres + gres
+                    exv = dict(exv, **{n.id: int(exv.get(n.id, 0)) + int(exv.get(key, 0))})
             row = {"id": n.id, "name": n.name, "up": up, "gpu": gpu, "backend": i.get("backend"),
                    "device_desc": i.get("device_desc"), "cpu_device": bool(i.get("cpu_device")), "multi_device": bool(i.get("multi_device")),
+                   "gpus": gpus if len(gpus) > 1 else [],
                    "vram_cap": cap if gpu else 0, "vram_reserved": vres if gpu else 0,
                    "vram_after": (vres if gpu else 0) + int(exv.get(n.id, 0)),
                    "ram_total": ram_total, "ram_free": int(i.get("ram_free") or 0), "ram_reserved": rres,
@@ -258,8 +295,8 @@ class PlanMixin:
                 if held:
                     excluded_note.append(f"{n.name}: {held / hw.GiB:.1f} GiB reservados por otros modelos")
                 caps = tcaps.get(n.name) or {}
-                if caps.get("vram" if gpu else "ram") is not None:  # tope elegido con el deslizante
-                    cap = min(cap, caps["vram" if gpu else "ram"] + scheduler.OVERHEAD_NODE)
+                if caps.get("vram" if gpu else "ram") is not None and not (gpu and self.extra_gpus(n)):
+                    cap = min(cap, caps["vram" if gpu else "ram"] + scheduler.OVERHEAD_NODE)  # tope del deslizante
                 prio_n = caps["priority"] if caps.get("priority") is not None else (ns.get("priority") or 0)
                 net = {"mbps": n.net["mbps"] if n.net else None, "rtt_ms": n.net["rtt_ms"] if n.net else None,
                        "local": n.net.get("local") if n.net else None, "tier": n.net.get("tier") if n.net else None}
@@ -271,6 +308,26 @@ class PlanMixin:
                                  "layers": ns.get("layers"), "allow_slow": bool(ns.get("allow_slow")),
                                  "priority": prio_n, "calib": self.calib_factor(n.name, "gpu" if gpu else "cpu", m),
                                  **net})
+                if gpu:  # servidor con varias GPU (0.45.0): una entrada por GPU adicional, mismo equipo y mismo túnel
+                    first = ok_nodes[-1]
+                    for k, g in self.extra_gpus(n):
+                        key = self.gpu_key(n.id, k)
+                        gcap = self.ledger.available_pool(key, self.vram_cap_extra(n, g, k), "vram", skip)
+                        held_g = self.ledger.reserved(key, "vram", skip)
+                        if held_g:
+                            excluded_note.append(f"{n.name} GPU {k + 1}: {held_g / hw.GiB:.1f} GiB reservados por otros modelos")
+                        ok_nodes.append(dict(first, id=key, host=n.id, cap_bytes=gcap, gx=True, gidx=k,
+                                             gpu_label=g.get("desc"),
+                                             bw_gbps=ns.get("bw_gbps") or g.get("bw_gbps") or first["bw_gbps"],
+                                             calib=self.calib_factor(n.name, "gpu", m)))
+                    if caps.get("vram") is not None and len(ok_nodes) and any(e.get("gx") and e["host"] == n.id for e in ok_nodes):
+                        # tope del deslizante: es del equipo entero, se reparte entre sus GPU en proporción
+                        grp = [e for e in ok_nodes if e["host"] == n.id and e.get("gpu")]
+                        tot = sum(max(0, e["cap_bytes"] - scheduler.OVERHEAD_NODE) for e in grp)
+                        lim = caps["vram"]
+                        if tot > lim:
+                            for e in grp:
+                                e["cap_bytes"] = scheduler.OVERHEAD_NODE + int(max(0, e["cap_bytes"] - scheduler.OVERHEAD_NODE) * lim / tot)
                 # GPU + RAM del mismo nodo: lo que no cabe en su VRAM va a su RAM (un solo rpc-server con los dos
                 # dispositivos: mismo túnel y mismo salto de red). Necesita un rpc-server con varios dispositivos.
                 want_ram = dev == "both" or (dev is None and policy in ("auto", "gpu_with_cpu_fallback")
@@ -336,14 +393,17 @@ class PlanMixin:
             p["warnings"] = p.get("warnings", []) + ["memoria ya reservada: " + "; ".join(excluded_note)]
         if p["ok"]:
             by = {n["id"]: n for n in ok_nodes}
-            vr, rr = {}, {}
+            vr, rr, io_done = {}, {}, set()
             for a in p["assignments"]:
                 e = by.get(a["node_id"]) or {}
                 host = e.get("host") or a["node_id"]
                 a["entry"], a["node_id"], a["device"] = a["node_id"], host, e.get("device", a.get("device"))
                 if e.get("gpu"):
-                    vr[host] = vr.get(host, 0) + a["bytes"] + scheduler.OVERHEAD_NODE
-                    rr[host] = rr.get(host, 0) + scheduler.IO_RAM
+                    key = e["id"] if e.get("gx") else host   # cada GPU de un servidor reserva en su propia clave
+                    vr[key] = vr.get(key, 0) + a["bytes"] + scheduler.OVERHEAD_NODE
+                    if host not in io_done:   # los buffers de E/S se cuentan una vez por equipo
+                        io_done.add(host)
+                        rr[host] = rr.get(host, 0) + scheduler.IO_RAM
                 else:
                     rr[host] = rr.get(host, 0) + a["bytes"] + scheduler.overhead(e)
             if p.get("host_ram"):

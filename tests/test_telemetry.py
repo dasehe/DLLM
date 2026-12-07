@@ -151,6 +151,28 @@ class TestMixedGpus(unittest.TestCase):
         self.assertEqual([g["used"] for g in r["gpus"]], [False, False])
 
 
+class TestGpusSegunLlama(unittest.TestCase):
+    """Windows y fabricantes sin lectura propia: las GPU se listan con lo que informa llama.cpp (sin uso por GPU)."""
+
+    def test_lista_de_llama_cpp_cuando_el_sistema_no_da_mas(self):
+        devs = [{"name": "Vulkan0", "desc": "AMD Radeon A", "total": 16 * GiB, "free": 15 * GiB},
+                {"name": "Vulkan1", "desc": "NVIDIA B", "total": 12 * GiB, "free": 12 * GiB}]
+        lent = [devs[0]]
+        with mock.patch.object(telemetry, "nvidia_smi", lambda: []), \
+                mock.patch.object(telemetry, "amdgpu_sysfs", lambda *a, **k: []):
+            r = telemetry.Sampler(lambda: lent[0], interval=0.1, lent_fn=lambda: lent, devices_fn=lambda: devs).sample()
+        self.assertEqual([(g["name"], g["used"], g["util"], g["source"]) for g in r["gpus"]],
+                         [("AMD Radeon A", True, None, "llama.cpp"), ("NVIDIA B", False, None, "llama.cpp")])
+        self.assertEqual(r["gpus"][0]["vram_used"], GiB)
+
+    def test_una_sola_no_se_lista(self):
+        devs = [{"name": "Vulkan0", "desc": "AMD A", "total": 16 * GiB, "free": 15 * GiB}]
+        with mock.patch.object(telemetry, "nvidia_smi", lambda: []), \
+                mock.patch.object(telemetry, "amdgpu_sysfs", lambda *a, **k: []):
+            r = telemetry.Sampler(lambda: devs[0], interval=0.1, lent_fn=lambda: devs, devices_fn=lambda: devs).sample()
+        self.assertEqual(r["gpus"], [])
+
+
 class TestSchedulerExtras(unittest.TestCase):
     m = {"name": "m", "size": 10 * GiB, "n_layers": 40, "n_embd": 4096, "n_head": 32, "n_head_kv": 8,
          "ctx_train": 131072}

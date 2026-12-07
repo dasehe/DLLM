@@ -122,6 +122,19 @@ solo se añade, rota a 5 MiB × 5) **sin secretos**: contraseñas, claves, token
 copias se sustituyen por `***`. Las consultas de solo lectura y el chat por `/v1` no se auditan. No va en las copias de
 seguridad.
 
+### Equipos con varias GPU (0.45.0)
+
+Un servidor con varias GPU es **un solo nodo**: un agente, un `rpc-server` por modelo que expone todas las GPU que presta
+(`-d GPU0,GPU1`), un túnel y un salto de red. La memoria se cuenta por GPU (cada una tiene su reserva en el libro) y la RAM y
+la CPU del equipo se cuentan **una sola vez**. El reparto trata cada GPU como una pieza distinta: un modelo que cabe en una GPU
+usa una y uno mayor se reparte entre varias, por orden. El Monitor y Nodos muestran el equipo en una sola tarjeta con cada GPU
+prestada dentro. Límites y avisos:
+- Un solo paquete de llama.cpp (CUDA, Vulkan…) por nodo: GPU de familias distintas (NVIDIA + AMD con el paquete CUDA) no se
+  prestan juntas; la otra aparece como *libre*. El límite de memoria (*memoria exacta*) se aplica a **cada** GPU.
+- **Windows presta una GPU por equipo** (los contadores del sistema no dicen qué GPU es cuál y no se ha probado repartir un
+  modelo entre varias allí): la tarjeta lo avisa y lista las GPU que ve llama.cpp, sin uso por GPU.
+- Un modelo que corre sin RPC en la GPU del propio orquestador (modo *directo*) usa una GPU; con varias GPU va por RPC.
+
 ### Monitor
 
 ![Monitor (clúster real: dos GPU y un nodo de CPU, dos peticiones en curso)](../img/monitor.png)
@@ -240,7 +253,7 @@ Detalles en [ARQUITECTURA](ARQUITECTURA.md).
 | Permitir actualizar DLLM | Orquestador | Si *Actualizar DLLM* puede enviar la versión de este orquestador al nodo (por defecto sí). El nodo también puede prohibirlo con `--no-dllm-update` |
 | Capas fijas | Orquestador | Cuántas capas del modelo lleva este nodo; el resto se reparte solo. Útil para afinar a mano |
 | Ancho de banda de memoria | Orquestador | Ordena los nodos por velocidad (los más rápidos se llenan primero). Ej.: RTX 3060 = 360, RX 7600 XT = 288 GB/s |
-| Dispositivo | Nodo | Qué GPU presta (o CPU). Automático = la de más memoria |
+| Dispositivo | Nodo | Qué GPU presta (o CPU). Automático = la de más memoria y, en un servidor, las demás que sean iguales (mismo modelo y familia). *Todas las GPU* las presta todas (modelos distintos o una integrada) |
 | Backend de llama.cpp | Nodo | Cambia la tecnología del llama.cpp del nodo (p. ej. **Vulkan → CUDA** en una NVIDIA): *Instalar y cambiar* descarga la misma versión que el orquestador para ese backend (paquete oficial, sha256), reinicia su `rpc-server` y vuelve a detectar la GPU. Solo se ofrecen los backends posibles en ese equipo (★ = sugerido). El nodo no debe tener modelos cargados. En el propio equipo del orquestador, el modo directo pasa también a usarlo. El panel muestra el resultado (dispositivo detectado o el error). Si el backend nuevo no ve la GPU que veía el anterior, el nodo **vuelve** al anterior y dice por qué: en Linux, CUDA necesita el runtime de CUDA 12 (`libcudart.so.12`, `libcublas.so.12`; p. ej. `sudo apt install nvidia-cuda-toolkit`), que el paquete de llama.cpp no incluye |
 | Porcentaje / memoria / hilos | Nodo | Cuánto aporta (ver [Gestionar lo que aporta cada nodo](#gestionar-lo-que-aporta-cada-nodo)) |
 
