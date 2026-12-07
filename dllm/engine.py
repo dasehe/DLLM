@@ -20,6 +20,7 @@ from . import models, scheduler
 # ruta OpenAI → capacidad. Las rutas multimodales están reservadas para drivers futuros.
 OPENAI_ROUTES = {
     "/v1/chat/completions": "chat", "/v1/completions": "chat", "/v1/embeddings": "embeddings",
+    "/v1/responses": "chat", "/v1/rerank": "rerank",
     "/v1/images/generations": "image", "/v1/videos/generations": "video",
     "/v1/audio/transcriptions": "stt", "/v1/audio/speech": "tts",
 }
@@ -62,11 +63,15 @@ class LlamaCppDriver(EngineDriver):
     binary = "llama-server"
 
     @property
+    def reranking(self):
+        return bool(self.settings.get("reranking"))
+
+    @property
     def embeddings(self):
-        return bool(self.settings.get("embeddings"))
+        return bool(self.settings.get("embeddings")) or self.reranking   # reranking usa un modelo de embeddings
 
     def capabilities(self):
-        return {"embeddings"} if self.embeddings else {"chat"}
+        return {"rerank"} if self.reranking else {"embeddings"} if self.embeddings else {"chat"}
 
     def default_placement(self):
         return "node" if self.embeddings else "split"
@@ -82,7 +87,9 @@ class LlamaCppDriver(EngineDriver):
             cmd += ["-ts", ",".join(f"{s:.4f}" for s in spec["tensor_split"])]
         cmd += list(spec.get("device_args") or [])
         cmd += ["--metrics"] + models.load_args(self.settings)
-        if self.embeddings:
+        if self.reranking:
+            cmd += ["--reranking"]      # llama-server: reordenar documentos (/v1/rerank); implica embeddings con pooling rank
+        elif self.embeddings:
             cmd += ["--embeddings"]
         elif spec.get("jinja"):
             # plantilla Jinja del propio modelo: necesaria para que /v1/chat/completions acepte `tools` y devuelva

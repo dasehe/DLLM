@@ -143,7 +143,7 @@ class EngineMixin:
         self.driver = engine.driver_for(st)
         self.mmproj = None
         mp = None
-        if "embeddings" not in self.driver.capabilities():  # un modelo de embeddings no lleva proyector
+        if not {"embeddings", "rerank"} & self.driver.capabilities():  # embeddings/reranking: sin proyector
             try:
                 mp = self.models.mmproj_for(self.model)
             except (models.ModelError, OSError, ValueError) as e:  # un proyector roto no impide cargar el texto

@@ -295,6 +295,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label>GPU local directa<select id="ms_local_gpu"><option value="">automática (según el host)</option><option value="on">obligar (error si no es posible)</option><option value="off">nunca (usar siempre RPC)</option></select><span class="help">Si el modelo cabe en la GPU de este equipo se ejecuta sin RPC. «Nunca» lo reparte por RPC aunque quepa; el host también puede prohibirlo en Nodos → Configurar.</span></label>
           <label class="adv">Herramientas (function calling)<select id="ms_tools"><option value="">automático (según la plantilla)</option><option value="on">forzar activadas</option><option value="off">desactivadas</option></select><span class="help">Activa <code>--jinja</code> para que el modelo acepte <code>tools</code> y devuelva <code>tool_calls</code>.</span></label>
           <label class="adv">Modo embeddings<select id="ms_embeddings"><option value="">no</option><option value="true">sí (atiende /v1/embeddings)</option></select></label>
+          <label class="adv">Modo reranking<select id="ms_reranking"><option value="">no</option><option value="true">sí (atiende /v1/rerank; modelo de reranking)</option></select></label>
           <label class="adv">Reutilizar caché del prompt (tokens)<input id="ms_cache_reuse" type="number" min="0" max="65536" step="1" placeholder="desactivado"><span class="help">Con conversaciones largas evita reprocesar lo ya visto (p. ej. 256).</span></label>
           <label class="adv">Modelo borrador (decodificación especulativa)<select id="ms_draft_model"></select><span class="help">Un modelo pequeño de la misma familia propone tokens y el grande los valida: más tokens/s. Corre en la CPU del orquestador.</span></label>
           <label class="adv">Tokens del borrador (máx.)<input id="ms_draft_max" type="number" min="1" max="64" step="1" placeholder="auto"></label>
@@ -1122,9 +1123,9 @@ function editSettings(i){const m=M[i];msel=m.name;$('ms_title').textContent='Par
   const c=m.mmproj_candidates||[];$('ms_mmproj').innerHTML=`<option value="__auto">Automático${c.length?' ('+esc((m.mmproj||'').split('/').pop()||'ninguno')+')':' (sin proyector)'}</option><option value="">Ninguno: solo texto</option>`+c.map(x=>`<option value="${esc(x)}">${esc(x.split('/').pop())}</option>`).join('');
   $('ms_mmproj').value=('mmproj' in s)?s.mmproj:'__auto';
   $('ms_draft_model').innerHTML='<option value="">Ninguno</option>'+M.filter(x=>x.name!==m.name&&x.size<m.size).map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${gib(x.size)})</option>`).join('');
-  SK.forEach(k=>{$('ms_'+k).value=k==='stop'?(s.stop||[]).join(', '):(s[k]??'')});$('ms_embeddings').value=s.embeddings?'true':'';$('ms_msg').textContent='';$('msettings').classList.remove('hide');$('msettings').scrollIntoView({behavior:'smooth',block:'nearest'})}
+  SK.forEach(k=>{$('ms_'+k).value=k==='stop'?(s.stop||[]).join(', '):(s[k]??'')});$('ms_embeddings').value=s.embeddings?'true':'';$('ms_reranking').value=s.reranking?'true':'';$('ms_msg').textContent='';$('msettings').classList.remove('hide');$('msettings').scrollIntoView({behavior:'smooth',block:'nearest'})}
 async function saveSettings(reset,reload){const st={};if(!reset){SK.forEach(k=>{const v=$('ms_'+k).value;if(v!=='')st[k]=TXT.has(k)?v:+v});
-    if($('ms_embeddings').value==='true')st.embeddings=true;
+    if($('ms_embeddings').value==='true')st.embeddings=true;if($('ms_reranking').value==='true')st.reranking=true;
     if($('ms_mmproj').value!=='__auto')st.mmproj=$('ms_mmproj').value}
   try{await api('POST','/api/models/settings',{model:msel,settings:st});$('ms_msg').className='ok';$('ms_msg').textContent=reset?'Restablecido.':'Guardado. Generación: desde la próxima petición · Carga: al volver a cargar el modelo.';
     if(reload){const sl=((S&&S.slots)||[]).filter(x=>x.model===msel&&(x.state==='READY'||x.state==='ERROR'));

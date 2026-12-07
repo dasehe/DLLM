@@ -630,7 +630,18 @@ def make_handler(cfg, cl):
             path = urlparse(self.path).path
             if path == "/v1/models" and self.command == "GET":
                 return self._send(200, cl.models_listing())
-            self._early = self._wait_notice(path, body)
+            self._resp = None
+            if path == "/v1/responses":
+                # API Responses de OpenAI: se traduce a chat/completions y la respuesta vuelve en su formato
+                try:
+                    rq = json.loads(body) if body else None
+                    chat = oai_responses.to_chat(rq)
+                except (ValueError, oai_responses.ResponsesError) as e:
+                    return self._send(400, oai_error(400, str(e) if isinstance(e, oai_responses.ResponsesError)
+                                                     else "el cuerpo debe ser JSON"))
+                self._resp = {"req": rq, "conv": oai_responses.StreamConverter(rq) if chat["stream"] else None}
+                body = json.dumps(chat).encode()
+            self._early = None if self._resp else self._wait_notice(path, body)
             try:
                 c = cl.route(extract_model(body, self.headers.get("Content-Type", "")), engine.capability_of(path),
                              on_wait=self._early["tick"] if self._early else None)
@@ -844,6 +855,8 @@ def make_handler(cfg, cl):
             return c.state == READY and not c.dead and c.llama_port is not None
 
         def _forward(self, c, path, body):
+            if self._resp:
+                path = "/v1/chat/completions"
             if body and path in ("/v1/chat/completions", "/v1/completions"):
                 # parámetros por defecto del modelo (temperatura, prompt de sistema…) sin pisar los del cliente
                 try:
@@ -855,7 +868,7 @@ def make_handler(cfg, cl):
             for attempt in (0, 1):
                 up = http.client.HTTPConnection("127.0.0.1", c.llama_port, timeout=3600)
                 try:
-                    up.request(self.command, self.path, body=body or None,
+                    up.request(self.command, path if self._resp else self.path, body=body or None,
                                headers={"Content-Type": self.headers.get("Content-Type", "application/json")})
                     r = up.getresponse()
                     break
@@ -884,6 +897,11 @@ def make_handler(cfg, cl):
                         except (ValueError, AttributeError):
                             msg = raw[:300].decode("utf-8", "replace")
                         return self._sse_error(r.status, msg)
+                    if self._resp and r.status == 200:
+                        try:
+                            raw = json.dumps(oai_responses.from_chat(json.loads(raw), self._resp["req"])).encode()
+                        except ValueError:
+                            pass
                     return self._send(r.status, raw=raw, ctype=ctype)
                 # streaming (SSE): reenvío troceado (si ya empezó con el aviso de espera, sigue en la misma respuesta)
                 if not early:
@@ -917,6 +935,10 @@ def make_handler(cfg, cl):
                         break
                     done = b"[DONE]" in (tail + chunk)
                     tail = chunk[-16:]
+                    if self._resp and self._resp["conv"] is not None:
+                        chunk = self._resp["conv"].feed(chunk)   # eventos response.*
+                        if not chunk:
+                            continue
                     self.wfile.write(f"{len(chunk):X}\r\n".encode() + chunk + b"\r\n")
                     self.wfile.flush()
                 self.wfile.write(b"0\r\n\r\n")
