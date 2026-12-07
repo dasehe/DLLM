@@ -106,6 +106,28 @@ def is_mmproj(name):
     return "mmproj" in os.path.basename(name).lower()
 
 
+def _stem(name):
+    return os.path.basename(name).lower().rsplit(".gguf", 1)[0]
+
+
+def mmproj_for_model(model, siblings):
+    """Proyectores de la carpeta que pueden ser de `model` (0.47.1). En una carpeta con varios modelos (las descargas de
+    Ollama van todas a `ollama/`) un proyector pertenece al modelo cuyo nombre lo precede (`gemma4-e2b-it-qat` →
+    `gemma4-e2b-it-qat-mmproj`); uno que es de otro modelo no se ofrece a los demás: se cargaba con el proyector
+    equivocado y fallaba («mismatch between text model and mmproj»). Los proyectores que no son de ningún modelo concreto
+    (`mmproj-F16.gguf` de un repositorio de HF) valen para todos los de la carpeta."""
+    mms = [s for s in siblings if is_mmproj(s)]
+    models = [_stem(s) for s in siblings if not is_mmproj(s)]
+    me = _stem(model)
+    out = []
+    for mm in mms:
+        owners = [m for m in models if _stem(mm).startswith(m)]
+        owner = max(owners, key=len) if owners else None
+        if owner is None or owner == me:
+            out.append(mm)
+    return out
+
+
 def pick_mmproj(names):
     """Elige el proyector multimodal preferido entre varios (F16 > BF16 > Q8_0 > F32 > el primero)."""
     names = sorted(n for n in names if is_mmproj(n))
@@ -571,8 +593,9 @@ class Manager(_ShareBase):
         return self._meta_cache[key]
 
     def mmproj_candidates(self, name):
-        d = self.resolve(name).parent
-        return [str(f.relative_to(self.root)).replace(os.sep, "/") for f in sorted(d.glob("*.gguf")) if is_mmproj(f.name)]
+        p = self.resolve(name)
+        sib = [str(f.relative_to(self.root)).replace(os.sep, "/") for f in sorted(p.parent.glob("*.gguf"))]
+        return mmproj_for_model(str(p.relative_to(self.root)).replace(os.sep, "/"), sib)
 
     def mmproj_for(self, name):
         """Ruta del proyector a usar: el elegido en los parámetros ("" = ninguno) o, si no se eligió, el que haya en

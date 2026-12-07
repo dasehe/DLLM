@@ -39,6 +39,14 @@ def parse(k):
     return {"model": None, "node": node, "device": dev, "kind": kind}
 
 
+def contended(my_nodes, others):
+    """¿Otro modelo está generando AHORA en alguno de los mismos equipos? `others`: [(equipos, peticiones en curso)] de los
+    demás slots. Entonces la velocidad medida es la de compartir la GPU/CPU, no la del reparto, y no sirve para aprender
+    (0.47.1: con varios modelos a la vez se aprendían factores de 2-3 y el planificador creía más lentas unas GPU sanas)."""
+    mine = set(my_nodes or ())
+    return any(inflight and mine & set(nodes or ()) for nodes, inflight in others)
+
+
 def sample(prev, cur):
     """Medida de decodificación entre dos lecturas de /metrics de llama-server: segundos por token o None.
     prev/cur: {"tokens": tokens_predicted_total, "seconds": tokens_predicted_seconds_total, "busy": peticiones}."""

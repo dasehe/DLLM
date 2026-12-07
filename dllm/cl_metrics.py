@@ -58,6 +58,11 @@ class MetricsMixin:
         gen, prompt = m.get("llamacpp:tokens_predicted_total"), m.get("llamacpp:prompt_tokens_total")
         cal = {"tokens": gen, "seconds": m.get("llamacpp:tokens_predicted_seconds_total"),
                "busy": m.get("llamacpp:requests_processing")}
+        root = getattr(self, "parent", None) or self
+        if calibration.contended(getattr(self, "used", None),
+                                 [(c.used, c.inflight) for c in list(getattr(root, "slots", {}).values())
+                                  if c is not self and c.state == READY]):
+            cal["busy"] = 2   # otro modelo usa los mismos equipos a la vez: no es una medida limpia (se reinicia la ventana)
         anchor = getattr(self, "_cal_prev", None)
         try:
             self.calib_measure(anchor, cal)
