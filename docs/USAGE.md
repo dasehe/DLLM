@@ -134,6 +134,23 @@ Limits and notes:
   tested there): the card says so and lists the GPUs llama.cpp sees, without per-GPU usage.
 - A model that runs without RPC on the orchestrator's own GPU (*direct* mode) uses one GPU; with several GPUs it goes over RPC.
 
+### Integrated GPUs and old GPUs (0.46.0)
+
+Laptops and APUs (Intel UHD/Iris Xe/Arc graphics, Radeon Graphics/Vega/780M…) have a GPU that **shares the machine's RAM**. DLLM
+recognises them by name and treats them differently from a dedicated GPU:
+- Their memory **is the RAM**: it is limited by the free RAM (75 % at most, as for a CPU node) and counted **once** (the node
+  does not offer "GPU memory + RAM", they are the same memory). Reservations go to the RAM dimension.
+- Their speed estimate uses the RAM bandwidth, not a GPU's.
+- Several nodes with an iGPU simply add up (RAM and compute) like any other nodes; a node never lends an iGPU together with
+  another GPU.
+- **Old GPUs** (UHD 6xx, HD Graphics, Vega iGPUs, Quadro K, GTX 7xx…) can be slower than the CPU. The node card warns about it and,
+  until you measure, an old *integrated* GPU is used **as a CPU**.
+- **Nodes → Configure → Integrated GPU**: *Automatic* (uses the measurement; without it, the GPU unless it is old), *Use the
+  integrated GPU* or *Use the CPU only*. **Measure CPU and GPU** loads a small model on the node, runs `llama-bench` with each
+  device and keeps prompt and generation speed; in automatic mode the GPU is used if it generates at least 90 % as fast as the CPU,
+  or if it processes the prompt twice as fast and generates at 60 % or more. Example: a UHD 630 gave 77 tok/s processing the prompt and
+  7.4 generating against 79 and 15.7 on the CPU, so the CPU wins there.
+
 ### Monitor
 
 ![Monitor (real cluster: two GPUs and a CPU node, two requests in progress)](img/monitor.png)
@@ -516,6 +533,8 @@ logged in *Logs* with its method and path, so you can see what the client asked 
 | `POST /api/models/delete` | `{"model": …}` | `409` if it is loaded |
 | `GET/POST /api/hf/token` | `{"token": "hf_…"}` (empty = delete) | `{"set": true/false}` |
 | `POST /api/node/settings` | `{"node": "IP:8765", "enabled": true, "direct_local": true, "layers": 20, "bw_gbps": 360}` (`null` = automatic) | Node settings on the orchestrator |
+| `POST /api/node/settings` | `{"node": "IP:8765", "igpu_mode": "auto"}` (`auto`, `gpu` or `cpu`) | Node with an integrated GPU: use the GPU or the CPU (see *Integrated GPUs*) |
+| `POST /api/node/devbench` · `GET /api/node/devbench` | `{"node": "IP:8765"}` | Measures the node's GPU against its CPU with a small model (`llama-bench` over RPC) and keeps the result; the `GET` returns the job state |
 | `POST /api/node/settings` | `{"node": "IP:8765", "allow_slow": true, "confirm": true}` | Forced mode for a slow network; without `confirm: true` answers `400` |
 | `POST /api/nodes/add` | `{"host": "192.168.1.25", "port": 8765}` | `{"state": "añadido"\|"reclamando", ...}`; with `reclamando` it includes `sas` |
 | `GET\|POST /api/nodes/scan` | `{"range": "192.168.1.0/24", "port": 8765}` (optional) | Starts the search / state and `found` (`libre`, `en_cluster`, `otro`) |

@@ -73,6 +73,8 @@ class PlanMixin:
         if i.get("backend", "cpu") == "cpu":
             return cap
         margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)  # aprendido al faltar VRAM
+        if i.get("igpu"):   # GPU integrada: lo que aporta es RAM del equipo, ya calculada por el agente
+            return max(0, cap - margin)
         if not str(i.get("mem_source") or "").startswith("recomendado"):
             return max(0, cap - margin)
         g = i.get("gpu") or {}
@@ -82,6 +84,22 @@ class PlanMixin:
         if g.get("total"):  # el recomendado nunca pasa de esta fracción de la VRAM total
             top = min(top, int(g["total"] * limits.RECOMMENDED_FRACTION_GPU))
         return max(0, max(cap, min(top, cap + self.ledger.reserved(n.id, "vram"))) - margin)
+
+
+    def igpu_choice(self, n, ns=None):
+        """Cómo se usa el nodo con GPU integrada en un reparto automático: «gpu» o «cpu». Manda el ajuste del nodo
+        (`igpu_mode`); si no, la medida CPU/GPU hecha en el nodo; y sin medida, la GPU salvo que sea antigua (puede ir
+        peor que la CPU: se usa la CPU hasta que se mida o se elija a mano)."""
+        ns = ns if ns is not None else self.node_settings(n.name)
+        mode = ns.get("igpu_mode") or "auto"
+        if mode in ("gpu", "cpu"):
+            return mode
+        b = ns.get("igpu_bench") or {}
+        g, c = b.get("gpu"), b.get("cpu")
+        if g and c and g.get("tg") and c.get("tg"):
+            fast_pp = (g.get("pp") or 0) >= 2 * (c.get("pp") or 1e9)   # procesar el prompt mucho más rápido compensa
+            return "gpu" if g["tg"] >= 0.9 * c["tg"] or (fast_pp and g["tg"] >= 0.6 * c["tg"]) else "cpu"
+        return "cpu" if (n.info or {}).get("gpu_old") else "gpu"
 
 
     @staticmethod
@@ -121,10 +139,13 @@ class PlanMixin:
         for n in self.reg.all():
             i, up = n.info, self.reg.is_up(n)
             gpu = i.get("backend", "cpu") != "cpu"
+            igpu = bool(gpu and i.get("igpu"))
             cap = self.vram_cap(n) if gpu else int(i.get("cap_bytes") or 0)
             ram_total = int(i.get("ram_total") or (0 if gpu else cap))
             vres = self.ledger.reserved(n.id, "vram", skip)
             rres = self.ledger.reserved(n.id, "ram", skip)
+            if igpu:   # su «VRAM» es la RAM del equipo: lo reservado y lo aportado son de la RAM (una sola vez)
+                vres = rres
             gpus = []
             if gpu:
                 gpus.append({"device": i.get("device"), "desc": i.get("device_desc"), "cap": cap, "reserved": vres,
@@ -145,6 +166,10 @@ class PlanMixin:
                    "ram_after": rres + int(exr.get(n.id, 0)),
                    "cores": i.get("cores") or 0, "threads": i.get("threads") or 0,
                    "net": {k: (n.net or {}).get(k) for k in ("mbps", "rtt_ms", "tier")}}
+            if igpu:
+                row["igpu"] = True
+                row["gpu_old"] = i.get("gpu_old")
+                row["igpu_use"] = self.igpu_choice(n)
             if not gpu:  # nodo solo-CPU: su aporte es RAM
                 row["ram_cap"] = cap
             if is_local_host(n.host):
@@ -153,6 +178,8 @@ class PlanMixin:
             if up:
                 for k in ("vram_cap", "vram_reserved", "vram_after", "ram_total", "ram_free", "ram_reserved",
                           "ram_after", "cores", "threads"):
+                    if igpu and k.startswith("vram_"):
+                        continue   # la memoria de una iGPU ya está en la RAM del total
                     tot[k] += row[k]
         total_h, avail_h = hw.mem_info()
         host = {"name": "orquestador", "ram_total": total_h, "ram_free": avail_h,
@@ -241,6 +268,7 @@ class PlanMixin:
             p["placement"] = "host"
             return m, p
         nodes, excluded, ok_nodes, excluded_note = self.reg.all(), [], [], []
+        igpu_notes = []
         up = [n for n in nodes if self.reg.is_up(n)]
         excluded += [{"node": n.name, "reason": "sin respuesta"} for n in nodes if n not in up]
         if tmap:
@@ -256,6 +284,17 @@ class PlanMixin:
             i = n.info
             gpu_native = i.get("backend", "cpu") != "cpu"
             dev = tmap.get(n.name)           # None: automático; 'gpu', 'cpu' o 'both': elegido a mano
+            igpu = bool(gpu_native and i.get("igpu"))   # GPU integrada: usa la RAM del equipo (0.46.0)
+            if igpu and dev == "both":
+                dev = "gpu"                  # su memoria y su RAM son la misma: no se suman
+            if igpu and dev is None and i.get("cpu_device") and self.igpu_choice(n) == "cpu":
+                dev = "cpu"                  # antigua sin medir, o la CPU salió mejor al medir: se usa como nodo de CPU
+                if (self.node_settings(n.name).get("igpu_bench") or {}).get("cpu"):
+                    igpu_notes.append(f"{n.name}: GPU integrada usada como CPU según la medida CPU/GPU del nodo")
+                elif i.get("gpu_old"):
+                    igpu_notes.append(f"{n.name}: {i['gpu_old']}, usada como CPU; mide CPU y GPU en Nodos para decidir")
+                else:
+                    igpu_notes.append(f"{n.name}: GPU integrada usada como CPU; mide CPU y GPU en Nodos para decidir")
             gpu = gpu_native and dev != "cpu"
             if dev == "both" and not gpu_native:
                 dev = "cpu"                  # «GPU + RAM» en un nodo sin GPU: su RAM
@@ -288,10 +327,11 @@ class PlanMixin:
                 ns = self.node_settings(n.name)
                 cpu_on_gpu = gpu_native and not gpu  # GPU del nodo libre: el modelo usa su RAM
                 cap0 = int(i.get("ram_total") or 0) if cpu_on_gpu else self.vram_cap(n)
-                cap = self.ledger.available_pool(n.id, cap0, "vram" if gpu else "ram", skip)
+                dim = "vram" if gpu and not igpu else "ram"   # la iGPU reserva en la RAM, que es su memoria
+                cap = self.ledger.available_pool(n.id, cap0, dim, skip)
                 if cpu_on_gpu and i.get("ram_free") is not None:
                     cap = min(cap, max(0, int(i["ram_free"]) - self.ledger.ram_margin))
-                held = self.ledger.reserved(n.id, "vram" if gpu else "ram", skip)
+                held = self.ledger.reserved(n.id, dim, skip)
                 if held:
                     excluded_note.append(f"{n.name}: {held / hw.GiB:.1f} GiB reservados por otros modelos")
                 caps = tcaps.get(n.name) or {}
@@ -332,7 +372,14 @@ class PlanMixin:
                 # dispositivos: mismo túnel y mismo salto de red). Necesita un rpc-server con varios dispositivos.
                 want_ram = dev == "both" or (dev is None and policy in ("auto", "gpu_with_cpu_fallback")
                                              and ns.get("use_ram") is not False)
-                if gpu and want_ram:
+                if igpu and gpu:
+                    ok_nodes[-1]["igpu"] = True
+                    if i.get("gpu_old"):
+                        igpu_notes.append(f"{n.name}: {i['gpu_old']}; si va lenta, mide CPU y GPU en Nodos o usa solo la CPU")
+                    elif not (ns.get("igpu_bench") or ns.get("igpu_mode")):
+                        igpu_notes.append(f"{n.name}: GPU integrada (memoria compartida con la RAM); mide CPU y GPU en Nodos "
+                                          "para comprobar que compensa")
+                if gpu and want_ram and not igpu:
                     if not (i.get("multi_device") and i.get("cpu_device")):
                         if dev == "both":
                             excluded_note.append(f"{n.name}: solo su GPU (su rpc-server no admite GPU y RAM a la vez: "
@@ -388,6 +435,9 @@ class PlanMixin:
         if not p["ok"] and policy == "gpu_with_cpu_fallback":
             p = self._fallback_plan(m, ok_nodes, ctx, kt, vt, mx, skip, p)
         p["placement"] = place
+        if igpu_notes and p.get("ok"):
+            used = {a.get("name") for a in p.get("assignments") or []}
+            p["warnings"] = p.get("warnings", []) + [t for t in igpu_notes if t.split(":", 1)[0] in used]
         p["excluded"] = excluded + p["excluded"]
         if excluded_note:
             p["warnings"] = p.get("warnings", []) + ["memoria ya reservada: " + "; ".join(excluded_note)]
@@ -398,7 +448,7 @@ class PlanMixin:
                 e = by.get(a["node_id"]) or {}
                 host = e.get("host") or a["node_id"]
                 a["entry"], a["node_id"], a["device"] = a["node_id"], host, e.get("device", a.get("device"))
-                if e.get("gpu"):
+                if e.get("gpu") and not e.get("igpu"):
                     key = e["id"] if e.get("gx") else host   # cada GPU de un servidor reserva en su propia clave
                     vr[key] = vr.get(key, 0) + a["bytes"] + scheduler.OVERHEAD_NODE
                     if host not in io_done:   # los buffers de E/S se cuentan una vez por equipo

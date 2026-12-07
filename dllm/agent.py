@@ -114,6 +114,10 @@ class Agent:
                 n_acc = len(accel)
                 self.gpu_note = (f"Este equipo tiene {n_acc} GPU y su rpc-server solo admite una: "
                                  "actualiza llama.cpp para prestarlas todas")
+            for d in self.devices:
+                d["igpu"] = devices.is_igpu(d)
+            if lent and lent[0].get("igpu"):
+                lent = lent[:1]   # una GPU integrada comparte la RAM: no se suma a otras ni se reparte
             dev = lent[0] if lent else None
             clean = not self.engines_running() if lent else True
             for d in lent:
@@ -139,7 +143,7 @@ class Agent:
             if len(self.lent) > 1:
                 n_lent = len(self.lent)
                 log(f"este equipo presta {n_lent} GPU (se reparten como un solo nodo)")
-            elif self.devices:
+            if not self.lent and self.devices:
                 log("sin acelerador utilizable: se presta CPU y RAM")
         except (RuntimeError, ValueError) as e:
             self.device_error = str(e)[:300]
@@ -571,6 +575,8 @@ class Agent:
                   "devices": self.devices, "device": self.device and self.device["name"],
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
                   "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note,
+                  "igpu": bool(self.device and self.device.get("igpu")),
+                  "gpu_old": devices.old_gpu_reason(self.device) if self.device else None,
                   "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
                   "lent_devices": [d["name"] for d in self.lent],
                   "auto_update": self.auto_update, "dllm_update": self.dllm_update,

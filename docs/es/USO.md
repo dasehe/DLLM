@@ -135,6 +135,22 @@ prestada dentro. Límites y avisos:
   modelo entre varias allí): la tarjeta lo avisa y lista las GPU que ve llama.cpp, sin uso por GPU.
 - Un modelo que corre sin RPC en la GPU del propio orquestador (modo *directo*) usa una GPU; con varias GPU va por RPC.
 
+### GPU integradas y GPU antiguas (0.46.0)
+
+Los portátiles y APU (gráficos Intel UHD/Iris Xe/Arc, Radeon Graphics/Vega/780M…) tienen una GPU que **comparte la RAM del
+equipo**. DLLM las reconoce por su nombre y las trata distinto de una GPU dedicada:
+- Su memoria **es la RAM**: se limita por la RAM libre (75 % como máximo, igual que un nodo de CPU) y se cuenta **una sola vez**
+  (el nodo no ofrece «memoria de GPU + RAM», es la misma). Las reservas van a la dimensión de RAM.
+- Su velocidad estimada usa el ancho de banda de la RAM, no el de una GPU.
+- Varios nodos con iGPU se suman sin más (RAM y cálculo) como cualquier otro nodo; un nodo nunca presta una iGPU junto a otra GPU.
+- Las **GPU antiguas** (UHD 6xx, HD Graphics, iGPU Vega, Quadro K, GTX 7xx…) pueden ir más lentas que la CPU. La tarjeta del nodo
+  lo avisa y, mientras no se mida, una GPU *integrada* antigua se usa **como CPU**.
+- **Nodos → Configurar → GPU integrada**: *Automático* (usa la medida; sin ella, la GPU salvo que sea antigua), *Usar la GPU
+  integrada* o *Usar solo la CPU*. **Medir CPU y GPU** carga un modelo pequeño en el nodo, ejecuta `llama-bench` con cada
+  dispositivo y guarda la velocidad del prompt y de generación; en automático se usa la GPU si genera al menos al 90 % de la CPU, o
+  si procesa el prompt el doble de rápido y genera al 60 % o más. Ejemplo: una UHD 630 dio 77 tok/s procesando el prompt y 7,4
+  generando, frente a 79 y 15,7 de la CPU: allí gana la CPU.
+
 ### Monitor
 
 ![Monitor (clúster real: dos GPU y un nodo de CPU, dos peticiones en curso)](../img/monitor.png)
@@ -515,6 +531,8 @@ simulados. Una ruta que DLLM no conoce responde `404 "route not found"` y queda 
 | `POST /api/models/delete` | `{"model": …}` | `409` si está cargado |
 | `GET/POST /api/hf/token` | `{"token": "hf_…"}` (vacío = borrar) | `{"set": true/false}` |
 | `POST /api/node/settings` | `{"node": "IP:8765", "enabled": true, "layers": 20, "bw_gbps": 360}` (`null` = automático) | Ajustes del nodo en el orquestador |
+| `POST /api/node/settings` | `{"node": "IP:8765", "igpu_mode": "auto"}` (`auto`, `gpu` o `cpu`) | Nodo con GPU integrada: usar la GPU o la CPU (ver *GPU integradas*) |
+| `POST /api/node/devbench` · `GET /api/node/devbench` | `{"node": "IP:8765"}` | Mide la GPU del nodo frente a su CPU con un modelo pequeño (`llama-bench` por RPC) y guarda el resultado; el `GET` da el estado del trabajo |
 | `POST /api/node/settings` | `{"node": "IP:8765", "allow_slow": true, "confirm": true}` | Modo forzado para una red lenta; sin `confirm: true` responde `400` |
 | `POST /api/nodes/add` | `{"host": "192.168.1.25", "port": 8765}` | `{"state": "añadido"\|"reclamando", ...}`; con `reclamando` incluye `sas` |
 | `GET\|POST /api/nodes/scan` | `{"range": "192.168.1.0/24", "port": 8765}` (opcional) | Lanza la búsqueda / estado y `found` (`libre`, `en_cluster`, `otro`) |
