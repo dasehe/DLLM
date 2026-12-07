@@ -150,7 +150,7 @@ class MetricsMixin:
                           "rpc_bin": i.get("rpc_bin"), "rpc_build": i.get("rpc_build"),
                           "device": i.get("device"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"),
                           "devices": i.get("devices"), "update": i.get("update"),
-                          "extra_gpus": i.get("extra_gpus") or [], "gpu_note": i.get("gpu_note"), "igpu": bool(i.get("igpu")), "gpu_old": i.get("gpu_old"), "lent_devices": i.get("lent_devices") or [],
+                          "extra_gpus": i.get("extra_gpus") or [], "gpu_note": i.get("gpu_note"), "igpu": bool(i.get("igpu")), "gpu_old": i.get("gpu_old"), "bench_advice": self.bench_advice(n), "lent_devices": i.get("lent_devices") or [],
                           "auto_update": i.get("auto_update"), "settings": self.node_settings(n.name),
                           "version": i.get("version"), "dllm_update": i.get("dllm_update"), "pyz": i.get("pyz"),
                           "llama_backend": i.get("llama_backend"), "llama_backends": i.get("llama_backends"),

@@ -319,19 +319,25 @@ class NodesMixin:
             raise ValueError("hace falta un modelo pequeño (menos de unos 5 GiB y que quepa en el nodo) para medir")
         model = cands[0]
         job.clear()
-        job.update(state="running", node=n.name, id=n.id, phase="GPU", model=model["name"], t=time.time(), result=None)
+        job.update(state="running", node=n.name, id=n.id, phase="", model=model["name"], t=time.time(), result=None)
         threading.Thread(target=self._device_bench_worker, args=(n, bench, model, job), daemon=True).start()
         return {"ok": True, "node": n.name, "model": model["name"]}
 
 
     def _device_bench_worker(self, n, bench, model, job):
+        """Mide cada dispositivo del nodo (cada GPU y su CPU). `gpu` y `cpu` son los de siempre (la GPU que presta y la CPU);
+        `devices` lleva todos, para equipos con dos GPU (dedicada e integrada) y `best` la más rápida."""
         slot = auth.MAX_SLOTS - 1
         path = str(self.models.resolve(model["name"]))
-        result = {"model": model["name"], "at": time.time()}
+        result = {"model": model["name"], "at": time.time(), "devices": {}, "sig": self.bench_signature(n.info)}
+        i = n.info or {}
+        devs = [d for d in (i.get("devices") or []) if not devices.is_cpu(d)]
+        lent = i.get("device")
+        jobs = [(d["name"], d["name"], d.get("desc") or d["name"]) for d in devs] + [("cpu", "cpu", "CPU")]
         try:
-            for mode in ("gpu", "cpu"):
-                job["phase"] = "GPU" if mode == "gpu" else "CPU"
-                call_agent(self.reg.secret, n, "POST", "/rpc/start", {"slot": slot, "device": mode}, timeout=40)
+            for key, pref, desc in jobs:
+                job["phase"] = desc
+                call_agent(self.reg.secret, n, "POST", "/rpc/start", {"slot": slot, "device": pref}, timeout=40)
                 t = Tunnel(n.host, n.rpc_port, self.reg.secret, slot).start()
                 try:
                     ep = f"127.0.0.1:{t.port}"
@@ -347,22 +353,28 @@ class NodesMixin:
                     tg = next((x["avg_ts"] for x in rows if x.get("n_gen") and not x.get("n_prompt")), None)
                     if not tg:
                         raise RuntimeError("llama-bench no dio resultado: " + (r.stderr or r.stdout)[-200:])
-                    result[mode] = {"pp": round(pp, 2) if pp else None, "tg": round(tg, 2)}
+                    res = {"pp": round(pp, 2) if pp else None, "tg": round(tg, 2), "desc": desc}
+                    result["devices"][key] = res
                 finally:
                     t.stop()
                     try:
                         call_agent(self.reg.secret, n, "POST", "/rpc/stop", {"slot": slot}, timeout=5)
                     except Exception:
                         pass
+            ds = result["devices"]
+            result["gpu"] = ds.get(lent) or next((v for k, v in ds.items() if k != "cpu"), None)
+            result["cpu"] = ds.get("cpu")
+            gpus = {k: v for k, v in ds.items() if k != "cpu"}
+            if gpus:   # la más rápida generando (como con la elección GPU/CPU: procesar el prompt mucho más rápido compensa)
+                result["best"] = max(gpus, key=lambda k: gpus[k]["tg"])
             allns = self.all_node_settings()
             cur = allns.get(n.name, {})
             cur["igpu_bench"] = result
             allns[n.name] = cur
             self._node_file().parent.mkdir(parents=True, exist_ok=True)
             self._node_file().write_text(json.dumps(allns, indent=2))
-            g, c = result["gpu"], result["cpu"]
-            self.event(f"{n.name}: GPU {g['tg']} tok/s (prompt {g['pp']}) · CPU {c['tg']} tok/s (prompt {c['pp']}) "
-                       f"→ en automático se usa {self.igpu_choice(n)}", kind="node")
+            txt = " · ".join(f"{v['desc']} {v['tg']} tok/s (prompt {v['pp']})" for v in ds.values())
+            self.event(f"{n.name}: {txt} → en automático se usa {self.igpu_choice(n)}", kind="node")
             job.update(state="done", result=result)
         except Exception as e:
             self.event(f"{n.name}: la medición CPU/GPU falló: {str(e)[:160]}", level="warn", kind="node")

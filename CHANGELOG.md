@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.47.0] - 2026-12-07
+
+### Añadido
+- **Portátiles con GPU dedicada e integrada**: por defecto se presta la dedicada (aunque sea pequeña) y no la integrada, que comparte
+  la RAM que ya ofrece la CPU; la integrada sigue pudiéndose elegir en *Dispositivo*.
+- **Medir CPU y GPU** prueba ahora todos los dispositivos del nodo (cada GPU y la CPU), los muestra juntos y, si otra GPU es más
+  rápida que la prestada, ofrece *Usar esa GPU*. El agente acepta `device` con el nombre de un dispositivo concreto en `/rpc/start`.
+- **Recomendación de medir** cuando un nodo tiene varias fuentes de cálculo (GPU integrada, GPU antigua o dos GPU distintas): un aviso en
+  *Nodos* y en su tarjeta con **Medir ahora** e **Ignorar** (`bench_ignore`). Una medida hecha con otros dispositivos ya no cuenta y
+  vuelve a recomendarse; el reparto automático sigue funcionando sin medir (usa las reglas prudentes de siempre).
+- Ancho de banda de GPU antiguas y móviles (GT 7xx/9xxM, MX, Quadro K/P…) y estimación prudente (40 GB/s) para una antigua no conocida,
+  en vez de suponer una GPU de sobremesa.
+
 ## [0.46.1] - 2026-12-07
 
 ### Corregido

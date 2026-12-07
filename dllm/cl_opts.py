@@ -406,6 +406,13 @@ class OptsMixin:
                 cur["use_ram"] = False
             else:
                 cur.pop("use_ram", None)
+        if "bench_ignore" in req:  # no volver a recomendar medir CPU y GPU en este nodo
+            if req["bench_ignore"] not in (True, False, None):
+                raise ValueError("'bench_ignore' debe ser true o false")
+            if req["bench_ignore"] is True:
+                cur["bench_ignore"] = True
+            else:
+                cur.pop("bench_ignore", None)
         if "igpu_mode" in req:  # nodo con GPU integrada: auto (según la medida), gpu o cpu
             if req["igpu_mode"] in (None, "", "auto"):
                 cur.pop("igpu_mode", None)

@@ -103,6 +103,36 @@ class PlanMixin:
 
 
     @staticmethod
+    def bench_signature(i):
+        """Huella de los dispositivos de cómputo de un nodo: si cambia (GPU nueva, otro llama.cpp), la medida vale menos."""
+        return sorted(f"{d.get('name')}|{d.get('desc')}" for d in (i or {}).get("devices") or [])
+
+
+    def bench_advice(self, n):
+        """¿Conviene medir CPU y GPU en este nodo? Cuando hay varias fuentes de cálculo y no está claro cuál es la mejor:
+        una GPU integrada (frente a la CPU), una GPU antigua o dos GPU distintas (p. ej. dedicada e integrada). Se puede
+        ignorar (`bench_ignore`); una medida hecha con otros dispositivos ya no cuenta."""
+        i = n.info or {}
+        if i.get("backend", "cpu") == "cpu" or not i.get("cpu_device") or not i.get("rpc_bin"):
+            return None
+        ns = self.node_settings(n.name)
+        why = []
+        gpus = [d for d in (i.get("devices") or []) if not d.get("name", "").upper().startswith("CPU")]
+        if len({d.get("desc") for d in gpus}) > 1:
+            why.append("tiene varias GPU distintas (p. ej. dedicada e integrada)")
+        if i.get("igpu"):
+            why.append("su GPU integrada comparte la RAM con la CPU")
+        if i.get("gpu_old"):
+            why.append(f"{i['gpu_old']}: puede ir más lenta que la CPU")
+        b = ns.get("igpu_bench") or {}
+        done = bool(b.get("cpu")) and (b.get("sig") in (None, self.bench_signature(i)))
+        if not why:
+            return None
+        return {"why": why, "recommend": not done and not ns.get("bench_ignore"), "done": done,
+                "ignored": bool(ns.get("bench_ignore"))}
+
+
+    @staticmethod
     def gpu_key(node_id, k):
         """Clave del libro de memoria de la GPU nº k de un equipo (la principal usa el id del nodo, como siempre)."""
         return node_id if not k else f"{node_id}#g{k}"
