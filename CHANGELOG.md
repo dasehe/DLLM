@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.42.0] - 2026-12-06
+
+### Añadido
+- **Copiar modelos de otro DLLM de la red** (*Añadir modelos → Otro DLLM*): en vez de volver a bajarlos de internet.
+  Reanudable, con su proyector de visión y verificado con la huella SHA-256 que publica el otro DLLM
+  (`GET /api/models/info`, `GET /api/models/file` con `Range`; permiso `models`).
+- **Huellas SHA-256 guardadas** (`.dllm-sha256.json`) al descargar o copiar, y botón **Verificar**: detecta un fichero
+  dañado en el disco.
+- La tabla de modelos instalados muestra **cuándo se cargó cada uno por última vez** y si su huella está comprobada.
+
 ## [0.41.0] - 2026-12-06
 
 ### Añadido

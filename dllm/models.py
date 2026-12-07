@@ -476,6 +476,7 @@ class Job:
         self.total = sum(s["size"] for s in steps)
         self.done = 0
         self.status, self.error, self.result = "en cola", "", None
+        self.note = ""
         self.t0 = self.t_end = None
         self.cancel = threading.Event()
 
@@ -483,12 +484,15 @@ class Job:
         el = (self.t_end or time.time()) - self.t0 if self.t0 else 0
         speed = self.done / el if el > 0 else 0
         return {"id": self.id, "label": self.label, "source": self.source, "status": self.status,
-                "error": self.error, "total": self.total, "done": self.done, "result": self.result,
+                "error": self.error, "total": self.total, "done": self.done, "result": self.result, "note": self.note,
                 "pct": round(self.done * 100 / self.total, 1) if self.total else None,
                 "speed": int(speed), "eta": int((self.total - self.done) / speed) if speed and self.total else None}
 
 
-class Manager:
+from .model_share import ShareMixin as _ShareBase  # noqa: E402  (importa este módulo: va tras las utilidades)
+
+
+class Manager(_ShareBase):
     def __init__(self, models_dir, settings_file=None, secrets_file=None):
         # ruta real: con enlaces simbólicos o nombres cortos de Windows, las
         # comparaciones de rutas fallarían si no se resuelve
@@ -580,7 +584,7 @@ class Manager:
         return str(self.resolve(auto)) if auto else None
 
     def list(self):
-        out, sets = [], self.all_settings()
+        out, sets, usage = [], self.all_settings(), self.usage()
         if not self.root.is_dir():
             return out
         for p in sorted(self.root.rglob("*.gguf")):
@@ -591,8 +595,9 @@ class Manager:
             if m and m.group(2) != "00001":
                 continue  # solo la primera parte de los troceados
             name = str(rel).replace(os.sep, "/")
-            src = rel.parts[0] if rel.parts[0] in ("hf", "ollama") and len(rel.parts) > 1 else "local"
-            item = dict(self._meta(p), name=name, source=src, quant=quant_of(p.name), settings=sets.get(name, {}))
+            src = rel.parts[0] if rel.parts[0] in ("hf", "ollama", "dllm") and len(rel.parts) > 1 else "local"
+            item = dict(self._meta(p), name=name, source=src, quant=quant_of(p.name), settings=sets.get(name, {}),
+                        last_loaded=usage.get(name), sha256=self.known_hash(p), verified_at=self.verified_at(p))
             try:
                 mp = self.mmproj_for(name)
                 item["mmproj"] = str(Path(mp).relative_to(self.root)).replace(os.sep, "/") if mp else None
@@ -772,6 +777,8 @@ class Manager:
             job.t_end = time.time()
 
     def _run(self, job):
+        if job.source == "verify":
+            return self._run_verify(job)
         job.dir.mkdir(parents=True, exist_ok=True)
         if not _inside(self.root, job.dir):
             raise ModelError("destino fuera de la carpeta de modelos")
@@ -804,7 +811,8 @@ class Manager:
         job.result = str(first.relative_to(self.root)).replace(os.sep, "/")
 
     def _verify_and_commit(self, part, dest, h, s):
-        if s["sha256"] and h.hexdigest() != s["sha256"]:
+        want = s["sha256"] or (self._remote_hash(s) if s.get("hash_url") else None)  # copiando de otro DLLM
+        if want and h.hexdigest() != want:
             part.unlink(missing_ok=True)
             raise ModelError(f"{s['name']}: el sha256 no coincide con el publicado; descarga descartada")
         with open(part, "rb") as f:
@@ -813,6 +821,7 @@ class Manager:
             part.unlink(missing_ok=True)
             raise ModelError(f"{s['name']}: no es un fichero GGUF; descartado")
         os.replace(part, dest)
+        self.remember_hash(dest, h.hexdigest(), verified=bool(want))  # para verificar más adelante si se dañó
 
     def _fetch(self, job, s, dest, base_done, auth):
         part = dest.with_name(dest.name + ".part")
@@ -822,7 +831,7 @@ class Manager:
                 for chunk in iter(lambda: f.read(1 << 20), b""):
                     h.update(chunk)
                     have += len(chunk)
-        headers = dict(auth)
+        headers = dict(auth, **(s.get("headers") or {}))
         if have:
             headers["Range"] = f"bytes={have}-"
         r = _open(s["url"], headers, timeout=60)

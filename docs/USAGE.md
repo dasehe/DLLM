@@ -256,7 +256,14 @@ copy them).
 | **Hugging Face** | *Add models → Hugging Face*: search (e.g. `qwen2.5 7b instruct`), press *View files* and download the quantization you want. Recommended: **Q4_K_M** or **Q5_K_M**. Split models (`-00001-of-0000N`) download all their parts. |
 | **Ollama** (registry) | *Ollama*: type the name as in [ollama.com/library](https://ollama.com/library), e.g. `qwen2.5:7b`. Its default parameters are imported too (temperature, stops, system prompt). |
 | **Local Ollama** | *Local Ollama*: lists the models you already have in Ollama **on the orchestrator's computer** and imports them. If they are on the same disk they are linked without using extra space. |
+| **Another DLLM** | *Another DLLM*: address (`http://host:8080`) and an API key of a user with the `models` permission on that DLLM. It lists its models and **copies** the one you choose (with its vision projector) over the LAN: resumable and verified with its SHA-256 fingerprint (the other DLLM computes it once and keeps it). It lands in `dllm/<host>/<model>/`. |
 | Manually | Copy the `.gguf` (and its `mmproj-*.gguf` if multimodal) to the models folder. |
+
+Fingerprints are stored in `.dllm-sha256.json` (next to the models) when a model is downloaded or copied. **Verify** (in
+*Installed models*) recomputes it and compares: it detects a file that got damaged on disk (the first time, with no
+saved fingerprint, it saves the current one as a reference). The table also shows when each model was last loaded, so
+you can tell which ones are worth deleting. `GET /api/models/info?name=…` and `GET /api/models/file?name=…` (with `Range`)
+are what another DLLM uses; they need the `models` permission.
 
 Each download shows progress, speed and remaining time, and can be **cancelled**. If you request it again, it **resumes**
 where it stopped. Free space is checked before starting; at the end the published sha256 is verified and that the file
