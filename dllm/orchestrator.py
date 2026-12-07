@@ -76,7 +76,7 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         self.webhooks = parent.webhooks if parent else webhooks.Webhooks(getattr(cfg, "webhooks_file", None))
         self.templates = parent.templates if parent else templates.Templates(getattr(cfg, "templates_file", None))
         self.claims = parent.claims if parent else {}  # host → emparejamiento en curso
-        self.jobs = parent.jobs if parent else {"scan": {}, "bench": {}}  # búsqueda de red y medición en curso
+        self.jobs = parent.jobs if parent else {"scan": {}, "bench": {}, "devbench": {}}  # búsqueda de red y medición en curso
         self._local_devs = None   # dispositivos locales de llama-server (no cambian: se cachean)
         self.llama_hist = collections.deque(maxlen=150)  # tokens/s y peticiones (de /metrics)
         self._sync_tried = {}     # nodo → hora del último intento de sincronizar llama.cpp

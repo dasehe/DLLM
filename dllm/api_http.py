@@ -586,6 +586,10 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.jobs["bench"])
                 if path == "/api/nodes/update-dllm" and self.command == "POST":
                     return self._send(200, cl.update_dllm_nodes(req.get("node")))
+                if path == "/api/node/devbench" and self.command == "POST":
+                    return self._send(200, cl.start_device_bench(req.get("node")))
+                if path == "/api/node/devbench" and self.command == "GET":
+                    return self._send(200, cl.jobs.get("devbench") or {})
                 if path == "/api/nodes/backend" and self.command == "POST":
                     return self._send(200, cl.set_node_backend(req.get("node"), req.get("backend")))
                 if path == "/api/nodes/rollback-dllm" and self.command == "POST":

@@ -276,8 +276,8 @@ class Probe:
         self.device = dev
         if dev:
             self.backend = "gpu"
-            if not self.bw_fixed:
-                self.bw = gpu_bandwidth(dev.get("desc"))
+            if not self.bw_fixed:   # una iGPU lee de la RAM del equipo: su ancho de banda es el de la RAM
+                self.bw = self.ram_bw if dev.get("igpu") else gpu_bandwidth(dev.get("desc"))
         elif self.backend == "gpu" and self.auto_backend:
             # nvidia-smi veía una GPU, pero llama.cpp no ofrece ningún acelerador: la capacidad real es CPU/RAM
             self.backend = "cpu"
@@ -294,7 +294,8 @@ class Probe:
         elif self.backend == "gpu":
             gpus = nvidia_gpus()
             gpu = gpus[min(self.gpu_index, len(gpus) - 1)] if gpus else None
-        return {"cores": self.cores, "ram_total": total, "ram_free": avail, "gpu": gpu, "reserve": self.reserve}
+        return {"cores": self.cores, "ram_total": total, "ram_free": avail, "gpu": gpu, "reserve": self.reserve,
+                "igpu": bool(gpu and dev and dev.get("igpu"))}
 
     def extra_snapshot(self, dev, lim=None):
         """Capacidad de una GPU adicional del mismo equipo (el límite fijado se aplica a cada GPU)."""

@@ -291,6 +291,84 @@ class NodesMixin:
         return {"ok": True, "range": cidr, "total": len(hosts)}
 
 
+    def start_device_bench(self, node_id):
+        """Mide en un nodo con GPU integrada (o antigua) la velocidad de su GPU frente a la de su CPU con un modelo
+        pequeño: llama-bench contra el rpc-server del nodo, una vez con cada dispositivo. El resultado se guarda en los
+        ajustes del nodo y decide, en el reparto automático, si se usa la GPU o la CPU."""
+        job = self.jobs.setdefault("devbench", {})
+        if job.get("state") == "running":
+            raise Busy("ya hay una medición CPU/GPU en curso")
+        n = self.reg.get(node_id or "")
+        if not n or not self.reg.is_up(n):
+            raise ValueError("nodo desconocido o sin conexión")
+        i = n.info or {}
+        if i.get("backend", "cpu") == "cpu" or not i.get("cpu_device"):
+            raise ValueError(f"{n.name} no tiene una GPU y una CPU que comparar (o su agente es antiguo: actualízalo)")
+        if not i.get("rpc_bin"):
+            raise ValueError("rpc-server no instalado en el nodo")
+        if any(n.id in c.used for c in list(self.slots.values())):
+            raise ValueError(f"{n.name} tiene modelos cargados: descárgalos antes de medir")
+        bench = hw.find_bin("llama-bench", os.path.dirname(self.cfg.llama_bin or ""))
+        if not bench:
+            raise ValueError("no se encuentra llama-bench junto a llama-server (instala llama.cpp completo)")
+        cap = min(int(i.get("cap_bytes") or 0), 8 * hw.GiB)
+        cands = sorted((m for m in self.models.list() if not (m.get("settings") or {}).get("embeddings")
+                        and not (m.get("settings") or {}).get("reranking") and 50 << 20 < (m.get("size") or 0) <= cap * 0.7),
+                       key=lambda m: m["size"])
+        if not cands:
+            raise ValueError("hace falta un modelo pequeño (menos de unos 5 GiB y que quepa en el nodo) para medir")
+        model = cands[0]
+        job.clear()
+        job.update(state="running", node=n.name, id=n.id, phase="GPU", model=model["name"], t=time.time(), result=None)
+        threading.Thread(target=self._device_bench_worker, args=(n, bench, model, job), daemon=True).start()
+        return {"ok": True, "node": n.name, "model": model["name"]}
+
+
+    def _device_bench_worker(self, n, bench, model, job):
+        slot = auth.MAX_SLOTS - 1
+        path = str(self.models.resolve(model["name"]))
+        result = {"model": model["name"], "at": time.time()}
+        try:
+            for mode in ("gpu", "cpu"):
+                job["phase"] = "GPU" if mode == "gpu" else "CPU"
+                call_agent(self.reg.secret, n, "POST", "/rpc/start", {"slot": slot, "device": mode}, timeout=40)
+                t = Tunnel(n.host, n.rpc_port, self.reg.secret, slot).start()
+                try:
+                    ep = f"127.0.0.1:{t.port}"
+                    local = devices.probe_llama_server(self.cfg.llama_bin)
+                    rem = devices.remote(local, devices.probe_llama_server(self.cfg.llama_bin, [ep]))
+                    if not rem:
+                        raise RuntimeError("llama.cpp no lista el dispositivo del nodo")
+                    cmd = [bench, "-m", path, "--rpc", ep, "-dev", rem[0]["name"], "-ngl", "99",
+                           "-p", "128", "-n", "24", "-r", "1", "-o", "json"]
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+                    rows = json.loads(r.stdout[r.stdout.index("["):r.stdout.rindex("]") + 1])
+                    pp = next((x["avg_ts"] for x in rows if x.get("n_prompt") and not x.get("n_gen")), None)
+                    tg = next((x["avg_ts"] for x in rows if x.get("n_gen") and not x.get("n_prompt")), None)
+                    if not tg:
+                        raise RuntimeError("llama-bench no dio resultado: " + (r.stderr or r.stdout)[-200:])
+                    result[mode] = {"pp": round(pp, 2) if pp else None, "tg": round(tg, 2)}
+                finally:
+                    t.stop()
+                    try:
+                        call_agent(self.reg.secret, n, "POST", "/rpc/stop", {"slot": slot}, timeout=5)
+                    except Exception:
+                        pass
+            allns = self.all_node_settings()
+            cur = allns.get(n.name, {})
+            cur["igpu_bench"] = result
+            allns[n.name] = cur
+            self._node_file().parent.mkdir(parents=True, exist_ok=True)
+            self._node_file().write_text(json.dumps(allns, indent=2))
+            g, c = result["gpu"], result["cpu"]
+            self.event(f"{n.name}: GPU {g['tg']} tok/s (prompt {g['pp']}) · CPU {c['tg']} tok/s (prompt {c['pp']}) "
+                       f"→ en automático se usa {self.igpu_choice(n)}", kind="node")
+            job.update(state="done", result=result)
+        except Exception as e:
+            self.event(f"{n.name}: la medición CPU/GPU falló: {str(e)[:160]}", level="warn", kind="node")
+            job.update(state="error", error=str(e)[:200])
+
+
     def start_bench(self, node_ids=None):
         """Mide el enlace de los nodos: primero de uno en uno (cada uno con todo el ancho) y después todos a la vez,
         como en un trabajo real, para ver cuánto cae cuando comparten el enlace del orquestador."""

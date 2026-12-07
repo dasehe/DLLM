@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.46.0] - 2026-12-07
+
+### Añadido
+- **GPU integradas** (portátiles y APU: Intel UHD/Iris Xe/Arc, Radeon Graphics/Vega/780M…): se reconocen por su nombre y su
+  memoria se trata como la RAM del equipo: se limita por la RAM libre, se cuenta **una sola vez** (el nodo ya no ofrece «VRAM + RAM»
+  que eran la misma memoria) y las reservas van a la dimensión de RAM. Su velocidad estimada usa el ancho de banda de la RAM.
+- **Avisos para GPU antiguas** (UHD 6xx, HD Graphics, Vega, Quadro K, GTX 7xx…): la tarjeta del nodo avisa de que pueden ir
+  peor que la CPU. Una iGPU antigua sin medir se usa como CPU en el reparto automático.
+- **Medir CPU y GPU** (*Nodos → Configurar*, `POST /api/node/devbench`): `llama-bench` por RPC con un modelo pequeño y cada
+  dispositivo; el resultado decide GPU o CPU en automático. Ajuste `igpu_mode` (`auto`/`gpu`/`cpu`) por nodo.
+- Tests: detección de iGPU y GPU antiguas, memoria de iGPU, elección y reparto en un nodo simulado, y la medida con `llama-bench`
+  simulado.
+
 ## [0.45.0] - 2026-12-07
 
 ### Añadido

@@ -40,6 +40,37 @@ def kind(d):
     return m.group(0) if m else d["name"]
 
 
+# GPU integradas (comparten la RAM del equipo): por su nombre, que es lo que informa llama.cpp. Una dedicada nunca
+# comparte memoria, así que no se adivina por el tamaño (una 4090 de 24 GB en un PC de 32 GB parecería «integrada»).
+_IGPU = re.compile(
+    r"\bUHD Graphics\b|\bHD Graphics\b|\bIris\b|Arc\(TM\) Graphics|Intel\(R\) Graphics|"
+    r"Radeon\(TM\) Graphics|AMD Radeon Graphics|Radeon\(TM\) (?:RX )?Vega \d+ Graphics|Vega \d+ Graphics|"
+    r"Radeon(?:\(TM\))? \d{3}M\b|Radeon(?:\(TM\))? 8\d0M\b", re.I)
+# antiguas: poco cómputo o sin buen soporte de Vulkan; pueden ir peor que la CPU (conviene medir antes de usarlas)
+_OLD_IGPU = re.compile(r"\bHD Graphics\b|UHD Graphics 6\d\d\b|Vega \d+ Graphics|Iris(?:\(R\))? (?:Plus|Pro)|Iris(?:\(R\))? Graphics 6", re.I)
+_OLD_GPU = re.compile(r"Quadro [KM]\d+|GeForce (?:GT|GTX) ?[1-9]\d{2}M?\b|GeForce GT ?\d{3}\b|GeForce [89]\d{2}M\b|"
+                      r"Radeon HD|Radeon R[579] |Radeon\(TM\) R[579] |FirePro|Quadro \d{3,4}\b", re.I)
+
+
+def is_igpu(d):
+    """¿Es una GPU integrada (memoria compartida con la RAM)? Solo por el nombre que informa llama.cpp."""
+    return not is_cpu(d) and bool(_IGPU.search(d.get("desc") or ""))
+
+
+def old_gpu_reason(d):
+    """Motivo si la GPU es antigua o floja (puede ir peor que la CPU), o None."""
+    desc = d.get("desc") or ""
+    if is_cpu(d):
+        return None
+    if is_igpu(d):
+        if _OLD_IGPU.search(desc):
+            return "GPU integrada antigua"
+        return None
+    if _OLD_GPU.search(desc):
+        return "GPU antigua"
+    return None
+
+
 def _run(cmd, timeout):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)

@@ -406,6 +406,13 @@ class OptsMixin:
                 cur["use_ram"] = False
             else:
                 cur.pop("use_ram", None)
+        if "igpu_mode" in req:  # nodo con GPU integrada: auto (según la medida), gpu o cpu
+            if req["igpu_mode"] in (None, "", "auto"):
+                cur.pop("igpu_mode", None)
+            elif req["igpu_mode"] in ("gpu", "cpu"):
+                cur["igpu_mode"] = req["igpu_mode"]
+            else:
+                raise ValueError("'igpu_mode' debe ser auto, gpu o cpu")
         if "allow_slow" in req:
             if not isinstance(req["allow_slow"], bool):
                 raise ValueError("'allow_slow' debe ser true o false")
