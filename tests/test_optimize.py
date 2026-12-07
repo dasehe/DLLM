@@ -46,6 +46,11 @@ class Unidades(unittest.TestCase):
         self.assertGreater(lay[0]["ram_gb"], 1.0)
         self.assertNotIn("ram_gb", lay[1])
 
+    def test_layout_sin_cifras(self):
+        lay = [{"node": "a", "device": "both", "vram_gb": 2.2, "ram_gb": 1.1}, {"node": "b", "device": "cpu", "ram_gb": 3.0}]
+        self.assertEqual(PersistMixin.layout_nocaps(lay), [{"node": "a", "device": "both"}, {"node": "b", "device": "cpu"}])
+        self.assertEqual(PersistMixin.layout_nocaps(None), [])
+
     def test_sin_mejora_no_se_propone_nada(self):
         """0.48.1: una simulación igual o peor que lo actual (la estimación no es exacta) no se sugiere como «mejora»."""
         import inspect

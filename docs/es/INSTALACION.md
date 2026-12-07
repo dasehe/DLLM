@@ -182,12 +182,14 @@ bloquearía). Desactiva el control y repite la instalación.
 driver de NVIDIA (`nvidia-smi` debe funcionar; en una VM, con la GPU en *passthrough*). Para compilarlo tú:
 `LLAMA_REF=b1234 ./build-llamacpp.sh cuda` (misma etiqueta que el orquestador) y *Usar llama.cpp ya instalado*.
 
-**Varias GPUs en un equipo:** se presta una (la de más memoria). Para elegir otra: `dllm agent --device CUDA1`, o
-`"device"` en la configuración del agente.
+**Varias GPUs en un equipo:** por defecto se presta la de más memoria y, en un servidor, las **idénticas** (todas como un solo nodo; ver
+[USO](USO.md#equipos-con-varias-gpu-0450)); se prefiere una GPU dedicada a una integrada. Para elegir otras: `dllm agent --device CUDA1`
+o `--device CUDA0,CUDA1`, o
+`"device"` en la configuración del agente. **Windows presta una GPU por equipo.**
 
 **Ejemplo: dos PCs Windows con RTX 3060 (12 GB) y RX 7600 XT (16 GB).** Instala el orquestador en uno de ellos con
 el rol **Ambos** (o en un tercer equipo como *Orquestador*) y el otro como **Nodo**. El de NVIDIA usará CUDA y el de
-AMD Vulkan, detectados solos. Entre los dos aportan ~24 GiB de VRAM: suficiente para un 32B en Q4_K_M con ~8k de
+AMD Vulkan, detectados solos (CUDA en Linux está probado en hardware real; CUDA en Windows todavía no). Entre los dos aportan ~24 GiB de VRAM: suficiente para un 32B en Q4_K_M con ~8k de
 contexto o un 27B con más. Si el modelo cabe en una sola GPU, DLLM usa solo esa. Conecta ambos por cable.
 
 ## Instalación desatendida (sin preguntas)

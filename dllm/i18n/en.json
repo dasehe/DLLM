@@ -1902,6 +1902,7 @@
 "sin GPU utilizable: prestará CPU y RAM": "no usable GPU: it will lend CPU and RAM",
 "sin acelerador utilizable: se presta CPU y RAM": "no usable accelerator: lending CPU and RAM",
 "sin agente": "no agent",
+"sin ajustar la memoria": "without fitting the memory",
 "sin conexión": "offline",
 "sin config.json: cortafuegos sin tocar": "no config.json: firewall left untouched",
 "sin configuración": "no configuration",

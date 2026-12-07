@@ -37,11 +37,13 @@ queues requests with **priorities per user**, serves `/v1/chat/completions`, `/v
 
 > **Supported systems: Linux and Windows.** macOS is out of the project for now.
 >
-> **Status: working, tested on a real cluster** of two Linux computers (NVIDIA RTX 3060 with Vulkan, and CPU only) and a
-> Windows 11 computer (AMD RX 7600 XT with Vulkan), with real llama.cpp: models split across two GPUs on two computers
+> **Status: working, tested on a real cluster** of two Linux computers (NVIDIA RTX 3060, with **CUDA** since 0.43.1 and
+> earlier with Vulkan, and CPU only) and a Windows 11 computer (AMD RX 7600 XT with Vulkan), with real llama.cpp: models split across two GPUs on two computers
 > (Gemma 4 31B, Qwen3-30B-A3B, gpt-oss-20b), several models at once, vision and tool calling (Gemma 4 26B A4B,
 > Qwen3-VL-30B-A3B), auto-calibration of the speed estimate, and the Windows node as an autostarting service. See the
-> [reference measurements](docs/BENCHMARKS.md). Not tested on real hardware yet: CUDA on Linux, `--on-demand`. If you
+> [reference measurements](docs/BENCHMARKS.md). Up to seven models loaded at once, restoring them after a restart, the
+> CPU/GPU measurement and copying models between two DLLM were also run on it. **Not tested on real hardware yet:** CUDA on Windows, ROCm and SYCL, a server with
+> several GPUs, laptops with an integrated GPU (only a UHD 630 on Linux), an active ufw/firewalld, the Windows graphical installer and `--on-demand`. If you
 > find a problem, open an *issue*. See [limitations](docs/ARCHITECTURE.md#limits).
 
 ![Panel monitor: a real cluster of three computers generating with a model split across two GPUs](docs/img/monitor.png)

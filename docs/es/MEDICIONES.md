@@ -48,6 +48,22 @@ La pestaña *Monitor* con los tres equipos en uso (GPU NVIDIA, solo CPU, GPU AMD
 | gpt-oss-20b MXFP4 | MoE 4/32 | GPU A + RAM A · GPU A + CPU B · GPU A + GPU C | 36,5 · 20,3 · 51,0 |
 | Qwen3-30B-A3B Q4_K_M | MoE 8/128 | GPU A + RAM A · GPU A + CPU B · GPU A + GPU C | 15,1 · 17,0 · 57,5 |
 
+## CUDA, varios modelos y la medida CPU/GPU (0.43–0.48, diciembre de 2026)
+
+Mismo clúster (A ahora usa **CUDA 13.5** en Linux, driver 620; C sigue con Vulkan en Windows), llama.cpp b12931. Generación con una sola petición salvo que se indique.
+
+| Medida | Resultado |
+|---|---|
+| Qwen3-VL-30B-A3B Q4_K_M, contexto 32768, repartido entre A y C | **31–38 tok/s con Vulkan en A → 64–69 tok/s con CUDA en A** (0.43.1) |
+| *Medir CPU y GPU* (Llama 3.2 3B Q4, prompt de 128 tokens, 24 generados) | A: CUDA **116 tok/s** (prompt 3190) frente a CPU 16 (prompt 119) · C: Vulkan **83** (prompt 1739) frente a CPU 18 (prompt 209) |
+| Siete modelos cargados a la vez (Gemma 4 e2b y e4b, Qwen3 4B, Llama 3.2 3B, nomic-embed, bge-reranker, Qwen3-VL 30B) | cada uno solo: e2b 132–147, e4b 34 (repartido), Qwen3-4B 65, Llama 3.2 3B 78–81, Qwen3-VL 14–18 tok/s (el grande se queda con la memoria que sobra) |
+| Cuatro modelos de chat respondiendo a la vez | 137 + 34 + 66 + 80 ≈ 317 tok/s en conjunto; cada uno pierde un 20–35 % porque comparten las dos GPU |
+| 10 peticiones a un modelo (4 carriles) · 16 peticiones entre 4 modelos | todas atendidas: 1,9 s · ≈190 tok/s agregados |
+| Copia de un modelo de 4,3 GB entre dos DLLM por la LAN | 10 s (≈500 MB/s), SHA-256 idéntico |
+| Intel UHD 630 (integrada, Linux, Vulkan) frente a su CPU, Gemma 4 e2b | prompt 77 frente a 79 tok/s, generación **7,4 frente a 15,7**: la integrada antigua es más lenta que la CPU, por eso DLLM avisa |
+
+Repartir un modelo diminuto entre dos equipos puede ir mucho más lento de lo estimado (uno de 3 GB: ≈120 tok/s estimados, ≈28 medidos); desde la 0.48.1 la calibración aprende ese coste por nodo y modelo.
+
 ## Precisión de la estimación
 
 Real / estimado (1,00 = exacto):

@@ -27,6 +27,7 @@ class FastHTTPServer(ThreadingHTTPServer):
     """ThreadingHTTPServer sin la resolución DNS inversa (socket.getfqdn) que hace HTTPServer al arrancar:
     en algunas redes tarda 30 s o más y retrasa el arranque del agente y del orquestador."""
     daemon_threads = True
+    request_queue_size = 256   # por defecto 5: con ráfagas de decenas de conexiones a la vez se perdían o se reseteaban (0.48.2)
     allow_reuse_address = os.name != "nt"  # en Windows, SO_EXCLUSIVEADDRUSE (ver listen_socket_opts)
 
     def server_bind(self):
@@ -168,7 +169,7 @@ class Tunnel:
         self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listen_socket_opts(self.srv)
         self.srv.bind(("127.0.0.1", 0))
-        self.srv.listen(8)
+        self.srv.listen(64)
         self.port = self.srv.getsockname()[1]
         self.failures = 0
         self.sent = 0  # bytes enviados al nodo (al cargar, los pesos): sirve para el progreso de la carga
