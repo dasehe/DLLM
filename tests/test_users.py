@@ -21,6 +21,7 @@ sys.path.insert(0, HERE)
 import _proc  # noqa: E402
 from dllm import users  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 
 class UsersLogic(unittest.TestCase):
@@ -131,6 +132,7 @@ class UsersLogic(unittest.TestCase):
         self.assertEqual(self.u.login_blocked("ana", "10.0.0.50", now=t + 2003), 0)
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "binarios simulados POSIX")
 class LoginE2E(unittest.TestCase):
     @classmethod

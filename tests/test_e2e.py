@@ -29,9 +29,11 @@ from ports import free_port  # noqa: E402
 GiB = 1 << 30
 SECRET, KEY = "test-secret", "test-key"
 from dllm.config import lan_ip  # noqa: E402
+from _speed import slow  # noqa: E402
 LAN = lan_ip()
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX (killpg) y mocks con shebang")
 class E2E(unittest.TestCase):
     @classmethod

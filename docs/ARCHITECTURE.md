@@ -21,7 +21,10 @@
 | Module | Responsibility |
 |---|---|
 | `dllm/agent.py` | Node agent: starts/watches `rpc-server`, authenticated proxy, beacons, benchmark, limits |
-| `dllm/orchestrator.py` | Node registry, planning, `llama-server` lifecycle, API, metrics |
+| `dllm/orchestrator.py` | Core of the orchestrator (`Cluster`, startup) |
+| `dllm/orch_base.py` | States, errors, node registry, calls to the agents |
+| `dllm/cl_opts.py` `cl_plan.py` `cl_slots.py` `cl_engine.py` `cl_rebalance.py` `cl_nodes.py` `cl_metrics.py` | The methods of `Cluster` by topic (options, planning, slots and routing, `llama-server` lifecycle, redistribution, node administration, metrics) |
+| `dllm/api_http.py` | HTTP handler: panel, control API, `/v1` proxy, permissions per route |
 | `dllm/scheduler.py` | Cost model, split and maximum context |
 | `dllm/models.py` | Model catalog, downloads (Hugging Face, Ollama, local Ollama), multimodal projectors and per-model parameters |
 | `dllm/telemetry.py` | Node telemetry: GPU (nvidia-smi, amdgpu sysfs, Windows WDDM counters), CPU, RAM, RPC traffic |

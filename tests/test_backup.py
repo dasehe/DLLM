@@ -26,6 +26,7 @@ import _proc  # noqa: E402
 from dllm import backup  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 SECRET = "secreto-backup-1234567890abcdefgh"
 CFG = {"version": 1, "role": "orchestrator", "name": "viejo", "secret": SECRET, "install_dir": "/viejo/DLLM",
@@ -162,6 +163,7 @@ class TestCli(unittest.TestCase):
         self.assertFalse(backup.is_encrypted(plain.read_bytes()))
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
 class BackupApi(unittest.TestCase):
     @classmethod

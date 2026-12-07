@@ -27,6 +27,8 @@ import _proc  # noqa: E402
 from dllm import discovery, orchestrator, scheduler  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
+from _patch import patch_orch  # noqa: E402
 
 GiB = 1 << 30
 SECRET = "secreto-nodos-admin-1234567890ab"
@@ -132,8 +134,7 @@ class TestBenchJoint(unittest.TestCase):
         def fake_probe(host, port, secret):
             n = next(x for x in self.nodes if x.host == host)
             return {"rtt_ms": 0.9, "mbps": int(n.mbps * joint_ratio), "at": time.time()}
-        with mock.patch.object(orchestrator, "bench_node", fake_bench), \
-                mock.patch.object(orchestrator, "probe_link", fake_probe):
+        with patch_orch("bench_node", fake_bench), patch_orch("probe_link", fake_probe):
             self.cl.start_bench()
             end = time.time() + 20
             while self.cl.jobs["bench"]["state"] == "running" and time.time() < end:
@@ -188,6 +189,7 @@ class TestBenchJoint(unittest.TestCase):
         self.assertNotIn("allow_slow", r["settings"])
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
 class NodesAdminE2E(unittest.TestCase):
     @classmethod

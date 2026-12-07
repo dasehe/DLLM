@@ -8,7 +8,10 @@
 dllm/                 paquete Python (solo biblioteca estándar)
   cli.py              punto de entrada y subcomandos
   agent.py            agente de nodo
-  orchestrator.py     orquestador, API, recuperación
+  orchestrator.py     núcleo del orquestador (Cluster, arranque) y reexportaciones
+  orch_base.py        estados, errores, nodos y registro, llamadas a los agentes
+  cl_*.py             métodos de Cluster por tema: opts, plan, slots, engine, rebalance, nodes, metrics (mixins)
+  api_http.py         manejador HTTP: panel, API de control, proxy /v1, permisos por ruta
   scheduler.py        reparto
   gguf.py  hw.py      metadatos de modelos, hardware
   auth.py  util.py    HMAC, handshake, túnel
@@ -47,8 +50,15 @@ DLLM_HOME=/tmp/a python -m dllm run & DLLM_HOME=/tmp/b python -m dllm run &
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+python scripts/run_tests.py            # toda la suite, un proceso por módulo y en paralelo (unos 2 min)
+python scripts/run_tests.py --fast     # sin las pruebas de extremo a extremo (segundos): para iterar
+python scripts/run_tests.py test_i18n  # solo algunos módulos
+python -m unittest discover -s tests -v   # la forma clásica, un solo proceso (unos 5 min)
 ```
+
+Las pruebas de extremo a extremo (arrancan agentes y orquestadores reales con binarios simulados) llevan `@slow`
+(`tests/_speed.py`; `DLLM_FAST=1` las omite). Si una prueba necesita sustituir una función del orquestador
+(`call_agent`, `bench_node`…), usa `patch_orch` de `tests/_patch.py`: el código de `Cluster` está en varios módulos.
 
 | Archivo | Cubre |
 |---|---|

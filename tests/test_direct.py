@@ -21,12 +21,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _proc  # noqa: E402
 from make_gguf import write_gguf  # noqa: E402
 from ports import free_port  # noqa: E402
+from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
 SECRET = "secreto-directo-1234567890abcdef"
 GPU = "Vulkan0|AMD Radeon RX 7600 XT|16368|15800"
 
 
+@slow
 @unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
 class DirectLocalGpu(unittest.TestCase):
     NODB = False
