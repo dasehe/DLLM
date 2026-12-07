@@ -135,6 +135,9 @@ bloques en el mismo orden y a la misma altura** en todos los nodos, para compara
 resumen por nodo (estado, GPU, VRAM, CPU, RAM, modelos) que se despliega con la tarjeta completa; la vista y las filas
 abiertas se recuerdan.
 
+Si un equipo tiene **más de una GPU** (p. ej. un servidor, o NVIDIA + AMD), su tarjeta las lista todas y marca la que presta
+DLLM (hoy una GPU por nodo); los datos de la GPU prestada son siempre los suyos, nunca los de otro fabricante.
+
 | Dato | NVIDIA (Windows/Linux) | AMD en Linux | AMD/Intel en Windows | Sin GPU |
 |---|---|---|---|---|
 | Uso de GPU | ✓ | ✓ | ✓ | — |
