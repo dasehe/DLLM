@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.46.1] - 2026-12-07
+
+### Corregido
+- **GPU integrada en Windows**: el monitor mide su VRAM con la memoria dedicada **y la compartida** con la RAM (la integrada
+  usa sobre todo la compartida y se veía casi vacía). Se usa el contador «GPU Adapter Memory → Shared Usage» si Windows lo ofrece.
+- El agente escribía «sin acelerador utilizable» en el registro aunque hubiera GPU (solo el texto).
+
 ## [0.46.0] - 2026-12-07
 
 ### Añadido
