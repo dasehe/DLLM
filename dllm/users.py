@@ -306,6 +306,25 @@ class Users:
                                         "default_pw": False, "disabled": False, "created": int(time.time())}
             self.save()
 
+    def get_priority(self, user):
+        """Prioridad en la cola de cada modelo (1 = primero … 9 = último; 5 por defecto)."""
+        from . import gate
+        with self.lock:
+            p = (self.data["users"].get(user) or {}).get("priority")
+        return p if isinstance(p, int) and gate.MIN_PRIORITY <= p <= gate.MAX_PRIORITY else gate.DEFAULT_PRIORITY
+
+    def set_priority(self, user, priority):
+        from . import gate
+        with self.lock:
+            u = self.data["users"].get(user)
+            if not u:
+                raise UserError("usuario no encontrado")
+            if isinstance(priority, bool) or not isinstance(priority, int) \
+                    or not gate.MIN_PRIORITY <= priority <= gate.MAX_PRIORITY:
+                raise UserError(f"la prioridad debe ser un número entero entre {gate.MIN_PRIORITY} y {gate.MAX_PRIORITY}")
+            u["priority"] = priority
+            self.save()
+
     def update_user(self, name, groups=None, disabled=None):
         with self.lock:
             u = self.data["users"].get(name)
@@ -423,6 +442,7 @@ class Users:
                     "groups": {k: v["roles"] for k, v in self.data["groups"].items()},
                     "users": {k: {"groups": v["groups"], "disabled": v.get("disabled", False),
                                   "default_pw": v.get("default_pw", False), "created": v.get("created"),
+                                  "priority": v.get("priority") if isinstance(v.get("priority"), int) else 5,
                                   "perms": sorted(self.perms_of(k))} for k, v in self.data["users"].items()},
                     "keys": {k: {"user": v["user"], "name": v["name"], "prefix": v["prefix"], "created": v["created"],
                                  "last_used": v.get("last_used", 0), "rpm": v.get("rpm", 0)}

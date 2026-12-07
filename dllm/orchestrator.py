@@ -53,6 +53,8 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         self.direct = None  # dispositivo local en el que corre llama-server sin RPC (None = reparto por RPC)
         self.driver = engine.driver_for({})
         self.inflight = 0
+        self.gate = gate.PriorityGate(self.DEFAULT_PARALLEL)  # cola de admisión con prioridades (ver gate.py)
+        self.sessions = collections.OrderedDict()  # conversación → carril que ocupó (afinidad de sesión)
         self.reloading = False   # recarga en caliente en curso: las peticiones nuevas esperan en cola
         self.desired = None  # (nombre, ctx) que el usuario quiere tener cargado
         self.gen, self.recoveries, self.last_nodeset = 0, 0, frozenset()
