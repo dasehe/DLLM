@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.43.1] - 2026-12-07
+
+### Corregido
+- **CUDA en Linux**: el paquete de runtime (`cudart`, `libcublas`…) se extrae en una carpeta distinta de la de
+  `llama-server` y el cargador no la encontraba, así que `llama.cpp` con CUDA «no veía la GPU» aunque el driver fuera
+  correcto. Ahora se enlazan esas bibliotecas junto a los ejecutables. Detectado al probar CUDA en una RTX 3060.
+
 ### Añadido
 - `packaging/`: `deb/build-deb.sh` (probado: construye el `.deb` y `dllm --version` funciona al extraerlo) y borradores
   **sin probar** de Dockerfile/compose, manifiesto de Scoop y de winget (ver `packaging/README-PACKAGING.md`).
