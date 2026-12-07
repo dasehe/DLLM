@@ -333,6 +333,23 @@ def locate_bin(root, need=("llama-server", "rpc-server")):
     return None
 
 
+def link_runtime_libs(root, bin_dir):
+    """Linux: el runtime de CUDA (cudart) viene en su propia carpeta junto a la de llama.cpp y el cargador solo busca en
+    la de los ejecutables ($ORIGIN): se enlazan allí sus bibliotecas .so para que `libggml-cuda.so` las encuentre."""
+    if os.name == "nt":
+        return
+    for d, _, files in os.walk(root):
+        if Path(d) == Path(bin_dir):
+            continue
+        for f in files:
+            dst = Path(bin_dir) / f
+            if ".so" in f and not dst.exists() and not dst.is_symlink():
+                try:
+                    dst.symlink_to(Path(d) / f)
+                except OSError:
+                    pass
+
+
 def bin_path(bin_dir, name):
     """Ruta del ejecutable `name` en bin_dir, aceptando sus nombres alternativos (ggml-rpc-server/rpc-server)."""
     paths = [Path(bin_dir or "") / (a + EXE) for a in hw.bin_names(name)]
@@ -482,6 +499,7 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
         for f in bin_dir.iterdir():
             if f.is_file() and not f.suffix:
                 f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
+    link_runtime_libs(target, bin_dir)
     build = verify_bins(bin_dir, need)
     return {"bin_dir": str(bin_dir), "tag": tag, "build": build, "backend": backend, "verified": verified}
 
