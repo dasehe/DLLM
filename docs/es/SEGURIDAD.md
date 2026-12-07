@@ -46,6 +46,9 @@ exige demostrar que se conoce el secreto del clúster.
   y expulsiones; la API key sigue siendo obligatoria desde la red. Solo se cargan ficheros de la carpeta de modelos
   (`resolve_model` rechaza rutas fuera de ella) y nunca se expulsan los modelos `pinned`.
 - **`--allow-ip` en el orquestador**: filtra por IP de origen antes de la autenticación (loopback siempre permitido).
+- **Copiar modelos de otro DLLM** usa el permiso `models` de ese DLLM (una API key) y HTTP sin cifrar salvo que el
+  orquestador tenga HTTPS activado: hazlo en una red de confianza. La dirección debe ser `http(s)://equipo:puerto`; el
+  fichero se comprueba con el SHA-256 que publica el otro DLLM y, si no coincide, se descarta.
 - **Inferencia sin API key** (desactivada por defecto; *Conectar → Acceso a los modelos sin API key*, permiso `users`,
   `POST /api/users/open-inference {"networks": [...], "any": bool}`): desde las **redes de confianza** indicadas (p. ej.
   `192.168.1.0/24`) o, con la casilla, desde **cualquier red**, `/v1/*` y la API de Ollama aceptan peticiones sin clave,

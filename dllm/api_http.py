@@ -455,6 +455,12 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.snapshot())
                 if path == "/api/models":
                     return self._send(200, cl.list_models())
+                if path == "/api/models/info" and self.command == "GET":    # ficheros y huellas (otro DLLM las pide)
+                    return self._send(200, mm.share_info(q.get("name"), q.get("hash") in ("1", "true")))
+                if path == "/api/models/file" and self.command == "GET":    # el .gguf, con Range (otro DLLM lo copia)
+                    return self._serve_model(mm.serve_path(q.get("name")))
+                if path == "/api/models/remote" and self.command == "POST":  # modelos de otro DLLM de la red
+                    return self._send(200, {"models": mm.remote_list(req.get("url"), req.get("key"))})
                 if path == "/api/events":
                     sl = q.get("slot")
                     return self._send(200, {"events": cl.elog.query(
@@ -508,8 +514,12 @@ def make_handler(cfg, cl):
                             job = mm.add_ollama(req.get("name"))
                         elif src == "ollama-local":
                             job = mm.add_ollama_local(req.get("name"))
+                        elif src == "dllm":
+                            job = mm.add_dllm(req.get("url"), req.get("key"), req.get("name"))
+                        elif src == "verify":
+                            job = mm.verify(req.get("name"))
                         else:
-                            raise ValueError("origen desconocido (hf, ollama u ollama-local)")
+                            raise ValueError("origen desconocido (hf, ollama, ollama-local, dllm o verify)")
                         cl.event(f"descarga en cola: {job['label']}")
                         return self._send(202, job)
                     return self._send(200, mm.views())
@@ -677,6 +687,43 @@ def make_handler(cfg, cl):
                     if status >= 500:
                         cl.event(f"petición {path} → {status}: {err or 'error del modelo'}", level="error",
                                  node=None, kind="request", detail={"slot": c.slot, "model": c.model, "path": path})
+
+        def _serve_model(self, p):
+            """Sirve un .gguf con soporte de Range (reanudar) para que otro DLLM lo copie."""
+            size = p.stat().st_size
+            start, end, code = 0, size - 1, 200
+            rng = self.headers.get("Range", "")
+            m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = int(m.group(2)) if m.group(2) else size - 1
+                else:
+                    start = max(0, size - int(m.group(2)))
+                if start >= size or end < start:
+                    return self._send(416, {"error": "rango no válido"}, headers={"Content-Range": f"bytes */{size}"})
+                end = min(end, size - 1)
+                code = 206
+            self._code = code
+            self.send_response(code)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            try:
+                with open(p, "rb") as f:
+                    f.seek(start)
+                    left = end - start + 1
+                    while left > 0:
+                        chunk = f.read(min(1 << 20, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
 
         def _priority(self, actor, perms):
             """Prioridad de la petición: la del usuario (1 = primero … 9 = último); sin clave, KEYLESS_PRIORITY. Un

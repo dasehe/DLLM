@@ -256,7 +256,14 @@ los copies tú).
 | **Hugging Face** | *Añadir modelos → Hugging Face*: busca (p. ej. `qwen2.5 7b instruct`), pulsa *Ver ficheros* y descarga la cuantización que quieras. Recomendado: **Q4_K_M** o **Q5_K_M**. Los modelos troceados (`-00001-of-0000N`) descargan todas sus partes. |
 | **Ollama** (registro) | *Ollama*: escribe el nombre como en [ollama.com/library](https://ollama.com/library), p. ej. `qwen2.5:7b`. Se importan también sus parámetros por defecto (temperatura, paradas, prompt de sistema). |
 | **Ollama local** | *Ollama local*: lista los modelos que ya tengas en Ollama **en el equipo del orquestador** y los importa. Si están en el mismo disco se enlazan sin ocupar espacio extra. |
+| **Otro DLLM** | *Otro DLLM*: dirección (`http://equipo:8080`) y una API key de un usuario con permiso `models` en ese DLLM. Lista sus modelos y **copia** el que elijas (con su proyector de visión) por la red local: se reanuda si se corta y se verifica con su huella SHA-256 (el otro DLLM la calcula una vez y la guarda). Queda en `dllm/<equipo>/<modelo>/`. |
 | A mano | Copia el `.gguf` (y su `mmproj-*.gguf` si es multimodal) a la carpeta de modelos. |
+
+Las huellas se guardan en `.dllm-sha256.json` (junto a los modelos) al descargar o copiar un modelo. **Verificar** (en
+*Modelos instalados*) la recalcula y la compara: detecta un fichero que se dañó en el disco (la primera vez, sin huella
+guardada, guarda la actual como referencia). La tabla muestra también cuándo se cargó cada modelo por última vez, para
+saber cuáles conviene borrar. `GET /api/models/info?name=…` y `GET /api/models/file?name=…` (con `Range`) son lo que usa
+otro DLLM; exigen el permiso `models`.
 
 Cada descarga muestra progreso, velocidad y tiempo restante, y se puede **cancelar**. Si vuelves a pedirla, **se
 reanuda** desde donde quedó. Antes de empezar se comprueba que hay espacio libre; al terminar se verifica el sha256
