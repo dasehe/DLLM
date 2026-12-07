@@ -56,14 +56,16 @@ class SlotsMixin:
         return c
 
 
-    def load_model(self, name, ctx, slot=0, pinned=True, targets=None):
+    def load_model(self, name, ctx, slot=0, pinned=True, targets=None, layout=None, rank=None):
         """Carga `name` en un slot: 0 (principal), un número existente o «new» (slot nuevo).
         targets: [{node, device}] para elegir nodos y GPU/CPU a mano (vacío = automático)."""
         if slot in (None, 0, "0"):
+            self.slots[0].layout_hint, self.slots[0].restore_rank = layout, rank
             self.slots[0].request_load(name, ctx, pinned, targets)
             return 0
         if slot == "new":
             c = self.new_slot(pinned)
+            c.layout_hint, c.restore_rank = layout, rank
             try:
                 c.request_load(name, ctx, pinned, targets)
             except Exception:

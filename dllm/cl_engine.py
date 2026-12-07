@@ -25,6 +25,15 @@ class EngineMixin:
                     time.sleep(1.5)  # deja que los agentes liberen memoria antes de medir capacidad
                 with self.ledger.plan_lock:  # planificar y reservar de una vez: dos cargas no ven la misma memoria
                     mm_, plan = self.make_plan(path, ctx)
+                    hint, self.layout_hint = (self.layout_hint if not self.targets else None), None
+                    if hint:   # restaurar «como estaba»: mismos nodos y dispositivos si siguen en línea y cabe
+                        mm2, p2 = self.make_plan(path, ctx, targets=hint)
+                        names = ", ".join(f"{t['node']} ({t['device']})" for t in hint)
+                        if p2.get("ok"):
+                            mm_, plan = mm2, p2
+                            self.event(f"{name}: en su reparto anterior ({names})", kind="load")
+                        else:
+                            self.event(f"{name}: no cabe como estaba ({names}); reparto automático", level="warn", kind="load")
                     self.mmeta = mm_
                     self._chk(gen)
                     self.plan = plan

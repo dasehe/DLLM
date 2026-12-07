@@ -221,6 +221,13 @@ has its independent channel without opening new ports. `ledger.Ledger` keeps the
 available = contribution − other slots' reservations − margin (256 MiB if there is already another slot on the node),
 and "plan + reserve" is done under a common lock. An agent older than 0.5.0 does not support slots > 0 (it is excluded).
 
+### Restoring and global optimization (0.48.0)
+
+`loaded.json` keeps, per model, `layout` (`[{node, device}]` from `PersistMixin.layout_of(plan)`). `restore_loaded` sorts by the `priority` setting and passes
+the layout as `layout_hint`; `_load_worker` plans with it as soft `targets` (it never becomes `c.targets`, which is the manual placement) and falls back to automatic.
+`cl_optimize.OptimizeMixin` simulates placements with a scratch `Ledger` installed in a thread-local (`orch_base._SCRATCH`, read by the `Cluster.ledger` property), so
+`make_plan` is reused unchanged; it scores orders by Σ priority · ln(est tok/s). Applying tears down the moved slots (`reloading` holds requests), then calls `request_load` in the computed order with the new layout as hint.
+
 ### Several GPUs in one machine (0.45.0)
 
 The agent reports `extra_gpus` (the lent GPUs after the first, each with its own `cap_bytes`) and `lent_devices`; `devices.choose_many`

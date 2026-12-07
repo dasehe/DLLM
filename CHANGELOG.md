@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.0] - 2026-12-08
+
+### Añadido
+- **Restaurar como estaba**: al reiniciar, cada modelo vuelve a los mismos nodos y dispositivos que tenía, con la memoria que usaba en cada uno (se guardan con el
+  modelo y el orden en que se colocaron), si siguen en línea y cabe; si no, reparto automático como antes. Quedan anotados en el registro.
+- **Prioridad por modelo** (ajuste `priority`, 1-10, por defecto 5; campo *Prioridad del modelo* en los parámetros): al restaurar eligen antes los mejores
+  nodos los de más prioridad, y al optimizar pesa más su velocidad.
+- **Optimizar reparto** (*Modelos → Optimizar reparto*, `GET/POST /api/optimize`): prueba varios órdenes de colocación de todos los modelos cargados sobre un libro de
+  memoria de prueba y propone el mejor (antes → después de cada modelo, ganancia ponderada y pausa estimada). Se aplica solo al confirmar: los modelos que se mueven
+  se recargan con sus peticiones en cola. Tras restaurar dos o más modelos se calcula sola y se sugiere si merece la pena. No mueve los repartos fijados a mano.
+- Tests: restaurar en su sitio y reordenar según prioridad con dos nodos simulados, propuesta, aplicación y reinicio.
+
 ## [0.47.1] - 2026-12-07
 
 ### Corregido

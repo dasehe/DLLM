@@ -24,7 +24,7 @@ _PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
     ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
-    ("/api/load", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
+    ("/api/load", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
@@ -586,6 +586,17 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.jobs["bench"])
                 if path == "/api/nodes/update-dllm" and self.command == "POST":
                     return self._send(200, cl.update_dllm_nodes(req.get("node")))
+                if path == "/api/optimize" and self.command == "GET":
+                    return self._send(200, cl._opt_view())
+                if path == "/api/optimize" and self.command == "POST":
+                    act = req.get("action")
+                    if act == "plan":
+                        return self._send(202, cl.optimize_start("manual"))
+                    if act == "apply":
+                        return self._send(202, cl.optimize_apply())
+                    if act == "dismiss":
+                        return self._send(200, cl.optimize_dismiss())
+                    return self._send(400, {"error": "action debe ser plan, apply o dismiss"})
                 if path == "/api/node/devbench" and self.command == "POST":
                     return self._send(200, cl.start_device_bench(req.get("node")))
                 if path == "/api/node/devbench" and self.command == "GET":
