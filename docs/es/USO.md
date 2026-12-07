@@ -422,6 +422,25 @@ for chunk in r:
 
 Si no hay modelo listo la API responde `503` con el estado actual.
 
+### Concurrencia, cola y prioridades
+
+Cada modelo cargado atiende a la vez tantas peticiones como **huecos paralelos** tiene: el ajuste `parallel` del modelo
+(modo avanzado, *Peticiones en paralelo*) o, si no se fijó, los 4 que `llama-server` abre por su cuenta (DLLM nunca
+pasa `-np` por sí solo: con un `-np` explícito llama.cpp reparte el contexto entre los huecos). Cuando hay más peticiones
+que huecos, esperan en una cola **ordenada por prioridad** (1 = primero … 9 = último; a igual prioridad, por llegada) y
+no en la FIFO interna de `llama-server`:
+
+- **Prioridad por usuario**: *Usuarios → Prioridad* (5 por defecto). Las peticiones sin API key (redes de confianza)
+  van con 7. Un administrador puede fijarla por petición con la cabecera `X-DLLM-Priority: 1…9` (trabajos por lotes,
+  urgentes).
+- **Qué se ve**: la tabla de *Modelos* muestra, por modelo, peticiones en cola, espera p95 y huecos en uso; Prometheus:
+  `dllm_slot_queued_requests`, `dllm_slot_queue_wait_p95_ms`. Un cliente en streaming recibe el aviso «⏳ En cola: N
+  petición(es) por delante…» mientras espera. Pasados `DLLM_QUEUE_WAIT` segundos (300 por defecto) en la cola recibe
+  `429` con `Retry-After`.
+- **Afinidad de sesión**: con `parallel` fijado, una conversación (quién + su prompt de sistema y primer mensaje) vuelve
+  al hueco que usó antes si está libre, para aprovechar la caché de contexto de ese hueco (DLLM envía `id_slot`). Sin
+  `parallel`, llama.cpp elige el hueco por similitud del prompt, lo que ya funciona para la mayoría de conversaciones.
+
 ### API compatible con Ollama
 
 Para clientes que solo hablan Ollama (Ollama CLI, la conexión Ollama de Open WebUI, Enchanted, bibliotecas de

@@ -425,6 +425,24 @@ for chunk in r:
 If no model is ready the API answers `503` with the current state. API error messages come in English by default;
 `?lang=es` or the `X-DLLM-Lang: es` header returns them in Spanish.
 
+### Concurrency, queue and priorities
+
+Each loaded model serves as many requests at once as it has **parallel slots**: the model setting `parallel` (advanced
+mode, *Parallel requests*) or, if not set, the 4 that `llama-server` opens by itself (DLLM never passes `-np` on its own:
+with an explicit `-np`, llama.cpp splits the context among the slots). When there are more requests than slots they wait
+in a queue **ordered by priority** (1 = first … 9 = last; the same priority by arrival) instead of the internal FIFO of
+`llama-server`:
+
+- **Priority per user**: *Users → Priority* (5 by default). Requests without an API key (trusted networks) go at 7.
+  An administrator can set it per request with the header `X-DLLM-Priority: 1…9` (batch jobs, urgent ones).
+- **What you see**: the *Models* table shows, per model, requests waiting, p95 wait and slots in use; Prometheus:
+  `dllm_slot_queued_requests`, `dllm_slot_queue_wait_p95_ms`. A streaming client receives the notice "⏳ In queue: N
+  request(s) ahead…" while it waits. After `DLLM_QUEUE_WAIT` seconds (300 by default) in the queue it gets `429` with
+  `Retry-After`.
+- **Session affinity**: with `parallel` set, a conversation (who + its system prompt and first message) returns to the
+  slot it used before if it is free, to reuse that slot's context cache (DLLM sends `id_slot`). Without `parallel`,
+  llama.cpp chooses the slot by prompt similarity, which already works for most conversations.
+
 ### Ollama-compatible API
 
 For clients that only speak Ollama (Ollama CLI, Open WebUI's Ollama connection, Enchanted, libraries for `ollama`…),

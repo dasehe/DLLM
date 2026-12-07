@@ -5,6 +5,18 @@ from .orch_base import *  # noqa: F401,F403
 
 
 class SlotsMixin:
+    DEFAULT_PARALLEL = 4   # huecos paralelos que abre llama-server por su cuenta cuando no se fija `parallel`
+    GATE_TIMEOUT = float(os.environ.get("DLLM_QUEUE_WAIT", "300"))   # segundos máximos en cola antes de responder 429
+    KEYLESS_PRIORITY = 7   # quien usa los modelos sin clave pasa después de los usuarios con clave
+    SESSIONS_MAX = 512
+
+    def gate_capacity(self):
+        """(carriles, explícito) del modelo cargado: el ajuste `parallel` o, si no se fijó, los 4 huecos que abre
+        llama-server solo. Solo si es explícito DLLM sabe qué carriles existen y puede fijar la sesión a uno (id_slot);
+        no se pasa -np por su cuenta: con -np explícito llama.cpp reparte el contexto entre los huecos."""
+        st = self.models.settings(self.model) if self.model else {}
+        n = st.get("parallel")
+        return (int(n), True) if n else (self.DEFAULT_PARALLEL, False)
 
     # ---------------------------------------------------------- carga / descarga
     def request_load(self, name, ctx, pinned=None, targets=None):
@@ -398,7 +410,7 @@ class SlotsMixin:
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
                         "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "measured": getattr(c, "measured", None), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,
-                        "active_requests": c.inflight, "activity": "BUSY" if c.inflight else "IDLE",
+                        "active_requests": c.inflight, "queue": c.gate.stats(), "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),
                         "reserved": dict(self.ledger.res.get(k, {})),
                         "targets": c.targets, "recoveries": c.recoveries,

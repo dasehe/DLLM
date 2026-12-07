@@ -189,13 +189,18 @@ class MetricsMixin:
         # por modelo (slot) y por nodo
         L += ["# TYPE dllm_slot_requests_total counter", "# TYPE dllm_slot_errors_total counter",
               "# TYPE dllm_slot_latency_p95_ms gauge", "# TYPE dllm_slot_tokens_per_second gauge",
-              "# TYPE dllm_slot_active_requests gauge", "# TYPE dllm_slot_recoveries_total counter"]
+              "# TYPE dllm_slot_active_requests gauge", "# TYPE dllm_slot_queued_requests gauge",
+              "# TYPE dllm_slot_queue_wait_p95_ms gauge", "# TYPE dllm_slot_recoveries_total counter"]
         for k, c in sorted(self.slots.items()):
             lab = f'slot="{k}",model="{(c.model or "").replace(chr(34), "")}"'
             sm = c.metrics_req.summary()
             L.append(f"dllm_slot_requests_total{{{lab}}} {sm['requests']}")
             L.append(f"dllm_slot_errors_total{{{lab}}} {sm['errors']}")
             L.append(f"dllm_slot_active_requests{{{lab}}} {c.inflight}")
+            q = c.gate.stats()
+            L.append(f"dllm_slot_queued_requests{{{lab}}} {q['queued']}")
+            if q["wait_p95_ms"] is not None:
+                L.append(f"dllm_slot_queue_wait_p95_ms{{{lab}}} {q['wait_p95_ms']}")
             L.append(f"dllm_slot_recoveries_total{{{lab}}} {c.recoveries}")
             if sm["p95_ms"] is not None:
                 L.append(f"dllm_slot_latency_p95_ms{{{lab}}} {sm['p95_ms']}")
