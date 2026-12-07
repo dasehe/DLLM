@@ -494,7 +494,7 @@ class TestServices(unittest.TestCase):
         ps = installer.windows_task_ps(["C:\\Python\\pythonw.exe", "C:\\Users\\o'b\\dllm.pyz", "run"], True,
                                        "DSH\\admin")[-1]
         for frag in ("-AtStartup", "-LogonType S4U", "[TimeSpan]::Zero", "-AllowStartIfOnBatteries",
-                     "-DontStopIfGoingOnBatteries", "-RestartCount 3", "$u = 'DSH\\admin'",
+                     "-DontStopIfGoingOnBatteries", "-RestartCount 10", "$u = 'DSH\\admin'",
                      "-Execute 'C:\\Python\\pythonw.exe'", "o''b"):  # comilla simple escapada
             self.assertIn(frag, ps)
         ps = installer.windows_task_ps(["pythonw.exe", "x.pyz", "run"])[-1]

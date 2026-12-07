@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.40.0] - 2026-12-06
+
+### Añadido
+- **Los modelos se recuerdan** (`loaded.json`): al reiniciar el orquestador (actualización, reinicio, corte de luz) los
+  modelos fijados que estaban cargados se recargan solos cuando vuelven los nodos que usaban (espera hasta 2 min).
+  Apagar no es descargar; lo que descargas a mano no se recarga. Opción *Recargar los modelos al reiniciar DLLM*.
+- **Redistribución automática prudente**: solo se aplica sola si gana al menos un 30 % y el modelo lleva 5 min sin
+  actividad (`rebalance_min_gain_pct`, `rebalance_idle_s`, en modo avanzado). La propuesta muestra la ganancia y la
+  pausa estimada, y por debajo de esos mínimos sigue siendo una propuesta.
+- **Margen de VRAM adaptativo**: una GPU deja el 4 % de su VRAM (256 MiB–1 GiB) en vez de 1 GiB fijo (una RTX 3060 de
+  12 GiB pasa de aportar 10,6 a 11,2 GiB). Si al cargar falta VRAM, aprende 512 MiB más de margen en esa GPU y reintenta
+  una vez (`vram_margin`, `vram_margin_reset`).
+- **Reintento de peticiones**: si `llama-server` muere con la petición sin contestar, se reintenta una vez tras la
+  recuperación (en streaming, con el aviso de espera). Si muere a mitad de respuesta, el cliente recibe un evento de
+  error claro y `[DONE]`, no un corte mudo.
+- Los reinicios reintentan el enlace al puerto 20 s (`DLLM_BIND_WAIT`) en vez de salir (carrera con el proceso
+  anterior al actualizar); la tarea de Windows admite 10 reinicios por fallo (antes 3).
+- Panel: el chat muestra el aviso de espera en la burbuja (no solo «pensando…»); diseño para móvil.
+
+### Cambiado
+- Una GPU con margen distinto de 1 GiB (`--reserve-gb`) se respeta tal cual.
+
 ## [0.39.0] - 2026-12-06
 
 ### Cambiado

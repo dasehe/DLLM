@@ -17,10 +17,11 @@ from .cl_slots import SlotsMixin
 from .cl_engine import EngineMixin
 from .cl_nodes import NodesMixin
 from .cl_metrics import MetricsMixin
+from .cl_persist import PersistMixin
 from .api_http import extract_model, perm_for, audited, make_handler, _ui_page  # noqa: F401
 
 
-class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, NodesMixin, MetricsMixin):
+class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, NodesMixin, MetricsMixin, PersistMixin):
     """Un SLOT de modelo: un llama-server y, en cada nodo que use, su propio rpc-server y su propio túnel HMAC.
     El slot 0 (el «principal») además hace de coordinador: crea y reúne los demás (`self.slots`) y comparte con
     ellos el registro de nodos, el gestor de modelos y el libro de memoria (`ledger`)."""
@@ -204,7 +205,7 @@ def run(cfg):
             reg.add(discovery.valid_host(x["host"]), discovery.valid_port(x.get("port")), static=True)
         except ValueError:
             pass
-    for fn in (reg.probe_loop, cl.watchdog, cl.metrics_loop, cl.rebalance_loop):
+    for fn in (reg.probe_loop, cl.watchdog, cl.metrics_loop, cl.rebalance_loop, cl.restore_loaded):
         threading.Thread(target=fn, daemon=True).start()
     threading.Thread(target=reg.beacon_loop, args=(cfg.beacon_port,), daemon=True).start()
 
@@ -220,7 +221,7 @@ def run(cfg):
     else:
         cl.ollama_port, cl.ollama_note = 0, None
     threading.Thread(target=cl.firewall_sync, daemon=True).start()  # con el puerto de Ollama real
-    srv = tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl))
+    srv = bind_retry(lambda: tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl)), f"puerto {cfg.port}")
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True
     log(f"DLLM {__version__} · " + short_notice())

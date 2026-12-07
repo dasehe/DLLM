@@ -70,15 +70,18 @@ class PlanMixin:
         modelo de 10 GiB cargado): se le suma lo que tienen reservado nuestros modelos, sin pasar del máximo del nodo."""
         i = n.info or {}
         cap = int(i.get("cap_bytes") or 0)
-        if i.get("backend", "cpu") == "cpu" or not str(i.get("mem_source") or "").startswith("recomendado"):
+        if i.get("backend", "cpu") == "cpu":
             return cap
+        margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)  # aprendido al faltar VRAM
+        if not str(i.get("mem_source") or "").startswith("recomendado"):
+            return max(0, cap - margin)
         g = i.get("gpu") or {}
         if g.get("clean"):  # 0.37.5: VRAM libre medida sin modelos de DLLM cargados: ya es lo que aporta
-            return cap
+            return max(0, cap - margin)
         top = int(i.get("ceiling") or g.get("total") or cap)
         if g.get("total"):  # el recomendado nunca pasa de esta fracción de la VRAM total
             top = min(top, int(g["total"] * limits.RECOMMENDED_FRACTION_GPU))
-        return max(cap, min(top, cap + self.ledger.reserved(n.id, "vram")))
+        return max(0, max(cap, min(top, cap + self.ledger.reserved(n.id, "vram"))) - margin)
 
 
     def resources(self, extra=None, skip=()):

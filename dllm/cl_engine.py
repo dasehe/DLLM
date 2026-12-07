@@ -11,6 +11,7 @@ class EngineMixin:
             if gen != self.gen:
                 return
             self._teardown()
+            t_load0 = time.time()
             self.model, self.ctx = name, ctx
             self._set(RECOVERING if recovering else LOADING)
             self.progress = None
@@ -60,6 +61,9 @@ class EngineMixin:
                 threading.Thread(target=self._watch_progress, args=(gen, path, plan), daemon=True).start()
                 self._wait_ready(gen)
                 self._set(READY)
+                self._oom_retries = 0
+                self.load_seconds = round(time.time() - t_load0)  # para estimar la pausa de una recarga
+                (self.parent or self).persist_slots()  # ya se conocen los nodos que usa
                 self.event(f"{name} listo en {len(used)} nodo(s)"
                            + (f" · ~{plan['est_tok_s']} tok/s estimados" if plan.get("est_tok_s") else
                               " · en CPU del orquestador"))
@@ -67,8 +71,19 @@ class EngineMixin:
                 self._teardown()
             except Exception as e:
                 self.event(f"error: {e}")
+                gpu_nodes = sorted({a.get("name") for a in ((self.plan or {}).get("assignments") or [])
+                                    if a.get("device") == "gpu" and a.get("name")})
+                oom = OOM_RE.search(str(e) + " " + " ".join(list(self.logbuf)[-40:]))
                 self._teardown()
-                self._set(ERROR, str(e))
+                if oom and gpu_nodes and getattr(self, "_oom_retries", 0) < 1 and self.desired and gen == self.gen:
+                    # faltó VRAM: se aprende un margen mayor en esas GPU y se vuelve a planificar una vez
+                    self._oom_retries = 1
+                    got = (self.parent or self).bump_vram_margin(gpu_nodes)
+                    self.event("falta VRAM al cargar: margen de VRAM más amplio en " + ", ".join(
+                        f"{n} ({v >> 20} MiB)" for n, v in got.items()) + " y se reintenta", level="warn", kind="load")
+                    self._start_worker(self.desired, recovering)
+                else:
+                    self._set(ERROR, str(e))
 
 
     def _direct_device(self, plan, used):

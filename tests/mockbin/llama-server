@@ -44,6 +44,12 @@ if "--list-devices" in args:
     sys.exit(0)
 
 
+_oom = os.environ.get("MOCK_FAIL_OOM_FILE")
+if _oom and os.path.exists(_oom):  # simula quedarse sin VRAM al cargar (solo la primera vez: borra el fichero)
+    os.remove(_oom)
+    sys.stderr.write("ggml_vulkan: Device memory allocation of size 123456 failed: ErrorOutOfDeviceMemory\n")
+    sys.exit(1)
+
 port = int(opt("--port"))
 rpc = [e for e in (opt("--rpc") or "").split(",") if e]
 # simula la carga del modelo y, como el real, un punto por cada 1 % de los pesos cargados (sin salto de línea)
@@ -137,7 +143,7 @@ class H(BaseHTTPRequestHandler):
                 chunk = {"choices": [{"delta": {"content": f"tok{i} "}}]}
                 self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                 self.wfile.flush()
-                time.sleep(0.05)
+                time.sleep(float(body.get("_tok_sleep", 0.05)))
             # como el real: el último trozo trae las métricas de la generación
             last = {"choices": [{"delta": {}, "finish_reason": "stop"}],
                     "timings": {"prompt_n": 12, "prompt_ms": 30.0, "prompt_per_second": 400.0,

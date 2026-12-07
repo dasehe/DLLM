@@ -84,8 +84,11 @@ From top to bottom:
    **Simulate** shows the result. If the chosen split does not fit, it says so before touching anything and suggests
    which nodes to add and with how much memory (only what is needed; **Use this suggestion** fills the form and you
    can give them more with the sliders). **Apply the redistribution** checks again, asks for confirmation and hot-reloads the model with
-   the new split: new requests wait in the queue (they do not fail) while it reloads; streaming chats receive at once, as
-   "reasoning" shown apart by the client, a notice that the model is reloading and the request is not cancelled. If loading with the new split fails
+   the new split: new requests wait in the queue (they do not fail) while it reloads (the panel shows the expected pause); streaming chats receive at once, as
+   "reasoning" shown apart by the client, a notice that the model is reloading and the request is not cancelled. **Automatic redistribution is prudent**: it only applies itself when the estimated gain is at least 30 %
+   and the model has had no activity for 5 min (both adjustable in advanced mode: `rebalance_min_gain_pct`,
+   `rebalance_idle_s`); the proposal always shows the gain and the estimated pause, and below those limits it stays a
+   proposal for you to apply. If loading with the new split fails
    anyway, it goes back to the previous split. A true zero-downtime switch would
    need both splits loaded at once, which is usually impossible when moving within the same GPU, so it is not done.
    When faster memory becomes free (e.g. a GPU's VRAM after unloading another model), each model with an automatic
@@ -390,8 +393,8 @@ Each node shares memory (RAM, or VRAM if it uses an NVIDIA GPU) and CPU threads.
 - **Automatic (recommended):** managed by the orchestrator. In the panel, the node's **Configure** button:
   - *Share of the computer:* e.g. 33 % of a computer with 16 GiB and 12 threads → ~5.3 GiB and 4 threads.
   - *Exact memory / threads:* they override the percentage.
-  - *Use recommended:* RAM: up to 75 % (not above the free one minus 1 GiB). GPU VRAM: the free one minus 1 GiB (max.
-    95 %). Threads: half.
+  - *Use recommended:* RAM: up to 75 % (not above the free one minus 1 GiB). GPU VRAM: the free one minus a margin of 4 % of
+    the VRAM (256 MiB–1 GiB; max. 95 %). Threads: half.
 - **Manual:** the limits are set on the node itself and the panel only shows them. To change them, run the wizard again
   on that node, or use `dllm setup --role node --join … --share 33` (or `--mem-gb`, `--threads`).
 
@@ -558,7 +561,21 @@ are counted as *dropped*). Messages follow the server language. API: `GET /api/w
 
 If a node **in use** stops responding (10 s) or `llama-server` exits, the orchestrator replans with the remaining nodes
 and reloads the model (state `RECOVERING`). If it no longer fits, it stays in `ERROR` and retries only when the set of
-nodes changes (e.g. when the dropped computer comes back). Requests in progress during the drop fail.
+nodes changes (e.g. when the dropped computer comes back).
+
+A request that was **waiting for an answer** when `llama-server` died is retried once after the recovery (the client
+notices nothing, or in streaming receives the "reloading" notice). If the model died **in the middle of an answer**,
+that cannot be retried: a streaming client receives a clear error event and `[DONE]` instead of a silent cut.
+
+**Models are remembered.** The pinned models that are loaded (with their context and manual split) are saved in
+`loaded.json`; when DLLM restarts (update, reboot, power cut) they are reloaded once the nodes they used are back (it
+waits up to 2 min and loads with the nodes that are up). What you unload by hand is not reloaded. *Models → Reload the
+models when DLLM restarts* turns it off.
+
+**Memory margin.** A GPU node leaves 4 % of its VRAM (256 MiB to 1 GiB) instead of a fixed 1 GiB. If loading still runs
+out of VRAM, the orchestrator leaves 512 MiB more on that GPU (up to 3 GiB), saves it and retries once; `POST
+/api/cluster/settings {"vram_margin_reset": true}` clears what it learned. Restarts (updates) retry binding the port for
+20 s (`DLLM_BIND_WAIT`) instead of exiting.
 
 ## Performance tips
 

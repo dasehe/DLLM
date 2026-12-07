@@ -29,6 +29,19 @@ class OptsMixin:
             return {}
 
 
+    VRAM_MARGIN_STEP = 512 << 20
+    VRAM_MARGIN_MAX = 3 << 30
+
+    def bump_vram_margin(self, names):
+        """Faltó VRAM al cargar: deja 512 MiB más de margen (hasta 3 GiB) en esos nodos. Se guarda en disco."""
+        cur = self.cluster_opts()
+        m = dict(cur.get("vram_margin") or {})
+        for n in names:
+            m[n] = min(self.VRAM_MARGIN_MAX, int(m.get(n) or 0) + self.VRAM_MARGIN_STEP)
+        cur["vram_margin"] = m
+        self._save_cluster_opts(cur)
+        return {n: m[n] for n in names}
+
     def set_cluster_opts(self, req):
         cur = self.cluster_opts()
         if "auto_rebalance" in req:
@@ -37,6 +50,27 @@ class OptsMixin:
             cur["auto_rebalance"] = req["auto_rebalance"]
             self.event("redistribución automática activada" if cur.get("auto_rebalance") else
                        "redistribución automática desactivada", kind="load")
+        if req.get("vram_margin_reset"):
+            cur.pop("vram_margin", None)
+            self.event("margen de VRAM aprendido borrado", kind="load")
+        if "rebalance_min_gain_pct" in req:
+            v = req["rebalance_min_gain_pct"]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 15 <= v <= 500:
+                raise ValueError("'rebalance_min_gain_pct' debe estar entre 15 y 500")
+            cur["rebalance_min_gain_pct"] = v
+            self.event(f"redistribución automática: solo si gana al menos un {v:g} %", kind="load")
+        if "rebalance_idle_s" in req:
+            v = req["rebalance_idle_s"]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 86400:
+                raise ValueError("'rebalance_idle_s' debe estar entre 0 y 86400")
+            cur["rebalance_idle_s"] = v
+            self.event(f"redistribución automática: solo tras {v:g} s sin actividad", kind="load")
+        if "restore_on_start" in req:
+            if not isinstance(req["restore_on_start"], bool):
+                raise ValueError("'restore_on_start' debe ser true o false")
+            cur["restore_on_start"] = req["restore_on_start"]
+            self.event("recarga de los modelos al reiniciar activada" if cur["restore_on_start"] else
+                       "recarga de los modelos al reiniciar desactivada", kind="load")
         if "plan_strategy" in req:
             if req["plan_strategy"] not in scheduler.STRATEGIES:
                 raise ValueError("'plan_strategy' debe ser speed o compact")

@@ -20,7 +20,7 @@ class AgentPortBusy(unittest.TestCase):
         s.listen(1)
         port = s.getsockname()[1]
         home = tempfile.mkdtemp()
-        env = dict(os.environ, DLLM_HOME=home, PYTHONPATH=ROOT)
+        env = dict(os.environ, DLLM_HOME=home, PYTHONPATH=ROOT, DLLM_BIND_WAIT="0")  # sin reintentos: error claro al momento
         try:
             r = subprocess.run([sys.executable, "-m", "dllm", "agent", "--pairing", "--name", "x", "--port", str(port),
                                 "--rpc-port", str(free_port())],
@@ -41,6 +41,39 @@ class ExitRecord(unittest.TestCase):
         self.assertEqual((r["slot"], r["code"], r["why"]), (0, -1073740791, "porque sí"))
         self.assertIn("ggml_vulkan: Device memory allocation failed", r["lines"])
         self.assertEqual(agent.exit_record(0, 1, [])["lines"], [])
+
+
+class TestBindRetry(unittest.TestCase):
+    def test_espera_a_que_se_libere_el_puerto(self):
+        import socket
+        import threading
+        import time
+        from dllm import util
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        port = s.getsockname()[1]
+        threading.Timer(1.0, s.close).start()   # el proceso anterior suelta el puerto al cabo de 1 s
+        t0 = time.time()
+        srv = util.bind_retry(lambda: util.FastHTTPServer(("127.0.0.1", port), __import__("http.server").server.BaseHTTPRequestHandler),
+                              "puerto de prueba", timeout=10, every=0.2)
+        self.assertGreaterEqual(time.time() - t0, 0.8)
+        srv.server_close()
+
+    def test_acaba_fallando_si_no_se_libera(self):
+        import socket
+        from dllm import util
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        port = s.getsockname()[1]
+        try:
+            with self.assertRaises(OSError):
+                util.bind_retry(lambda: util.FastHTTPServer(("127.0.0.1", port),
+                                                            __import__("http.server").server.BaseHTTPRequestHandler),
+                                "puerto de prueba", timeout=0.6, every=0.2)
+        finally:
+            s.close()
 
 
 if __name__ == "__main__":
