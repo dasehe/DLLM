@@ -14,6 +14,8 @@ Es una intención, no un compromiso.
   adaptativo con aprendizaje de OOM, reintento si un slot muere, cola con prioridades y afinidad de sesión,
   cortafuegos automático.
 - **Modelos**: descargas de Hugging Face, copia entre DLLM con verificación SHA-256.
+- **Hardware**: un servidor con varias GPU iguales es un nodo; GPU integradas (memoria = RAM, contada una vez), avisos de GPU antiguas,
+  *Medir CPU y GPU* (todos los dispositivos) con recomendación cuando un nodo tiene varias fuentes de cálculo; la dedicada se prefiere en portátiles híbridos.
 - **Calidad**: orquestador dividido en módulos, ejecutor de tests en paralelo, probado con Python 3.9.
 
 ## Próximamente (ideas, sin orden)
@@ -22,6 +24,9 @@ Es una intención, no un compromiso.
 - **Pruebas en hardware real**: CUDA, ufw/firewalld activo en un nodo, instalador gráfico de Windows, actualizar y
   reiniciar en Windows, el panel en el móvil con un clúster en marcha.
 - Calibrar `TIER1_MBPS` con mediciones reales (la sonda usa un solo flujo TCP en Python).
+- **Windows con varias GPU**: hoy una GPU por equipo. Un pequeño sondeo de Vulkan (`vulkan-1.dll` por `ctypes`) podría enlazar cada dispositivo
+  Vulkan con los contadores por GPU del sistema mediante el LUID; hace falta un equipo Windows con dos GPU reales para verificarlo.
+- Pruebas en hardware real: un portátil con Iris Xe (Windows y Linux), un portátil híbrido (dedicada + integrada), un servidor con dos GPU.
 - `/v1/responses` con estado (`previous_response_id`) y herramientas alojadas.
 - Redistribución automática de modelos entre nodos al cambiar el clúster (hoy se propone y se aplica con prudencia).
 - macOS queda fuera por ahora (sistemas soportados: Linux y Windows).

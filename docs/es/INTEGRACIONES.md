@@ -41,6 +41,13 @@ Un modelo sin plantilla de herramientas seguirá respondiendo a chat, pero el fr
 Usa `http://IP:11434` como URL de Ollama (ver [USO](USO.md#api-compatible-con-ollama)). Open WebUI puede usar la
 conexión OpenAI (`/v1`) o la de Ollama; la pestaña Conectar tiene el fragmento.
 
+## Clientes de la API Responses de OpenAI y reordenación
+`POST /v1/responses` se traduce a chat completions (entrada de texto e imagen, herramientas de función, salida JSON, eventos de streaming).
+No guarda estado: envía toda la conversación en `input` (`previous_response_id` y las herramientas alojadas, como la búsqueda web,
+responden `400`). `POST /v1/rerank` (estilo Cohere/Jina: `query`, `documents`, `top_n`) necesita un modelo con el ajuste `reranking: true`;
+entonces muestra la capacidad `rerank` en `/v1/models` y solo atiende esa ruta. Ambas están probadas con binarios simulados; la API
+Responses también contra un modelo real (Qwen3-VL).
+
 ## Open WebUI, curl, Python
 Ver los fragmentos de la pestaña Conectar (`openai` SDK: `base_url`, `api_key`, `model`).
 

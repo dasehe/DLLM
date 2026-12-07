@@ -36,7 +36,7 @@ git clone https://github.com/dasehe/dllm && cd dllm
 python -m dllm --help          # no hay dependencias que instalar
 ```
 
-Para probar sin llama.cpp real, apunta `--bin-dir` a `tests/mockbin` (simulan `rpc-server` y `llama-server`).
+Para probar sin llama.cpp real, apunta `--bin-dir` a `tests/mockbin` (simulan `rpc-server`, `llama-server` y `llama-bench`; `MOCK_DEVICES` lista sus dispositivos y `MOCK_BENCH` sus velocidades).
 Con llama.cpp real: `./scripts/build-llamacpp.sh cpu` y `--bin-dir llama.cpp/build/bin`.
 
 Dos "equipos" en la misma máquina: usa `DLLM_HOME` distinto y puertos distintos:
@@ -65,6 +65,10 @@ Las pruebas de extremo a extremo (arrancan agentes y orquestadores reales con bi
 | `test_core.py` | GGUF, scheduler, HMAC, handshake, beacons |
 | `test_e2e.py` | 3 agentes + orquestador: reparto, túneles, API, streaming, autenticación, recuperación, métricas (POSIX) |
 | `test_setup.py` | Selección de paquetes, extracción segura, sha256, servicios, código de unión, asistente web, instalación completa con el `.pyz` (Linux) |
+| `test_restore.py` · `test_concurrency.py` · `test_gate.py` | Restaurar modelos cargados, reintento de peticiones, cola con prioridades y afinidad de sesión (fixture `Cluster` reutilizable) |
+| `test_model_share.py` | Copiar modelos entre equipos con DLLM: huellas, `Range`, verificación |
+| `test_api_extra.py` | `/v1/responses` (traducción, streaming, herramientas) y `/v1/rerank` |
+| `test_multigpu.py` · `test_igpu.py` · `test_llama_libs.py` | Varias GPU por nodo, GPU integradas/antiguas, la medida CPU/GPU, bibliotecas del runtime de CUDA |
 | `test_firewall.py` | Ayudante de cortafuegos de Linux con ufw/firewalld simulados (abre, cierra solo sus reglas, rechaza lo que no sea un puerto) |
 
 La tabla recoge los principales; el resto están en `tests/`. Los tests se ejecutan **en local** antes de cada commit.

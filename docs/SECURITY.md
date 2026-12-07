@@ -26,6 +26,7 @@ knowledge of the cluster secret.
 | Join code in the panel | `GET /api/join-code` is only served to clients on the orchestrator itself (the front-ends' API key is not enough) and each request is logged |
 | Pairing nodes without a code | Diffie-Hellman (2048-bit MODP group, RFC 3526) + 6-digit verification code compared by eye and accepted **on the node**; the secret travels encrypted and authenticated (HMAC-SHA256, encrypt-then-MAC). Only while the node has no secret; one request at a time, expires in 5 min, max. 10/min |
 | Models | Paths are resolved inside the models folder (no `../`) |
+| CPU/GPU measurement (`/api/node/devbench`) | Permission `nodes`; runs the installed `llama-bench` against the node's `rpc-server` through the authenticated tunnel with the smallest local model: no argument comes from the request (only the node), results are numbers kept in the node settings |
 | Web wizard / uninstaller | Only `127.0.0.1`, random token in the URL, `Host` check (anti DNS rebinding) and `Origin` check (anti CSRF); closes after 45 min idle |
 | Model downloads | Only to the fixed base URLs of Hugging Face and the Ollama registry (the user gives names, not URLs; they are validated). Published sha256 + GGUF header; nothing is used until verified |
 | Hugging Face token | `~/.dllm/secrets.json` (600); only sent to huggingface.co: removed from the request if a redirect leads to another host (CDN) |

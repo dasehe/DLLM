@@ -19,7 +19,10 @@ together) and removed** from the panel, and an **advanced mode** shows every par
 routes by the `model` field, with pinned or on-demand models). Splitting takes the **network topology** into account
 (fewer hops between computers). Each computer decides **how much it shares** (memory and threads), either setting it
 itself or letting the orchestrator manage it from the panel, and the more memory the cluster adds up, **the more
-context** the model can use.
+context** the model can use. It also **restores the loaded models after a restart**, retries a request if a model process dies,
+queues requests with **priorities per user**, serves `/v1/chat/completions`, `/v1/embeddings`, **`/v1/responses`** and **`/v1/rerank`**,
+**copies models between DLLM computers** with SHA-256 verification, treats a server with **several GPUs as one node**, and handles
+**laptops with an integrated GPU** (its memory is the RAM, it warns about old GPUs and **measures CPU against GPU** to choose).
 
 ```
   Your app / browser

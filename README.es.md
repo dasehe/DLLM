@@ -16,7 +16,11 @@ sistema…). Puedes mantener **varios modelos cargados a la vez**, elegir **en q
 modelos fijos o cargados bajo demanda) y el reparto tiene en cuenta la **topología de red** (menos saltos entre
 equipos). Cada equipo decide **cuánto
 comparte** (memoria e hilos), fijándolo él mismo o dejando que lo gestione el orquestador desde el panel, y cuanta más
-memoria sume el clúster, **más contexto** puede usar el modelo.
+memoria sume el clúster, **más contexto** puede usar el modelo. También **restaura los modelos cargados tras un reinicio**, reintenta la
+petición si muere un proceso de modelo, pone en cola las peticiones con **prioridades por usuario**, sirve `/v1/chat/completions`,
+`/v1/embeddings`, **`/v1/responses`** y **`/v1/rerank`**, **copia modelos entre equipos con DLLM** verificando su SHA-256, trata un
+servidor con **varias GPU como un solo nodo** y maneja **portátiles con GPU integrada** (su memoria es la RAM, avisa de las GPU antiguas
+y **mide CPU frente a GPU** para elegir).
 
 ```
   Tu aplicación / navegador
