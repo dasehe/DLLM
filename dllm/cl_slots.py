@@ -416,7 +416,7 @@ class SlotsMixin:
                         "targets": c.targets, "recoveries": c.recoveries,
                         "direct": c.direct["desc"] if c.direct else None,
                         "tools": c.tools, "tool_template": c.tool_template, "thinking_toggle": bool(getattr(c, "thinking", False)) and c.state == READY, "vision": bool(c.mmproj),
-                        "assignments": [{k2: a.get(k2) for k2 in ("name", "layers", "bytes", "device", "backend")}
+                        "assignments": [{k2: a.get(k2) for k2 in ("name", "layers", "bytes", "device", "backend", "gidx", "gpu_label")}
                                         for a in (c.plan or {}).get("assignments", [])],
                         "metrics": {**c.metrics_req.summary(), **self._live(c)}})
         return out

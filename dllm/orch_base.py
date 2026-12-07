@@ -128,7 +128,7 @@ def mmproj_gpu_candidates(entries, need, remote=None):
     """GPU donde puede ir el proyector de visión, por orden: la del equipo del orquestador (la imagen no cruza la red)
     y, si llama.cpp lo admitiera (MMPROJ_REMOTE), las de los nodos con más memoria libre. Solo las que tienen sitio."""
     remote = MMPROJ_REMOTE if remote is None else remote
-    gpus = [e for e in entries if e.get("gpu") and (e.get("local") or remote)
+    gpus = [e for e in entries if e.get("gpu") and not e.get("gx") and (e.get("local") or remote)
             and e["cap_bytes"] - need > scheduler.OVERHEAD_NODE + (256 << 20)]
     return sorted(gpus, key=lambda e: (not e.get("local"), scheduler.node_tier(e), -e["cap_bytes"]))
 

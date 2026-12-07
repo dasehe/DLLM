@@ -221,6 +221,15 @@ has its independent channel without opening new ports. `ledger.Ledger` keeps the
 available = contribution − other slots' reservations − margin (256 MiB if there is already another slot on the node),
 and "plan + reserve" is done under a common lock. An agent older than 0.5.0 does not support slots > 0 (it is excluded).
 
+### Several GPUs in one machine (0.45.0)
+
+The agent reports `extra_gpus` (the lent GPUs after the first, each with its own `cap_bytes`) and `lent_devices`; `devices.choose_many`
+picks them (automatic: the biggest plus the identical ones (same model and family)). The orchestrator builds one planning
+entry per GPU: the first keeps the node id and the others use `<node>#gN` (`gx`, `gidx`) with `host` = the node, so the scheduler
+already counts one network hop per host. Ledger keys follow the entry id (`vram` per GPU) while `ram` stays under the node id and
+is counted once. Entries of a host are ordered by `gidx` (GPU, then RAM), which is the `-d` order of its single `rpc-server`
+(`/rpc/start` gets `gpus: [indexes]`); `_device_args` then pairs remote devices with assignments one by one. Windows lends one GPU.
+
 ### Device policy, memory and queue
 
 `device_policy` (model setting): `auto` (default: all nodes, `-ngl 999`), `gpu_strict`, `cpu_only` and

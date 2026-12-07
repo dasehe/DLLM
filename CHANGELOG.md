@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.45.0] - 2026-12-07
+
+### Añadido
+- **Equipos con varias GPU como un solo nodo** (servidores): el agente presta todas las GPU iguales (mismo modelo y familia) (o las que se elijan: *Dispositivo → Todas las GPU*) y las expone en un único `rpc-server` (`-d GPU0,GPU1`), con un
+  túnel y un salto de red. El reparto usa una entrada por GPU, el libro de memoria reserva por GPU y la RAM y la CPU del equipo
+  se cuentan una vez. Un modelo que cabe en una GPU usa una; uno mayor se reparte entre varias.
+- Monitor y Nodos: el equipo se ve en una sola tarjeta con el uso, la VRAM, la temperatura y el consumo de cada GPU prestada.
+- **Windows**: se avisa de que solo se presta una GPU por equipo y se listan las GPU que ve llama.cpp (sin uso por GPU).
+- Tests: selección de GPU, reparto entre GPU del mismo equipo y carga real con un agente de tres GPU simuladas.
+
 ## [0.44.0] - 2026-12-07
 
 ### Añadido

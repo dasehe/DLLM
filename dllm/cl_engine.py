@@ -47,11 +47,16 @@ class EngineMixin:
                     for n in used:
                         devs = {a.get("device") for a in plan["assignments"] if a["node_id"] == n.id}
                         dev = "gpu+cpu" if devs == {"gpu", "cpu"} else next(iter(devs), None)
+                        gidx = sorted({a.get("gidx", 0) for a in plan["assignments"]
+                                       if a["node_id"] == n.id and a.get("device") == "gpu"})
                         self._phase("arrancando rpc-server")
                         self.event(f"arrancando rpc-server en {n.name}" + (f" (slot {self.slot})" if self.slot else "")
-                                   + (" con GPU y RAM" if dev == "gpu+cpu" else ""))
-                        call_agent(self.reg.secret, n, "POST", "/rpc/start", {"slot": self.slot, "device": dev},
-                                   timeout=40)
+                                   + (" con GPU y RAM" if dev == "gpu+cpu" else "")
+                                   + (f" ({len(gidx)} GPU)" if len(gidx) > 1 else ""))
+                        body = {"slot": self.slot, "device": dev}
+                        if gidx and gidx != [0]:   # servidor con varias GPU: cuáles expone este rpc-server
+                            body["gpus"] = gidx
+                        call_agent(self.reg.secret, n, "POST", "/rpc/start", body, timeout=40)
                         self._chk(gen)
                 self.used = [n.id for n in used]
                 self.tunnels = [] if self.direct else [Tunnel(n.host, n.rpc_port, self.reg.secret, self.slot).start()
@@ -123,6 +128,8 @@ class EngineMixin:
         n, a = used[0], plan["assignments"][0]
         if a.get("device") == "cpu" or a.get("backend") == "cpu":  # (la GPU va primero si también usa su RAM)
             return None, "el reparto es en CPU"
+        if sum(1 for x in plan["assignments"] if x.get("device") == "gpu") > 1:
+            return None, "el reparto usa varias GPU del equipo (se hace por RPC)"
         if not is_local_host(n.host):
             return None, f"el nodo {n.name} no es este equipo"
         try:
