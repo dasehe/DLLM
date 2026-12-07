@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.1] - 2026-12-08
+
+### Añadido
+- **Coste de repartir entre equipos**: la autocalibración aprende, por nodo y por modelo, lo que cuesta de verdad un reparto entre dos o más equipos
+  (un modelo pequeño repartido entre vAI1 y DSH se estimó en ~120 tok/s y fue a ~28). Solo aprende de repartos que usan varios equipos; los factores de
+  cada dispositivo siguen aprendiéndose con repartos de un solo equipo (antes un reparto lento inflaba el factor de una GPU sana). El coste entra en
+  la estimación, se ve en el panel junto a los factores y lo tienen en cuenta el reparto automático y *Optimizar reparto*.
+
 ## [0.48.0] - 2026-12-08
 
 ### Añadido

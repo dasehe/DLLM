@@ -176,7 +176,7 @@ class MetricsMixin:
                                  "rebalance_min_gain_pct": self.rebalance_policy()[0],
                                  "rebalance_idle_s": self.rebalance_policy()[1],
                                  "plan_strategy": self.plan_strategy(), "auto_calibrate": self.calib_on()},
-                "calibration": self.calib().view()["entries"],
+                "calibration": self.calib().view()["entries"], "calibration_splits": self.calib().view()["splits"],
                 "tiers": self.tiers_view(),
                 "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
                 "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
