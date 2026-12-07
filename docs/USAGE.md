@@ -148,7 +148,9 @@ Sources: `nvidia-smi` (one persistent process per node), the amdgpu driver's `sy
 software, so they show as "—". **RPC traffic** measures the data going through the node: if it rises while you
 generate, that node is working. Charts keep the last ~5 minutes; the panel only receives new samples each time
 (`/api/telemetry?since=`) and stops polling while its tab is hidden. If a node has a GPU that llama.cpp does not use, a
-warning explains it (see [TROUBLESHOOTING](TROUBLESHOOTING.md)).
+warning explains it (see [TROUBLESHOOTING](TROUBLESHOOTING.md)). If a machine has **more than one GPU** (e.g. a server, or
+NVIDIA + AMD), its card lists all of them and marks the one DLLM lends (one GPU per node today); the GPU's figures are
+always the lent GPU's own, never another vendor's.
 
 ### Users, groups and roles
 

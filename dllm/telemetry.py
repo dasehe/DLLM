@@ -332,18 +332,47 @@ class _Rapl:
 
 
 # ============================================================ muestreador
+def _vendor(text):
+    """Fabricante a partir del nombre de una GPU (None si no se reconoce)."""
+    t = (text or "").lower()
+    if any(w in t for w in ("nvidia", "geforce", "quadro", "tesla", "rtx ", "gtx ")):
+        return "nvidia"
+    if any(w in t for w in ("amd", "radeon", "instinct")):
+        return "amd"
+    if "intel" in t:
+        return "intel"
+    return None
+
+
+_SRC_VENDOR = {"nvidia-smi": "nvidia", "amdgpu": "amd"}
+
+
 def _match(cands, device):
-    """La GPU de la lista que corresponde al dispositivo que presta el nodo."""
+    """La GPU de la lista que corresponde al dispositivo que presta el nodo. Solo se consideran las del mismo
+    fabricante (0.44.0): en un equipo con NVIDIA y AMD, la telemetría de una nunca se atribuye a la otra."""
     if not cands:
         return None
     if device:
         d = (device.get("desc") or "").lower()
+        v = _vendor(d)
+        if v:
+            cands = [c for c in cands if _SRC_VENDOR.get(c.get("source"), v) == v]
+            if not cands:
+                return None
         for c in cands:
             if c.get("name") and c["name"].lower() in d or d and d in (c.get("name") or "").lower():
                 return c
         tot = device.get("total") or 0
         return min(cands, key=lambda c: abs((c.get("vram_total") or 0) - tot))
     return max(cands, key=lambda c: c.get("vram_total") or 0)
+
+
+def host_gpus():
+    """Todas las GPU del equipo que se pueden medir (NVIDIA con nvidia-smi y AMD con sysfs en Linux)."""
+    out = list(nvidia_smi())
+    if sys.platform.startswith("linux"):
+        out += amdgpu_sysfs()
+    return out
 
 
 class Sampler:
@@ -366,9 +395,23 @@ class Sampler:
             else:
                 self.tx += n
 
+    @staticmethod
+    def _all_gpus(lent):
+        """Lista de las GPU del equipo (solo si hay más de una) marcando la que presta DLLM."""
+        allg = host_gpus()
+        if len(allg) < 2:
+            return []
+        out = []
+        for c in allg:
+            used = bool(lent and not lent.get("unused") and c.get("source") == lent.get("source")
+                        and c.get("index") == lent.get("index"))
+            out.append({k: c.get(k) for k in ("index", "name", "util", "vram_used", "vram_total", "temp", "power",
+                                                "source")} | {"used": used})
+        return out
+
     def _gpu(self, device):
         if not device:  # llama.cpp no usa ninguna GPU, pero si el equipo tiene una se muestra (sin prestarla)
-            g = _match(nvidia_smi(), None)
+            g = _match(host_gpus(), None)
             return dict(g, unused=True) if g else None
         g = _match(nvidia_smi(), device)
         if g is None and sys.platform.startswith("linux"):
@@ -410,6 +453,10 @@ class Sampler:
             s["gpu"] = self._gpu(self.device_fn())
         except Exception:
             s["gpu"] = None
+        try:
+            s["gpus"] = self._all_gpus(s["gpu"])
+        except Exception:
+            s["gpus"] = []
         self.latest = s
         return s
 

@@ -106,6 +106,51 @@ llamacpp:kv_cache_usage_ratio 0.25
             shutil.rmtree(root)
 
 
+class TestMixedGpus(unittest.TestCase):
+    """Equipo con NVIDIA y AMD a la vez (0.44.0): cada dispositivo prestado se mide con SU gpu, y se listan todas."""
+    NV = {"index": "0", "name": "NVIDIA GeForce RTX 3060", "util": 90.0, "vram_used": 4 * GiB, "vram_total": 12 * GiB,
+          "temp": 60.0, "power": 120.0, "power_limit": 170.0, "fan": 40.0, "clock_mhz": 1800.0, "source": "nvidia-smi"}
+    AMD = {"index": "card1", "name": "AMD GPU", "util": 5.0, "vram_used": GiB, "vram_total": 16 * GiB, "temp": 45.0,
+           "power": 20.0, "power_limit": 150.0, "fan": None, "clock_mhz": None, "source": "amdgpu"}
+
+    def sample(self, dev, nv=None, amd=None):
+        nv = [self.NV] if nv is None else nv
+        amd = [self.AMD] if amd is None else amd
+        with mock.patch.object(telemetry, "nvidia_smi", lambda: [dict(g) for g in nv]), \
+                mock.patch.object(telemetry, "amdgpu_sysfs", lambda *a, **k: [dict(g) for g in amd]), \
+                mock.patch.object(telemetry.sys, "platform", "linux"):
+            return telemetry.Sampler(lambda: dev, interval=0.1).sample()
+
+    def test_la_amd_prestada_no_toma_los_datos_de_la_nvidia(self):
+        r = self.sample({"name": "Vulkan1", "desc": "AMD Radeon RX 7600 XT", "total": 12 * GiB, "free": 11 * GiB})
+        self.assertEqual((r["gpu"]["source"], r["gpu"]["util"]), ("amdgpu", 5.0))   # aunque la VRAM se parezca a la NVIDIA
+        self.assertEqual([(g["source"], g["used"]) for g in r["gpus"]], [("nvidia-smi", False), ("amdgpu", True)])
+
+    def test_la_nvidia_prestada(self):
+        r = self.sample({"name": "CUDA0", "desc": "NVIDIA GeForce RTX 3060", "total": 12 * GiB, "free": 8 * GiB})
+        self.assertEqual((r["gpu"]["source"], r["gpu"]["util"]), ("nvidia-smi", 90.0))
+        self.assertEqual([g["used"] for g in r["gpus"]], [True, False])
+
+    def test_sin_gpu_de_ese_fabricante_no_se_inventa(self):
+        r = self.sample({"name": "Vulkan1", "desc": "AMD Radeon RX 7600 XT", "total": 16 * GiB, "free": 15 * GiB}, amd=[])
+        self.assertEqual(r["gpu"]["source"], "llama.cpp")   # sin sysfs: solo lo que informa llama.cpp
+        self.assertEqual(r["gpus"], [])                      # y con una sola GPU no se lista nada
+
+    def test_una_sola_gpu_no_lista(self):
+        r = self.sample({"name": "CUDA0", "desc": "NVIDIA GeForce RTX 3060", "total": 12 * GiB, "free": 8 * GiB}, amd=[])
+        self.assertEqual(r["gpus"], [])
+
+    def test_servidor_con_varias_gpu_iguales(self):
+        nv = [dict(self.NV, index=str(i), vram_used=i * GiB) for i in range(4)]
+        r = self.sample({"name": "CUDA2", "desc": "NVIDIA GeForce RTX 3060", "total": 12 * GiB, "free": 8 * GiB}, nv=nv, amd=[])
+        self.assertEqual(len(r["gpus"]), 4)
+
+    def test_sin_dispositivo_se_ve_la_de_mas_memoria(self):
+        r = self.sample(None)
+        self.assertEqual((r["gpu"]["source"], r["gpu"].get("unused")), ("amdgpu", True))
+        self.assertEqual([g["used"] for g in r["gpus"]], [False, False])
+
+
 class TestSchedulerExtras(unittest.TestCase):
     m = {"name": "m", "size": 10 * GiB, "n_layers": 40, "n_embd": 4096, "n_head": 32, "n_head_kv": 8,
          "ctx_train": 131072}

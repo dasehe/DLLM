@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.44.0] - 2026-12-07
+
+### Añadido
+- **Varias GPU en un equipo** (servidor, o NVIDIA + AMD): la telemetría lista todas las GPU del equipo y marca la que presta
+  DLLM; la tarjeta del nodo las muestra dentro del mismo nodo e indica cuántas ve el llama.cpp instalado.
+
+### Corregido
+- En un equipo con NVIDIA y AMD, la GPU prestada podía mostrar los datos (uso, temperatura, consumo) de la otra: ahora
+  solo se asocian GPU del mismo fabricante.
+
 ## [0.43.1] - 2026-12-07
 
 ### Corregido
