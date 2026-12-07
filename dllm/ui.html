@@ -110,6 +110,12 @@ nav button.on{font-weight:600}
 .advsw{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);cursor:pointer;user-select:none}.advsw input{padding:0;width:auto}
 footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-align:center}
 @media(max-width:600px){.m{grid-template-columns:80px 1fr auto}.msg{max-width:92%}}
+/* móvil y pantallas estrechas (0.40.0): menos relleno, una columna, tablas con desplazamiento lateral */
+@media(max-width:700px){.top{padding:8px 10px;gap:8px}main{padding:12px 8px;gap:14px}.tab{gap:14px}section,.card{padding:12px}
+  .grid{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.kpi .v{font-size:22px}nav button{padding:9px 10px}
+  table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}.nrow .nm{min-width:0}.nrow .ms{justify-content:flex-start}
+  .pop{left:8px;right:8px;min-width:0;max-width:none}input,select{max-width:100%}.think{max-width:100%}.top .mut{flex-basis:100%}
+  footer{padding:8px 10px 20px;font-size:12px}}
 .langsel{width:auto;padding:3px 6px;font-size:12px;margin-left:6px}
 </style>
 </head>
@@ -261,6 +267,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section id="slotsec"><h2>Modelos en memoria <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· cada fila ocupa memoria; el proxy /v1 elige uno por el campo «model»</span></h2>
     <label class="switch" style="margin:4px 0 8px" title="Cuando se libere memoria más rápida (p. ej. la VRAM de una GPU al descargar otro modelo), los modelos en reparto automático se recargan solos con el reparto más rápido (las peticiones esperan en cola). Si está desactivado, solo se propone"><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"> Redistribuir automáticamente cuando quede libre memoria más rápida</label>
+    <div class="adv mut" style="margin:0 0 8px;font-size:13px"><span>La redistribución automática solo se aplica si gana al menos</span> <input id="rb_gain" type="number" min="15" max="500" style="width:70px" onchange="setRbPolicy()"> % <span>y el modelo lleva sin actividad</span> <input id="rb_idle" type="number" min="0" max="1440" style="width:70px" onchange="setRbPolicy()"> <span>min (recargar corta el chat un rato)</span></div>
+    <label class="switch" style="margin:0 0 8px" title="Al reiniciar DLLM (actualización, reinicio del equipo, corte de luz) los modelos que estaban cargados se recargan solos cuando vuelven los nodos que usaban. Lo que descargues a mano no se recarga."><input type="checkbox" id="restoreon" onchange="setRestore(this.checked)"> Recargar los modelos al reiniciar DLLM</label>
     <label style="margin:0 0 8px" title="Cómo elige el reparto automático los nodos y dispositivos. «Lo más rápido» estima el tiempo por token de cada combinación (memoria de cada dispositivo y saltos de red) y elige la más rápida: primero la GPU del equipo; si no cabe, lo más rápido entre su RAM y la GPU de otro equipo; y así con más equipos. «Compacta» llena todas las GPU antes que cualquier RAM y prefiere menos equipos.">Estrategia del reparto automático <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">lo más rápido (recomendado)</option><option value="compact">compacta: todas las GPU antes que la RAM, menos equipos</option></select></label>
     <label class="switch" style="margin:0 0 4px" title="Compara la velocidad real de los modelos cargados con la estimada y corrige la estimación de cada nodo y dispositivo (GPU o RAM; modelos densos y MoE por separado). Así el reparto automático acierta más con el uso."><input type="checkbox" id="autocal" onchange="setAutoCal(this.checked)"> Autocalibrar la estimación con la velocidad real</label> <button class="sec sm" onclick="resetCal()">Restablecer calibración</button>
     <div id="calinfo" class="mut" style="font-size:12px;margin:0 0 8px"></div>
@@ -546,6 +554,8 @@ function netState(ok){OFF=ok?0:OFF+1;let b=$('offbar');if(!b){b=document.createE
   b.textContent=L('⚠️ Sin conexión con el orquestador: reintentando… (si estaba redistribuyendo o cargando un modelo, continúa en el orquestador; aquí se verá al volver)');b.classList.toggle('hide',OFF<2)}
 async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state').catch(e=>{if(e instanceof TypeError)netState(false);throw e});netState(true);S=s;
   if(document.activeElement!==$('autorb'))$('autorb').checked=!!(s.cluster_opts||{}).auto_rebalance;
+  const co=s.cluster_opts||{};if(document.activeElement!==$('rb_gain'))$('rb_gain').value=co.rebalance_min_gain_pct;if(document.activeElement!==$('rb_idle'))$('rb_idle').value=Math.round((co.rebalance_idle_s||0)/60);
+  if(document.activeElement!==$('restoreon'))$('restoreon').checked=(s.cluster_opts||{}).restore_on_start!==false;
   if(document.activeElement!==$('planstrat'))$('planstrat').value=(s.cluster_opts||{}).plan_strategy||'speed';
   $('autocal').checked=(s.cluster_opts||{}).auto_calibrate!==false;
   {const ce=s.calibration||[],gen=ce.filter(e=>!e.model),per=ce.length-gen.length;$('calinfo').innerHTML=ce.length?L('Factores aprendidos (1 = la estimación acierta; 2 = tarda el doble)')+': '+gen.map(e=>`<span class="notr">${esc(e.node)} ${e.device==='cpu'?'RAM':'GPU'}${e.kind==='moe'?' MoE':''} ×${e.k}</span> <span class="mut">(${e.samples})</span>`).join(' · ')+(per?` · <span title="${esc(ce.filter(e=>e.model).map(e=>e.model+' · '+e.node+' '+(e.device==='cpu'?'RAM':'GPU')+' ×'+e.k).join('\n'))}">${L('ajustes por modelo')}: <span class="notr">${per}</span></span>`:''):L('Sin medidas todavía: se aprenden al usar los modelos.')}
@@ -903,6 +913,8 @@ async function redistApply(slot,tg){const x=((S&&S.slots)||[]).find(y=>y.slot===
   try{await api('POST','/api/redistribute',{slot,targets:tg});toast(`⚖ ${shortName(x.model)}: redistribuyendo…`);if(RD===slot)redistEnd();refresh()}catch(e){alert(e.message)}}
 async function setAutoCal(on){try{await api('POST','/api/calibration',{enabled:on});refresh()}catch(e){alert(e.message);refresh()}}
 async function resetCal(){if(!confirm(L('¿Borrar lo aprendido? La estimación vuelve a la de fábrica y se vuelve a aprender con el uso.')))return;try{await api('POST','/api/calibration',{reset:true});refresh()}catch(e){alert(e.message)}}
+async function setRbPolicy(){try{await api('POST','/api/cluster/settings',{rebalance_min_gain_pct:Number($('rb_gain').value),rebalance_idle_s:Math.round(Number($('rb_idle').value)*60)});refresh()}catch(e){alert(e.message);refresh()}}
+async function setRestore(on){try{await api('POST','/api/cluster/settings',{restore_on_start:on});refresh()}catch(e){alert(e.message);$('restoreon').checked=!on}}
 async function setPlanStrat(v){try{await api('POST','/api/cluster/settings',{plan_strategy:v});refresh()}catch(e){alert(e.message);refresh()}}
 async function setAutoRb(on){if(on&&!confirm(L('¿Activar la redistribución automática? Cuando se libere memoria más rápida, los modelos en reparto automático se recargarán solos (las peticiones esperan en cola mientras tanto).'))){$('autorb').checked=false;return}
   try{await api('POST','/api/cluster/settings',{auto_rebalance:on});refresh()}catch(e){alert(e.message);$('autorb').checked=!on}}
@@ -929,7 +941,7 @@ function renderSlots(){const sl=(S&&S.slots||[]).filter(x=>x.model||x.slot===0||
     const perf=m.requests?`<span>${m.requests} peticiones</span>${m.errors?` · <span class="err">${m.errors} con error</span>`:''}<br><span class="mut">media ${m.avg_ms==null?'—':Math.round(m.avg_ms)+' ms'} · p95 ${m.p95_ms==null?'—':Math.round(m.p95_ms)+' ms'}${m.tok_s?` · ${m.tok_s} tok/s`:''}</span>`:'<span class="mut">sin peticiones</span>';
     const meas=x.measured&&x.state==='READY'?`<br><span class="mut" title="Velocidad de generación medida (un solo stream) frente a la estimación del reparto">generación medida <b class="notr">${x.measured.tok_s} tok/s</b> · estimada <span class="notr">${x.measured.est_tok_s}</span></span>`:'';
     return `<tr><td>${x.slot}${x.pinned?' 📌':''}</td><td>${x.model?esc(x.model):'<span class="mut">(vacío)</span>'}<br><span class="mut">ctx ${x.ctx||'—'} · ${esc(x.policy||'auto')}${x.llama_port?' · puerto '+x.llama_port:''}</span></td>
-    <td><span class="badge ${esc(x.state)}">${esc(x.state)}</span>${progHtml(x.progress)}${x.rebalance&&x.state==='READY'?`<div class="okbox" style="margin-top:4px;font-size:12px">⚡ <span>Puede ir más rápido con la memoria libre</span>: <b class="notr">≈ ${x.rebalance.est_tok_s} tok/s</b> (<span>ahora</span> <span class="notr">≈ ${x.rebalance.current}</span>) <button class="sec sm" onclick="redist(${x.slot},true)">Simular</button> <button class="sm" onclick="redistApply(${x.slot},[])">Aplicar</button></div>`:''}${x.reloading?' <span class="mut" data-en="reloading (requests queued)">recargando (peticiones en cola)</span>':''}${x.recoveries?` <span class="mut">recuperado ${x.recoveries}×</span>`:''}${x.error?`<br><span class="err">${esc(x.error)}</span><br><a href="#ev" onclick="evFocus(${x.slot});return false">Ver registro</a>`:''}</td>
+    <td><span class="badge ${esc(x.state)}">${esc(x.state)}</span>${progHtml(x.progress)}${x.rebalance&&x.state==='READY'?`<div class="okbox" style="margin-top:4px;font-size:12px">⚡ <span>Puede ir más rápido con la memoria libre</span>: <b class="notr">≈ ${x.rebalance.est_tok_s} tok/s</b> (<span>ahora</span> <span class="notr">≈ ${x.rebalance.current}</span> · <span class="notr">+${x.rebalance.gain_pct} %</span>)${x.rebalance.pause_s?` · <span>pausa al recargar</span> <span class="notr">≈ ${x.rebalance.pause_s} s</span>`:''} <button class="sec sm" onclick="redist(${x.slot},true)">Simular</button> <button class="sm" onclick="redistApply(${x.slot},[])">Aplicar</button>${x.rebalance.waiting==='gain'?`<div class="mut"><span>No se aplica sola: gana menos del mínimo configurado</span> (<span class="notr">${x.rebalance.min_gain_pct} %</span>)</div>`:x.rebalance.waiting==='idle'?`<div class="mut"><span>Se aplicará sola cuando lleve sin actividad</span> <span class="notr">${Math.round(x.rebalance.idle_s/60)} min</span></div>`:''}</div>`:''}${x.reloading?' <span class="mut" data-en="reloading (requests queued)">recargando (peticiones en cola)</span>':''}${x.recoveries?` <span class="mut">recuperado ${x.recoveries}×</span>`:''}${x.error?`<br><span class="err">${esc(x.error)}</span><br><a href="#ev" onclick="evFocus(${x.slot});return false">Ver registro</a>`:''}</td>
     <td>${where(x)}</td><td>${x.activity==='BUSY'?`ocupado (${x.active_requests})`:'libre'}</td><td>${perf}${meas}</td><td>${act}</td></tr>`}).join(''):'<tr><td colspan="7" class="mut">Ningún modelo en memoria. Elige uno arriba y pulsa «Cargar».</td></tr>';
   const L=S.ledger||{};const parts=Object.entries(L).map(([id,v])=>{const r=Object.values(v.reserved||{}).reduce((a,b)=>a+b,0),q=Object.values(v.ram_reserved||{}).reduce((a,b)=>a+b,0);return r||q?`${esc(id==='@host'?'orquestador':nm(id))}: ${r?'VRAM '+gib(r)+' de '+gib(v.cap):''}${r&&q?' · ':''}${q?'RAM '+gib(q):''}`:''}).filter(Boolean);
   $('ledgernote').innerHTML=parts.length?'Memoria reservada · '+parts.join(' · '):''}
@@ -1216,7 +1228,7 @@ async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if
     $('att').value='';attName()}
   bubble('user',(t||'')+(f?`  📎 ${f.name}`:''),box);hist.push({role:'user',content});
   const th=document.createElement('details');th.className='think';th.classList.add('hide');th.innerHTML='<summary></summary><div></div>';th.firstChild.textContent=L('💭 Razonamiento');box.appendChild(th);
-  const out=bubble('assistant','…',box);let acc='',racc='',tim=null,usage=null,nchunks=0,rchunks=0,tfirst=null;
+  const out=bubble('assistant','…',box);let acc='',racc='',waitmsg='',tim=null,usage=null,nchunks=0,rchunks=0,tfirst=null;
   const model=C.model||$('chat_model').value||'';C.busy=true;chatTabs();
   const g={model,p:[]};GEN.add(g);const t0=performance.now();C.live={t0,out:0,reason:0,tfirst:null,phase:'generando'};chatPoll();
   const h={'Content-Type':'application/json'};if(key())h['Authorization']='Bearer '+key();
@@ -1229,9 +1241,10 @@ async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if
       for(const p of parts){if(!p.startsWith('data: ')||p.includes('[DONE]'))continue;
         try{const j=JSON.parse(p.slice(6));if(j.timings)tim=j.timings;if(j.usage)usage=j.usage;
           const d=((j.choices||[])[0]||{}).delta||{},rc=d.reasoning_content||d.reasoning;
-          if(rc){rchunks++;racc+=rc;th.classList.remove('hide');th.lastChild.textContent=racc;C.live.reason=rchunks;C.live.phase='razonando'}
+          if(rc){rchunks++;racc+=rc;th.classList.remove('hide');th.lastChild.textContent=racc;C.live.reason=rchunks;C.live.phase='razonando'
+            if(/^\s*⏳/.test(rc)){waitmsg=rc.trim();C.live.phase='esperando'}else waitmsg=''}
           if(d.content){if(tfirst==null)tfirst=C.live.tfirst=performance.now();nchunks++;acc+=d.content;C.live.out=nchunks;C.live.phase='generando'}
-          out.textContent=acc||(racc?L('💭 pensando…'):'…');box.scrollTop=1e9}catch(e){}}}
+          out.textContent=acc||(waitmsg||(racc?L('💭 pensando…'):'…'));box.scrollTop=1e9}catch(e){}}}
     hist.push({role:'assistant',content:acc});
     const dur=(performance.now()-t0)/1000,st=chatStats(tim,usage,dur,tfirst!=null?(tfirst-t0)/1000:null,nchunks,g,model,rchunks);C.stats.push(st);
     const m=document.createElement('div');m.className='mstat notr';m.textContent=st.text;box.appendChild(m);box.scrollTop=1e9}

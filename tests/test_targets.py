@@ -52,7 +52,8 @@ class Targets(unittest.TestCase):
                    ["agent", "--secret", SECRET, "--name", "cpu1", "--port", str(free_port()),
                     "--rpc-port", str(free_port()), "--bin-dir", mock, "--backend", "cpu", "--mem-gb", "6",
                     "--bw-gbps", "40", "--announce-to", f"127.0.0.1:{bp}", "--beacon-interval", "0.5"])
-        cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o"), MOCK_LOAD_DELAY="3", MOCK_STOP_DELAY_FILE=os.path.join(cls.tmp, "stopdelay")),
+        cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o"), MOCK_LOAD_DELAY="3", MOCK_STOP_DELAY_FILE=os.path.join(cls.tmp, "stopdelay"),
+                                MOCK_FAIL_OOM_FILE=os.path.join(cls.tmp, "oom")),
                    ["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mock,
                     "--beacon-port", str(bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
@@ -304,6 +305,28 @@ class Targets(unittest.TestCase):
             os.remove(stop)
             self.api("POST", "/api/unload", {"slot": s})
 
+    def test_6c_oom_while_loading_learns_a_margin_and_retries(self):
+        """0.40.0: si al cargar falta VRAM, se deja más margen en esa GPU y se reintenta solo, una vez."""
+        self._clear()
+        oom = os.path.join(self.tmp, "oom")
+        with open(oom, "w") as f:
+            f.write("x")
+        self.addCleanup(self.api, "POST", "/api/cluster/settings", {"vram_margin_reset": True})
+        self.addCleanup(self._clear)
+        t0 = time.time()
+        self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "targets": [{"node": "gpu1", "device": "gpu"}]})
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 90, "cargado tras el reintento")
+        self.assertFalse(os.path.exists(oom))                       # el primer arranque consumió el fallo
+        ev = [e["msg"] for e in self.api("GET", "/api/events?q=falta%20vram")[1]["events"] if e["t"] >= t0]
+        self.assertTrue(ev and "gpu1" in ev[0], ev)
+        margin = self.api("GET", "/api/state")[1]["cluster_opts"]["vram_margin"]
+        self.assertEqual(margin, {"gpu1": 512 << 20})
+        # el margen resta de lo que aporta esa GPU
+        nodes = {n["name"]: n for n in self.api("GET", "/api/state")[1]["nodes"]}
+        self.assertLess(nodes["gpu1"]["cap_eff"], nodes["gpu1"]["cap_bytes"])
+        st, o = self.api("POST", "/api/cluster/settings", {"vram_margin_reset": True})
+        self.assertEqual(self.api("GET", "/api/state")[1]["cluster_opts"]["vram_margin"], {})
+
     def test_7_gpu_and_ram_of_the_same_node(self):
         self._clear()  # el plan cuenta con la GPU libre: nada de tests anteriores ocupándola
         write_gguf(os.path.join(self.tmp, "models", "mid.gguf"), 9 * GiB)
@@ -421,13 +444,48 @@ class Targets(unittest.TestCase):
         self.wait(lambda: self.slots()[s].get("rebalance"), 30, "propuesta de redistribución")
         rb = self.slots()[s]["rebalance"]
         self.assertGreater(rb["est_tok_s"], rb["current"])
-        st, o = self.api("POST", "/api/cluster/settings", {"auto_rebalance": True})
+        # 0.40.0: aplicar sola exige ganar bastante y no haber actividad; aquí se relaja para comprobar que se aplica
+        st, o = self.api("POST", "/api/cluster/settings",
+                         {"auto_rebalance": True, "rebalance_min_gain_pct": 15, "rebalance_idle_s": 0})
         self.assertEqual((st, o["auto_rebalance"]), (200, True))
         self.assertTrue(self.api("GET", "/api/state")[1]["cluster_opts"]["auto_rebalance"])
         self.wait(lambda: gpu() > before and self.slots()[s]["state"] == "READY" and not self.slots()[s]["reloading"], 120, "pasa a la GPU")
         self.assertIsNone(self.slots()[s]["rebalance"])
         self.api("POST", "/api/cluster/settings", {"auto_rebalance": False})
         self._clear()
+
+    def test_11b_automatic_rebalance_is_prudent(self):
+        """0.40.0: la propuesta lleva ganancia y pausa estimada; aplicarla sola exige ganancia mínima y sin actividad."""
+        self._clear()
+        self.addCleanup(self._clear)
+        self.addCleanup(self.api, "POST", "/api/cluster/settings",
+                        {"auto_rebalance": False, "rebalance_min_gain_pct": 30, "rebalance_idle_s": 300})
+        write_gguf(os.path.join(self.tmp, "models", "big.gguf"), int(4.8 * GiB))
+        self.api("POST", "/api/load", {"model": "big.gguf", "ctx": 2048, "targets": [{"node": "gpu1", "device": "gpu"}]})
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "big en GPU")
+        st, r = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "slot": "new"})
+        s = r["slot"]
+        self.wait(lambda: self.slots()[s]["state"] == "READY", 60, "small cargado")
+        before = sum(a["bytes"] for a in self.slots()[s]["assignments"] if a["device"] == "gpu")
+        # opciones inválidas
+        for bad in ({"rebalance_min_gain_pct": 5}, {"rebalance_min_gain_pct": "x"}, {"rebalance_idle_s": -1}):
+            self.assertEqual(self.api("POST", "/api/cluster/settings", bad)[0], 400, bad)
+        # ganancia exigida imposible: propone, pero NO se aplica sola
+        self.api("POST", "/api/cluster/settings", {"auto_rebalance": True, "rebalance_min_gain_pct": 500, "rebalance_idle_s": 0})
+        self.api("POST", "/api/unload", {"slot": 0})
+        self.wait(lambda: self.slots()[s].get("rebalance"), 30, "propuesta")
+        rb = self.slots()[s]["rebalance"]
+        self.assertGreater(rb["gain_pct"], 0)
+        self.assertIsNotNone(rb["pause_s"])
+        self.assertEqual(rb["waiting"], "gain")
+        # ganancia suficiente pero con actividad reciente (exige 1 día sin ella): sigue esperando
+        self.api("POST", "/api/cluster/settings", {"rebalance_min_gain_pct": 15, "rebalance_idle_s": 86400})
+        self.wait(lambda: (self.slots()[s].get("rebalance") or {}).get("waiting") == "idle", 40, "espera por actividad")
+        self.assertEqual(sum(a["bytes"] for a in self.slots()[s]["assignments"] if a["device"] == "gpu"), before)
+        # sin exigencias: se aplica
+        self.api("POST", "/api/cluster/settings", {"rebalance_idle_s": 0})
+        self.wait(lambda: sum(a["bytes"] for a in self.slots()[s]["assignments"] if a["device"] == "gpu") > before
+                  and self.slots()[s]["state"] == "READY" and not self.slots()[s]["reloading"], 120, "pasa a la GPU")
 
     def test_12_redistribute_that_does_not_fit_suggests_and_changes_nothing(self):
         self._clear()

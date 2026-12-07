@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, auth, config, devices, hw, limits, pairing, selfupdate, telemetry
-from .util import FastHTTPServer, listen_socket_opts, log, pipe, tune
+from .util import FastHTTPServer, bind_retry, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
 
@@ -705,7 +705,7 @@ def run(a):
     # primero el puerto HTTP: si lo ocupa otro proceso (p. ej. un agente de una instalación anterior que sigue vivo)
     # no se anuncia nada, o el orquestador reclamaría a ese otro proceso y vería «ya está emparejado»
     try:
-        srv = FastHTTPServer((ag.listen, a.port), make_handler(ag))
+        srv = bind_retry(lambda: FastHTTPServer((ag.listen, a.port), make_handler(ag)), f"puerto {a.port}")
     except OSError as e:
         sys.exit(f"no se puede abrir el puerto {a.port} del agente ({e}): lo usa otro proceso, probablemente un agente "
                  "de una instalación anterior que sigue en marcha. Ciérralo (Windows: Administrador de tareas → "

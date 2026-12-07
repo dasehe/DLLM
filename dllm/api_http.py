@@ -704,6 +704,19 @@ def make_handler(cfg, cl):
                 pass
             self.close_connection = True
 
+        def _wait_recovery(self, c):
+            """El llama-server no contestó (cayó): espera a que el vigilante lo detecte y recupere el hueco. True si
+            vuelve a estar listo. En una petición en streaming avisa al cliente de la espera."""
+            t0 = time.time()
+            while c.state == READY and time.time() - t0 < 5 and not c.dead:  # el vigilante lo ve en ~1 s
+                time.sleep(0.2)
+            end = t0 + c.cfg.load_timeout + 60
+            while c.state in (RECOVERING, LOADING) and time.time() < end and not c.dead:
+                if self._early:
+                    self._early["tick"](c, time.time() - t0)
+                time.sleep(0.3)
+            return c.state == READY and not c.dead and c.llama_port is not None
+
         def _forward(self, c, path, body):
             if body and path in ("/v1/chat/completions", "/v1/completions"):
                 # parámetros por defecto del modelo (temperatura, prompt de sistema…) sin pisar los del cliente
@@ -712,18 +725,26 @@ def make_handler(cfg, cl):
                     body = json.dumps(models.apply_settings(path, json.loads(body), st)).encode()
                 except ValueError:
                     pass  # cuerpo no JSON: que llama-server responda el error
-            up = http.client.HTTPConnection("127.0.0.1", c.llama_port, timeout=3600)
-            try:
-                up.request(self.command, self.path, body=body or None,
-                           headers={"Content-Type": self.headers.get("Content-Type", "application/json")})
-                r = up.getresponse()
-            except OSError as e:
-                cl.req_errors += 1
-                up.close()
-                self._st = (502, f"llama-server no responde: {e}")
-                if self._early and self._early["started"]:
-                    return self._sse_error(502, f"llama-server no responde: {e}")
-                return self._send(502, oai_error(502, f"llama-server no responde: {e}"))
+            r = up = None
+            for attempt in (0, 1):
+                up = http.client.HTTPConnection("127.0.0.1", c.llama_port, timeout=3600)
+                try:
+                    up.request(self.command, self.path, body=body or None,
+                               headers={"Content-Type": self.headers.get("Content-Type", "application/json")})
+                    r = up.getresponse()
+                    break
+                except OSError as e:
+                    up.close()
+                    # el llama-server cayó sin haber contestado nada: si el vigilante recupera el hueco, se reintenta
+                    # una vez (el cliente no ha recibido ni un byte, así que no se nota)
+                    if attempt == 0 and not isinstance(e, TimeoutError) and self._wait_recovery(c):
+                        cl.event(f"petición reintentada: {c.model} se recuperó mientras esperaba", kind="route")
+                        continue
+                    cl.req_errors += 1
+                    self._st = (502, f"llama-server no responde: {e}")
+                    if self._early and self._early["started"]:
+                        return self._sse_error(502, f"llama-server no responde: {e}")
+                    return self._send(502, oai_error(502, f"llama-server no responde: {e}"))
             early = bool(self._early and self._early["started"])
             try:
                 ctype = r.getheader("Content-Type", "application/json")
@@ -745,10 +766,31 @@ def make_handler(cfg, cl):
                     self.send_header("Transfer-Encoding", "chunked")
                     self.send_header("Cache-Control", "no-cache")
                     self.end_headers()
+                done, tail = False, b""
                 while True:
-                    chunk = r.read1(8192)
+                    try:
+                        chunk = r.read1(8192)
+                    except (OSError, http.client.HTTPException) as e:
+                        # el llama-server murió a mitad de la respuesta: ya se envió parte, no se puede reintentar;
+                        # se cierra bien (evento de error + [DONE]) en vez de dejar al cliente colgado o con un corte mudo
+                        cl.req_errors += 1
+                        self._st = (502, f"llama-server se cayó durante la respuesta: {e}")
+                        if "event-stream" in ctype:
+                            return self._sse_error(502, "el modelo se cayó durante la respuesta; se está recuperando: "
+                                                        "vuelve a intentarlo en un momento")
+                        self.close_connection = True
+                        return
                     if not chunk:
+                        if "event-stream" in ctype and not done:
+                            # la conexión se cerró sin el [DONE] final: murió a mitad de la respuesta (un corte limpio de
+                            # un proceso muerto es indistinguible de un final normal salvo por eso)
+                            cl.req_errors += 1
+                            self._st = (502, "llama-server se cayó durante la respuesta")
+                            return self._sse_error(502, "el modelo se cayó durante la respuesta; se está recuperando: "
+                                                        "vuelve a intentarlo en un momento")
                         break
+                    done = b"[DONE]" in (tail + chunk)
+                    tail = chunk[-16:]
                     self.wfile.write(f"{len(chunk):X}\r\n".encode() + chunk + b"\r\n")
                     self.wfile.flush()
                 self.wfile.write(b"0\r\n\r\n")

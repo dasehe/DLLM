@@ -27,10 +27,27 @@ def pool(hw):
     return hw["ram_total"], hw["ram_free"]
 
 
+DEFAULT_RESERVE = 1 << 30
+GPU_RESERVE_FRACTION = 0.04   # margen en una GPU: el 4 % de su VRAM, entre 256 MiB y el margen por defecto
+GPU_RESERVE_MIN = 256 << 20
+
+
+def reserve_for(hw):
+    """Memoria que se deja sin ofrecer. Por defecto 1 GiB; en una GPU, proporcional a su tamaño (12 GiB → 0,48 GiB):
+    una GPU dedicada no necesita dejar 1 GiB y con él se perdían capas (y velocidad) en las GPU pequeñas. Un valor
+    distinto del 1 GiB por defecto (--reserve-gb) se respeta tal cual. Si aun así falta VRAM al cargar, el orquestador
+    aprende un margen mayor para ese nodo (ver vram_margin)."""
+    r = hw["reserve"]
+    g = hw.get("gpu")
+    if g and r == DEFAULT_RESERVE:
+        return min(r, max(GPU_RESERVE_MIN, int(g["total"] * GPU_RESERVE_FRACTION)))
+    return r
+
+
 def recommend(hw):
     total, free = pool(hw)
     frac = RECOMMENDED_FRACTION_GPU if hw.get("gpu") else RECOMMENDED_FRACTION
-    mem = min(free - hw["reserve"], int(total * frac))
+    mem = min(free - reserve_for(hw), int(total * frac))
     # cores//2 ≈ núcleos físicos: es lo que mejor rinde en llama.cpp y lo que usa rpc-server por defecto
     return {"mem_bytes": max(0, int(mem)), "threads": max(1, hw["cores"] // 2)}
 
@@ -41,7 +58,7 @@ def resolve(limits, hw):
     limits = limits or {}
     total, _ = pool(hw)
     rec = recommend(hw)
-    ceiling = max(0, total - hw["reserve"])
+    ceiling = max(0, total - reserve_for(hw))
     share = limits.get("share")
     if limits.get("mem_gb") is not None:
         mem, mem_src = int(float(limits["mem_gb"]) * GiB), "fijo"
@@ -68,7 +85,7 @@ def validate(body, hw):
     if body.get("reset"):
         return {"share": None, "mem_gb": None, "threads": None}
     total, _ = pool(hw)
-    ceiling_gb = max(0, total - hw["reserve"]) / GiB
+    ceiling_gb = max(0, total - reserve_for(hw)) / GiB
     out = {}
     for k in ("share", "mem_gb", "threads"):
         v = body.get(k)

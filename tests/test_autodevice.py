@@ -188,7 +188,9 @@ class TestAutoConfigE2E(unittest.TestCase):
         self.assertEqual((n["backend"], n["device"], n["device_desc"]), ("gpu", "Vulkan0", "AMD Radeon RX 7600 XT"))
         self.assertEqual(len(n["devices"]), 2)
         # recomendado: min(libre − reserva, 75 % del total) de la VRAM, no de la RAM del equipo
-        self.assertEqual(n["cap_bytes"], min(15800 * MiB - GiB, int(16368 * MiB * 0.95)))
+        # 0.40.0: el margen de una GPU es el 4 % de su VRAM (256 MiB–1 GiB), no 1 GiB fijo
+        reserve = min(GiB, max(256 * MiB, int(16368 * MiB * 0.04)))
+        self.assertEqual(n["cap_bytes"], min(15800 * MiB - reserve, int(16368 * MiB * 0.95)))
         self.assertEqual(self.node("cpu")["backend"], "cpu")
 
     def test_3_load_uses_only_remote_devices(self):

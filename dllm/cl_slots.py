@@ -26,6 +26,7 @@ class SlotsMixin:
             # vigilante veía «listo» con el proceso muerto y lo trataba como una caída (RECOVERING), y una recarga o
             # redistribución dejaba de retener las peticiones nuevas (503 en vez de esperar en cola)
             self.state, self.error = LOADING, ""
+        (self.parent or self).persist_slots()
         threading.Thread(target=self._load_worker, args=(path, name, ctx, gen, False), daemon=True).start()
 
 
@@ -416,6 +417,7 @@ class SlotsMixin:
             self.gen += 1
             self.desired = None
             busy = self.state in (LOADING, RECOVERING)
+        (self.parent or self).persist_slots()
         if busy:
             p = self.proc
             if p and p.poll() is None:
