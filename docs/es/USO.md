@@ -151,6 +151,19 @@ equipo**. DLLM las reconoce por su nombre y las trata distinto de una GPU dedica
   si procesa el prompt el doble de rápido y genera al 60 % o más. Ejemplo: una UHD 630 dio 77 tok/s procesando el prompt y 7,4
   generando, frente a 79 y 15,7 de la CPU: allí gana la CPU.
 
+#### Portátiles con GPU dedicada **y** GPU integrada (0.47.0)
+
+Un portátil como un i7 con *HD Graphics 4600* y una *GeForce GT 740M* ofrece tres dispositivos: la GPU dedicada, la integrada y la
+CPU. DLLM presta **una** GPU por nodo: por defecto la **dedicada** (aporta memoria nueva; la integrada comparte la RAM que ya ofrece
+la CPU) y la RAM de la CPU va con ella como siempre. Se puede elegir la integrada en *Dispositivo*. **Medir CPU y GPU** prueba ahora
+**todos los dispositivos** (cada GPU y la CPU) y los muestra juntos; si otra GPU es más rápida que la prestada, un botón *Usar esa GPU* la
+aplica. Cuando un nodo tiene varias fuentes de cálculo (una GPU integrada, una GPU antigua o dos GPU distintas), la página Nodos y su tarjeta **recomiendan
+medir** con *Medir ahora*; *Ignorar* lo silencia en ese nodo (una medida hecha con otros dispositivos deja de valer y el aviso vuelve).
+Las GPU dedicadas antiguas reciben una estimación de velocidad prudente (su memoria es estrecha: una GT 740M lee unos 28 GB/s,
+poco más que la RAM DDR3 de doble canal), así que en esos equipos puede ganar la CPU: mide antes de fiarte. Además el Vulkan de llama.cpp
+necesita Vulkan 1.2 y `storageBuffer16BitAccess`, que las integradas de la era Haswell y las Kepler pueden no ofrecer; entonces
+simplemente no aparecen en la lista.
+
 ### Monitor
 
 ![Monitor (clúster real: dos GPU y un nodo de CPU, dos peticiones en curso)](../img/monitor.png)

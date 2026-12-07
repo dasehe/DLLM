@@ -61,6 +61,24 @@ class Deteccion(unittest.TestCase):
         self.assertGreater(d["cap_bytes"], 10 * GiB)
 
 
+class Hibrido(unittest.TestCase):
+    """Portátil con GPU dedicada pequeña y antigua (GT 740M) y gráficos integrados (HD 4600)."""
+    D = [{"name": "Vulkan0", "desc": "NVIDIA GeForce GT 740M", "total": 2 * GiB, "free": 2 * GiB},
+         {"name": "Vulkan1", "desc": "Intel(R) HD Graphics 4600 (HSW GT2)", "total": 12 * GiB, "free": 9 * GiB},
+         {"name": "CPU", "desc": "Intel(R) Core(TM) i7-4700MQ", "total": 16 * GiB, "free": 10 * GiB}]
+
+    def test_se_presta_la_dedicada_y_no_la_integrada(self):
+        self.assertEqual([d["name"] for d in devices.choose_many([dict(d) for d in self.D])], ["Vulkan0"])
+        # a mano se puede elegir la integrada
+        self.assertEqual([d["name"] for d in devices.choose_many([dict(d) for d in self.D], "Vulkan1")], ["Vulkan1"])
+
+    def test_la_dedicada_antigua_no_se_supone_de_sobremesa(self):
+        from dllm import hw
+        self.assertEqual(hw.gpu_bandwidth("NVIDIA GeForce GT 740M"), 28.0)
+        self.assertEqual(hw.Probe._gpu_bw({"name": "Vulkan0", "desc": "NVIDIA GeForce GT 999M"}), 40.0)     # antigua y desconocida
+        self.assertEqual(hw.Probe._gpu_bw({"name": "Vulkan0", "desc": "NVIDIA GeForce RTX 9999"}), hw.GPU_BW_DEFAULT)  # moderna desconocida
+
+
 class _N:
     def __init__(self, info):
         self.info, self.name = info, "n"
@@ -90,6 +108,8 @@ class Eleccion(unittest.TestCase):
 @unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
 class Portatil(unittest.TestCase):
     """Un nodo con una iGPU antigua (UHD 630) y su CPU, de verdad con agente y orquestador simulados."""
+    DEVICES = "Vulkan0|Intel(R) UHD Graphics 630 (CFL GT2)|23915|7331;CPU|Mock CPU|31887|20000"
+    BENCH = None
 
     @classmethod
     def setUpClass(cls):
@@ -102,11 +122,12 @@ class Portatil(unittest.TestCase):
         mock = os.path.join(HERE, "mockbin")
         base = dict(os.environ, PYTHONPATH=ROOT)
         cls._spawn("lap", dict(base, DLLM_HOME=os.path.join(cls.tmp, "g"), MOCK_ARGS_FILE=cls.args_file,
-                               MOCK_DEVICES="Vulkan0|Intel(R) UHD Graphics 630 (CFL GT2)|23915|7331;CPU|Mock CPU|31887|20000"),
+                               MOCK_DEVICES=cls.DEVICES),
                    ["agent", "--secret", SECRET, "--name", "lap", "--port", str(free_port()),
                     "--rpc-port", str(free_port()), "--bin-dir", mock, "--announce-to", f"127.0.0.1:{bp}",
                     "--beacon-interval", "0.5", "--bw-gbps", "30"])
-        cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o"), MOCK_LOAD_DELAY="1", MOCK_BENCH_ARGS=cls.args_file),
+        cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o"), MOCK_LOAD_DELAY="1", MOCK_BENCH_ARGS=cls.args_file,
+                                **({"MOCK_BENCH": cls.BENCH} if cls.BENCH else {})),
                    ["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mock,
                     "--beacon-port", str(bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
@@ -173,6 +194,7 @@ class Portatil(unittest.TestCase):
         self.assertTrue(info["igpu"])
         self.assertTrue(info["gpu_old"])
         self.assertEqual(info["igpu_use"], "cpu")                     # antigua y sin medir: CPU
+        self.assertTrue(self.node()["bench_advice"]["recommend"])    # y se recomienda medir
         t = self.api("GET", "/api/resources")[1]["totals"]
         self.assertEqual(t["vram_cap"], 0)                            # su memoria ya está en la RAM del total
         self.assertLessEqual(info["vram_cap"], info["ram_total"])
@@ -219,6 +241,56 @@ class Portatil(unittest.TestCase):
         self.assertTrue(any(v["ram_reserved"] for v in led.values()), led)
         self.assertFalse(any(v["used"] for v in led.values()), led)          # nada en la columna de VRAM
         self.assertEqual(self.api("POST", "/api/unload", {"slot": s})[0], 200)
+
+
+@slow
+@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
+class PortatilHibrido(Portatil):
+    """Mismo montaje con dos GPU (dedicada e integrada) y la CPU; la medida los compara."""
+    DEVICES = ("Vulkan0|NVIDIA GeForce GT 740M|2048|2000;Vulkan1|Intel(R) HD Graphics 4600 (HSW GT2)|12288|9000;"
+               "CPU|Mock CPU|16384|10000")
+
+    BENCH = '{"Vulkan0": [60, 10], "Vulkan1": [90, 12], "cpu": [40, 14]}'
+
+    # las pruebas heredadas (iGPU sola) no valen aquí
+    test_1_se_reconoce_y_avisa = test_2_antigua_sin_medir_usa_la_cpu_con_aviso = None
+    test_3_gpu_a_mano_reserva_en_la_ram_y_no_ofrece_la_ram_aparte = test_4_la_medida_decide = None
+    test_5_carga_real_como_gpu_y_libera = None
+
+    def test_h1_presta_la_dedicada_con_aviso_de_antigua(self):
+        n = self.node()
+        self.assertEqual(n["lent_devices"], ["Vulkan0"])
+        self.assertFalse(n["igpu"])
+        self.assertEqual(n["gpu_old"], "GPU antigua")
+        p = self.plan()
+        self.assertTrue(p["ok"], p)
+
+    def test_h0_recomienda_medir_y_se_puede_ignorar(self):
+        n = self.node()
+        a = n["bench_advice"]
+        self.assertTrue(a["recommend"], a)
+        self.assertTrue(any("varias GPU" in w for w in a["why"]), a)
+        self.assertEqual(self.api("POST", "/api/node/settings", {"node": n["id"], "bench_ignore": True})[0], 200)
+        self.assertFalse(self.node()["bench_advice"]["recommend"])
+        self.assertTrue(self.node()["bench_advice"]["ignored"])
+        self.api("POST", "/api/node/settings", {"node": n["id"], "bench_ignore": False})
+        self.assertTrue(self.node()["bench_advice"]["recommend"])
+
+    def test_h2_la_medida_compara_las_tres_y_propone_la_mejor(self):
+        nid = self.node()["id"]
+        self.assertEqual(self.api("POST", "/api/node/devbench", {"node": nid})[0], 200)
+        self.wait(lambda: self.api("GET", "/api/node/devbench")[1].get("state") == "done", 90, "medida")
+        res = self.api("GET", "/api/node/devbench")[1]["result"]
+        self.assertEqual({k: v["tg"] for k, v in res["devices"].items()}, {"Vulkan0": 10, "Vulkan1": 12, "cpu": 14})
+        self.assertEqual(res["best"], "Vulkan1")                      # la integrada gana a la dedicada antigua
+        self.assertEqual((res["gpu"]["tg"], res["cpu"]["tg"]), (10, 14))   # la que presta hoy y la CPU
+        st, r = self.api("POST", "/api/node/limits", {"node": nid, "device": res["best"]})
+        self.assertEqual(st, 200, r)
+        self.wait(lambda: self.node()["lent_devices"] == ["Vulkan1"] and self.node()["igpu"], 30, "ahora presta la integrada")
+        self.api("POST", "/api/node/limits", {"node": nid, "device": ""})
+        self.wait(lambda: len(self.node()["lent_devices"]) == 1, 30, "vuelve a la dedicada")
+        adv = self.node()["bench_advice"]
+        self.assertTrue(adv["done"] and not adv["recommend"], adv)       # ya medido: no se vuelve a recomendar
 
 
 if __name__ == "__main__":

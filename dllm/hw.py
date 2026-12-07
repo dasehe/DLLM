@@ -29,6 +29,10 @@ GPU_BW = {
     "rx 6700 xt": 384, "rx 6800": 512, "rx 6800 xt": 512, "rx 6900 xt": 512, "rx 7600": 288, "rx 7700 xt": 432,
     "rx 7800 xt": 624, "rx 7900 gre": 576, "rx 7900 xt": 800, "rx 7900 xtx": 960, "rx 9070": 640, "rx 9070 xt": 640,
     "arc a770": 560, "arc a750": 512, "arc b580": 456,
+    # antiguas y móviles de portátil: memoria estrecha (DDR3 de 64/128 bits); sin esto se suponía una GPU «de sobremesa»
+    "gt 730m": 14, "gt 740m": 28, "gt 750m": 40, "gtx 650": 80, "gtx 750": 80, "gtx 750 ti": 86, "gtx 950m": 32,
+    "gtx 960m": 80, "gtx 1050": 112, "gtx 1050 ti": 112, "gt 1030": 48, "mx110": 16, "mx130": 40, "mx150": 48,
+    "mx250": 48, "mx330": 48, "mx350": 56, "quadro k600": 29, "quadro k620": 29, "quadro k1200": 80, "quadro p600": 64,
 }
 
 
@@ -277,12 +281,21 @@ class Probe:
         if dev:
             self.backend = "gpu"
             if not self.bw_fixed:   # una iGPU lee de la RAM del equipo: su ancho de banda es el de la RAM
-                self.bw = self.ram_bw if dev.get("igpu") else gpu_bandwidth(dev.get("desc"))
+                self.bw = self.ram_bw if dev.get("igpu") else self._gpu_bw(dev)
         elif self.backend == "gpu" and self.auto_backend:
             # nvidia-smi veía una GPU, pero llama.cpp no ofrece ningún acelerador: la capacidad real es CPU/RAM
             self.backend = "cpu"
             if not self.bw_fixed:
                 self.bw = self.ram_bw
+
+    @staticmethod
+    def _gpu_bw(dev):
+        """GB/s de una GPU dedicada; una antigua que no está en la tabla no se supone «de sobremesa» (300 GB/s)."""
+        from . import devices
+        bw = gpu_bandwidth(dev.get("desc"))
+        if bw == GPU_BW_DEFAULT and devices.old_gpu_reason(dev):
+            return 40.0
+        return bw
 
     def hardware(self):
         total, avail = mem_info()

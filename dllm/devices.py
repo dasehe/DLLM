@@ -131,6 +131,11 @@ def choose_many(devs, preferred=None):
         return []
     if preferred:
         return [first]
+    ded = [d for d in devs if not is_cpu(d) and not is_igpu(d)]
+    if is_igpu(first) and ded:
+        # portátil con tarjeta dedicada (aunque pequeña) y gráficos integrados: se presta la dedicada, que aporta
+        # memoria nueva; la integrada comparte la RAM que ya presta la CPU. Se puede elegir a mano en «Dispositivo».
+        first = max(ded, key=lambda d: (d["total"], d["free"]))
     fam = kind(first)
     return [first] + [d for d in devs if d is not first and not is_cpu(d) and kind(d) == fam
                       and d["desc"] == first["desc"]]

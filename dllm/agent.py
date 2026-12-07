@@ -355,6 +355,8 @@ class Agent:
             cmd += ["-d", ",".join(gpus + [cpu])]
         elif r.device_pref == "cpu":
             cmd += ["-d", cpu]  # RAM del nodo, GPU libre
+        elif r.device_pref and r.device_pref not in ("gpu",) and r.device_pref in {d["name"] for d in self.devices}:
+            cmd += ["-d", r.device_pref]  # un dispositivo concreto (la medida de cada GPU de un portátil con dos)
         elif self.device:
             cmd += ["-d", ",".join(gpus)]  # solo la(s) GPU elegida(s) (por defecto rpc-server las expone todas)
         elif self.a.backend == "cpu" and any(devices.is_cpu(d) for d in self.devices):
@@ -398,8 +400,8 @@ class Agent:
         """device: 'cpu' fuerza el dispositivo CPU de rpc-server para este modelo (la RAM del nodo, dejando la GPU libre
         para otros); 'gpu+cpu' expone la GPU y la RAM a la vez (lo que no cabe en VRAM va a la RAM del nodo); None o
         'gpu' usa el dispositivo elegido del agente."""
-        if device not in (None, "", "gpu", "cpu", "gpu+cpu"):
-            raise ValueError("dispositivo no válido (gpu, cpu o gpu+cpu)")
+        if device not in (None, "", "gpu", "cpu", "gpu+cpu") and device not in {d["name"] for d in self.devices}:
+            raise ValueError("dispositivo no válido (gpu, cpu, gpu+cpu o el nombre de uno de sus dispositivos)")
         if device in ("cpu", "gpu+cpu") and not any(devices.is_cpu(d) for d in self.devices):
             raise RuntimeError("este nodo no expone un dispositivo CPU en rpc-server")
         if device == "gpu+cpu" and not (self.device and getattr(self, "multi_device", False)):
