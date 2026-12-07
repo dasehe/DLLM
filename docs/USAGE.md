@@ -121,6 +121,21 @@ credential (`session`, `key:<id>`, `local-token`, `password`), IP, action, param
 keys, tokens, passphrases and backup contents are replaced by `***`. Read-only queries and `/v1` chat are not audited.
 It is not included in backups.
 
+### Restoring as it was, and suggesting the best placement (0.48.0)
+
+- **Restore.** After a restart the loaded models come back **where they were** (same nodes and devices, saved with each model) if
+  those nodes are online and it fits; if not, the planner places them automatically as before. The event log says which case it was.
+  They come back with the **memory each one used on each node** (so the same split comes out whatever the loading order) and in order of
+  **priority** (below) and then in the order they were last placed.
+- **Model priority** (*Parameters → Model priority*, setting `priority`, 1-10, default 5): decides who picks the best nodes first when
+  restoring and how much each model weighs when optimizing.
+- **Optimize placement** (*Models → Optimize placement*): the planner places models one after another, so the order they were loaded in changes the
+  result (a big model can leave the small ones on the CPU). This tries several orders on a **scratch memory ledger** (nothing is touched) and proposes the one that
+  maximizes the priority-weighted sum of the log of each model's estimated speed. The proposal lists every model before → after with its speed,
+  the number that move and the estimated pause. *Apply* frees the models that move, reloads them in the computed order (their requests wait in a queue) and
+  keeps the new placement for the next restart; *Ignore* drops it. After restoring two or more models the proposal is computed by itself and, if it is
+  worth it, suggested in the panel and the event log. Models with a placement fixed by hand are never moved.
+
 ### Machines with several GPUs (0.45.0)
 
 A server with several GPUs is **one node**: one agent, one `rpc-server` per model exposing all the GPUs it lends (`-d GPU0,GPU1`),
@@ -547,6 +562,7 @@ logged in *Logs* with its method and path, so you can see what the client asked 
 | `POST /api/node/settings` | `{"node": "IP:8765", "enabled": true, "direct_local": true, "layers": 20, "bw_gbps": 360}` (`null` = automatic) | Node settings on the orchestrator |
 | `POST /api/node/settings` | `{"node": "IP:8765", "igpu_mode": "auto"}` (`auto`, `gpu` or `cpu`) | Node with an integrated GPU: use the GPU or the CPU (see *Integrated GPUs*) |
 | `POST /api/node/settings` | `{"node": "IP:8765", "bench_ignore": true}` | Stops recommending the CPU/GPU measurement on that node (`false` brings it back); the recommendation itself comes in each node's `bench_advice` in `/api/state` |
+| `GET /api/optimize` · `POST /api/optimize` | — · `{"action": "plan"}` (computes, `202`) · `{"action": "apply"}` (`202`) · `{"action": "dismiss"}` | Best placement of all loaded models: state (`idle`, `running`, `ready`, `none`, `applying`, `done`, `error`) and `proposal` (gain, pause, per-model before/after); permission `models` |
 | `POST /api/node/devbench` · `GET /api/node/devbench` | `{"node": "IP:8765"}` | Measures the node's GPU against its CPU with a small model (`llama-bench` over RPC) and keeps the result; the `GET` returns the job state |
 | `POST /api/node/settings` | `{"node": "IP:8765", "allow_slow": true, "confirm": true}` | Forced mode for a slow network; without `confirm: true` answers `400` |
 | `POST /api/nodes/add` | `{"host": "192.168.1.25", "port": 8765}` | `{"state": "añadido"\|"reclamando", ...}`; with `reclamando` it includes `sas` |

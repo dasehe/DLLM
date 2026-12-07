@@ -398,3 +398,4 @@ def oai_error(status, msg):
 
 
 LOOP = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+_SCRATCH = threading.local()   # libro de memoria de prueba del optimizador (solo visible en su hilo)

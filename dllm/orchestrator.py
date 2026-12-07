@@ -18,13 +18,24 @@ from .cl_engine import EngineMixin
 from .cl_nodes import NodesMixin
 from .cl_metrics import MetricsMixin
 from .cl_persist import PersistMixin
+from .cl_optimize import OptimizeMixin
+from .orch_base import _SCRATCH
 from .api_http import extract_model, perm_for, audited, make_handler, _ui_page  # noqa: F401
 
 
-class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, NodesMixin, MetricsMixin, PersistMixin):
+class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, NodesMixin, MetricsMixin, PersistMixin, OptimizeMixin):
     """Un SLOT de modelo: un llama-server y, en cada nodo que use, su propio rpc-server y su propio túnel HMAC.
     El slot 0 (el «principal») además hace de coordinador: crea y reúne los demás (`self.slots`) y comparte con
     ellos el registro de nodos, el gestor de modelos y el libro de memoria (`ledger`)."""
+    @property
+    def ledger(self):
+        """Libro de memoria. El optimizador (cl_optimize) pone uno de prueba SOLO en su hilo para simular repartos."""
+        return getattr(_SCRATCH, "ledger", None) or self.__dict__["_ledger"]
+
+    @ledger.setter
+    def ledger(self, v):
+        self.__dict__["_ledger"] = v
+
     users = None        # usuarios y permisos (users.Users), lo asigna run()
 
     tls = None          # HTTPS: {"mode", "cert", "fingerprint"} o None
@@ -67,6 +78,8 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         self.rebalance = None  # propuesta de reparto más rápido (ver rebalance_check)
         self.elog = parent.elog if parent else eventlog.EventLog(getattr(cfg, "events_file", None))
         self.metrics_req = eventlog.SlotMetrics()   # peticiones de este modelo (latencias, errores)
+        self.restore_rank = None   # orden en que se colocó por última vez (optimizar reparto): también el de restaurar
+        self.layout_hint = None   # reparto anterior a reutilizar si sigue cabiendo (restaurar tras reiniciar), no fijado a mano
         self.targets = None   # [{"node","device"}]: nodos y dispositivo elegidos a mano para este modelo (None = automático)
         self._node_up = {}    # nodo → estaba en línea (para registrar altas y caídas)
         self.llama_build = parent.llama_build if parent else (hw.build_id(cfg.llama_bin) if cfg.llama_bin else None)
