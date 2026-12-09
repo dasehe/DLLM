@@ -42,15 +42,25 @@ function Check-SAC {
 }
 
 function Check-VCRedist {
-  # llama.cpp necesita el Visual C++ Redistributable (x64); un Windows recién instalado no lo trae (error 0xc0000135)
+  # llama.cpp necesita el Visual C++ Redistributable (x64); un Windows recién instalado no lo trae (error 0xc0000135): se instala solo
   $sys = Join-Path $env:SystemRoot 'System32'
   $miss = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') | Where-Object { -not (Test-Path (Join-Path $sys $_)) }
   if (-not $miss) { return }
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Say '==> Installing the Visual C++ Redistributable (needed by llama.cpp)' '==> Instalando el Visual C++ Redistributable (lo necesita llama.cpp)'
-    winget install -e --id Microsoft.VCRedist.2015+.x64 --accept-package-agreements --accept-source-agreements | Out-Host
-  } else {
-    Write-Host (T 'WARNING: the Visual C++ Redistributable (x64) is missing and llama.cpp will not start (error 0xc0000135). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and run this again.' 'AVISO: falta el Visual C++ Redistributable (x64) y llama.cpp no arrancará (error 0xc0000135). Instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a ejecutar esto.') -ForegroundColor Yellow
+  Say '==> Installing the Visual C++ Redistributable (needed by llama.cpp)' '==> Instalando el Visual C++ Redistributable (lo necesita llama.cpp)'
+  try {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+      winget install -e --id Microsoft.VCRedist.2015+.x64 --accept-package-agreements --accept-source-agreements | Out-Host
+    } else {
+      $exe = Join-Path ([IO.Path]::GetTempPath()) 'vc_redist.x64.exe'
+      $ProgressPreference = 'SilentlyContinue'
+      Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $exe
+      $sig = Get-AuthenticodeSignature -LiteralPath $exe
+      if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'the downloaded installer is not signed by Microsoft' }
+      Start-Process -FilePath $exe -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait
+      Remove-Item $exe -Force -ErrorAction SilentlyContinue
+    }
+  } catch {
+    Write-Host (T "WARNING: could not install the Visual C++ Redistributable ($_). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and run this again." "AVISO: no se pudo instalar el Visual C++ Redistributable ($_). Instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a ejecutar esto.") -ForegroundColor Yellow
   }
 }
 
@@ -59,12 +69,22 @@ try {
   Check-VCRedist
   $py = Find-Python
   if (-not $py) {
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-      Fail 'Python 3.9+ is required: install it from https://www.python.org/downloads/ (tick "Add to PATH") and run this again.' `
-           'Hace falta Python 3.9+: instálalo desde https://www.python.org/downloads/ (marca "Add to PATH") y vuelve a ejecutarlo.'
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+      Say '==> Installing Python 3.12 with winget' '==> Instalando Python 3.12 con winget'
+      winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements | Out-Host
+    } else {
+      # sin winget (p. ej. un Windows recién instalado): instalador oficial de python.org, solo para este usuario y en silencio
+      Say '==> Installing Python 3.12 from python.org' '==> Instalando Python 3.12 desde python.org'
+      $pyexe = Join-Path ([IO.Path]::GetTempPath()) 'python-3.12.8-amd64.exe'
+      $ProgressPreference = 'SilentlyContinue'
+      Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $pyexe
+      $sig = Get-AuthenticodeSignature -LiteralPath $pyexe
+      if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
+        Fail 'The downloaded Python installer is not signed by the Python Software Foundation.' 'El instalador de Python descargado no está firmado por la Python Software Foundation.'
+      }
+      Start-Process -FilePath $pyexe -ArgumentList '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0' -Wait
+      Remove-Item $pyexe -Force -ErrorAction SilentlyContinue
     }
-    Say '==> Installing Python 3.12 with winget' '==> Instalando Python 3.12 con winget'
-    winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements | Out-Host
     # PATH nuevo sin cerrar la ventana
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $py = Find-Python

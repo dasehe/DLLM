@@ -173,8 +173,10 @@ otro Windows con Vulkan funcionan juntos.
 
 **Windows sin el Visual C++ Redistributable** (un Windows recién instalado no lo trae): llama.cpp no arranca con
 «falta una DLL (0xc0000135)». Instálalo con `winget install -e --id Microsoft.VCRedist.2015+.x64` (o
-https://aka.ms/vs/17/release/vc_redist.x64.exe). Desde la 0.48.15 `install.ps1` lo instala con winget si falta y los asistentes
-avisan antes de instalar (se comprueban `vcruntime140`, `vcruntime140_1` y `msvcp140` en `System32`).
+https://aka.ms/vs/17/release/vc_redist.x64.exe). Desde la 0.48.16 **el instalador lo arregla solo**: `install.ps1` y los dos asistentes descargan el instalador oficial de Microsoft (se
+comprueba su firma de Microsoft antes de ejecutarlo) y lo instalan en silencio (pidiendo elevación si hace falta); `install.ps1` instala además
+Python 3.12 desde python.org (firma comprobada, solo para el usuario actual) cuando no hay `winget`. Si algo no se puede instalar, te dice la orden exacta.
+(Se comprueban `vcruntime140`, `vcruntime140_1` y `msvcp140` en `System32`.)
 
 **Windows 11 con Control inteligente de aplicaciones (Smart App Control):** bloquea las DLL sin firmar de llama.cpp
 (error `0xc0e90002` y aviso de Defender «Se ha bloqueado parte de esta aplicación»). Desactívalo en Seguridad de

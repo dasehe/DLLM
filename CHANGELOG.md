@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.16] - 2026-12-09
+
+### Cambiado
+- **El instalador arregla las dependencias que faltan en Windows en vez de solo avisar** (visto en un Latitude 5330 recién instalado, sin `winget`): si falta el Visual C++ Redistributable, el asistente en terminal y el web descargan el instalador oficial de Microsoft,
+  **comprueban su firma de Microsoft**, lo instalan en silencio (con elevación si no son administrador) y siguen; el resultado aparece como paso «Dependencias». `install.ps1` hace lo mismo sin `winget` y, si falta Python, instala
+  Python 3.12 desde python.org (firma de la Python Software Foundation comprobada, solo para el usuario actual). Si algo falla dice la orden exacta para hacerlo a mano. Smart App Control sigue solo avisando (no se puede arreglar sin tocar la seguridad del usuario).
+- Tests con descarga y ejecución simuladas (instala solo lo que falta, elevación sin administrador, descarga inválida, código de error, DLL que siguen faltando).
+
 ## [0.48.15] - 2026-12-09
 
 ### Añadido

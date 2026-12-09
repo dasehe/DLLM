@@ -119,7 +119,55 @@ class VCRedistTest(unittest.TestCase):
             self.assertIn("msvcp140.dll", w)
             self.assertNotIn("vcruntime140.dll", w)
             self.assertIn(installer.VCREDIST_CMD, w)
-            self.assertIn("0xc0000135", w)
+            self.assertIn("instalará", w)   # lo arregla el propio instalador
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def _fake(self, d, size=6 << 20, code=0, creates=True):
+        calls = []
+
+        def download(url, dest):
+            calls.append(("descarga", url))
+            Path(dest).write_bytes(b"MZ" + bytes(size))
+
+        def run(cmd):
+            calls.append(("ejecuta", cmd))
+            if creates and code in (0, 1638, 3010):
+                for n in installer.VCREDIST_DLLS:
+                    Path(d, n).write_bytes(b"MZ")
+            return code
+        return calls, download, run
+
+    def test_instala_solo_lo_que_falta_y_comprueba_el_resultado(self):
+        d = tempfile.mkdtemp()
+        try:
+            calls, dl, run = self._fake(d)
+            msg = installer.ensure_vcredist(sysdir=d, download=dl, run=run, is_admin=lambda: True)
+            self.assertIn("instalado", msg)
+            self.assertEqual(calls[0], ("descarga", installer.VCREDIST_URL))
+            self.assertEqual(calls[1][1][1:], ["/install", "/quiet", "/norestart"])
+            self.assertEqual(installer.vcredist_missing(d), [])
+            calls.clear()
+            self.assertIsNone(installer.ensure_vcredist(sysdir=d, download=dl, run=run))   # ya está: no descarga ni ejecuta
+            self.assertEqual(calls, [])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_sin_administrador_pide_elevacion_y_los_errores_se_explican(self):
+        d = tempfile.mkdtemp()
+        try:
+            calls, dl, run = self._fake(d)
+            installer.ensure_vcredist(sysdir=d, download=dl, run=run, is_admin=lambda: False)
+            self.assertIn("RunAs", calls[1][1][-1])
+            for kw, texto in (({"size": 10}, "no es válida"), ({"code": 1603, "creates": False}, "código 1603"),
+                              ({"code": 0, "creates": False}, "siguen faltando")):
+                for n in installer.VCREDIST_DLLS:   # vuelve a faltar todo
+                    Path(d, n).unlink(missing_ok=True)
+                calls, dl, run = self._fake(d, **kw)
+                with self.assertRaises(installer.InstallError) as cm:
+                    installer.ensure_vcredist(sysdir=d, download=dl, run=run, is_admin=lambda: True)
+                self.assertIn(texto, str(cm.exception))
+                self.assertIn(installer.VCREDIST_CMD, str(cm.exception)) if "código" in texto else None
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

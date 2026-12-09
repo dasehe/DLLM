@@ -386,12 +386,63 @@ def vcredist_missing(sysdir=None):
 
 
 def vcredist_warning(sysdir=None):
-    """Aviso (en español; quien lo muestra lo traduce) antes de instalar si falta el Visual C++ Redistributable; None si no hace falta."""
+    """Aviso (en español; quien lo muestra lo traduce) de que falta el Visual C++ Redistributable y el instalador lo va a instalar;
+    None si no hace falta."""
     miss = vcredist_missing(sysdir)
     if not miss:
         return None
-    return ("Falta el «Visual C++ Redistributable 2015-2022 (x64)» (" + ", ".join(miss) + "): llama.cpp no arrancará (error 0xc0000135). "
-            "Instálalo con `" + VCREDIST_CMD + "` (o desde " + VCREDIST_URL + ") antes de continuar.")
+    return ("Falta el «Visual C++ Redistributable 2015-2022 (x64)» (" + ", ".join(miss) + "), que llama.cpp necesita: el instalador lo "
+            "descargará de Microsoft (con firma comprobada) y lo instalará; si no puede, hazlo tú con `" + VCREDIST_CMD + "` (o desde " + VCREDIST_URL + ").")
+
+
+def ensure_vcredist(progress=None, sysdir=None, download=None, run=None, is_admin=None):
+    """Instala el Visual C++ Redistributable (x64) de Microsoft si falta (0.48.15: llama.cpp no arranca sin él, 0xc0000135).
+    Descarga el instalador oficial, comprueba que tiene firma válida de Microsoft y lo ejecuta en silencio (con elevación si no
+    se es administrador). Devuelve un texto con lo hecho, o None si no hacía falta. Lanza InstallError si no se pudo.
+    `download`, `run` e `is_admin` se inyectan en las pruebas."""
+    miss = vcredist_missing(sysdir)
+    if not miss:
+        return None
+    say = progress or (lambda pct, msg: None)
+    exe = os.path.join(tempfile.mkdtemp(prefix="dllm-vc-"), "vc_redist.x64.exe")
+    try:
+        say(0, "descargando el Visual C++ Redistributable de Microsoft")
+        (download or _download_file)(VCREDIST_URL, exe)
+        if not os.path.isfile(exe) or os.path.getsize(exe) < 5 << 20:
+            raise InstallError("la descarga del Visual C++ Redistributable no es válida")
+        say(60, "comprobando la firma de Microsoft")
+        if run is None and os.name == "nt":
+            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                                f"$s = Get-AuthenticodeSignature -LiteralPath '{exe}'; "
+                                "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Microsoft Corporation') { 'OK' }"],
+                               capture_output=True, text=True, timeout=120)
+            if "OK" not in r.stdout:
+                raise InstallError("el instalador descargado no lleva una firma válida de Microsoft: no se ejecuta")
+        say(70, "instalando el Visual C++ Redistributable")
+        admin = is_admin() if is_admin else is_windows_admin()
+        cmd = [exe, "/install", "/quiet", "/norestart"]
+        if not admin:  # pide elevación (aparece el aviso de Windows)
+            cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                   f"$p = Start-Process -FilePath '{exe}' -ArgumentList '/install','/quiet','/norestart' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"]
+        code = (run or (lambda c: subprocess.run(c, timeout=900).returncode))(cmd)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        raise InstallError(f"no se pudo instalar el Visual C++ Redistributable ({e}); instálalo con `{VCREDIST_CMD}` o desde {VCREDIST_URL}")
+    finally:
+        shutil.rmtree(os.path.dirname(exe), ignore_errors=True)
+    if code not in (0, 1638, 3010):   # 1638: ya hay una versión más nueva; 3010: hecho, pide reiniciar
+        raise InstallError(f"el instalador del Visual C++ Redistributable terminó con el código {code}; instálalo con `{VCREDIST_CMD}`")
+    still = vcredist_missing(sysdir)
+    if still:
+        raise InstallError("tras instalar el Visual C++ Redistributable siguen faltando " + ", ".join(still)
+                           + (" (reinicia Windows y vuelve a intentarlo)" if code == 3010 else ""))
+    return "Visual C++ Redistributable instalado" + (" (Windows pide reiniciar)" if code == 3010 else "")
+
+
+def _download_file(url, dest):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "dllm-installer"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
 
 
 def smart_app_control(read=None):
