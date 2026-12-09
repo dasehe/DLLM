@@ -225,7 +225,7 @@ def run(cfg):
         config.home(), lambda pw, logs: backup.build(config.home(), cl.inventory(), __version__, host, logs, pw),
         event=lambda m, lv: cl.event(m, level=lv, kind="backup"), host=host)
     threading.Thread(target=cl.bsched.loop, daemon=True).start()
-    cl.updater = updater.Updater(before_restart=cl.shutdown)
+    cl.updater = updater.Updater(before_restart=lambda: (CLOSING.set(), cl.shutdown()))  # CLOSING: nada nuevo se lanza durante el reinicio
     cl.apply_tiers(cl.cluster_opts().get("tiers"))  # umbrales de red elegidos en el panel
     if updater.pending_node_update(config.home()):  # se pidió actualizar también los nodos tras reiniciar
         cl.nodes_upd = {"to": __version__, "t0": time.time(), "sent": {}}  # visible en el panel desde el primer momento

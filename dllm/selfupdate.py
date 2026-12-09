@@ -197,6 +197,11 @@ def restart_soon(delay=1.0, log=print):
             restart()
         except BaseException as e:  # un fallo aquí dejaba el nodo en la versión antigua sin rastro
             try:
+                from .util import CLOSING
+                CLOSING.clear()  # el proceso sigue vivo: que vuelva a gobernar sus modelos
+            except Exception:
+                pass
+            try:
                 log(f"no se pudo reiniciar: {e!r}")
             except Exception:
                 pass
