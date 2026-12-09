@@ -42,7 +42,7 @@ memory (in that case try a smaller context).
 | When claiming a node: "Could not claim: this node is already paired" | Another process (an agent from a previous installation not closed on uninstall) holds the agent port and answers instead of the new one | On the node: Task Manager → close old `pythonw.exe`/`python.exe` (or restart the computer) and start DLLM again; check with `netstat -ano \| findstr :<port>`. Since 0.6.0 the agent refuses to start if the port is busy and explains why |
 | Windows: "`[WinError 4551]` An Application Control policy has blocked this file" when installing, "llama-server-impl.dll is not designed to run on Windows… 0xc0e90002", Defender warning "Part of this app has been blocked", or "llama-server does not start … timed out" | Windows 11 **Smart App Control** blocks unsigned DLLs; the official llama.cpp binaries are not signed | Windows Security → App & browser control → Smart App Control settings → **Off**, and repeat the installation. Since the April 2026 update it can be turned on again without reinstalling Windows. There are no per-program exceptions. `dllm doctor` warns if it is on |
 | Defender warning "Windows Firewall has blocked some features of Python" | DLLM ≤ 0.3.5 did not create firewall rules | Since 0.3.6 the wizard creates limited `DLLM-*` rules. If you already accepted the warning, you can delete the broad `python.exe`/`pythonw.exe` rules (see [Firewall](INSTALLATION.md#firewall)) |
-| AMD/Intel GPU on Windows with no usage or VRAM in the monitor | DLLM ≤ 0.3.6 did not read Windows counters correctly | Update. Temperature, power and fan are still not available on Windows for AMD/Intel |
+| AMD/Intel GPU on Windows with no usage or VRAM in the monitor | DLLM ≤ 0.3.6 did not read Windows counters correctly | Update. On Windows, AMD Radeon cards now add clocks, temperatures and fan (0.48.9); power draw and Intel GPUs' temperature/power are still not available |
 | "the sha256 … does not match" | Corrupted or tampered download | Try again; if it persists, check proxy/antivirus. **Do not** ignore it |
 | "rpc-server does not start … libvulkan" | Vulkan runtime missing | `sudo apt install libvulkan1 mesa-vulkan-drivers` or the vendor driver, or the `cpu` backend |
 | "incomplete or corrupted code" | The code was cut when copying | Copy it again in full (Nodes → 🔑 Join code or `dllm join-code`); spaces and line breaks are tolerated |
@@ -104,11 +104,25 @@ Check with `rpc-server --list-devices` and `python3 ~/.dllm/dllm.pyz doctor`.
 
 ## The monitor shows "—"
 
-- It is data that system does not offer without extra software: on Windows, the temperature and power of AMD or Intel
-  GPUs. Usage and VRAM should be visible.
+- It is data that system does not offer without extra software: on Windows, the power draw of AMD GPUs and the
+  temperature and power of Intel GPUs (AMD Radeon cards do show clocks, temperatures and fan through the driver's
+  `atiadlxx.dll`). Usage and VRAM should be visible.
 - NVIDIA without data: check that `nvidia-smi` works on the node (it comes with the driver).
 - AMD on Linux without power/temperature: old kernel or driver; check that `/sys/class/drm/card*/device/hwmon` exists.
 - No data at all from the node: the agent is from an older version; reinstall it with the wizard.
+
+## VRAM used but no model loaded
+
+- A `llama-server`/`rpc-server` left behind by a hard stop or by an update that restarted the orchestrator while a model
+  was loading (before 0.48.7). Since 0.48.8 DLLM terminates the ones from its own llama.cpp folder when it starts; on an
+  older version, end them by hand (`pkill -f llama-server` / Task Manager) or restart DLLM.
+- On Windows, the desktop itself (dwm, browser, virtual display) uses several hundred MB of VRAM: it is not DLLM.
+
+## A Windows node stays on the old version after updating it from the orchestrator
+
+- A node running **0.48.4 or older** could not restart itself after the update (the agent started by the scheduled task
+  has no console, and the restart failed silently): restart it once by hand (End and Run the `DLLM` task, or reboot). From
+  0.48.5 on it restarts on its own.
 
 ## Loading fails
 

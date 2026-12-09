@@ -314,8 +314,10 @@ Node `bw`: NVIDIA GPU 300 GB/s by default; CPU measured with a single-thread `me
 
 - **Agent:** a thread samples every 2 s (3 s on Windows) the GPU it lends, the CPU, the RAM and the bytes going through
   its RPC proxy, and publishes them in `/info` (`telemetry`). For the GPU it uses, in order: `nvidia-smi` (a single
-  persistent `-lms` process, with fallback to one-off queries); amdgpu `sysfs` (`gpu_busy_percent`, `mem_info_vram_*`,
-  hwmon `temp1_input` in m°C, `power1_average`/`power1_input` and `power1_cap` in µW); on Windows, the PDH API with the
+  persistent `-lms` process, with fallback to one-off queries; core and memory clocks); amdgpu `sysfs` (`gpu_busy_percent`,
+  `mem_info_vram_*`, hwmon `temp1_input` in m°C, `power1_average`/`power1_input` and `power1_cap` in µW, `freq1/2_input` clocks,
+  `temp2/3_input` hotspot and memory); on Windows (AMD Radeon also gets clocks, temperatures and fan from `atiadlxx.dll`
+  via ADL, `telemetry._Adl`), the PDH API with the
   Task Manager counters ("GPU Engine" → busiest engine usage, "GPU Adapter Memory" → dedicated VRAM), with English names
   so it works in any language. If nothing is available, the memory reported by llama.cpp.
 - **Orchestrator:** keeps ~5 min of history per node; starts `llama-server` with `--metrics` and reads its `/metrics`
