@@ -2136,6 +2136,7 @@
 "yarn": "yarn",
 "© 2026 David Serrano Hernando y colaboradores de DLLM": "© 2026 David Serrano Hernando and DLLM contributors",
 "«Solo CPU» no gasta VRAM: útil para modelos auxiliares fijados.": "«CPU only» uses no VRAM: useful for pinned helper models.",
+"«permitir que el equipo apague este dispositivo» desactivado en": "«allow the computer to turn off this device» turned off on",
 "· (antes) copia de la configuración en": "· (before) configuration backup in",
 "· CPU:": "· CPU:",
 "· DLLM": "· DLLM",

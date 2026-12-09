@@ -34,6 +34,7 @@ class Windows(unittest.TestCase):
                     return 0, json.dumps({"admin": False, "adapters": [], "adv": [], "skipped": []})
                 return 0, "ruido " + json.dumps({"admin": True, "adapters": [{"name": "Ethernet 2", "selective": "Enabled"}],
                                                  "adv": [{"name": "Ethernet 2", "prop": "Green Ethernet", "value": "Enabled"}],
+                                                 "wmi": [{"inst": "USB\\ROOT_HUB30\\4&1&0&0"}, {"inst": "PCI\\VEN_8086&DEV_51ED\\3&0&A0"}],
                                                  "skipped": []})
             if cmd[:2] == ["powercfg", "/q"]:
                 return 0, (PCFG_USB if cmd[3] == power.USB_SUB else PCFG_SLEEP.replace("\n", "\n"))
@@ -46,6 +47,7 @@ class Windows(unittest.TestCase):
         self.assertTrue(st["enabled"])
         txt = " | ".join(st["items"])
         for frag in ("sin suspensión del sistema", "Ethernet 2: sin suspensión selectiva", "«Green Ethernet» desactivado",
+                     "desactivado en 2 dispositivo(s)",
                      "suspensión selectiva de USB con corriente", "suspender el equipo con corriente"):
             self.assertIn(frag, txt)
         self.assertNotIn("suspender el equipo con batería", txt)           # con batería no se toca el reposo
@@ -64,6 +66,8 @@ class Windows(unittest.TestCase):
         ps = [c for c in self.calls if c[0] == "powershell"][0][-1]
         self.assertIn("Ethernet 2", ps)
         self.assertIn("Green Ethernet", ps)
+        self.assertIn("ROOT_HUB30", ps)              # el concentrador y el controlador USB vuelven a poder apagarse
+        self.assertIn("MSPower_DeviceEnable", ps)
         self.assertFalse(p.status()["enabled"])
         self.assertFalse(Path(self.tmp, "power_backup.json").exists())     # nada pendiente de deshacer
 

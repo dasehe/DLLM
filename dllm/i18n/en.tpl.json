@@ -223,6 +223,7 @@
  "{0}: {1}, usada como CPU; mide CPU y GPU en Nodos para decidir": "{0}: {1}, used as a CPU; measure CPU and GPU in Nodes to decide",
  "{0}: {1}; si va lenta, mide CPU y GPU en Nodos o usa solo la CPU": "{0}: {1}; if it is slow, measure CPU and GPU in Nodes or use the CPU only",
  "{0}:{1}: agente libre; iniciando emparejamiento": "{0}:{1}: unpaired agent; starting pairing",
+ "«permitir que el equipo apague este dispositivo» desactivado en {0} dispositivo(s) (adaptador, concentradores y controlador USB)": "«allow the computer to turn off this device» turned off on {0} device(s) (adapter, hubs and USB controller)",
  "· +{0} simulado": "· +{0} simulated",
  "· carpeta {0}": "· folder {0}",
  "· instalando {0} {1} %": "· installing {0} {1} %",
