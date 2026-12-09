@@ -29,6 +29,9 @@ class TestParsers(unittest.TestCase):
         self.assertEqual((g[0]["util"], g[0]["vram_used"], g[0]["vram_total"]), (87.0, 9876 * MiB, 12288 * MiB))
         self.assertEqual((g[0]["temp"], g[0]["power"], g[0]["power_limit"], g[0]["fan"]), (66.0, 151.23, 170.0, 54.0))
         self.assertIsNone(g[1]["power"])  # [N/A] → no disponible
+        h = telemetry.parse_nvidia_smi("0, NVIDIA GeForce RTX 3060, 87, 9876, 12288, 66, 151.23, 170.00, 54, 1852, 7500\n")
+        self.assertEqual((h[0]["clock_mhz"], h[0]["mem_clock_mhz"]), (1852.0, 7500.0))  # reloj de núcleo y de memoria
+        self.assertIsNone(g[0]["mem_clock_mhz"])  # versiones de 10 columnas siguen valiendo
         self.assertIsNone(g[1]["fan"])
 
     def test_amdgpu_sysfs(self):
@@ -40,7 +43,9 @@ class TestParsers(unittest.TestCase):
             files = {"vendor": "0x1002", "mem_info_vram_total": str(16 * GiB), "mem_info_vram_used": str(12 * GiB),
                      "gpu_busy_percent": "71", "hwmon/hwmon3/temp1_input": "63000",
                      "hwmon/hwmon3/power1_input": "131000000", "hwmon/hwmon3/power1_cap": "190000000",
-                     "hwmon/hwmon3/fan1_input": "1650"}
+                     "hwmon/hwmon3/fan1_input": "1650", "hwmon/hwmon3/freq1_input": "2394000000",
+                     "hwmon/hwmon3/freq2_input": "1124000000", "hwmon/hwmon3/temp2_input": "81000",
+                     "hwmon/hwmon3/temp3_input": "70000"}
             for k, v in files.items():
                 (d / k).write_text(v + "\n")
             intel = root / "card0" / "device"
@@ -48,6 +53,8 @@ class TestParsers(unittest.TestCase):
             (intel / "vendor").write_text("0x8086\n")  # Intel: no es amdgpu
             g = telemetry.amdgpu_sysfs(root)
             self.assertEqual(len(g), 1)
+            self.assertEqual((g[0]["clock_mhz"], g[0]["mem_clock_mhz"], g[0]["temp_hotspot"], g[0]["temp_mem"]),
+                             (2394.0, 1124.0, 81.0, 70.0))
             g = g[0]
             self.assertEqual((g["util"], g["vram_used"], g["vram_total"]), (71.0, 12 * GiB, 16 * GiB))
             self.assertEqual((g["temp"], g["power"], g["power_limit"], g["fan"]), (63.0, 131.0, 190.0, 1650.0))

@@ -209,8 +209,9 @@ GPU, VRAM, CPU, RAM, models) that expands into the full card; the view and the o
 | CPU, RAM, RPC traffic | ✓ | ✓ | ✓ | ✓ |
 
 Sources: `nvidia-smi` (one persistent process per node), the amdgpu driver's `sysfs`, the Windows Task Manager counters
-(WDDM). Windows does not offer temperature or power of AMD/Intel GPUs without the vendor's proprietary
-software, so they show as "—". **RPC traffic** measures the data going through the node: if it rises while you
+(WDDM). On Windows, AMD Radeon cards also report core and memory clocks, temperatures (edge, memory, hotspot) and fan from the
+driver's own `atiadlxx.dll` (nothing to install); their power draw and Intel GPUs' temperature or power are not available
+without vendor software, so they show as "—". NVIDIA and amdgpu (Linux) also show the memory clock. **RPC traffic** measures the data going through the node: if it rises while you
 generate, that node is working. Charts keep the last ~5 minutes; the panel only receives new samples each time
 (`/api/telemetry?since=`) and stops polling while its tab is hidden. If a node has a GPU that llama.cpp does not use, a
 warning explains it (see [TROUBLESHOOTING](TROUBLESHOOTING.md)). If a machine has **more than one GPU** (e.g. a server, or
