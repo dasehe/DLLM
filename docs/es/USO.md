@@ -347,7 +347,7 @@ empaquetados para el motor propio de Ollama no los carga llama.cpp. En ese caso,
 ### Gestionar
 
 *Modelos instalados* muestra tamaño, arquitectura, capas, contexto máximo, cuantización, origen y si es
-**👁 multimodal**. **Eliminar** borra el fichero (todas sus partes) y sus parámetros; no deja borrar el modelo cargado.
+**👁 multimodal**. **Eliminar** borra el fichero (todas sus partes) y sus parámetros; no deja borrar un modelo cargado (ni cargándose) en ningún slot: aparece con la etiqueta **cargado**, el botón queda desactivado y la API responde `409`.
 
 ### Parámetros por modelo
 

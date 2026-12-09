@@ -147,13 +147,28 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         return str(p)
 
 
+    def models_in_use(self):
+        """Nombres (en minúsculas, con y sin carpeta y extensión) de los modelos de cualquier slot que no esté libre."""
+        used = set()
+        for c in list(self.slots.values()):
+            if c.state != IDLE and c.model:
+                used |= self._names(c)
+        return used
+
+
+    def _in_use(self, name, used):
+        base = os.path.basename(name)
+        return bool(used & {name.lower(), base.lower(), (base[:-5] if base.endswith(".gguf") else base).lower()})
+
+
     def list_models(self):
-        return self.models.list()
+        used = self.models_in_use()
+        return [dict(m, loaded=True) if self._in_use(m["name"], used) else m for m in self.models.list()]
 
 
     def delete_model(self, name):
-        if name == self.model and self.state != IDLE:
-            raise Busy("ese modelo está cargado: descárgalo antes de eliminarlo")
+        if self._in_use(str(name or ""), self.models_in_use()):
+            raise Busy("ese modelo está cargado (o cargándose) en algún slot: descárgalo antes de eliminarlo")
         self.models.delete(name)
         self.event(f"modelo eliminado: {name}")
 

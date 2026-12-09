@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.3] - 2026-12-09
+
+### Corregido
+- **Se podía eliminar un modelo cargado en un slot que no fuera el principal** (el modelo seguía apareciendo como cargado sin tener fichero). Ahora la comprobación
+  mira todos los slots (también los que están cargándose): la API responde `409` y el panel marca el modelo como **cargado** y desactiva *Eliminar*.
+
 ## [0.48.2] - 2026-12-08
 
 ### Documentación

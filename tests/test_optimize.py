@@ -28,6 +28,24 @@ SECRET = "secreto-optimizar-1234567890"
 
 
 class Unidades(unittest.TestCase):
+    def test_no_se_elimina_un_modelo_cargado_en_cualquier_slot(self):
+        """El slot 1 también cuenta (antes solo se miraba el principal) y el listado marca los cargados."""
+        from types import SimpleNamespace as NS
+        from dllm.orchestrator import Cluster
+        from dllm.orch_base import Busy
+        a = NS(state="READY", model="/m/hf/a/Modelo-A.gguf")
+        b = NS(state="IDLE", model="/m/b.gguf")
+        deleted = []
+        cl = NS(slots={0: a, 1: b}, _names=Cluster._names, models=NS(
+            list=lambda: [{"name": "hf/a/Modelo-A.gguf"}, {"name": "b.gguf"}], delete=deleted.append), event=lambda *_: None)
+        cl.models_in_use = lambda: Cluster.models_in_use(cl)
+        cl._in_use = lambda n, u: Cluster._in_use(cl, n, u)
+        self.assertEqual([m.get("loaded", False) for m in Cluster.list_models(cl)], [True, False])
+        with self.assertRaises(Busy):
+            Cluster.delete_model(cl, "hf/a/Modelo-A.gguf")
+        Cluster.delete_model(cl, "b.gguf")
+        self.assertEqual(deleted, ["b.gguf"])
+
     def test_layout_of_agrupa_por_nodo(self):
         plan = {"assignments": [{"name": "a", "device": "gpu"}, {"name": "a", "device": "cpu"},
                                 {"name": "b", "device": "cpu"}, {"name": "c", "device": "gpu", "gidx": 1}]}
