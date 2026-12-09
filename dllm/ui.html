@@ -691,7 +691,7 @@ function netcell(n){if(!n.net)return '<span class="mut">sin medir</span>';const 
   return `<span class="pill ${slow?'w':'g'}">${n.net.mbps} Mbps</span> <span class="mut">${n.net.rtt_ms} ms${n.net.local?' · local':''}${j!=null?' · en conjunto '+j+' Mbps':''}${n.net.tier!=null?' · T'+n.net.tier:''}</span>`}
 function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(n),forced=!!st.allow_slow;
   const badge=!n.up?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
-  let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}</div></div><div>${badge}</div></div>`;
+  let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Distinta de la del orquestador"':''}>${esc(n.version)}</span>`:''}</div></div><div>${badge}</div></div>`;
   h+=`<div class="kv"><span class="k">Aporta</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' de RAM (iGPU)':n.gpu?' de VRAM':' de RAM'))} · ${n.threads??'?'} hilos</span><span class="k">Red</span><span>${netcell(n)}</span></div>`;
   h+=`<div>${nodeChips(n)}</div>`;
   if(n.gpu_warning)h+=`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`;
