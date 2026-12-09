@@ -85,3 +85,15 @@ Real / estimado (1,00 = exacto):
 Conclusiones: dos GPU por una LAN normal superan con mucho a GPU + RAM en modelos que no caben en una GPU; en modelos
 pequeños y rápidos (MoE) el salto de red de cada token es buena parte del tiempo, así que una GPU con su propia RAM puede
 quedar cerca de una GPU remota; los modelos densos en CPU van a ~0,45 del ancho de banda `memcpy` que mide el agente.
+
+## Vulkan frente a ROCm en Windows (RX 7600 XT, gemma4 E4B Q4_0, `llama-bench`, todo el modelo en la GPU)
+
+| Backend | Prompt (pp512) | Generación (tg128) |
+|---|---|---|
+| Vulkan (llama.cpp b13098) | 2894 ± 238 tok/s | **69,1** ± 0,3 tok/s |
+| ROCm (lemonade-sdk b1402, gfx110X) | **3559** ± 160 tok/s | 67,4 ± 0,5 tok/s |
+
+ROCm procesa el prompt ~23 % más rápido y genera ~2 % más lento: con el salto de red de un clúster la diferencia no se nota, así que
+Vulkan sigue siendo lo predeterminado. El paquete oficial `win-rocm` de llama.cpp necesita el HIP SDK de AMD instalado (`hipblas.dll`);
+las compilaciones autónomas de lemonade-sdk no, pero son otra compilación de llama.cpp distinta de la del clúster y no pueden
+participar por RPC con otros nodos.
