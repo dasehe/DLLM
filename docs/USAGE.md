@@ -346,8 +346,8 @@ engine cannot be loaded by llama.cpp. In that case, use the GGUF version from Hu
 ### Managing
 
 *Installed models* shows size, architecture, layers, maximum context, quantization, source and whether it is
-**👁 multimodal** or has **🛠 tools**. **Delete** removes the file (all its parts) and its parameters; the loaded model
-cannot be deleted.
+**👁 multimodal** or has **🛠 tools**. **Delete** removes the file (all its parts) and its parameters; a model that is loaded
+(or loading) in any slot cannot be deleted: it shows a **loaded** badge, its button is disabled and the API answers `409`.
 
 ### Per-model parameters
 
