@@ -57,7 +57,16 @@ class Windows(unittest.TestCase):
         self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.SLEEP_SUB, power.STANDBY_IDLE, "0"], sets)
         self.assertNotIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.SLEEP_SUB, power.STANDBY_IDLE, "0"], sets)
         bk = json.loads(Path(self.tmp, "power_backup.json").read_text())["windows"]
-        self.assertEqual(bk["powercfg"], {"usb": [1, 1], "standby": [0x708, 0x384]})
+        self.assertEqual(bk["powercfg"], {"usb": [1, 1], "standby": [0x708, 0x384], "display": [0x708, 0x384],
+                                       "lockdisplay": [0x708, 0x384], "lid": [0x708, 0x384]})
+        self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.VIDEO_SUB, power.VIDEO_IDLE, "0"], sets)
+        self.assertNotIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.VIDEO_SUB, power.VIDEO_IDLE, "0"], sets)
+        self.assertIn("apagar la pantalla", txt)
+        self.assertIn("con la sesión bloqueada", txt)
+        self.assertIn("al cerrar la tapa con corriente", txt)
+        self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.BUTTONS_SUB, power.LID_ACTION, "0"], sets)
+        self.assertNotIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.BUTTONS_SUB, power.LID_ACTION, "0"], sets)
+        self.assertIn(["powercfg", "/attributes", power.VIDEO_SUB, power.CONSOLE_LOCK, "-ATTRIB_HIDE"], self.calls)
         self.calls.clear()
         p.revert()
         back = [c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")]
@@ -98,6 +107,18 @@ class Windows(unittest.TestCase):
         adm2 = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         adm2.revert()
         self.assertFalse(Path(self.tmp, "power_backup.json").exists())
+
+    def test_un_ajuste_nuevo_se_aplica_sobre_una_copia_antigua(self):
+        """Una copia hecha por una versión anterior (sin «display») no se pierde: se añade lo que falta sin tocar lo ya guardado."""
+        old = {"windows": {"adapters": [], "adv": [], "wmi": [], "powercfg": {"usb": [1, 1], "standby": [0x708, 0x384]}}}
+        Path(self.tmp, "power_backup.json").write_text(json.dumps(old))
+        p = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
+        st = p.apply()
+        self.assertIn("apagar la pantalla", " ".join(st["items"]))
+        bk = json.loads(Path(self.tmp, "power_backup.json").read_text())["windows"]
+        self.assertEqual(bk["powercfg"]["usb"], [1, 1])             # lo original no se sobrescribe con lo ya modificado
+        self.assertIn("display", bk["powercfg"])
+        p.revert()
 
     def test_cli_power(self):
         code, lines = power.cli("status")
@@ -164,6 +185,16 @@ class Opciones(unittest.TestCase):
         self.assertNotIn("--no-power-tweaks", config.agent_argv(cfg))          # por defecto activado
         cfg["agent"]["power_tweaks"] = False
         self.assertIn("--no-power-tweaks", config.agent_argv(cfg))
+
+    def test_un_secreto_que_empieza_por_guion_no_rompe_el_arranque(self):
+        """Antes `--secret -abc…` (1 de cada 64 secretos generados) lo tomaba argparse por otra opción y el agente no arrancaba."""
+        from dllm import cli, config
+        for sec in ("-" + "x" * 42, "_" + "y" * 42, "abc" + "z" * 40):
+            cfg = config.default("both")
+            cfg.update(secret=sec, bin_dir="/x", models_dir="/m")
+            p = cli.build_parser()
+            self.assertEqual(p.parse_args(config.agent_argv(cfg)).secret, sec)
+            self.assertEqual(p.parse_args(config.up_argv(cfg)).secret, sec)
 
     def test_el_asistente_lo_activa_por_defecto_y_se_puede_apagar(self):
         from dllm import wizard

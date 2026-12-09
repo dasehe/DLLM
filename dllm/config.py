@@ -93,7 +93,8 @@ def lan_ip():
 # ---------------------------------------------------------------- argv por rol
 def agent_argv(cfg):
     a = cfg["agent"]
-    argv = ["agent"] + (["--secret", cfg["secret"]] if cfg.get("secret") else ["--pairing"])
+    # --secret=VALOR (y no «--secret VALOR»): un secreto que empiece por «-» (1 de cada 64) lo tomaría argparse por otra opción y el agente no arrancaría
+    argv = ["agent"] + ([f"--secret={cfg['secret']}"] if cfg.get("secret") else ["--pairing"])
     if a.get("restrict_ip") is False:
         argv += ["--no-restrict-pair"]
     argv += ["--name", cfg["name"], "--port", str(a["port"]),
@@ -131,7 +132,7 @@ def agent_argv(cfg):
 
 def up_argv(cfg):
     o = cfg["orchestrator"]
-    argv = ["up", "--secret", cfg["secret"], "--models-dir", cfg["models_dir"], "--host", o["host"],
+    argv = ["up", f"--secret={cfg['secret']}", "--models-dir", cfg["models_dir"], "--host", o["host"],
             "--port", str(o["port"]), "--bin-dir", cfg["bin_dir"], "--min-mbps", str(o["min_mbps"]),
             *(["--on-demand"] if o.get("on_demand") else []),
             "--beacon-port", str(o["beacon_port"])]
