@@ -310,7 +310,8 @@ un solo flujo TCP en Python; un enlace de 2,5 GbE puede quedar por debajo de `TI
 - **Agente:** un hilo muestrea cada 2 s (3 s en Windows) la GPU que presta, la CPU, la RAM y los bytes que pasan por
   su proxy RPC, y los publica en `/info` (`telemetry`). Para la GPU usa, por orden: `nvidia-smi`; `sysfs` de amdgpu
   (`gpu_busy_percent`, `mem_info_vram_*`, hwmon `temp1_input` en m°C, `power1_average`/`power1_input` y
-  `power1_cap` en µW); en Windows, la API PDH con los contadores del Administrador de tareas («GPU Engine» → uso del
+  `power1_cap` en µW, relojes `freq1/2_input`, `temp2/3_input` punto caliente y memoria); en Windows (las Radeon añaden relojes,
+  temperaturas y ventilador de `atiadlxx.dll` con ADL, `telemetry._Adl`), la API PDH con los contadores del Administrador de tareas («GPU Engine» → uso del
   motor más ocupado, «GPU Adapter Memory» → VRAM dedicada), con nombres en inglés para que funcione en cualquier
   idioma. Si nada está disponible, la memoria que informa llama.cpp.
 - **Orquestador:** guarda ~5 min de historial por nodo; arranca `llama-server` con `--metrics` y lee su `/metrics`

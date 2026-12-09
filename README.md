@@ -42,7 +42,7 @@ queues requests with **priorities per user**, serves `/v1/chat/completions`, `/v
 > (Gemma 4 31B, Qwen3-30B-A3B, gpt-oss-20b), several models at once, vision and tool calling (Gemma 4 26B A4B,
 > Qwen3-VL-30B-A3B), auto-calibration of the speed estimate, and the Windows node as an autostarting service. See the
 > [reference measurements](docs/BENCHMARKS.md). Up to seven models loaded at once, restoring them after a restart, the
-> CPU/GPU measurement and copying models between two DLLM were also run on it. **Not tested on real hardware yet:** CUDA on Windows, ROCm and SYCL, a server with
+> CPU/GPU measurement and copying models between two DLLM were also run on it. **Not tested on real hardware yet:** CUDA on Windows, SYCL, ROCm inside the cluster (a standalone ROCm build was measured on the RX 7600 XT, see BENCHMARKS), a server with
 > several GPUs, laptops with an integrated GPU (only a UHD 630 on Linux), an active ufw/firewalld, the Windows graphical installer and `--on-demand`. If you
 > find a problem, open an *issue*. See [limitations](docs/ARCHITECTURE.md#limits).
 

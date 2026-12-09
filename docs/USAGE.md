@@ -276,6 +276,8 @@ Only for installations with `dllm.pyz` and with Internet access from the orchest
 
 ### Updating DLLM on the nodes
 
+Each node's DLLM version shows in the header of its *Nodes* card (amber when it differs from the orchestrator's).
+
 When a node has another DLLM version than the orchestrator, its card says so with an **Update DLLM** button (while it
 updates, the card shows *Updating…* and, when it comes back with the new version, a notice and a green mark), and
 *Nodes* shows **⬆ Update DLLM on the nodes** for all of them at once. The orchestrator sends its own `dllm.pyz`; the

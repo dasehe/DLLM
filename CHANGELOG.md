@@ -11,6 +11,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   sin tener que marcarlo en Parámetros (antes `/v1/embeddings` respondía «does not support embeddings (supports: chat)» con `nomic-embed-text` recién descargado). Lo que el usuario guarde en Parámetros
   sigue mandando (también para desactivarlo). El listado de modelos incluye `auto_settings`.
 
+### Documentación
+- Resolución de problemas (EN/ES): *VRAM ocupada sin ningún modelo cargado*, *nodo Windows que se queda en la versión antigua tras actualizar* y qué datos de GPU hay ya en Windows (Radeon con relojes, temperaturas y ventilador).
+- Arquitectura: fuentes de telemetría de GPU al día (relojes, punto caliente, ADL en Windows). README, hoja de ruta e instalación: ROCm medido en Windows (el paquete oficial necesita el HIP SDK). Uso: versión de cada nodo visible en Nodos.
+
 ## [0.48.9] - 2026-12-09
 
 ### Añadido
