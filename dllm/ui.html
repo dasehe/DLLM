@@ -800,7 +800,7 @@ function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)retu
   $('ne_hw').textContent=`${n.cores??'?'} hilos · ${gib(n.ram_total)} RAM${n.gpu?' · '+n.gpu.name+' '+gib(n.gpu.total):''} · recomendado: ${gib(n.gpu&&n.cap_eff?Math.max(n.cap_eff,(n.recommended||{}).mem_bytes||0):n.recommended&&n.recommended.mem_bytes)} y ${n.recommended?n.recommended.threads:'?'} hilos · máximo: ${gib(n.ceiling)}`;
   $('ne_enabled').checked=s.enabled!==false;$('ne_direct').checked=s.direct_local!==false;$('ne_layers').value=s.layers??'';$('ne_bw').value=s.bw_gbps??'';
   nodeIgpu(n,s);
-  $('ne_prio').value=s.priority??'';$('ne_useram').checked=s.use_ram!==false;$('ne_dllmupd').checked=s.dllm_update!==false;$('ne_power').checked=s.power_tweaks!==false;nodePower(n);$('ne_ramgb').value=s.ram_gb??'';
+  $('ne_prio').value=s.priority??'';$('ne_useram').checked=s.use_ram!==false;$('ne_useram').closest('label').classList.toggle('hide',!n.gpu||!!n.igpu);$('ne_dllmupd').checked=s.dllm_update!==false;$('ne_power').checked=s.power_tweaks!==false;nodePower(n);$('ne_ramgb').value=s.ram_gb??'';
   const man=n.limits_mode==='manual';$('ne_manual').classList.toggle('hide',!man);$('ne_auto').classList.toggle('hide',man);$('ne_autob').classList.toggle('hide',man);
   llamaBox(n);
   const devs=(n.devices||[]),accs=devs.filter(d=>!/^cpu/i.test(d.name)),lent=(n.lent_devices||[]).join(',');
@@ -921,7 +921,7 @@ function renderWhere(force){if($('wh').value!=='manual'||!R)return;
     return `<label><input type="checkbox" ${on?'checked':''} onchange="wsel('${esc(key)}',this.checked,'${opts[0][0]}')"> <b>${esc(label)}</b></label>
     <select ${on?'':'disabled'} onchange="WSEL['${esc(key)}'].device=this.value;PROJ=null;renderWhere(true);renderRes()">${opts.map(o=>`<option value="${o[0]}" ${o[0]===d?'selected':''}>${o[1]}</option>`).join('')}</select><span class="mut">${info}</span>${sl?`<div class="wsls">${sl}</div>`:''}`};
   let h='<div class="mut" style="margin-top:8px;font-size:12px">Marca los nodos donde puede ejecutarse y qué usar de cada uno: su <b>GPU</b>, su <b>GPU + RAM</b> (lo que no cabe en la VRAM va a la RAM del mismo equipo) o solo su <b>CPU (RAM)</b>. Con los deslizantes limitas cuánta VRAM y RAM de cada nodo puede usar este modelo, y con la prioridad decides qué nodo se llena primero.</div><div class="wn">';
-  h+=R.nodes.filter(n=>n.up).map(n=>{const o=[];if(n.gpu)o.push(['gpu','GPU']);if(n.gpu&&n.cpu_device&&n.multi_device)o.push(['both','GPU + RAM']);if(!n.gpu||n.cpu_device)o.push(['cpu','CPU (RAM)']);
+  h+=R.nodes.filter(n=>n.up).map(n=>{const o=[];if(n.gpu)o.push(['gpu','GPU']);if(n.gpu&&!n.igpu&&n.cpu_device&&n.multi_device)o.push(['both','GPU + RAM']);if(!n.gpu||n.cpu_device)o.push(['cpu','CPU (RAM)']);
     const ow=rdOwn(n),info=(n.gpu?`VRAM libre ${gib(Math.max(0,n.vram_cap-n.vram_reserved+ow.vram))} · `:'')+`RAM libre ${gib(Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved+ow.ram))} · ${n.cores} núcleos`;return row(n.name,n.name,info,o,n)}).join('');
   h+=row('@host','Orquestador (RAM local)',`RAM libre ${gib(Math.max(0,R.host.ram_total-R.host.ram_reserved))} · ${R.host.cores} núcleos · no se combina con nodos`,[['cpu','CPU (RAM)']]);
   $('wh_box').innerHTML=h+'</div>'}
