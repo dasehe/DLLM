@@ -100,6 +100,10 @@ class PlanMixin:
         # la medida del dispositivo que se presta ahora (si se cambia de GPU después de medir, la de «gpu» ya no vale)
         lent = ((n.info or {}).get("lent_devices") or [None])[0]
         g, c = (b.get("devices") or {}).get(lent) or b.get("gpu"), b.get("cpu")
+        load = self.cpu_load_other(n) if ns.get("cpu_aware") else 0.0
+        if c and load > 0:   # la CPU ya está ocupada con otros programas: solo le quedaría el resto de su velocidad medida
+            free = 1.0 - min(load, 90.0) / 100.0
+            c = dict(c, pp=(c.get("pp") or 0) * free, tg=(c.get("tg") or 0) * free)
         if g and c and g.get("tg") and c.get("tg"):
             fast_pp = (g.get("pp") or 0) >= 2 * (c.get("pp") or 1e9)   # procesar el prompt mucho más rápido compensa
             return "gpu" if g["tg"] >= 0.9 * c["tg"] or (fast_pp and g["tg"] >= 0.6 * c["tg"]) else "cpu"
@@ -107,6 +111,17 @@ class PlanMixin:
         # sin medida: una integrada antigua va a la CPU hasta medirla; una dedicada antigua sigue prestando su GPU
         # (su VRAM es memoria nueva) y solo pasa a la CPU si la medida dice que va peor (0.48.12)
         return "cpu" if i.get("gpu_old") and i.get("igpu") else "gpu"
+
+
+    def cpu_load_other(self, n):
+        """% de la CPU del nodo que usan OTROS programas ahora (0 si no se sabe o si el nodo ya está sirviendo un modelo: entonces
+        el uso es de DLLM). Solo lo usa el ajuste `cpu_aware` del nodo (0.48.14)."""
+        if any(n.id in getattr(c, "used", ()) for c in list(getattr(self, "slots", {}).values())):
+            return 0.0
+        try:
+            return float(((n.info or {}).get("telemetry") or {}).get("cpu") or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
 
 
     @staticmethod

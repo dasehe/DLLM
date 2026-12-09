@@ -427,6 +427,13 @@ class OptsMixin:
                 cur["igpu_mode"] = req["igpu_mode"]
             else:
                 raise ValueError("'igpu_mode' debe ser auto, gpu o cpu")
+        if "cpu_aware" in req:  # en automático, descontar de la CPU la carga que le ponen otros programas (por defecto no: manda la velocidad)
+            if req["cpu_aware"] not in (True, False, None):
+                raise ValueError("'cpu_aware' debe ser true o false")
+            if req["cpu_aware"] is True:
+                cur["cpu_aware"] = True
+            else:
+                cur.pop("cpu_aware", None)
         if "allow_slow" in req:
             if not isinstance(req["allow_slow"], bool):
                 raise ValueError("'allow_slow' debe ser true o false")
