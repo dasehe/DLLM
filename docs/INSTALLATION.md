@@ -174,8 +174,10 @@ Windows one with Vulkan work together.
 
 **Windows without the Visual C++ Redistributable** (a freshly installed Windows does not include it): llama.cpp does not start with
 "a DLL is missing (0xc0000135)". Install it with `winget install -e --id Microsoft.VCRedist.2015+.x64` (or
-https://aka.ms/vs/17/release/vc_redist.x64.exe). Since 0.48.15 `install.ps1` installs it with winget if it is missing, and the wizards
-warn you before installing (the DLLs checked are `vcruntime140`, `vcruntime140_1` and `msvcp140` in `System32`).
+https://aka.ms/vs/17/release/vc_redist.x64.exe). Since 0.48.16 **the installer fixes it by itself**: `install.ps1` and both wizards download Microsoft's official installer (its
+Microsoft signature is checked before running it) and install it silently (asking for elevation if needed); `install.ps1` also installs
+Python 3.12 from python.org (signature checked, current user only) when there is no `winget`. If something cannot be installed, it tells you the exact command.
+(The DLLs checked are `vcruntime140`, `vcruntime140_1` and `msvcp140` in `System32`.)
 
 **Windows 11 with Smart App Control:** it blocks llama.cpp's unsigned DLLs (error `0xc0e90002` and Defender warning
 "Part of this app has been blocked"). Turn it off in Windows Security → App & browser control before installing. **Turning it off is irreversible**
