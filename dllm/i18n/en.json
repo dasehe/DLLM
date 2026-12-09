@@ -474,6 +474,7 @@
 "Disco:": "Disk:",
 "Disponible cuando el estado sea READY. Se aplican los parámetros del modelo.": "Available when the state is READY. The model's parameters are applied.",
 "Dispositivo": "Device",
+"Distinta de la del orquestador": "Different from the orchestrator's",
 "Distributed LLM": "Distributed LLM",
 "Distributed LLM: inferencia distribuida sobre llama.cpp RPC": "Distributed LLM: distributed inference over llama.cpp RPC",
 "Déjalo vacío para que el orquestador reclame este equipo desde su panel.": "Leave it empty so the orchestrator claims this computer from its panel.",

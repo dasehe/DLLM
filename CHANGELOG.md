@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.4] - 2026-12-09
+
+### Corregido
+- **La versión de DLLM de cada nodo no se veía en Nodos** (solo en modo avanzado): ahora sale en la cabecera de cada tarjeta, en ámbar si difiere de la del orquestador.
+
 ## [0.48.3] - 2026-12-09
 
 ### Corregido
