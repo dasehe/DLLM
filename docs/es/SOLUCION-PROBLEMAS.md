@@ -116,6 +116,13 @@ CUDA o Vulkan, o instala el driver; el agente vuelve a detectar los dispositivos
   `/sys/class/drm/card*/device/hwmon`.
 - Ningún dato del nodo: el agente es de una versión anterior; reinstálalo con el asistente.
 
+## Un nodo se cae del clúster a ratos (`No route to host`, «timed out»)
+
+- Portátiles y mini-PC: el equipo se suspende o el sistema apaga el adaptador de red (típico en los adaptadores de red USB). Desde la 0.48.17 DLLM
+  lo evita mientras el nodo está activo (ver *Que el equipo del nodo no se suspenda* en USO); mira los ajustes del nodo para saber qué se aplicó y qué no
+  (en Windows la parte de red necesita administrador; en Linux el bloqueo necesita una sesión iniciada o root).
+- Si aun así se cae: usa cable en un puerto USB 3 directo, fija el adaptador a 1 Gbps (algunos Realtek de 2,5 G fallan con ciertos conmutadores) y actualiza su driver.
+
 ## `ErrorDeviceLost` / «la GPU dejó de responder»
 
 - En Windows el driver reinicia cualquier cálculo de GPU de más de ~2 s (TDR). Una GPU lenta (una integrada como la UHD 630, o una tarjeta

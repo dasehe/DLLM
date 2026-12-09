@@ -280,6 +280,18 @@ the node shows **Queued** and then **Updating…** (see below). The panel reload
 Only for installations with `dllm.pyz` and with Internet access from the orchestrator. API: `GET /api/update/check
 ?channel=release|main`, `POST /api/update/apply {channel, nodes}`, `GET /api/update/status` (permission `system`).
 
+### Keeping the node's computer awake (power settings)
+
+A laptop or mini-PC that suspends, or a USB network adapter that Windows or Linux put to sleep to save power, makes a node drop out of the
+cluster from time to time (seen with a 2.5 G USB adapter). **While the node is active DLLM avoids that** (on by default; the installer warns
+you, `--no-power-tweaks` skips it and the web wizard has a checkbox) and **you can turn it off per node** in *Nodes → Configure → "Avoid suspend and
+network power saving while the node is active"*; turning it off puts everything back as it was (the previous values are kept in `~/.dllm/power_backup.json`).
+- **Windows:** blocks system sleep (a power request visible in `powercfg /requests`); with administrator rights it also turns off the network adapters'
+  selective suspend and "Green Ethernet / Energy-Efficient Ethernet", USB selective suspend (AC and battery) and sleeping on AC power.
+- **Linux:** a `systemd-inhibit` lock (needs a logged-in session or root; if systemd refuses it says so and how to disable suspend), USB network adapters
+  always on (`power/control`) and Wi-Fi power saving off (both need root).
+- What was applied or could not be applied (and why) shows in the node's settings and in the agent's log.
+
 ### Updating DLLM on the nodes
 
 Each node's DLLM version shows in the header of its *Nodes* card (amber when it differs from the orchestrator's).

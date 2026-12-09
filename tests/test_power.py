@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+"""Que el equipo no deje caer el nodo (0.49.0): sin suspensión y sin ahorro de energía en la red/USB, reversible."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from dllm import power  # noqa: E402
+
+PCFG_USB = "Índice de configuración de CA actual: 0x00000001\\nÍndice de configuración de CC actual: 0x00000001"
+PCFG_SLEEP = ("Mínimo de configuración posible: 0x00000000\\nMáximo de configuración posible: 0xffffffff\\n"
+              "Incremento de configuración posible: 0x00000001\\nÍndice de configuración de CA actual: 0x00000708\\n"
+              "Índice de configuración de CC actual: 0x00000384").replace("\\n", "\n")
+
+
+class Windows(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.calls = []
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def runner(self, admin=True):
+        def run(cmd, timeout=90):
+            self.calls.append(cmd)
+            if cmd[0] == "powershell" and "Get-NetAdapter" in cmd[-1]:
+                if not admin:
+                    return 0, json.dumps({"admin": False, "adapters": [], "adv": [], "skipped": []})
+                return 0, "ruido " + json.dumps({"admin": True, "adapters": [{"name": "Ethernet 2", "selective": "Enabled"}],
+                                                 "adv": [{"name": "Ethernet 2", "prop": "Green Ethernet", "value": "Enabled"}],
+                                                 "skipped": []})
+            if cmd[:2] == ["powercfg", "/q"]:
+                return 0, (PCFG_USB if cmd[3] == power.USB_SUB else PCFG_SLEEP.replace("\n", "\n"))
+            return 0, ""
+        return run
+
+    def test_aplica_y_deshace_lo_que_habia(self):
+        p = power.Power(home=self.tmp, run=self.runner(), system="windows")
+        st = p.apply()
+        self.assertTrue(st["enabled"])
+        txt = " | ".join(st["items"])
+        for frag in ("sin suspensión del sistema", "Ethernet 2: sin suspensión selectiva", "«Green Ethernet» desactivado",
+                     "suspensión selectiva de USB con corriente", "suspender el equipo con corriente"):
+            self.assertIn(frag, txt)
+        self.assertNotIn("suspender el equipo con batería", txt)           # con batería no se toca el reposo
+        sets = [c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")]
+        self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "0"], sets)
+        self.assertIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "0"], sets)
+        self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.SLEEP_SUB, power.STANDBY_IDLE, "0"], sets)
+        self.assertNotIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.SLEEP_SUB, power.STANDBY_IDLE, "0"], sets)
+        bk = json.loads(Path(self.tmp, "power_backup.json").read_text())["windows"]
+        self.assertEqual(bk["powercfg"], {"usb": [1, 1], "standby": [0x708, 0x384]})
+        self.calls.clear()
+        p.revert()
+        back = [c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")]
+        self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.SLEEP_SUB, power.STANDBY_IDLE, str(0x708)], back)
+        self.assertIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "1"], back)
+        ps = [c for c in self.calls if c[0] == "powershell"][0][-1]
+        self.assertIn("Ethernet 2", ps)
+        self.assertIn("Green Ethernet", ps)
+        self.assertFalse(p.status()["enabled"])
+        self.assertFalse(Path(self.tmp, "power_backup.json").exists())     # nada pendiente de deshacer
+
+    def test_sin_administrador_solo_impide_la_suspension_y_lo_dice(self):
+        p = power.Power(home=self.tmp, run=self.runner(admin=False), system="windows")
+        st = p.apply()
+        self.assertEqual(len(st["items"]), 1)
+        self.assertIn("administrador", " ".join(st["skipped"]))
+        self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
+        p.revert()
+
+    def test_aplicar_dos_veces_no_duplica(self):
+        p = power.Power(home=self.tmp, run=self.runner(), system="windows")
+        p.apply()
+        n = len(self.calls)
+        p.apply()
+        self.assertEqual(len(self.calls), n)
+        p.revert()
+
+
+class Linux(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.net = os.path.join(self.tmp, "net")
+        usbdev = Path(self.tmp, "devices", "pci0", "usb1", "1-2")
+        (usbdev / "power").mkdir(parents=True)
+        (usbdev / "power" / "control").write_text("auto\n")
+        (usbdev / "1-2:1.0").mkdir()
+        Path(self.net, "enx1", ).mkdir(parents=True)
+        os.symlink(usbdev / "1-2:1.0", os.path.join(self.net, "enx1", "device"))
+        Path(self.net, "lo").mkdir()
+        pci = Path(self.tmp, "devices", "pci0", "eth0dev")
+        pci.mkdir(parents=True)
+        Path(self.net, "eth0").mkdir()
+        os.symlink(pci, os.path.join(self.net, "eth0", "device"))
+        self.ctl = usbdev / "power" / "control"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_usb_siempre_encendido_y_se_deshace(self):
+        p = power.Power(home=self.tmp, run=lambda *a, **k: (1, ""), system="linux", sysfs=self.net)
+        st = p.apply()
+        self.assertEqual(self.ctl.read_text().strip(), "on")
+        self.assertIn("adaptador USB enx1: siempre encendido", st["items"])
+        self.assertFalse(any("eth0" in i for i in st["items"]))             # el PCI no se toca
+        p.revert()
+        self.assertEqual(self.ctl.read_text().strip(), "auto")
+        self.assertFalse(Path(self.tmp, "power_backup.json").exists())
+
+    def test_sin_permisos_se_anota_y_no_falla(self):
+        os.chmod(self.ctl, 0o444)
+        try:
+            p = power.Power(home=self.tmp, run=lambda *a, **k: (1, ""), system="linux", sysfs=self.net)
+            if os.geteuid() == 0:
+                self.skipTest("root puede escribir igualmente")
+            st = p.apply()
+            self.assertTrue(any("requiere root" in s for s in st["skipped"]))
+        finally:
+            os.chmod(self.ctl, 0o644)
+            p.revert()
+
+
+class Opciones(unittest.TestCase):
+    def test_el_instalador_lo_recuerda_en_la_configuracion_del_agente(self):
+        from dllm import config
+        cfg = config.default("node")
+        cfg.update(secret="s" * 20, bin_dir="/x")
+        self.assertNotIn("--no-power-tweaks", config.agent_argv(cfg))          # por defecto activado
+        cfg["agent"]["power_tweaks"] = False
+        self.assertIn("--no-power-tweaks", config.agent_argv(cfg))
+
+    def test_el_asistente_lo_activa_por_defecto_y_se_puede_apagar(self):
+        from dllm import wizard
+        base = {"role": "node", "name": "n1", "install_dir": tempfile.mkdtemp()}
+        try:
+            self.assertTrue(wizard.Setup(emit=lambda *a, **k: None, dry_run=True).normalize(dict(base))["power_tweaks"])
+            self.assertFalse(wizard.Setup(emit=lambda *a, **k: None, dry_run=True).normalize(dict(base, power_tweaks=False))["power_tweaks"])
+        finally:
+            shutil.rmtree(base["install_dir"], ignore_errors=True)
+
+
+
+
+try:
+    from test_restore import Cluster, slow  # noqa: E402
+except ImportError:   # al ejecutarse suelto desde otra carpeta
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from test_restore import Cluster, slow  # noqa: E402
+
+
+@slow
+@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
+class DesdeElOrquestador(Cluster):
+    def test_el_orquestador_activa_y_desactiva_los_ajustes_de_energia(self):
+        st, d = self.api("GET", "/api/state")
+        n = d["nodes"][0]
+        self.assertIn("power", n)                                   # el agente informa de lo aplicado
+        self.assertTrue(n["power"]["wanted"])
+        st, r = self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": False})
+        self.assertEqual(st, 200, r)
+        self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is False, 20, "ajuste apagado")
+        self.assertFalse(self.api("GET", "/api/state")[1]["nodes"][0]["power"]["enabled"])
+        self.assertEqual(self.api("GET", "/api/state")[1]["nodes"][0]["settings"].get("power_tweaks"), False)
+        st, r = self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": True})
+        self.assertEqual(st, 200, r)
+        self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is True, 20, "ajuste encendido")
+        self.assertNotIn("power_tweaks", self.api("GET", "/api/state")[1]["nodes"][0]["settings"])
+        self.assertEqual(self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": "sí"})[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

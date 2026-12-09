@@ -120,6 +120,7 @@ class Setup:
         n["bin_dir"] = o.get("bin_dir") or None  # carpeta con llama.cpp ya instalado
         n["expose"] = bool(o.get("expose"))
         n["autostart"] = bool(o.get("autostart", True))
+        n["power_tweaks"] = bool(o.get("power_tweaks", True))   # sin suspensión ni ahorro de energía de red/USB (0.49.0)
         n["restrict_ip"] = bool(o.get("restrict_ip", True))
         n["advertise"] = o.get("advertise_host") or None
         n["orch_ip"] = None
@@ -234,6 +235,8 @@ class Setup:
             else:  # el orquestador conserva su secreto para no desemparejar nodos ya instalados
                 cfg["secret"] = (old or {}).get("secret") or auth.new_secret()
             o_, a_ = cfg["orchestrator"], cfg["agent"]
+            if not n["power_tweaks"]:
+                a_["power_tweaks"] = False
             o_["port"], o_["beacon_port"] = n["api_port"], n["beacon_port"]
             a_.update(port=n["agent_port"], rpc_port=n["rpc_port"], reserve_gb=n["reserve_gb"],
                       mem_gb=n["mem_gb"], bw_gbps=n["bw_gbps"], share=n["share"], threads=n["threads"],
@@ -768,8 +771,12 @@ def run_tui(a):
          "agent_port": a.agent_port, "rpc_port": a.rpc_port, "api_port": a.api_port,
          "beacon_port": a.beacon_port, "mem_gb": a.mem_gb, "bw_gbps": a.bw_gbps,
          "advertise_host": a.advertise_host, "orch_ip": a.orch_ip, "share": a.share, "threads": a.threads,
-         "limits_mode": a.limits_mode}
+         "limits_mode": a.limits_mode, "power_tweaks": not getattr(a, "no_power_tweaks", False)}
     o["role"] = o["role"] or _choose_role(bool(d["existing"]))
+    if o["role"] in ("node", "both") and o["power_tweaks"]:
+        print("\nℹ️  " + i18n.tr("Mientras el nodo esté activo, DLLM evitará que el equipo se suspenda y desactivará el ahorro de energía del "
+                              "adaptador de red y de USB (en Windows hace falta administrador). Lo puedes desactivar después en los ajustes del "
+                              "nodo desde el orquestador, o ahora con --no-power-tweaks."))
     if o["role"] == "uninstall":
         purge = _yn("¿Borrar también llama.cpp y la configuración?", True)
         models = purge and d["existing"]["role"] != "node" and _yn("¿Borrar también los modelos descargados?", False)

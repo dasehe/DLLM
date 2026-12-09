@@ -110,6 +110,8 @@ def agent_argv(cfg):
         argv += ["--no-auto-update"]
     if a.get("dllm_update") is False:
         argv += ["--no-dllm-update"]
+    if a.get("power_tweaks") is False:
+        argv += ["--no-power-tweaks"]
     if a.get("share") is not None:
         argv += ["--share", str(a["share"])]
     if a.get("threads") is not None:

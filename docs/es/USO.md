@@ -282,6 +282,19 @@ después **Actualizando…** (ver abajo). El panel se recarga solo cuando vuelve
 a Internet desde el orquestador. API: `GET /api/update/check?channel=release|main`, `POST /api/update/apply {channel,
 nodes}`, `GET /api/update/status` (permiso `system`).
 
+### Que el equipo del nodo no se suspenda (ajustes de energía)
+
+Un portátil o mini-PC que se suspende, o un adaptador de red USB que Windows o Linux «duermen» para ahorrar energía, hacen que un nodo salga del
+clúster a ratos (visto con un adaptador USB de 2,5 G). **Mientras el nodo está activo DLLM lo evita** (activado por defecto; el instalador te avisa,
+`--no-power-tweaks` lo omite y el asistente web tiene una casilla) y **lo puedes desactivar por nodo** en *Nodos → Configurar → «Evitar suspensión y
+ahorro de energía de la red mientras el nodo esté activo»*; al desactivarlo todo vuelve a como estaba (los valores anteriores se guardan en `~/.dllm/power_backup.json`).
+- **Windows:** bloquea la suspensión del sistema (una solicitud de energía que se ve con `powercfg /requests`); con permisos de administrador además desactiva
+  la suspensión selectiva de los adaptadores de red y «Green Ethernet / Energy-Efficient Ethernet», la suspensión selectiva de USB (con corriente y con batería)
+  y suspender el equipo con corriente.
+- **Linux:** un bloqueo de `systemd-inhibit` (necesita una sesión iniciada o root; si systemd lo rechaza, lo dice y cómo desactivar la suspensión), los adaptadores
+  de red USB siempre encendidos (`power/control`) y el ahorro de energía del Wi-Fi apagado (ambos necesitan root).
+- Lo que se aplicó o no se pudo (y por qué) sale en los ajustes del nodo y en el registro del agente.
+
 ### Actualizar DLLM en los nodos
 
 La versión de DLLM de cada nodo se ve en la cabecera de su tarjeta de *Nodos* (en ámbar si no coincide con la del orquestador).
