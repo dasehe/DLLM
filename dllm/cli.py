@@ -566,6 +566,8 @@ def build_parser():
                    help="no permitir que el orquestador actualice llama.cpp en este nodo")
     s.add_argument("--no-dllm-update", action="store_true",
                    help="no permitir que el orquestador actualice DLLM en este nodo")
+    s.add_argument("--cpu-cores", choices=["all", "perf", "eff"], default="all",
+                   help="CPU híbrida: usar todos los núcleos (por defecto), solo los potentes o solo los eficientes")
     s.add_argument("--no-power-tweaks", action="store_true",
                    help="no evitar la suspensión del equipo ni el ahorro de energía de la red/USB mientras el nodo esté activo")
     s.add_argument("--limits-mode", choices=["auto", "manual"], default="auto",

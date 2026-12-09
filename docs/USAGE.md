@@ -282,6 +282,15 @@ the node shows **Queued** and then **Updating…** (see below). The panel reload
 Only for installations with `dllm.pyz` and with Internet access from the orchestrator. API: `GET /api/update/check
 ?channel=release|main`, `POST /api/update/apply {channel, nodes}`, `GET /api/update/status` (permission `system`).
 
+### Hybrid CPUs: performance and efficient cores
+
+On a CPU with performance and efficient cores (Intel 12th gen and later, Apple, ARM big.LITTLE) the node card shows *Hybrid CPU: 2 performance + 8
+efficient*, and *Nodes → Configure → CPU cores* lets you choose **All (default)**, **Only the performance ones** or **Only the efficient ones**: the node's
+`rpc-server` is limited to that group (thread count and process affinity; Windows through CPU sets, Linux through `cpu_core`/`cpu_atom` or `cpu_capacity`). It
+applies from the next model load. **Using all of them is the recommended setting**: measured on an i5-1245U (2 performance + 8 efficient cores, llama3.2 3B Q4_K_M,
+CPU only), all 12 threads gave 184 tok/s reading and 17.5 generating; DLLM's own 10 threads 183 / 17.1; only the performance cores 165 / 14.4 (−18 % generating); only the
+efficient cores 136 / 15.6 (−26 % reading). Choose a group only to leave the other free for your own programs.
+
 ### Keeping the node's computer awake (power settings)
 
 A laptop or mini-PC that suspends, or a USB network adapter that Windows or Linux put to sleep to save power, makes a node drop out of the
