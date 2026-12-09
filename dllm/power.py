@@ -29,10 +29,23 @@ SLEEP_SUB, STANDBY_IDLE = "238c9fa8-0aad-41ed-83f4-97be242c8f20", "29f6c1db-86da
 # PowerShell: desactiva los ahorros de energía de los adaptadores físicos conectados y devuelve en JSON lo que había antes
 PS_APPLY = r"""
 $ErrorActionPreference = 'SilentlyContinue'
-$o = @{ admin = $false; adapters = @(); adv = @(); skipped = @() }
+$o = @{ admin = $false; adapters = @(); adv = @(); wmi = @(); skipped = @() }
 $o.admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $o.admin) { $o | ConvertTo-Json -Compress -Depth 5; exit 0 }
+# 'Allow the computer to turn off this device' for the adapter and the USB hubs it hangs from
+function Disable-PnpPower($id) {
+  foreach ($w in (Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable | Where-Object { $_.InstanceName -like ($id + '*') })) {
+    if ($w.Enable) { $w | Set-CimInstance -Property @{ Enable = $false }; $script:o.wmi += @{ inst = $w.InstanceName } }
+  }
+}
 foreach ($a in (Get-NetAdapter -Physical | Where-Object Status -eq 'Up')) {
+  $pid_ = $a.PnPDeviceID
+  Disable-PnpPower $pid_
+  for ($i = 0; $i -lt 5 -and $pid_; $i++) {   # USB hubs and, at the end of the chain, the board's USB (xHCI) controller
+    $pid_ = (Get-PnpDeviceProperty -InstanceId $pid_ -KeyName 'DEVPKEY_Device_Parent').Data
+    if ($pid_ -match '^USB\\') { Disable-PnpPower $pid_ }
+    elseif ($pid_ -match '^PCI\\') { Disable-PnpPower $pid_; break }
+  }
   $pm = Get-NetAdapterPowerManagement -Name $a.Name
   if ($pm -and "$($pm.SelectiveSuspend)" -eq 'Enabled') {
     Set-NetAdapterPowerManagement -Name $a.Name -SelectiveSuspend Disabled
@@ -50,6 +63,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $o = '__JSON__' | ConvertFrom-Json
 foreach ($a in @($o.adapters)) { if ($a.name) { Set-NetAdapterPowerManagement -Name $a.name -SelectiveSuspend $a.selective } }
 foreach ($p in @($o.adv)) { if ($p.name) { Set-NetAdapterAdvancedProperty -Name $p.name -DisplayName $p.prop -DisplayValue $p.value } }
+foreach ($x in @($o.wmi)) { if ($x.inst) { Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable | Where-Object { $_.InstanceName -eq $x.inst } | Set-CimInstance -Property @{ Enable = $true } } }
 """
 
 
@@ -171,11 +185,13 @@ class Power:
             self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador")
         else:
             w = backup.setdefault("windows", {})
-            w["adapters"], w["adv"] = res.get("adapters") or [], res.get("adv") or []
+            w["adapters"], w["adv"], w["wmi"] = res.get("adapters") or [], res.get("adv") or [], res.get("wmi") or []
             for a in w["adapters"]:
                 self.items.append(f"adaptador {a['name']}: sin suspensión selectiva")
             for p in w["adv"]:
                 self.items.append(f"adaptador {p['name']}: «{p['prop']}» desactivado")
+            if w["wmi"]:
+                self.items.append(f"«permitir que el equipo apague este dispositivo» desactivado en {len(w['wmi'])} dispositivo(s) (adaptador, concentradores y controlador USB)")
             prev = {}
             for key, sub, setting, both in (("usb", USB_SUB, USB_SELECTIVE, True), ("standby", SLEEP_SUB, STANDBY_IDLE, False)):
                 cur = self._powercfg_get(sub, setting)
@@ -193,9 +209,10 @@ class Power:
 
     def _revert_windows(self, backup):
         w = backup.get("windows") or {}
-        if w.get("adapters") or w.get("adv"):
+        if w.get("adapters") or w.get("adv") or w.get("wmi"):
             self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                      PS_REVERT.replace("__JSON__", json.dumps({"adapters": w.get("adapters") or [], "adv": w.get("adv") or []}).replace("'", "''"))])
+                      PS_REVERT.replace("__JSON__", json.dumps({"adapters": w.get("adapters") or [], "adv": w.get("adv") or [],
+                                                                "wmi": w.get("wmi") or []}).replace("'", "''"))])
         for key, sub, setting in (("usb", USB_SUB, USB_SELECTIVE), ("standby", SLEEP_SUB, STANDBY_IDLE)):
             prev = (w.get("powercfg") or {}).get(key)
             if prev:

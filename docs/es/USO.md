@@ -291,7 +291,10 @@ ahorro de energía de la red mientras el nodo esté activo»*; al desactivarlo t
 - **Windows:** el agente bloquea la suspensión del sistema (una solicitud de energía que se ve con `powercfg /requests`). Lo demás **necesita permisos de
   administrador, que el agente a propósito no tiene**: lo aplica el instalador si instalas desde una consola de administrador, o ejecuta **`dllm power on`** (y
   `dllm power off` para deshacerlo, `dllm power status`) en una consola de administrador. Desactiva la suspensión selectiva de los adaptadores de red y
-  «Green Ethernet / Energy-Efficient Ethernet», la suspensión selectiva de USB (con corriente y con batería) y suspender el equipo con corriente.
+  «Green Ethernet / Energy-Efficient Ethernet», **«Permitir que el equipo apague este dispositivo» en el adaptador, los concentradores USB de los que cuelga y el controlador USB
+  de la placa**, la suspensión selectiva de USB (con corriente y con batería) y suspender el equipo con corriente. (Un adaptador USB que Windows maneja con el driver
+  genérico de Microsoft no tiene ajustes propios, así que el ahorro de energía se corta en el concentrador y el controlador USB; instalar el driver del fabricante,
+  p. ej. el de Realtek por Windows Update → Actualizaciones opcionales, es el mejor arreglo.)
 - **Linux:** un bloqueo de `systemd-inhibit` (necesita una sesión iniciada o root; si systemd lo rechaza, lo dice y cómo desactivar la suspensión), los adaptadores
   de red USB siempre encendidos (`power/control`) y el ahorro de energía del Wi-Fi apagado (ambos necesitan root: usa `sudo dllm power on`).
 - Lo que se aplicó o no se pudo (y por qué) sale en los ajustes del nodo y en el registro del agente.
