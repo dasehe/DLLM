@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.18] - 2026-12-09
+
+### Corregido
+- **Ajustes de energía en Windows: el agente no corre como administrador** (a propósito), así que la parte de red/USB de la 0.48.17 casi nunca se habría aplicado. Ahora esa parte la aplica **el instalador** si se ejecuta con permisos de administrador/root, o el nuevo
+  comando **`dllm power on|off|status`** desde una consola de administrador/root; el agente sigue impidiendo la suspensión, respeta lo ya aplicado (no lo repite ni pierde los valores originales) y,
+  si desde el orquestador se desactiva sin permisos, lo dice y conserva la copia para que `dllm power off` lo deshaga. Tests de ese reparto de permisos.
+
 ## [0.48.17] - 2026-12-09
 
 ### Añadido

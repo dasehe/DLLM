@@ -14,13 +14,22 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import __version__, auth, config, hw, legal_notice, short_notice
+from . import __version__, auth, config, hw, i18n, legal_notice, short_notice
 
 
 def _sigterm(*_):
     from .util import CLOSING
     CLOSING.set()   # antes que nada: los vigilantes no deben «recuperar» los modelos que mueren con el apagado (0.47.1)
     raise KeyboardInterrupt
+
+
+def cmd_power(a):
+    """Ajustes de energía de este equipo (sin suspensión, sin ahorro de red/USB) con permisos de administrador/root."""
+    from . import power
+    code, lines = power.cli(a.action)
+    for l in lines:
+        print(i18n.tr(l))
+    return code
 
 
 # ---------------------------------------------------------------- cliente API
@@ -487,6 +496,9 @@ def build_parser():
     s.set_defaults(fn=cmd_setup)
 
     sub.add_parser("run", help="arranca según config.json (rol del equipo)").set_defaults(fn=cmd_run)
+    pw = sub.add_parser("power", help="ajustes de energía de este equipo (sin ahorro de red/USB); necesita administrador/root")
+    pw.add_argument("action", choices=["on", "off", "status"])
+    pw.set_defaults(fn=cmd_power)
     s = sub.add_parser("tls", help="HTTPS del panel y la API: activar, desactivar o ver la huella")
     s.add_argument("action", choices=["status", "enable", "disable"])
     s.add_argument("--cert", help="enable: certificado PEM propio (si no, autofirmado)")
