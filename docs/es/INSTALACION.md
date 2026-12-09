@@ -163,7 +163,7 @@ qué GPU ha detectado.
 | Sistema | Hardware | Backend sugerido | Alternativas |
 |---|---|---|---|
 | Windows / Linux (x64 y ARM64) | NVIDIA, driver con CUDA ≥ 12.4 | `cuda` (12.x o 13.x según el driver, con su runtime) | `vulkan`, `cpu` |
-| Windows / Linux | AMD | `vulkan` | `rocm` (experimental, necesita ROCm/HIP), `cpu` |
+| Windows / Linux | AMD | `vulkan` | `rocm` (experimental: en Windows el paquete oficial necesita además el HIP SDK de AMD, `hipblas.dll`; Vulkan va igual de bien), `cpu` |
 | Windows / Linux | Intel (Arc, iGPU) | `vulkan` | `sycl` (experimental, necesita oneAPI), `cpu` |
 | Windows / Linux | NVIDIA con driver antiguo | `vulkan` | `cpu` |
 | Windows / Linux | Sin GPU | `cpu` | |

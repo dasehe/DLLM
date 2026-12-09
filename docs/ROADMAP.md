@@ -25,7 +25,7 @@ This is intent, not commitment.
   release tag and checked with a SHA-256 (data only, never code), a bundled copy or manual import for computers without Internet, and the Spanish docs stay in the repository.
 - **Packaging**: `.deb`, winget/Scoop manifests and a Dockerfile (drafts in `packaging/`, see the status in each file;
   untested ones are labelled).
-- **Real-hardware checks still pending**: CUDA on Windows, ROCm/SYCL, a server with several GPUs, an active ufw/firewalld on a node, the Windows GUI installer,
+- **Real-hardware checks still pending**: CUDA on Windows, SYCL, ROCm inside the cluster (the official Windows ROCm package needs the HIP SDK; a standalone build measured in BENCHMARKS), a server with several GPUs, an active ufw/firewalld on a node, the Windows GUI installer,
   the panel on a phone against a live cluster. (CUDA on Linux, Windows restart and update, and several models at once are tested.)
 - Calibrate `TIER1_MBPS` with real measurements (the probe uses a single TCP stream in Python).
 - **Windows with several GPUs**: today one GPU per computer. A small Vulkan probe (`vulkan-1.dll` through `ctypes`) could link each Vulkan device to

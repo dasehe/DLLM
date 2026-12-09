@@ -278,6 +278,8 @@ nodes}`, `GET /api/update/status` (permiso `system`).
 
 ### Actualizar DLLM en los nodos
 
+La versión de DLLM de cada nodo se ve en la cabecera de su tarjeta de *Nodos* (en ámbar si no coincide con la del orquestador).
+
 Cuando un nodo tiene otra versión de DLLM que el orquestador, su tarjeta lo dice con un botón **Actualizar DLLM** (mientras
 se actualiza, la tarjeta muestra *Actualizando…* y, cuando vuelve con la versión nueva, un aviso y una marca verde), y
 *Nodos* muestra **⬆ Actualizar DLLM en los nodos** para todos a la vez. El orquestador envía su propio `dllm.pyz`; el nodo

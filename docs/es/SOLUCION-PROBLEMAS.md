@@ -45,7 +45,7 @@ fallo del driver de la GPU de una falta de memoria de cómputo (en ese caso prue
 | «rpc-server no arranca: … error: unknown argument: --version» | DLLM ≤ 0.3.4: el servidor RPC de llama.cpp no tiene `--version` | Actualiza DLLM a 0.3.5 o posterior y repite la instalación (no hace falta borrar lo descargado) |
 | Aviso de Defender «Firewall de Windows ha bloqueado algunas características de Python» | DLLM ≤ 0.3.5 no creaba reglas del cortafuegos | Desde 0.3.6 el asistente crea reglas `DLLM-*` limitadas. Si ya aceptaste el aviso, puedes borrar las reglas amplias de `python.exe`/`pythonw.exe` (ver [Cortafuegos](INSTALACION.md#cortafuegos)) |
 | Windows: se abren ventanas de CMD al cargar un modelo | DLLM ≤ 0.3.6 | Actualiza a 0.3.7 (los programas de llama.cpp se lanzan sin ventana) |
-| GPU AMD/Intel en Windows sin uso ni VRAM en el monitor | DLLM ≤ 0.3.6 no leía bien los contadores de Windows | Actualiza a 0.3.7. Temperatura, consumo y ventilador siguen sin estar disponibles en Windows para AMD/Intel |
+| GPU AMD/Intel en Windows sin uso ni VRAM en el monitor | DLLM ≤ 0.3.6 no leía bien los contadores de Windows | Actualiza a 0.3.7. En Windows, las Radeon ya añaden relojes, temperaturas y ventilador (0.48.9); el consumo y la temperatura/consumo de las Intel siguen sin estar disponibles |
 | Contexto máximo muy bajo con Gemma (p. ej. 2816 tokens) | DLLM ≤ 0.3.6 calculaba la caché KV como si todas las capas guardaran todo el contexto | Actualiza a 0.3.7; con caché `q8_0` + flash attention cabe aún más |
 | «el sha256 … no coincide» | Descarga corrupta o manipulada | Reintenta; si persiste, revisa proxy/antivirus. **No** lo ignores |
 | «rpc-server no arranca … libvulkan» | Falta el runtime Vulkan | `sudo apt install libvulkan1 mesa-vulkan-drivers` o driver del fabricante, o backend `cpu` |
@@ -108,12 +108,26 @@ CUDA o Vulkan, o instala el driver; el agente vuelve a detectar los dispositivos
 
 ## El monitor muestra «—»
 
-- Es un dato que ese sistema no ofrece sin software adicional: en Windows, la temperatura y el consumo de GPUs AMD o
-  Intel. Uso y VRAM sí deberían verse.
+- Es un dato que ese sistema no ofrece sin software adicional: en Windows, el consumo de las GPU AMD y la temperatura y
+  el consumo de las Intel (las Radeon sí muestran relojes, temperaturas y ventilador con la `atiadlxx.dll` del driver).
+  Uso y VRAM sí deberían verse.
 - NVIDIA sin datos: comprueba que `nvidia-smi` funciona en el nodo (viene con el driver).
 - AMD en Linux sin consumo/temperatura: kernel o driver antiguo; comprueba que existe
   `/sys/class/drm/card*/device/hwmon`.
 - Ningún dato del nodo: el agente es de una versión anterior; reinstálalo con el asistente.
+
+## VRAM ocupada sin ningún modelo cargado
+
+- Un `llama-server`/`rpc-server` que quedó tras un cierre brusco o tras una actualización que reinició el orquestador mientras
+  se cargaba un modelo (antes de la 0.48.7). Desde la 0.48.8 DLLM termina al arrancar los de su propia carpeta de llama.cpp; en una
+  versión anterior, ciérralos a mano (`pkill -f llama-server` / Administrador de tareas) o reinicia DLLM.
+- En Windows, el propio escritorio (dwm, navegador, pantalla virtual) usa varios cientos de MB de VRAM: no es DLLM.
+
+## Un nodo Windows se queda en la versión antigua tras actualizarlo desde el orquestador
+
+- Un nodo con **0.48.4 o anterior** no podía reiniciarse solo tras la actualización (el agente lanzado por la tarea programada no tiene
+  consola y el reinicio fallaba en silencio): reinícialo una vez a mano (Finalizar y Ejecutar la tarea `DLLM`, o reinicia el equipo). Desde la
+  0.48.5 se reinicia solo.
 
 ## La carga falla
 

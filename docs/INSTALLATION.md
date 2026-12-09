@@ -164,7 +164,7 @@ most memory (the integrated one is discarded if there is a dedicated one). The w
 | System | Hardware | Suggested backend | Alternatives |
 |---|---|---|---|
 | Windows / Linux (x64 and ARM64) | NVIDIA, driver with CUDA ≥ 12.4 | `cuda` (12.x or 13.x depending on the driver, with its runtime) | `vulkan`, `cpu` |
-| Windows / Linux | AMD | `vulkan` | `rocm` (experimental, needs ROCm/HIP), `cpu` |
+| Windows / Linux | AMD | `vulkan` | `rocm` (experimental: on Windows the official package also needs the AMD HIP SDK, `hipblas.dll`; Vulkan is as fast), `cpu` |
 | Windows / Linux | Intel (Arc, iGPU) | `vulkan` | `sycl` (experimental, needs oneAPI), `cpu` |
 | Windows / Linux | NVIDIA with an old driver | `vulkan` | `cpu` |
 | Windows / Linux | No GPU | `cpu` | |
