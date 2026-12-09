@@ -3,7 +3,7 @@
 **English** · [Español](README.es.md)
 
 **Run language models that do not fit on a single computer by splitting them across several machines on your
-network** (laptops, old desktops, mini-PCs, Macs…), with or without a GPU.
+network** (laptops, old desktops, mini-PCs…), with or without a GPU.
 
 DLLM is the *control plane* on top of the [`llama.cpp`](https://github.com/ggml-org/llama.cpp) engine (`rpc-server` +
 `llama-server`): it discovers the computers, measures the network, decides which part of the model goes to each one,
