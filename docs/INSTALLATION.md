@@ -172,9 +172,16 @@ most memory (the integrated one is discarded if there is a dedicated one). The w
 All computers use the same version (`bNNNN`) even if each one has a different backend: a Linux node with CUDA and a
 Windows one with Vulkan work together.
 
+**Windows without the Visual C++ Redistributable** (a freshly installed Windows does not include it): llama.cpp does not start with
+"a DLL is missing (0xc0000135)". Install it with `winget install -e --id Microsoft.VCRedist.2015+.x64` (or
+https://aka.ms/vs/17/release/vc_redist.x64.exe). Since 0.48.15 `install.ps1` installs it with winget if it is missing, and the wizards
+warn you before installing (the DLLs checked are `vcruntime140`, `vcruntime140_1` and `msvcp140` in `System32`).
+
 **Windows 11 with Smart App Control:** it blocks llama.cpp's unsigned DLLs (error `0xc0e90002` and Defender warning
-"Part of this app has been blocked"). Turn it off in Windows Security → App & browser control before installing; the
-wizard detects and explains it. If Windows answers "`[WinError 4551]` An Application Control policy has blocked this
+"Part of this app has been blocked"). Turn it off in Windows Security → App & browser control before installing. **Turning it off is irreversible**
+(Windows cannot turn it on again without reinstalling; Defender and SmartScreen stay on). Since 0.48.15 the PowerShell installer
+(`install.ps1`), the terminal wizard and the web wizard **warn you before downloading anything** when it is on or in evaluation
+mode and ask you to confirm (`DLLM_YES=1` / `--yes` skip the question); the wizard also detects and explains it if the engine is blocked. If Windows answers "`[WinError 4551]` An Application Control policy has blocked this
 file", it is the same: the wizard **stops** with that explanation instead of trying another backend (CPU uses the same
 DLLs and would also be blocked).
 

@@ -93,7 +93,8 @@ class Setup:
                 "lan_ip": config.lan_ip(), "hostname": socket.gethostname(),
                 "default_install_dir": config.default_install_dir(), "existing": config.redacted(cfg),
                 "existing_version": installer.installed_version(cfg) if cfg else None,
-                "pyz": installer.running_from_pyz()}
+                "pyz": installer.running_from_pyz(), "sac_warning": installer.sac_warning(),
+                "vcredist_warning": installer.vcredist_warning()}
 
     # ------------------------------------------------------------ validación
     def normalize(self, o):
@@ -725,6 +726,11 @@ def run_tui(a):
     print(short_notice())
     gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "sin GPU detectada"
     print(f"Equipo: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
+    for key in ("sac_warning", "vcredist_warning"):  # Windows no dejará arrancar llama.cpp: se avisa ANTES de descargar nada
+        if d.get(key):
+            print("\n⚠️  " + i18n.tr(d[key]))
+            if not a.yes and not _yn("¿Continuar igualmente con la instalación?", False):
+                return 1
     if d["existing"] and not a.role and not a.yes:
         what = _existing_menu(d)
         if what == "update":

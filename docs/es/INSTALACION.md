@@ -171,9 +171,17 @@ qué GPU ha detectado.
 Todos los equipos usan la misma versión (`bNNNN`) aunque cada uno tenga un backend distinto: un nodo Linux con CUDA y
 otro Windows con Vulkan funcionan juntos.
 
+**Windows sin el Visual C++ Redistributable** (un Windows recién instalado no lo trae): llama.cpp no arranca con
+«falta una DLL (0xc0000135)». Instálalo con `winget install -e --id Microsoft.VCRedist.2015+.x64` (o
+https://aka.ms/vs/17/release/vc_redist.x64.exe). Desde la 0.48.15 `install.ps1` lo instala con winget si falta y los asistentes
+avisan antes de instalar (se comprueban `vcruntime140`, `vcruntime140_1` y `msvcp140` en `System32`).
+
 **Windows 11 con Control inteligente de aplicaciones (Smart App Control):** bloquea las DLL sin firmar de llama.cpp
 (error `0xc0e90002` y aviso de Defender «Se ha bloqueado parte de esta aplicación»). Desactívalo en Seguridad de
-Windows → Control de aplicaciones y navegador antes de instalar; el asistente lo detecta y lo explica.
+Windows → Control de aplicaciones y navegador antes de instalar. **Desactivarlo es irreversible** (Windows no deja volver a
+activarlo sin reinstalar; Defender y SmartScreen siguen activos). Desde la 0.48.15 el instalador de PowerShell (`install.ps1`), el
+asistente en terminal y el web **avisan antes de descargar nada** cuando está activo o en evaluación y piden confirmar
+(`DLLM_YES=1` / `--yes` se saltan la pregunta); el asistente también lo detecta y lo explica si el motor queda bloqueado.
 Si Windows responde «`[WinError 4551]` Una directiva de Control de aplicaciones bloqueó este archivo», es lo mismo: el
 asistente **se detiene** con esa explicación en lugar de probar otro backend (CPU lleva las mismas DLL y también se
 bloquearía). Desactiva el control y repite la instalación.

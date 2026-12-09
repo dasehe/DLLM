@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.15] - 2026-12-09
+
+### Añadido
+- **Aviso antes de instalar en Windows 11 con el «Control inteligente de aplicaciones» (Smart App Control) activo o en evaluación**: bloquea las DLL sin firmar de llama.cpp y la instalación fallaba al final
+  (visto en un Latitude 5330). Ahora `install.ps1`, el asistente en terminal y el asistente web lo avisan **antes de descargar nada** (se lee `VerifiedAndReputablePolicyState` del registro), explican que
+  desactivarlo es **irreversible** (Windows no deja volver a activarlo salvo reinstalando; Defender y SmartScreen siguen activos) y piden confirmar (`--yes` / `DLLM_YES=1` lo saltan). El mensaje de error final también lo recuerda.
+- Tests del estado del registro, del texto y del asistente en terminal.
+- **Aviso (y arreglo) cuando falta el Visual C++ Redistributable** (visto también en el Latitude 5330: «rpc-server no arranca: falta una DLL (0xc0000135)» con Vulkan y con CPU): un Windows recién instalado no trae
+  `vcruntime140`, `vcruntime140_1` ni `msvcp140` en `System32` y llama.cpp no arranca. `install.ps1` lo instala con winget si falta; el asistente en terminal y el web avisan **antes** de instalar con la orden exacta
+  (`winget install -e --id Microsoft.VCRedist.2015+.x64`); y el error 0xc0000135 ya no dice «reinstala llama.cpp» a secas sino esa causa probable.
+
 ## [0.48.14] - 2026-12-09
 
 ### Añadido
