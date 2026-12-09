@@ -182,6 +182,9 @@ def cmd_run(a):
     if not cfg or not (cfg.get("secret") or cfg.get("role") == "node"):  # un nodo sin secreto espera emparejarse
         sys.exit("no hay configuración: ejecuta `dllm setup`")
     from . import selfupdate
+    from .util import kill_orphan_children, log
+    for pid in kill_orphan_children():  # restos de antes de reiniciar con os.execv (mismo PID)
+        log(f"se termina el proceso huérfano {pid} (llama-server/rpc-server de antes de reiniciar)")
     selfupdate.startup_guard(config.home())  # ¿viene de una actualización? (vuelta atrás si no arranca bien)
     parser = build_parser()
     role = cfg["role"]

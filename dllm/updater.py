@@ -177,6 +177,8 @@ class Updater:
                 selfupdate.restart_soon(2.0)
         except Exception as e:
             self.state = {"state": "error", "error": str(e)[:300]}
+            from .util import CLOSING
+            CLOSING.clear()
 
 
 def pending_node_update(home):
