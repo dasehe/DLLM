@@ -27,6 +27,7 @@
 | `dllm/api_http.py` | HTTP handler: panel, control API, `/v1` proxy, permissions per route |
 | `dllm/scheduler.py` | Cost model, split and maximum context |
 | `dllm/models.py` | Model catalog, downloads (Hugging Face, Ollama, local Ollama), multimodal projectors and per-model parameters |
+| `dllm/power.py` | Keeps the node awake: no system suspend, no network/USB power saving (reversible, with a backup of the previous values) |
 | `dllm/telemetry.py` | Node telemetry: GPU (nvidia-smi, amdgpu sysfs, Windows WDDM counters), CPU, RAM, RPC traffic |
 | `dllm/limits.py` | How much each node contributes (memory, threads, auto/manual mode) |
 | `dllm/gguf.py` | GGUF metadata reading (layers, heads, context, size, split models, chat template) |

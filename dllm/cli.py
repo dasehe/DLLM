@@ -469,6 +469,8 @@ def build_parser():
                                      "el nodo se anuncia a esa IP en vez de por broadcast")
     s.add_argument("--advertise-host", help="IP del orquestador que irá en el código de unión (p. ej. la de WireGuard)")
     s.add_argument("--no-service", action="store_true", help="no instalar el arranque automático")
+    s.add_argument("--no-power-tweaks", action="store_true",
+                   help="no evitar la suspensión del equipo ni el ahorro de energía de la red/USB mientras el nodo esté activo")
     s.add_argument("--agent-port", type=int, help="puerto HTTP del agente (def. 8765)")
     s.add_argument("--rpc-port", type=int, help="puerto del proxy RPC (def. 50051)")
     s.add_argument("--api-port", type=int, help="puerto de la API/panel del orquestador (def. 8080)")
@@ -552,6 +554,8 @@ def build_parser():
                    help="no permitir que el orquestador actualice llama.cpp en este nodo")
     s.add_argument("--no-dllm-update", action="store_true",
                    help="no permitir que el orquestador actualice DLLM en este nodo")
+    s.add_argument("--no-power-tweaks", action="store_true",
+                   help="no evitar la suspensión del equipo ni el ahorro de energía de la red/USB mientras el nodo esté activo")
     s.add_argument("--limits-mode", choices=["auto", "manual"], default="auto",
                    help="auto: el orquestador puede ajustar lo que aporta este nodo; manual: solo aquí")
     s.add_argument("--share", type=float, help="porcentaje del equipo a compartir (RAM/VRAM e hilos), 1-100")

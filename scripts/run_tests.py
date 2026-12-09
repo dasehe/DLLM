@@ -25,7 +25,7 @@ TESTS = ROOT / "tests"
 
 def run_module(name, fast, slot):
     base = 20000 + slot * 200  # rango propio de puertos internos de llama-server: los módulos corren a la vez
-    env = dict(os.environ, DLLM_SLOT_PORTS=f"{base}-{base + 150}", DLLM_LANG="es", DLLM_NO_FIREWALL="1", DLLM_INSECURE_NO_LOGIN="1", PYTHONPATH=str(ROOT),
+    env = dict(os.environ, DLLM_SLOT_PORTS=f"{base}-{base + 150}", DLLM_LANG="es", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_INSECURE_NO_LOGIN="1", PYTHONPATH=str(ROOT),
                PYTHONWARNINGS="ignore")
     if fast:
         env["DLLM_FAST"] = "1"

@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, auth, config, devices, hw, limits, pairing, selfupdate, telemetry
+from . import __version__, auth, config, devices, hw, limits, pairing, power, selfupdate, telemetry
 from .util import FastHTTPServer, bind_retry, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
@@ -68,6 +68,9 @@ class Agent:
         self.auto_update = not getattr(a, "no_auto_update", False)
         self.dllm_update = not getattr(a, "no_dllm_update", False)  # actualizar DLLM desde el orquestador
         self.dllm_last = None   # resultado de la última actualización de DLLM
+        # que el equipo no deje caer el nodo: sin suspensión y sin ahorro de energía en la red/USB (se apaga desde el orquestador)
+        self.power = power.Power()
+        self.power_on = not getattr(a, "no_power_tweaks", False)
         self.llama_backend = getattr(a, "llama_backend", None)
         self.update = {"state": "inactiva"}
         self.devices, self.device, self.device_error = [], None, ""
@@ -568,6 +571,19 @@ class Agent:
         exits = [r.last_exit for r in self.rpcs.values() if r.last_exit]
         return max(exits, key=lambda e: e["t"]) if exits else None
 
+    def set_power(self, enabled):
+        """Enciende o apaga los ajustes de energía del nodo (los deshace al apagarlos) y lo recuerda en su configuración."""
+        enabled = bool(enabled)
+        self.power_on = enabled
+        st = self.power.apply() if enabled else self.power.revert()
+        if self.config_file:
+            cfg = config.load()
+            if cfg:
+                cfg["agent"]["power_tweaks"] = enabled
+                config.save(cfg)
+        log(f"ajustes de energía {'aplicados' if enabled else 'deshechos'}: " + ("; ".join(st["items"] + st["skipped"]) or "ninguno"))
+        return st
+
     def info(self):
         s = self.probe.snapshot(self.limits)
         s.update({"limits_mode": self.mode, "limits": self.limits})
@@ -581,6 +597,7 @@ class Agent:
                   "gpu_old": devices.old_gpu_reason(self.device) if self.device else None,
                   "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
                   "lent_devices": [d["name"] for d in self.lent],
+                  "power": dict(self.power.status(), wanted=self.power_on),
                   "auto_update": self.auto_update, "dllm_update": self.dllm_update,
                   "pyz": selfupdate.current_pyz() is not None, "dllm_backup": selfupdate.has_backup(),
                   "dllm_last": self.dllm_last, "llama_backend": self.llama_backend, "update": self.update,
@@ -700,6 +717,14 @@ def make_handler(agent):
                         self._send(403, {"error": str(e)})
                     except ValueError as e:
                         self._send(400, {"error": str(e)})
+                elif p.path == "/power" and self.command == "POST":
+                    try:
+                        req = json.loads(body or b"{}")
+                        if not isinstance(req.get("enabled"), bool):
+                            raise ValueError("'enabled' debe ser true o false")
+                        self._send(200, agent.set_power(req["enabled"]))
+                    except ValueError as e:
+                        self._send(400, {"error": str(e)})
                 elif p.path == "/dllm/rollback" and self.command == "POST":
                     try:
                         self._send(202, agent.rollback_dllm())
@@ -764,6 +789,15 @@ def run(a):
     srv.daemon_threads = True
     for fn in (ag.serve_proxy, ag.watchdog, ag.beacon_loop, ag.device_refresh_loop, ag.sampler.loop):
         threading.Thread(target=fn, daemon=True).start()
+    if ag.power_on:   # en segundo plano: consultar los adaptadores de red tarda unos segundos
+        def _power_start():
+            try:
+                st = ag.power.apply()
+                log("ajustes de energía: " + ("; ".join(st["items"]) or "ninguno") + (" · no se pudo: " + "; ".join(st["skipped"]) if st["skipped"] else ""))
+            except Exception as e:  # nunca impide arrancar
+                log(f"ajustes de energía: no se pudieron aplicar ({e})")
+        threading.Thread(target=_power_start, daemon=True).start()
+    atexit.register(ag.power._release_awake)   # el bloqueo de suspensión no debe sobrevivir al agente
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

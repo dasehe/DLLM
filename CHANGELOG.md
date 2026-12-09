@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.17] - 2026-12-09
+
+### Añadido
+- **Ajustes de energía del nodo** (`dllm/power.py`, ajuste `power_tweaks`, activado por defecto): un portátil que se suspende o un adaptador de red USB que el sistema duerme tiraban un nodo del clúster a ratos (visto con un adaptador USB de 2,5 G).
+  Mientras el agente está activo DLLM **impide la suspensión del sistema** (Windows: solicitud de energía, comprobada con `powercfg /requests`; Linux: `systemd-inhibit`, que necesita sesión iniciada o root y, si systemd lo rechaza, lo dice con la solución)
+  y, con administrador/root, **desactiva el ahorro de energía de la red/USB** (Windows: suspensión selectiva de los adaptadores, «Green Ethernet / EEE», suspensión selectiva de USB y suspender con corriente; Linux: `power/control` de los adaptadores USB y ahorro del Wi-Fi).
+  Se guardan los valores anteriores (`power_backup.json`) y al desactivarlo todo vuelve a como estaba. **El instalador lo avisa** (terminal, web con casilla y `--no-power-tweaks`), y **se desactiva por nodo desde el orquestador**
+  (*Nodos → Configurar*, API `power_tweaks`); el agente informa en `/info` de lo aplicado y de lo que no pudo. Probado en Windows real (DSH: aplicar/revertir USB y solicitud de energía) y Linux real (vAI1).
+- Tests con Windows y Linux simulados (aplica, deshace, sin administrador, sin permisos, no duplica).
+
 ## [0.48.16] - 2026-12-09
 
 ### Cambiado

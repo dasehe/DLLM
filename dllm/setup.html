@@ -93,6 +93,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--mut)}.dot{display:inl
     <div class="mut">Los hilos se aplican de verdad a <code>rpc-server</code>. La memoria la respeta el orquestador: nunca asigna a este equipo más de lo indicado. El uso de una GPU no se puede limitar en %, solo su memoria.</div>
   </div>
   <label><input type="checkbox" id="autostart" style="width:auto" checked> Arrancar automáticamente al iniciar sesión</label>
+  <label id="pw_row"><input type="checkbox" id="pw" style="width:auto" checked> Evitar que el equipo se suspenda y el ahorro de energía de la red y de USB mientras el nodo esté activo <span class="mut">(si es un portátil o usa un adaptador USB de red evita caídas del nodo; en Windows hace falta administrador para lo de la red; se puede desactivar luego en los ajustes del nodo desde el orquestador)</span></label>
   <label><input type="checkbox" id="fw" style="width:auto" checked> Abrir en el cortafuegos solo los puertos necesarios, limitados a tu red <span class="mut">(Windows pedirá permiso de administrador una vez)</span></label>
   <details><summary>Opciones avanzadas</summary>
     <label>Nombre del equipo</label><input id="name">
@@ -184,7 +185,7 @@ async function install(){
   $('e2').textContent='';
   if(D.sac_warning&&!confirm((window.L||(x=>x))(D.sac_warning)+'\n\n'+(window.L||(x=>x))('¿Continuar igualmente con la instalación?')))return;
   const o={role,name:$('name').value,backend:$('backend').value,autostart:$('autostart').checked,
-    bin_dir:$('bindir').value||null,install_dir:$('idir').value,firewall:$('fw').checked};
+    bin_dir:$('bindir').value||null,install_dir:$('idir').value,firewall:$('fw').checked,power_tweaks:$('pw').checked};
   if(D.keep_models&&$('idir').value===D.keep_models)o.models_dir=D.keep_models;
   if(role!=='orchestrator'){o.limits_mode=lm();if(lm()==='manual'){o.share=+$('share').value;o.mem_gb=$('mem').value||null;o.threads=$('threads').value||null}}
   if(role==='node'){o.join_code=$('join').value;o.orch_ip=$('orchip').value.trim()||null;o.restrict_ip=$('restrict').checked}else{if($('admpw').value!==$('admpw2').value){alert('Las contraseñas no coinciden');return}if($('admpw').value&&$('admpw').value.length<8){alert('La contraseña debe tener al menos 8 caracteres');return}o.admin_password=$('admpw').value||null;o.expose=$('expose').checked;o.advertise_host=$('adv').value||null;if(REST)o.restore=REST}

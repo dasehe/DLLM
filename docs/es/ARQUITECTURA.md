@@ -27,6 +27,7 @@
 | `dllm/api_http.py` | Manejador HTTP: panel, API de control, proxy `/v1`, permisos por ruta |
 | `dllm/scheduler.py` | Modelo de coste, reparto y contexto máximo |
 | `dllm/models.py` | Catálogo de modelos, descargas (Hugging Face, Ollama, Ollama local), proyectores multimodales y parámetros por modelo |
+| `dllm/power.py` | Mantiene despierto el nodo: sin suspensión del sistema ni ahorro de energía de red/USB (reversible, con copia de los valores anteriores) |
 | `dllm/telemetry.py` | Telemetría del nodo: GPU (nvidia-smi, amdgpu sysfs, contadores WDDM de Windows), CPU, RAM, tráfico RPC |
 | `dllm/limits.py` | Cuánto aporta cada nodo (memoria, hilos, modo auto/manual) |
 | `dllm/gguf.py` | Lectura de metadatos GGUF (capas, cabezas, contexto, tamaño, modelos troceados) |
