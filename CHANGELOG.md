@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.5] - 2026-12-09
+
+### Corregido
+- **Un nodo Windows no se reiniciaba tras actualizar DLLM desde el orquestador** (se quedaba en la versión antigua aunque el paquete nuevo ya estaba instalado).
+  Con el agente lanzado por la tarea programada (`pythonw`, sin consola) `sys.stdout` es `None` y el reinicio fallaba en silencio; además `os.execv` en Windows no
+  cita las rutas con espacios (`C:\Program Files\...`). Ahora en Windows se lanza un proceso nuevo con comillas correctas (fuera del trabajo de la tarea, para que
+  no muera con ella) y el actual termina; cualquier error del reinicio queda en el registro. Probado en DSH (Windows 11, tarea programada, `pythonw`).
+  **Un nodo Windows que ya tenga una versión anterior hay que reiniciarlo a mano una vez** para que use este reinicio.
+
 ## [0.48.4] - 2026-12-09
 
 ### Corregido
