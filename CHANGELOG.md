@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.21] - 2026-12-10
+
+### Corregido
+- **El agente (y el orquestador) no arrancaban si el secreto del clúster empezaba por «-»** (1 de cada 64 secretos generados): `dllm agent --secret -xxxx` lo interpretaba argparse como otra opción («expected one argument») y el servicio de arranque fallaba.
+  Visto como un fallo intermitente de `test_setup`. Ahora se pasa como `--secret=VALOR`. Test con secretos que empiezan por `-`, `_` y letra.
+
+## [0.48.20] - 2026-12-10
+
+### Corregido
+- **Causa probable de las desapariciones del Latitude: la «espera moderna» (Modern Standby, S0)**, que Windows activa al apagarse la pantalla (5 min con corriente; 30 s en la pantalla de bloqueo) y que apaga un adaptador de red USB aunque haya un bloqueo de
+  suspensión (eventos «entrando en el modo de espera moderno» a la hora exacta de cada caída). `dllm power on` ahora también pone a «nunca» el apagado de pantalla **con corriente**, normal y con la sesión bloqueada (este último es un ajuste oculto de Windows), y lo restaura con `dllm power off`; con batería no se toca. Y lo mismo con **cerrar la tapa** (acción «no hacer nada» con corriente), el otro disparador habitual en un portátil usado como servidor.
+- Ajustes ocultos de Windows (apagar pantalla con la sesión bloqueada, cerrar la tapa) se hacen visibles (`powercfg /attributes`) para poder leer y restaurar su valor; una copia hecha por una versión anterior se completa con lo que falte sin tocar lo ya guardado.
+
 ## [0.48.19] - 2026-12-10
 
 ### Corregido
