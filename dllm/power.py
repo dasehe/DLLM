@@ -66,12 +66,13 @@ def _hex_values(text):
 
 
 class Power:
-    def __init__(self, home=None, run=None, system=None, sysfs="/sys/class/net"):
+    def __init__(self, home=None, run=None, system=None, sysfs="/sys/class/net", admin=None):
         self.file = Path(home or config.home()) / "power_backup.json"
         self.run = run or _run
         # DLLM_POWER_DRYRUN=1 (pruebas): no toca nada del equipo, solo lleva la cuenta
         self.sys = system or ("dry" if os.environ.get("DLLM_POWER_DRYRUN") else "windows" if os.name == "nt" else "linux")
         self.sysfs = sysfs
+        self._admin = admin
         self.lock = threading.RLock()
         self.enabled, self.items, self.skipped = False, [], []
         self._stop = self._thread = self._inhibit = None
@@ -97,6 +98,19 @@ class Power:
         except OSError:
             pass
 
+    def is_admin(self):
+        """¿Con permisos para tocar la red y la energía del sistema? El agente NO corre como administrador/root (por seguridad): esa
+        parte se aplica al instalar o con `dllm power on` desde una consola de administrador/root."""
+        if self._admin is not None:
+            return bool(self._admin() if callable(self._admin) else self._admin)
+        try:
+            if self.sys == "windows":
+                import ctypes
+                return bool(ctypes.windll.shell32.IsUserAnAdmin())
+            return os.geteuid() == 0
+        except (AttributeError, OSError):
+            return False
+
     # ------------------------------------------------------------------ aplicar / deshacer
     def apply(self):
         with self.lock:
@@ -116,6 +130,11 @@ class Power:
         with self.lock:
             backup = self._load()
             self._release_awake()
+            if self.sys == "windows" and backup.get("windows") and not self.is_admin():
+                self.skipped.append("el ahorro de energía de la red y de USB sigue desactivado: deshacerlo necesita permisos de "
+                                    "administrador (`dllm power off` en una consola de administrador)")
+                self.enabled, self.items = False, []
+                return self.status()   # se conserva la copia para poder deshacerlo luego
             if self.sys != "dry":
                 (self._revert_windows if self.sys == "windows" else self._revert_linux)(backup)
             self._save({})
@@ -131,6 +150,16 @@ class Power:
     def _apply_windows(self, backup):
         self._hold_awake_windows()
         self.items.append("sin suspensión del sistema mientras el nodo esté activo")
+        if not self.is_admin():
+            if backup.get("windows"):
+                self.items.append("ahorro de energía de la red y de USB: ya desactivado (con permisos de administrador)")
+            else:
+                self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador: "
+                                    "ejecuta `dllm power on` en una consola de administrador")
+            return
+        if backup.get("windows"):   # ya aplicado antes: no se vuelve a leer (lo «actual» ya sería lo cambiado y se perdería el original)
+            self.items.append("ahorro de energía de la red y de USB: ya desactivado")
+            return
         rc, out = self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_APPLY])
         try:
             res = json.loads(out[out.index("{"):out.rindex("}") + 1])
@@ -278,3 +307,21 @@ class Power:
             except subprocess.TimeoutExpired:
                 self._inhibit.kill()
         self._inhibit = None
+
+
+def cli(action):
+    """`dllm power on|off|status` desde una consola de administrador/root: aplica o deshace la parte que el agente no puede hacer
+    (el agente no corre con esos permisos). Devuelve (código de salida, líneas de texto)."""
+    p = Power()
+    if action == "status":
+        b = p._load()
+        return 0, ["Ajustes de energía aplicados: " + ("sí" if b.get("windows") or b.get("linux", {}).get("usb") or b.get("linux", {}).get("wifi") else "no (o solo la suspensión mientras el nodo corre)"),
+                   "Permisos de administrador/root: " + ("sí" if p.is_admin() else "no")]
+    if action == "on":
+        st = p.apply()
+        p._release_awake()   # el bloqueo de suspensión es del agente, no de esta consola
+    else:
+        st = p.revert()
+    lines = [("Hecho: " if action == "on" else "Deshecho: ") + i for i in st["items"]] or ([] if action == "off" else ["Nada que cambiar"])
+    lines += ["No se pudo: " + x for x in st["skipped"]]
+    return (1 if st["skipped"] and action != "status" and not st["items"] else 0), lines

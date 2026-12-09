@@ -358,6 +358,21 @@ class Setup:
             # 4 · servicio
             step = 4
             svc = None
+            if n["power_tweaks"] and role in ("node", "both") and not self.dry:
+                # la parte que necesita administrador/root se aplica ahora (el agente no corre con esos permisos)
+                try:
+                    from . import power as _power
+                    pw = _power.Power()
+                    if pw.is_admin():
+                        st = pw.apply()
+                        pw._release_awake()
+                        self.emit(2, "ok", "; ".join(x for x in st["items"] if "sin suspensión del sistema" not in x) or "sin cambios necesarios",
+                                  label="Energía")
+                    else:
+                        self.emit(2, "warn", "para evitar caídas por ahorro de energía de la red/USB ejecuta `dllm power on` como "
+                                  "administrador/root; el agente ya impide la suspensión del equipo", label="Energía")
+                except Exception as e:   # nunca impide instalar
+                    self.emit(2, "warn", f"no se pudieron aplicar los ajustes de energía ({e})", label="Energía")
             if n["autostart"]:
                 self.emit(4, "run")
                 cmd, env = installer.entry_cmd(pyz)

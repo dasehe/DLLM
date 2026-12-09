@@ -286,10 +286,12 @@ A laptop or mini-PC that suspends, or a USB network adapter that Windows or Linu
 cluster from time to time (seen with a 2.5 G USB adapter). **While the node is active DLLM avoids that** (on by default; the installer warns
 you, `--no-power-tweaks` skips it and the web wizard has a checkbox) and **you can turn it off per node** in *Nodes → Configure → "Avoid suspend and
 network power saving while the node is active"*; turning it off puts everything back as it was (the previous values are kept in `~/.dllm/power_backup.json`).
-- **Windows:** blocks system sleep (a power request visible in `powercfg /requests`); with administrator rights it also turns off the network adapters'
-  selective suspend and "Green Ethernet / Energy-Efficient Ethernet", USB selective suspend (AC and battery) and sleeping on AC power.
+- **Windows:** the agent blocks system sleep (a power request visible in `powercfg /requests`). The rest **needs administrator rights, which the agent
+  deliberately does not have**: the installer applies it when you install from an administrator console, or run **`dllm power on`** (and `dllm power off`
+  to undo it, `dllm power status`) in an administrator console. It turns off the network adapters' selective suspend and "Green Ethernet /
+  Energy-Efficient Ethernet", USB selective suspend (AC and battery) and sleeping on AC power.
 - **Linux:** a `systemd-inhibit` lock (needs a logged-in session or root; if systemd refuses it says so and how to disable suspend), USB network adapters
-  always on (`power/control`) and Wi-Fi power saving off (both need root).
+  always on (`power/control`) and Wi-Fi power saving off (both need root: use `sudo dllm power on`).
 - What was applied or could not be applied (and why) shows in the node's settings and in the agent's log.
 
 ### Updating DLLM on the nodes

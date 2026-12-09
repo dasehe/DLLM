@@ -41,7 +41,7 @@ class Windows(unittest.TestCase):
         return run
 
     def test_aplica_y_deshace_lo_que_habia(self):
-        p = power.Power(home=self.tmp, run=self.runner(), system="windows")
+        p = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         st = p.apply()
         self.assertTrue(st["enabled"])
         txt = " | ".join(st["items"])
@@ -68,15 +68,40 @@ class Windows(unittest.TestCase):
         self.assertFalse(Path(self.tmp, "power_backup.json").exists())     # nada pendiente de deshacer
 
     def test_sin_administrador_solo_impide_la_suspension_y_lo_dice(self):
-        p = power.Power(home=self.tmp, run=self.runner(admin=False), system="windows")
+        p = power.Power(home=self.tmp, run=self.runner(admin=False), system="windows", admin=False)
         st = p.apply()
         self.assertEqual(len(st["items"]), 1)
         self.assertIn("administrador", " ".join(st["skipped"]))
+        self.assertIn("dllm power on", " ".join(st["skipped"]))
         self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
         p.revert()
 
+    def test_el_agente_sin_administrador_respeta_lo_aplicado_al_instalar(self):
+        """El agente no corre como administrador: lo que aplicó el instalador (o `dllm power on`) no se pierde ni se repite, y
+        deshacerlo desde el orquestador sin permisos lo dice y conserva la copia."""
+        adm = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
+        adm.apply()
+        adm._release_awake()
+        self.calls.clear()
+        ag = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=False)
+        st = ag.apply()
+        self.assertIn("ya desactivado", " ".join(st["items"]))
+        self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
+        st = ag.revert()
+        self.assertIn("administrador", " ".join(st["skipped"]))
+        self.assertTrue(Path(self.tmp, "power_backup.json").exists())       # sigue pudiendo deshacerse luego
+        self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
+        adm2 = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
+        adm2.revert()
+        self.assertFalse(Path(self.tmp, "power_backup.json").exists())
+
+    def test_cli_power(self):
+        code, lines = power.cli("status")
+        self.assertEqual(code, 0)
+        self.assertTrue(any("Permisos" in l for l in lines))
+
     def test_aplicar_dos_veces_no_duplica(self):
-        p = power.Power(home=self.tmp, run=self.runner(), system="windows")
+        p = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         p.apply()
         n = len(self.calls)
         p.apply()
