@@ -220,7 +220,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="switch" title="Solo aplica si este nodo es el propio equipo del orquestador"><input type="checkbox" id="ne_direct"> Permitir ejecución directa en su GPU (sin RPC) cuando un modelo quepa</label>
           <div id="ne_igpu" class="hide">
             <div class="mut" id="ne_igpu_info" style="font-size:12px;margin:2px 0"></div>
-            <label>GPU integrada<select id="ne_igpu_mode"><option value="auto">Automático (según la medida)</option><option value="gpu">Usar la GPU integrada</option><option value="cpu">Usar solo la CPU</option></select><span class="help">Su memoria es la RAM del equipo: no se suma a la RAM del nodo.</span></label>
+            <label>GPU integrada<select id="ne_igpu_mode"><option value="auto">Automático (según la medida)</option><option value="gpu">Usar la GPU integrada (deja libre la CPU, aunque sea más lenta)</option><option value="cpu">Usar solo la CPU</option></select><span class="help">Su memoria es la RAM del equipo: no se suma a la RAM del nodo. En automático manda la velocidad.</span></label>
+            <label class="switch" title="Si otros programas usan la CPU de este equipo, la medida de su CPU se descuenta en proporción y puede salir ganando la GPU integrada aunque sea menos potente. Solo cuenta cuando el nodo no está sirviendo ya un modelo."><input type="checkbox" id="ne_cpuaware"> Tener en cuenta la carga de la CPU en automático</label>
             <div><button class="sec sm" id="ne_igpu_btn" onclick="devBench()">Medir CPU y GPU</button> <span id="ne_igpu_res" class="mut" style="font-size:12px"></span></div>
           </div>
           <label>Prioridad (0-10)<input id="ne_prio" type="number" min="0" max="10" step="1" placeholder="0"><span class="help">Los nodos con más prioridad se llenan antes (su GPU y, si hace falta, su RAM); lo que no quepa pasa a los demás. 0 = normal: el reparto elige lo más eficiente.</span></label>
@@ -839,7 +840,7 @@ function benchTxt(b,n){if(!b||!b.gpu||!b.cpu)return '';const f=x=>`${x.tg} tok/s
   return `${body} (${esc((b.model||'').split('/').pop())})${best}`}
 async function useDev(d){if(!editing)return;try{await api('POST','/api/node/limits',{node:editing,device:d});refresh()}catch(e){alert(e.message)}}
 function nodeIgpu(n,s){const el=$('ne_igpu'),show=!!(n.igpu||n.gpu_old||n.bench_advice);el.classList.toggle('hide',!show);if(!show)return;
-  $('ne_igpu_mode').value=s.igpu_mode||'auto';
+  $('ne_igpu_mode').value=s.igpu_mode||'auto';$('ne_cpuaware').checked=!!s.cpu_aware;
   $('ne_igpu_info').innerHTML=(n.igpu?`<b>${L('GPU integrada')}</b>: ${L('comparte la RAM del equipo')}. `:'')+(n.gpu_old?`⚠️ ${esc(n.gpu_old)}: ${L('puede ir más lenta que la CPU; conviene medir antes de usarla.')}`:'');
   if(document.activeElement!==$('ne_igpu_btn')&&!$('ne_igpu_btn').dataset.run)$('ne_igpu_res').innerHTML=benchTxt(s.igpu_bench,n)||L('Sin medir todavía.')}
 async function devBench(){if(!editing)return;const b=$('ne_igpu_btn'),r=$('ne_igpu_res');b.disabled=true;b.dataset.run='1';r.textContent=L('Midiendo… (carga un modelo pequeño en el nodo, unos minutos)');
@@ -853,7 +854,7 @@ async function setBackend(){const b=$('ne_llbk').value,m=$('ne_msg3');if(!editin
   if(!confirm(`¿Instalar llama.cpp con ${b} en este nodo? Se reinicia su rpc-server.`))return;
   try{await api('POST','/api/nodes/backend',{node:editing,backend:b});m.className='ok';m.textContent='Instalando… sigue el progreso aquí o en Registros.';m.dataset.want=b;m.dataset.t=Date.now();delete m.dataset.seen;refresh()}catch(e){m.className='err';m.textContent=e.message}}
 function closeNode(){editing=null;$('nedit').classList.add('hide')}
-async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing,enabled:true,direct_local:true,layers:null,bw_gbps:null,priority:null,use_ram:true,ram_gb:null,dllm_update:true,igpu_mode:'auto'}:{node:editing,igpu_mode:$('ne_igpu').classList.contains('hide')?undefined:$('ne_igpu_mode').value,enabled:$('ne_enabled').checked,direct_local:$('ne_direct').checked,layers:$('ne_layers').value||null,bw_gbps:$('ne_bw').value||null,priority:$('ne_prio').value===''?null:+$('ne_prio').value,use_ram:$('ne_useram').checked,ram_gb:$('ne_ramgb').value||null,dllm_update:$('ne_dllmupd').checked};
+async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing,enabled:true,direct_local:true,layers:null,bw_gbps:null,priority:null,use_ram:true,ram_gb:null,dllm_update:true,igpu_mode:'auto',cpu_aware:false}:{node:editing,igpu_mode:$('ne_igpu').classList.contains('hide')?undefined:$('ne_igpu_mode').value,cpu_aware:$('ne_igpu').classList.contains('hide')?undefined:$('ne_cpuaware').checked,enabled:$('ne_enabled').checked,direct_local:$('ne_direct').checked,layers:$('ne_layers').value||null,bw_gbps:$('ne_bw').value||null,priority:$('ne_prio').value===''?null:+$('ne_prio').value,use_ram:$('ne_useram').checked,ram_gb:$('ne_ramgb').value||null,dllm_update:$('ne_dllmupd').checked};
   try{const r=await api('POST','/api/node/settings',b);$('ne_msg1').className='ok';$('ne_msg1').textContent='Guardado'+(r.in_use?' · se aplica al recargar el modelo':'');if(reset){$('ne_enabled').checked=true;$('ne_direct').checked=true;$('ne_layers').value='';$('ne_bw').value='';$('ne_prio').value='';$('ne_useram').checked=true;$('ne_ramgb').value=''}refresh()}
   catch(e){$('ne_msg1').className='err';$('ne_msg1').textContent=e.message}}
 async function saveLimits(reset){if(!editing)return;const n=S.nodes.find(x=>x.id===editing)||{};

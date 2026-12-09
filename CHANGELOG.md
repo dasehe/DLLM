@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.14] - 2026-12-09
+
+### Añadido
+- **Tener en cuenta la carga de la CPU** (ajuste por nodo `cpu_aware`, apagado por defecto; casilla en *Configurar* de un nodo con GPU integrada o antigua): en automático, descuenta de la CPU medida la carga que otros programas le ponen en ese momento
+  (solo si el nodo no está sirviendo ya un modelo), y así la GPU integrada puede ganar aunque sea menos potente. Sin la casilla manda siempre la velocidad; *Usar la GPU integrada* sigue siendo la elección manual (ahora rotulada «deja libre la CPU, aunque sea más lenta»).
+
 ## [0.48.13] - 2026-12-09
 
 ### Añadido

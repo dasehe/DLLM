@@ -121,6 +121,16 @@ class Eleccion(unittest.TestCase):
         self.assertEqual(self.choose(n, dict(lost, **buena)), "gpu")
         self.assertEqual(self.choose(n, dict(lost, igpu_mode="gpu")), "gpu")   # el usuario manda
 
+    def test_cpu_aware_descuenta_la_carga_de_otros_programas(self):
+        """Opción del usuario: con la CPU ocupada por otros programas, la GPU integrada puede ganar aunque sea más lenta."""
+        bench = {"igpu_bench": {"gpu": {"pp": 100, "tg": 40}, "cpu": {"pp": 300, "tg": 69}}}   # medido con la CPU libre: gana la CPU
+        libre = _N({"telemetry": {"cpu": 5}})
+        ocupada = _N({"telemetry": {"cpu": 70}})
+        self.assertEqual(self.choose(ocupada, bench), "cpu")                                   # en automático manda la velocidad
+        self.assertEqual(self.choose(libre, dict(bench, cpu_aware=True)), "cpu")
+        self.assertEqual(self.choose(ocupada, dict(bench, cpu_aware=True)), "gpu")              # 69 × 0,3 = 21 < 40
+        self.assertEqual(self.choose(ocupada, dict(bench, cpu_aware=True, igpu_mode="cpu")), "cpu")   # el usuario manda
+
     def test_el_ajuste_manda(self):
         self.assertEqual(self.choose(_N({"gpu_old": "x"}), {"igpu_mode": "gpu"}), "gpu")
         self.assertEqual(self.choose(_N({}), {"igpu_mode": "cpu"}), "cpu")
