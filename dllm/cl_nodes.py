@@ -312,8 +312,8 @@ class NodesMixin:
         if not bench:
             raise ValueError("no se encuentra llama-bench junto a llama-server (instala llama.cpp completo)")
         cap = min(int(i.get("cap_bytes") or 0), 8 * hw.GiB)
-        cands = sorted((m for m in self.models.list() if not (m.get("settings") or {}).get("embeddings")
-                        and not (m.get("settings") or {}).get("reranking") and 50 << 20 < (m.get("size") or 0) <= cap * 0.7),
+        cands = sorted((m for m in self.models.list() if not {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}.get("embeddings")
+                        and not {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}.get("reranking") and 50 << 20 < (m.get("size") or 0) <= cap * 0.7),
                        key=lambda m: m["size"])
         if not cands:
             raise ValueError("hace falta un modelo pequeño (menos de unos 5 GiB y que quepa en el nodo) para medir")
