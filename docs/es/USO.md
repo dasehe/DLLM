@@ -292,7 +292,9 @@ ahorro de energía de la red mientras el nodo esté activo»*; al desactivarlo t
   administrador, que el agente a propósito no tiene**: lo aplica el instalador si instalas desde una consola de administrador, o ejecuta **`dllm power on`** (y
   `dllm power off` para deshacerlo, `dllm power status`) en una consola de administrador. Desactiva la suspensión selectiva de los adaptadores de red y
   «Green Ethernet / Energy-Efficient Ethernet», **«Permitir que el equipo apague este dispositivo» en el adaptador, los concentradores USB de los que cuelga y el controlador USB
-  de la placa**, la suspensión selectiva de USB (con corriente y con batería) y suspender el equipo con corriente. (Un adaptador USB que Windows maneja con el driver
+  de la placa**, la suspensión selectiva de USB (con corriente y con batería), suspender el equipo con corriente, **que cerrar la tapa suspenda el portátil (con corriente)** y **apagar la pantalla con corriente, también en la pantalla de bloqueo** (los portátiles con
+  «espera moderna» entran en ella al apagarse la pantalla y Windows apaga entonces un adaptador de red USB; la pantalla se queda encendida mientras el nodo está activo y el portátil enchufado, y
+  `dllm power off` restaura los valores anteriores). (Un adaptador USB que Windows maneja con el driver
   genérico de Microsoft no tiene ajustes propios, así que el ahorro de energía se corta en el concentrador y el controlador USB; instalar el driver del fabricante,
   p. ej. el de Realtek por Windows Update → Actualizaciones opcionales, es el mejor arreglo.)
 - **Linux:** un bloqueo de `systemd-inhibit` (necesita una sesión iniciada o root; si systemd lo rechaza, lo dice y cómo desactivar la suspensión), los adaptadores

@@ -25,6 +25,9 @@ from . import config
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
 USB_SUB, USB_SELECTIVE = "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226"
 SLEEP_SUB, STANDBY_IDLE = "238c9fa8-0aad-41ed-83f4-97be242c8f20", "29f6c1db-86da-48c5-9fdb-f2b67b1f44da"
+VIDEO_SUB, VIDEO_IDLE = "7516b95f-f776-4464-8c53-06167f40cc99", "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"
+BUTTONS_SUB, LID_ACTION = "4f971e89-eebd-4455-a8de-9e59040e7347", "5ca83367-6e45-459f-a27b-476b1d01c936"   # cerrar la tapa: 0 = no hacer nada
+CONSOLE_LOCK = "8ec4b3a5-6868-48c2-be75-4f3044be88a7"   # apagar la pantalla con la sesión bloqueada (oculto; 1 min por defecto)
 
 # PowerShell: desactiva los ahorros de energía de los adaptadores físicos conectados y devuelve en JSON lo que había antes
 PS_APPLY = r"""
@@ -171,41 +174,54 @@ class Power:
                 self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador: "
                                     "ejecuta `dllm power on` en una consola de administrador")
             return
-        if backup.get("windows"):   # ya aplicado antes: no se vuelve a leer (lo «actual» ya sería lo cambiado y se perdería el original)
+        w = backup.setdefault("windows", {})
+        if "wmi" in w or "adapters" in w:   # la parte de red ya está hecha: no se vuelve a leer (lo «actual» ya sería lo cambiado y se perdería el original)
             self.items.append("ahorro de energía de la red y de USB: ya desactivado")
-            return
-        rc, out = self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_APPLY])
-        try:
-            res = json.loads(out[out.index("{"):out.rindex("}") + 1])
-        except ValueError:
-            res = None
-        if not res:
-            self.skipped.append("no se pudo consultar a los adaptadores de red")
-        elif not res.get("admin"):
-            self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador")
         else:
-            w = backup.setdefault("windows", {})
-            w["adapters"], w["adv"], w["wmi"] = res.get("adapters") or [], res.get("adv") or [], res.get("wmi") or []
-            for a in w["adapters"]:
-                self.items.append(f"adaptador {a['name']}: sin suspensión selectiva")
-            for p in w["adv"]:
-                self.items.append(f"adaptador {p['name']}: «{p['prop']}» desactivado")
-            if w["wmi"]:
-                self.items.append(f"«permitir que el equipo apague este dispositivo» desactivado en {len(w['wmi'])} dispositivo(s) (adaptador, concentradores y controlador USB)")
-            prev = {}
-            for key, sub, setting, both in (("usb", USB_SUB, USB_SELECTIVE, True), ("standby", SLEEP_SUB, STANDBY_IDLE, False)):
-                cur = self._powercfg_get(sub, setting)
-                if cur is None:
-                    continue
-                prev[key] = list(cur)
-                for kind, val in (("ac", cur[0]), ("dc", cur[1])):
-                    if val != 0 and (both or kind == "ac"):
-                        self.run(["powercfg", f"/set{kind}valueindex", "SCHEME_CURRENT", sub, setting, "0"])
-                        self.items.append({"usb": "suspensión selectiva de USB", "standby": "suspender el equipo"}[key]
-                                          + (" con corriente" if kind == "ac" else " con batería") + " desactivada")
-            if prev:
-                self.run(["powercfg", "/setactive", "SCHEME_CURRENT"])
-                w["powercfg"] = prev
+            rc, out = self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_APPLY])
+            try:
+                res = json.loads(out[out.index("{"):out.rindex("}") + 1])
+            except ValueError:
+                res = None
+            if not res:
+                self.skipped.append("no se pudo consultar a los adaptadores de red")
+            elif not res.get("admin"):
+                self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador")
+            else:
+                w["adapters"], w["adv"], w["wmi"] = res.get("adapters") or [], res.get("adv") or [], res.get("wmi") or []
+                for a in w["adapters"]:
+                    self.items.append(f"adaptador {a['name']}: sin suspensión selectiva")
+                for p in w["adv"]:
+                    self.items.append(f"adaptador {p['name']}: «{p['prop']}» desactivado")
+                if w["wmi"]:
+                    self.items.append(f"«permitir que el equipo apague este dispositivo» desactivado en {len(w['wmi'])} dispositivo(s) (adaptador, concentradores y controlador USB)")
+        # «display»: los portátiles con espera moderna (S0) entran en ella al apagarse la pantalla y entonces Windows apaga el
+        # adaptador de red USB (visto en un Latitude 5330): con corriente la pantalla no se apaga mientras el nodo esté activo
+        pc, changed = w.setdefault("powercfg", {}), False
+        for key, sub, setting, both in (("usb", USB_SUB, USB_SELECTIVE, True), ("standby", SLEEP_SUB, STANDBY_IDLE, False),
+                                        ("display", VIDEO_SUB, VIDEO_IDLE, False), ("lockdisplay", VIDEO_SUB, CONSOLE_LOCK, False),
+                                        ("lid", BUTTONS_SUB, LID_ACTION, False)):
+            if key in pc:   # ya aplicado (su valor original está en la copia)
+                continue
+            if key in ("lockdisplay", "lid"):   # ajustes ocultos: se hace visible para poder leer su valor (no cambia nada más)
+                self.run(["powercfg", "/attributes", sub, setting, "-ATTRIB_HIDE"])
+            cur = self._powercfg_get(sub, setting)
+            if cur is None:
+                continue
+            pc[key] = list(cur)
+            for kind, val in (("ac", cur[0]), ("dc", cur[1])):
+                if val != 0 and (both or kind == "ac"):
+                    self.run(["powercfg", f"/set{kind}valueindex", "SCHEME_CURRENT", sub, setting, "0"])
+                    changed = True
+                    self.items.append({"usb": "suspensión selectiva de USB", "standby": "suspender el equipo",
+                                       "display": "apagar la pantalla (evita la espera moderna, que apaga el adaptador de red USB)",
+                                       "lockdisplay": "apagar la pantalla con la sesión bloqueada",
+                                       "lid": "suspender al cerrar la tapa"}[key]
+                                      + (" con corriente" if kind == "ac" else " con batería") + " desactivada")
+        if changed:
+            self.run(["powercfg", "/setactive", "SCHEME_CURRENT"])
+        if not (w.get("adapters") or w.get("adv") or w.get("wmi") or pc):
+            backup.pop("windows", None)
 
     def _revert_windows(self, backup):
         w = backup.get("windows") or {}
@@ -213,7 +229,8 @@ class Power:
             self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                       PS_REVERT.replace("__JSON__", json.dumps({"adapters": w.get("adapters") or [], "adv": w.get("adv") or [],
                                                                 "wmi": w.get("wmi") or []}).replace("'", "''"))])
-        for key, sub, setting in (("usb", USB_SUB, USB_SELECTIVE), ("standby", SLEEP_SUB, STANDBY_IDLE)):
+        for key, sub, setting in (("usb", USB_SUB, USB_SELECTIVE), ("standby", SLEEP_SUB, STANDBY_IDLE), ("display", VIDEO_SUB, VIDEO_IDLE),
+                                    ("lockdisplay", VIDEO_SUB, CONSOLE_LOCK), ("lid", BUTTONS_SUB, LID_ACTION)):
             prev = (w.get("powercfg") or {}).get(key)
             if prev:
                 for kind, val in (("ac", prev[0]), ("dc", prev[1])):

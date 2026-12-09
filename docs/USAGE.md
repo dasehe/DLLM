@@ -290,7 +290,8 @@ network power saving while the node is active"*; turning it off puts everything 
   deliberately does not have**: the installer applies it when you install from an administrator console, or run **`dllm power on`** (and `dllm power off`
   to undo it, `dllm power status`) in an administrator console. It turns off the network adapters' selective suspend and "Green Ethernet /
   Energy-Efficient Ethernet", **"Allow the computer to turn off this device" on the adapter, the USB hubs it hangs from and the board's USB controller**,
-  USB selective suspend (AC and battery) and sleeping on AC power. (A USB adapter that Windows drives with the generic Microsoft driver has no
+  USB selective suspend (AC and battery), sleeping on AC power, **closing the lid suspending the laptop (on AC power)** and **turning the screen off on AC power, also on the lock screen** (laptops with "Modern Standby" enter it when the
+  screen turns off and Windows then powers off a USB network adapter; the screen stays on while the node is active and the laptop is plugged in, and the previous values are restored by `dllm power off`). (A USB adapter that Windows drives with the generic Microsoft driver has no
   adapter-level settings, so the power saving is cut at the hub and the USB controller; installing the manufacturer's driver, e.g. Realtek's through
   Windows Update → Optional updates, is the best fix.)
 - **Linux:** a `systemd-inhibit` lock (needs a logged-in session or root; if systemd refuses it says so and how to disable suspend), USB network adapters
