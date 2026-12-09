@@ -185,6 +185,8 @@ medir** con *Medir ahora*; *Ignorar* lo silencia en ese nodo (una medida hecha c
 Una GPU **dedicada** antigua sigue prestando su VRAM hasta que midas; si la medida muestra que genera más lento que la CPU (menos del 90 % de su velocidad,
 salvo que procese el prompt el doble de rápido), el nodo se usa como nodo de CPU. Si el nodo tiene además una GPU integrada, el resultado lista todos los
 dispositivos y ofrece **Usar esa GPU** para la más rápida (medido en una Quadro K600 + UHD 630: K600 pp 23 / tg 18, UHD 630 pp 370 / tg 37, CPU pp 512 / tg 69 con un modelo diminuto).
+(En un nodo con GPU integrada el panel no ofrece «GPU + RAM» ni la casilla «usar también su RAM»: serían lo mismo que «GPU», porque la memoria de la iGPU *es* la RAM.)
+
 **Decides tú, el sistema sugiere.** *Automático* elige siempre la velocidad. *Usar la GPU integrada* mantiene el trabajo fuera de la CPU aunque la GPU sea más lenta
 (útil en un portátil con el que estás trabajando). *Tener en cuenta la carga de la CPU en automático* (ajustes del nodo, apagado por defecto) descuenta de la CPU medida
 la carga que le ponen ahora otros programas (solo mientras el nodo no sirva ya un modelo), de modo que la GPU integrada puede ganar aunque sea menos potente.

@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.22] - 2026-12-10
+
+### Cambiado
+- **El panel ya no ofrece «GPU + RAM» (ni la casilla «Usar también su RAM cuando el modelo no quepa en su GPU») en nodos con GPU integrada o sin GPU**: en una iGPU la memoria de la gráfica es la propia RAM, así que daba igual elegirla y confundía (el reparto ya la trataba como «GPU»).
+
 ## [0.48.21] - 2026-12-10
 
 ### Corregido
