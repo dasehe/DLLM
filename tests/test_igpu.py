@@ -108,6 +108,19 @@ class Eleccion(unittest.TestCase):
         self.assertEqual(self.choose(_N({"gpu_old": "x", "lent_devices": ["Vulkan0"]}), {"igpu_bench": bench}), "cpu")
         self.assertEqual(self.choose(_N({"gpu_old": "x", "lent_devices": ["Vulkan1"]}), {"igpu_bench": bench}), "gpu")
 
+    def test_gpu_perdida_va_a_la_cpu_hasta_medir_con_lotes_pequenos(self):
+        """ErrorDeviceLost (TDR): sin medida con lotes pequeños se usa la CPU; con ella manda la medida real (más lenta)."""
+        lost = {"gpu_lost": {"device": "Vulkan0", "at": 1, "count": 1}}
+        n = _N({})   # ni integrada ni antigua: da igual, se perdió
+        self.assertEqual(self.choose(n, lost), "cpu")
+        normal = {"igpu_bench": {"gpu": {"pp": 900, "tg": 66}, "cpu": {"pp": 512, "tg": 69.2}}}   # medida con lotes normales: no vale
+        self.assertEqual(self.choose(n, dict(lost, **normal)), "cpu")
+        chica = {"igpu_bench": {"ub": 64, "gpu": {"pp": 13, "tg": 18}, "cpu": {"pp": 512, "tg": 69.2}}}
+        self.assertEqual(self.choose(n, dict(lost, **chica)), "cpu")      # con lotes pequeños sigue siendo peor que la CPU
+        buena = {"igpu_bench": {"ub": 64, "gpu": {"pp": 300, "tg": 66}, "cpu": {"pp": 120, "tg": 69.2}}}
+        self.assertEqual(self.choose(n, dict(lost, **buena)), "gpu")
+        self.assertEqual(self.choose(n, dict(lost, igpu_mode="gpu")), "gpu")   # el usuario manda
+
     def test_el_ajuste_manda(self):
         self.assertEqual(self.choose(_N({"gpu_old": "x"}), {"igpu_mode": "gpu"}), "gpu")
         self.assertEqual(self.choose(_N({}), {"igpu_mode": "cpu"}), "cpu")
