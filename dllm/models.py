@@ -313,6 +313,17 @@ ENUMS = {"cache_type_k": KV_TYPES, "cache_type_v": KV_TYPES, "flash_attn": ("aut
          "tools": ("auto", "on", "off"), "local_gpu": ("auto", "on", "off"),
          "plan_strategy": ("auto", "speed", "compact"), "mmproj_device": ("auto", "cpu")}
 BOOLS = ("embeddings", "reranking")
+# arquitecturas que solo sirven para embeddings (o reranking si su pooling es «rank»)
+EMBED_ARCHS = ("bert", "nomic-bert", "nomic-bert-moe", "jina-bert-v2", "jina-bert-v3", "modern-bert", "neo-bert",
+               "eurobert")
+POOLING_RANK = 4
+
+
+def auto_settings_for(meta):
+    """Ajustes que se deducen del propio GGUF (el usuario manda: lo que guarde en Parámetros los sustituye)."""
+    if (meta or {}).get("arch") in EMBED_ARCHS:
+        return {"reranking": True} if meta.get("pooling") == POOLING_RANK else {"embeddings": True}
+    return {}
 # ajuste → opción de llama-server (comprobadas en su documentación)
 LOAD_FLAGS = {"cache_type_k": "-ctk", "cache_type_v": "-ctv", "flash_attn": "-fa", "batch_size": "-b",
               "ubatch_size": "-ub", "parallel": "-np", "rope_freq_base": "--rope-freq-base",
@@ -556,7 +567,12 @@ class Manager(_ShareBase):
             return {}
 
     def settings(self, name):
-        return self.all_settings().get(name, {})
+        """Ajustes del usuario sobre los que se deducen del GGUF (un modelo BERT es de embeddings sin tocar nada)."""
+        try:
+            auto = auto_settings_for(self._meta(self.resolve(name)))
+        except ModelError:
+            auto = {}
+        return {**auto, **self.all_settings().get(name, {})}
 
     def set_settings(self, name, s):
         self.resolve(name)
@@ -587,6 +603,7 @@ class Manager(_ShareBase):
                 self._meta_cache[key] = {"arch": m["arch"], "n_layers": m["n_layers"], "ctx_train": m["ctx_train"],
                                          "general_name": m["name"], "size": m["size"], "parts": m["parts"],
                                          "chat_template": m["chat_template"], "tool_template": m["tool_template"],
+                                         "pooling": m.get("pooling"),
                                          "thinking_toggle": m.get("thinking_toggle", False)}
             except Exception as e:
                 self._meta_cache[key] = {"error": f"no se pudo leer: {e}", "size": p.stat().st_size, "parts": 1}
@@ -628,6 +645,7 @@ class Manager(_ShareBase):
             except ModelError:
                 item["mmproj"], item["mmproj_candidates"] = None, []
             item["vision"] = bool(item.get("mmproj"))
+            item["auto_settings"] = auto_settings_for(item)
             out.append(item)
         return out
 

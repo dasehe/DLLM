@@ -76,6 +76,24 @@ class TestModels(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_embeddings_y_reranking_se_deducen_del_gguf(self):
+        """Un modelo BERT (nomic-embed) es de embeddings y uno con pooling «rank» es de reranking sin tocar Parámetros;
+        lo que el usuario guarde manda."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+        from make_gguf import write_gguf
+        self.root.mkdir(parents=True)
+        write_gguf(str(self.root / "emb.gguf"), 2 << 20, arch="nomic-bert", pooling=1)
+        write_gguf(str(self.root / "rr.gguf"), 2 << 20, arch="bert", pooling=4)
+        write_gguf(str(self.root / "chat.gguf"), 2 << 20)
+        self.assertEqual(self.mgr.settings("emb.gguf"), {"embeddings": True})
+        self.assertEqual(self.mgr.settings("rr.gguf"), {"reranking": True})
+        self.assertEqual(self.mgr.settings("chat.gguf"), {})
+        by = {m["name"]: m for m in self.mgr.list()}
+        self.assertEqual(by["emb.gguf"]["auto_settings"], {"embeddings": True})
+        self.assertEqual(by["emb.gguf"]["settings"], {})  # lo guardado por el usuario no cambia
+        self.mgr.set_settings("emb.gguf", {"embeddings": False})
+        self.assertFalse(self.mgr.settings("emb.gguf")["embeddings"])
+
     # ------------------------------------------------------------ Hugging Face
     def test_search_and_files(self):
         self.assertEqual([r["id"] for r in models.hf_search("tiny")], [REPO])

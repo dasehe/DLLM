@@ -194,6 +194,7 @@ def read_model(path):
         "n_head": n_head,
         "n_head_kv": g("attention.head_count_kv", n_head),
         "ctx_train": g("context_length"),
+        "pooling": g("pooling_type"),   # 4 = rank (reranker); en los modelos de embeddings: 1 mean, 2 cls…
         "kv_layers": kv_layout(meta, arch, g("block_count"), g("embedding_length"), n_head),
         "n_swa": g("attention.sliding_window"),
         "chat_template": bool(meta.get("tokenizer.chat_template")),
