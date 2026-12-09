@@ -28,6 +28,25 @@ SECRET = "secreto-optimizar-1234567890"
 
 
 class Unidades(unittest.TestCase):
+    def test_reinicio_tras_actualizar_sin_consola(self):
+        """Con pythonw (Windows) sys.stdout es None: el reinicio no puede fallar por eso ni callar sus errores."""
+        from dllm import selfupdate
+        old = sys.stdout, sys.stderr
+        sys.stdout = sys.stderr = None
+        try:
+            selfupdate._flush()  # no debe lanzar
+        finally:
+            sys.stdout, sys.stderr = old
+        msgs, done = [], __import__("threading").Event()
+        orig = selfupdate.restart
+        selfupdate.restart = lambda: (_ for _ in ()).throw(OSError("boom"))
+        try:
+            selfupdate.restart_soon(0.01, lambda m: (msgs.append(m), done.set() if "no se pudo" in m else None))
+            self.assertTrue(done.wait(3))
+        finally:
+            selfupdate.restart = orig
+        self.assertIn("boom", msgs[-1])
+
     def test_no_se_elimina_un_modelo_cargado_en_cualquier_slot(self):
         """El slot 1 también cuenta (antes solo se miraba el principal) y el listado marca los cargados."""
         from types import SimpleNamespace as NS

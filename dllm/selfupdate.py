@@ -162,16 +162,42 @@ def startup_guard(home, log=print):
     threading.Thread(target=healthy, daemon=True).start()
 
 
+def _flush():
+    # con pythonw (Windows, tarea programada) no hay consola y sys.stdout/stderr son None
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def restart():
-    """Reinicia el proceso con el mismo dllm.pyz y los mismos argumentos (ya sustituido por el nuevo)."""
-    sys.stdout.flush()
-    sys.stderr.flush()
+    """Reinicia el proceso con el mismo dllm.pyz y los mismos argumentos (ya sustituido por el nuevo).
+    En Windows os.execv no cita los argumentos (falla con «C:\\Program Files\\...») y el proceso nuevo no sustituye al
+    actual, así que se lanza uno nuevo con comillas correctas y este termina."""
+    _flush()
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        brk = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB: que el planificador de tareas no lo mate al acabar este proceso
+        try:
+            subprocess.Popen([sys.executable] + sys.argv, creationflags=flags | brk, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:  # el trabajo no permite salirse de él
+            subprocess.Popen([sys.executable] + sys.argv, creationflags=flags, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os._exit(0)
     os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
 def restart_soon(delay=1.0, log=print):
     def go():
         time.sleep(delay)
-        log("reiniciando con la nueva versión de DLLM…")
-        restart()
+        try:
+            log("reiniciando con la nueva versión de DLLM…")
+            restart()
+        except BaseException as e:  # un fallo aquí dejaba el nodo en la versión antigua sin rastro
+            try:
+                log(f"no se pudo reiniciar: {e!r}")
+            except Exception:
+                pass
     threading.Thread(target=go, daemon=True).start()
