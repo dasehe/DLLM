@@ -107,6 +107,11 @@ class H(BaseHTTPRequestHandler):
             sys.stderr.write("GGML_ASSERT(n_ubatch >= n_tokens) failed: non-causal attention requires n_ubatch >= n_tokens\n")
             sys.stderr.flush()
             os._exit(134)
+        _dl = os.environ.get("MOCK_DEVICE_LOST_FILE")  # GPU que se pierde una vez (TDR de Windows): 500 y no vuelve hasta relanzar
+        if _dl and body.get("_devlost") and not os.path.exists(_dl):
+            open(_dl, "w").write("perdida")
+            return self._j(500, {"error": {"code": 500, "message": "decode() failed: vk::Queue::submit: ErrorDeviceLost",
+                                           "type": "server_error"}})
         time.sleep(float(body.get("_sleep", 0)))  # petición lenta (pruebas de ocupado/cola)
         TOKENS["gen"] += 30
         TOKENS["prompt"] += 10

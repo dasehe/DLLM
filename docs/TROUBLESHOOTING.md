@@ -111,6 +111,16 @@ Check with `rpc-server --list-devices` and `python3 ~/.dllm/dllm.pyz doctor`.
 - AMD on Linux without power/temperature: old kernel or driver; check that `/sys/class/drm/card*/device/hwmon` exists.
 - No data at all from the node: the agent is from an older version; reinstall it with the wizard.
 
+## `ErrorDeviceLost` / "the GPU stopped responding"
+
+- On Windows the driver resets any GPU computation longer than ~2 s (TDR). A slow GPU (an integrated one such as a UHD 630, or an old
+  card) reading a long prompt in one big batch hits that limit and llama.cpp answers `vk::Queue::submit: ErrorDeviceLost`.
+  Since 0.48.13 DLLM notices it, **reloads the model with small batches** (`-ub 64 -b 128`) and **retries the request** on its own.
+  The node is also marked: the automatic split uses its CPU instead of that GPU until you measure it (*Measure CPU and GPU*, which
+  from then on runs the GPU with small batches), because reading the prompt is much slower that way (UHD 630: ~13 tok/s instead
+  of ~33 on the CPU). *Use the GPU* in the node settings overrides it.
+- You can set your own batches per model (Parameters → *Logical batch* / *Physical batch*, advanced mode); DLLM then leaves them alone.
+
 ## VRAM used but no model loaded
 
 - A `llama-server`/`rpc-server` left behind by a hard stop or by an update that restarted the orchestrator while a model

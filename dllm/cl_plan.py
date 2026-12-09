@@ -95,6 +95,8 @@ class PlanMixin:
         if mode in ("gpu", "cpu"):
             return mode
         b = ns.get("igpu_bench") or {}
+        if ns.get("gpu_lost") and not b.get("ub"):
+            return "cpu"   # su GPU se perdió con los lotes normales: sin una medida con lotes pequeños (más lentos) se usa la CPU
         # la medida del dispositivo que se presta ahora (si se cambia de GPU después de medir, la de «gpu» ya no vale)
         lent = ((n.info or {}).get("lent_devices") or [None])[0]
         g, c = (b.get("devices") or {}).get(lent) or b.get("gpu"), b.get("cpu")
@@ -130,7 +132,10 @@ class PlanMixin:
         if i.get("gpu_old"):
             why.append(f"{i['gpu_old']}: puede ir más lenta que la CPU")
         b = ns.get("igpu_bench") or {}
-        done = bool(b.get("cpu")) and (b.get("sig") in (None, self.bench_signature(i)))
+        lost = bool(ns.get("gpu_lost"))
+        if lost:
+            why.append("su GPU se perdió (ErrorDeviceLost) con los lotes normales: hay que medirla con lotes pequeños, más lentos")
+        done = bool(b.get("cpu")) and (b.get("sig") in (None, self.bench_signature(i))) and (not lost or bool(b.get("ub")))
         if not why:
             return None
         return {"why": why, "recommend": not done and not ns.get("bench_ignore"), "done": done,
@@ -322,7 +327,8 @@ class PlanMixin:
             igpu = bool(gpu_native and i.get("igpu"))   # GPU integrada: usa la RAM del equipo (0.46.0)
             if igpu and dev == "both":
                 dev = "gpu"                  # su memoria y su RAM son la misma: no se suman
-            if (igpu or (gpu_native and i.get("gpu_old"))) and dev is None and i.get("cpu_device") \
+            if (igpu or (gpu_native and (i.get("gpu_old") or self.node_settings(n.name).get("gpu_lost")))) and dev is None \
+                    and i.get("cpu_device") \
                     and self.igpu_choice(n) == "cpu":
                 dev = "cpu"                  # antigua sin medir, o la CPU salió mejor al medir: se usa como nodo de CPU
                 if (self.node_settings(n.name).get("igpu_bench") or {}).get("cpu"):

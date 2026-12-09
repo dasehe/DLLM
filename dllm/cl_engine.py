@@ -4,6 +4,15 @@
 from .orch_base import *  # noqa: F401,F403
 
 
+SAFE_UBATCH, SAFE_BATCH = 64, 128   # lotes de procesamiento tras un ErrorDeviceLost (0.48.13)
+
+
+def is_device_lost(raw):
+    """¿La respuesta de error de llama-server dice que la GPU se perdió (TDR de Windows, driver)?"""
+    t = (raw if isinstance(raw, str) else bytes(raw or b"").decode("utf-8", "replace")).lower().replace("_", "").replace(" ", "")
+    return "devicelost" in t
+
+
 class EngineMixin:
 
     def _load_worker(self, path, name, ctx, gen, recovering):
@@ -195,6 +204,10 @@ class EngineMixin:
                             else self._device_args(plan) if self.tunnels else []),
             "mmproj": mp, "mmproj_device": self._mmproj_device(plan) if mp else None,
             "extra": self.cfg.llama_arg or []})
+        if getattr(self, "safe_batch_for", None) == self.model and not (st.get("batch_size") or st.get("ubatch_size")) \
+                and "-ub" not in cmd:
+            cmd += ["-ub", str(SAFE_UBATCH), "-b", str(SAFE_BATCH)]  # tras perder la GPU (ErrorDeviceLost): lotes que no pasen del TDR
+            self.event(f"lotes pequeños (-ub {SAFE_UBATCH} -b {SAFE_BATCH}) porque la GPU se perdió con los de siempre")
         if CLOSING.is_set():  # el proceso se reinicia/apaga: no dejar un llama-server huérfano
             raise RuntimeError("el orquestador se está reiniciando")
         self.event("lanzando: " + " ".join(cmd))
