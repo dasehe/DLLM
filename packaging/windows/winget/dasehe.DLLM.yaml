@@ -1,6 +1,6 @@
 # SIN PROBAR: borrador de manifiesto único de winget (hay que validarlo con `winget validate` y completar el hash).
 PackageIdentifier: dasehe.DLLM
-PackageVersion: 0.48.10
+PackageVersion: 0.48.11
 PackageLocale: en-US
 Publisher: DLLM contributors
 PackageName: DLLM
@@ -10,7 +10,7 @@ PackageUrl: https://github.com/dasehe/DLLM
 Installers:
   - Architecture: x64
     InstallerType: zip
-    InstallerUrl: https://github.com/dasehe/DLLM/archive/refs/tags/v0.48.10.zip
+    InstallerUrl: https://github.com/dasehe/DLLM/archive/refs/tags/v0.48.11.zip
     InstallerSha256: REPLACE-WITH-RELEASE-SHA256
     Dependencies:
       PackageDependencies: [{PackageIdentifier: Python.Python.3.12}]
