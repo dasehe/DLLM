@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.6] - 2026-12-09
+
+### Cambiado
+- **Notas de la release**: el workflow `release` ya no copia solo la sección de la versión: incluye todas las secciones del CHANGELOG desde la última release publicada
+  hasta la actual (`scripts/release_notes.py`, con test), para que una release que reúne varias versiones las cuente todas.
+
 ## [0.48.5] - 2026-12-09
 
 ### Corregido

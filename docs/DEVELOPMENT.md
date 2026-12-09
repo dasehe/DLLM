@@ -97,7 +97,7 @@ It packs `dllm/` into a `dllm.pyz` (zipapp) and adds the launchers from `packagi
 5. Commit and push to `main`.
 6. On GitHub: **Actions → release → Run workflow** (branch `main`). The workflow takes the version from
    `dllm/__init__.py`, checks that the release does not exist yet, runs the tests, builds the package and creates the
-   `vX.Y.Z` tag and the release with the `.zip`, `SHA256SUMS` and the CHANGELOG section as notes.
+   `vX.Y.Z` tag and the release with the `.zip`, `SHA256SUMS` and as notes every CHANGELOG section since the last published release up to this version (`scripts/release_notes.py`).
    Equivalent alternative: `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must match the version).
 
 **Small versions (since 0.7.0):** every change or small group of changes is published with its own version: a bug fix

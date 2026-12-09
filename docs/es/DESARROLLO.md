@@ -88,7 +88,7 @@ Empaqueta `dllm/` en un `dllm.pyz` (zipapp) y añade los lanzadores de `packagin
 ## Publicar una versión
 
 1. Actualiza la versión en `dllm/__init__.py` **y** `pyproject.toml`.
-2. Añade la sección `## [X.Y.Z] - AAAA-MM-DD` en `CHANGELOG.md` (es el texto de la release).
+2. Añade la sección `## [X.Y.Z] - AAAA-MM-DD` en `CHANGELOG.md` (es el texto de la release; las notas incluyen todas las secciones desde la última release publicada hasta esta, `scripts/release_notes.py`).
 3. Actualiza la documentación afectada **en inglés y en español** (`docs/` y `docs/es/`, `README.md` y `README.es.md`).
 4. `python -m unittest discover -s tests` en verde.
 5. Commit y push a `main`.
