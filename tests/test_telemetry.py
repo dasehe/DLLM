@@ -20,6 +20,21 @@ from dllm.orchestrator import parse_prometheus  # noqa: E402
 GiB, MiB = 1 << 30, 1 << 20
 
 
+class TestMezclaDeGPU(unittest.TestCase):
+    def test_la_lista_de_gpu_distingue_vram_dedicada_de_ram_compartida(self):
+        """Un equipo con tarjeta dedicada e integrada: el panel muestra la VRAM de una y la RAM compartida de la otra."""
+        gpus = [{"index": "0", "name": "Quadro K600", "source": "nvidia-smi", "util": 3, "vram_used": 40 << 20, "vram_total": 1 << 30},
+                {"index": "1", "name": "Intel(R) UHD Graphics 630", "source": "windows", "util": 0, "vram_used": 20 << 20, "vram_total": 4 << 30}]
+        orig = telemetry.host_gpus
+        telemetry.host_gpus = lambda: gpus
+        try:
+            out = telemetry.Sampler._all_gpus(dict(gpus[0]))
+        finally:
+            telemetry.host_gpus = orig
+        self.assertEqual([(g["name"], g["igpu"], g["used"]) for g in out],
+                         [("Quadro K600", False, True), ("Intel(R) UHD Graphics 630", True, False)])
+
+
 class TestParsers(unittest.TestCase):
     def test_nvidia_smi(self):
         out = ("0, NVIDIA GeForce RTX 3060, 87, 9876, 12288, 66, 151.23, 170.00, 54, 1852\n"

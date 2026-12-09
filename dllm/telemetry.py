@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import hw
+from . import devices, hw
 
 NVIDIA_FIELDS = ("index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit,"
                  "fan.speed,clocks.sm,clocks.mem")
@@ -529,7 +529,9 @@ class Sampler:
         out = []
         for c in allg:
             out.append({k: c.get(k) for k in ("index", "name", "util", "vram_used", "vram_total", "temp", "power",
-                                                "source")} | {"used": (c.get("source"), c.get("index")) in marked})
+                                                "source")} | {"used": (c.get("source"), c.get("index")) in marked,
+                                                              # una integrada no tiene VRAM: su «memoria» es la RAM compartida del equipo
+                                                              "igpu": devices.is_igpu({"name": "GPU", "desc": c.get("name") or ""})})
         return out
 
     def _adl_extra(self, device):
