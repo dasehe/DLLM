@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.11] - 2026-12-09
+
+### Corregido
+- **La release 0.48.10 fallaba en el paso de tests de GitHub**: `test_orphans` (nuevo en la 0.48.8) arrancaba procesos reales llamados `llama-server` y esperaba exactamente un PID, pero en la suite
+  completa de un solo proceso otros tests dejan `llama-server` simulados colgando del mismo proceso y el barrido (correctamente) los terminaba también. Ahora el test usa un `/proc` falso
+  (sin procesos reales ni dependencia de coreutils), y la detección de la carpeta de DLLM también resuelve enlaces simbólicos (la instalación puede estar en uno).
+  La suite completa pasa con el mismo comando del workflow (495 tests).
+
 ## [0.48.10] - 2026-12-09
 
 ### Corregido

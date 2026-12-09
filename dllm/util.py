@@ -78,7 +78,9 @@ def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kil
         return _kill_orphans_windows(root) if root else []
     kill = kill or (lambda pid: os.kill(pid, 15))
     out, me = [], os.getpid()
-    top = os.path.realpath(str(root)) + os.sep if root else None
+    tops = ()
+    if root:  # la carpeta tal cual y con los enlaces simbólicos resueltos (la instalación puede estar en un enlace)
+        tops = tuple({os.path.abspath(str(root)) + os.sep, os.path.realpath(str(root)) + os.sep})
     try:
         for d in os.listdir(proc):
             if not d.isdigit() or int(d) == me:
@@ -93,8 +95,14 @@ def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kil
                     exe0 = f.read().split(b"\0")[0].decode("utf-8", "replace")
                 if not any(os.path.basename(exe0).startswith(n) for n in names):
                     continue
-                if ppid == 1 and not (top and os.path.realpath(exe0).startswith(top)):
-                    continue  # solo los huérfanos que son de la carpeta de DLLM (no los llama-server del usuario)
+                if ppid == 1:  # solo los huérfanos que son de la carpeta de DLLM (no los llama-server del usuario)
+                    paths = {os.path.abspath(exe0), os.path.realpath(exe0)}
+                    try:
+                        paths.add(os.readlink(f"{proc}/{d}/exe"))
+                    except OSError:
+                        pass
+                    if not tops or not any(p.startswith(t) for p in paths for t in tops):
+                        continue
                 kill(int(d))
                 out.append(int(d))
             except (OSError, ValueError, IndexError):
