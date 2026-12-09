@@ -1700,6 +1700,7 @@
 "no se pudo leer:": "could not read:",
 "no se pudo listar las GPU de llama-server (": "could not list llama-server's GPUs (",
 "no se pudo recargar": "could not reload",
+"no se pudo reiniciar:": "could not restart:",
 "no se pudo relanzar:": "could not relaunch:",
 "no se pudo saber el usuario": "could not determine the user",
 "no se pudo simular el reparto nuevo:": "could not simulate the new split:",
