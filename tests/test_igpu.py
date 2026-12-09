@@ -89,8 +89,24 @@ class Eleccion(unittest.TestCase):
     choose = staticmethod(lambda n, ns: Cluster.igpu_choice(Cluster.__new__(Cluster), n, ns))
 
     def test_sin_medida_la_antigua_va_a_cpu_y_la_moderna_a_gpu(self):
-        self.assertEqual(self.choose(_N({"gpu_old": "GPU integrada antigua"}), {}), "cpu")
+        self.assertEqual(self.choose(_N({"gpu_old": "GPU integrada antigua", "igpu": True}), {}), "cpu")
         self.assertEqual(self.choose(_N({}), {}), "gpu")
+        # una dedicada antigua (K600, GT 740M…) sigue prestando su GPU mientras nadie demuestre que va peor que la CPU
+        self.assertEqual(self.choose(_N({"gpu_old": "GPU antigua"}), {}), "gpu")
+
+    def test_dedicada_antigua_pasa_a_la_cpu_si_la_medida_lo_dice(self):
+        """Caso real (Quadro K600 + UHD 630): con un modelo pequeño la K600 daba pp 23 / tg 18 y la CPU pp 512 / tg 69."""
+        n = _N({"gpu_old": "GPU antigua"})
+        self.assertEqual(self.choose(n, {"igpu_bench": {"gpu": {"pp": 22.7, "tg": 18.4}, "cpu": {"pp": 512, "tg": 69.2}}}), "cpu")
+        self.assertEqual(self.choose(n, {"igpu_bench": {"gpu": {"pp": 900, "tg": 66}, "cpu": {"pp": 512, "tg": 69.2}}}), "gpu")
+
+    def test_usa_la_medida_del_dispositivo_prestado(self):
+        """Dos GPU (K600 + UHD 630): al cambiar de GPU prestada tras medir, decide la medida de la que se presta ahora."""
+        bench = {"gpu": {"pp": 22.7, "tg": 18.4},   # la que se prestaba al medir (K600)
+                 "devices": {"Vulkan0": {"pp": 22.7, "tg": 18.4}, "Vulkan1": {"pp": 900, "tg": 68}},
+                 "cpu": {"pp": 512, "tg": 69.2}}
+        self.assertEqual(self.choose(_N({"gpu_old": "x", "lent_devices": ["Vulkan0"]}), {"igpu_bench": bench}), "cpu")
+        self.assertEqual(self.choose(_N({"gpu_old": "x", "lent_devices": ["Vulkan1"]}), {"igpu_bench": bench}), "gpu")
 
     def test_el_ajuste_manda(self):
         self.assertEqual(self.choose(_N({"gpu_old": "x"}), {"igpu_mode": "gpu"}), "gpu")

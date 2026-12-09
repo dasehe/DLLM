@@ -182,6 +182,9 @@ CPU already offers) and the CPU's RAM goes with it as usual. You can pick the in
 **every device** (each GPU and the CPU) and shows them side by side; if another GPU is faster than the one lent, a button *Use that GPU*
 applies it. Whenever a node has several compute sources (an integrated GPU, an old GPU or two different GPUs) the Nodes page and its card **recommend
 measuring** with *Measure now*; *Ignore* silences it for that node (a measurement taken with other devices stops counting and the advice returns).
+An old **dedicated** GPU keeps lending its VRAM until you measure; if the measurement shows it generating slower than the CPU (less than 90 % of its speed,
+unless it processes the prompt twice as fast), the node is used as a CPU node instead. When the node also has an integrated GPU, the result lists
+every device and offers **Use that GPU** for the fastest one (measured on a Quadro K600 + UHD 630: K600 pp 23 / tg 18, UHD 630 pp 370 / tg 37, CPU pp 512 / tg 69 with a tiny model).
 Old dedicated GPUs get a conservative speed estimate (their memory is narrow: a GT 740M reads about 28 GB/s, little more than
 dual-channel DDR3 RAM), so on such machines the CPU can win: measure before relying on them. llama.cpp's Vulkan backend also needs Vulkan 1.2
 and `storageBuffer16BitAccess`, which Haswell-era integrated GPUs and Kepler cards may not offer; then they simply do not appear in the list.

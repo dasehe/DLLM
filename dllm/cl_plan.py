@@ -95,11 +95,16 @@ class PlanMixin:
         if mode in ("gpu", "cpu"):
             return mode
         b = ns.get("igpu_bench") or {}
-        g, c = b.get("gpu"), b.get("cpu")
+        # la medida del dispositivo que se presta ahora (si se cambia de GPU después de medir, la de «gpu» ya no vale)
+        lent = ((n.info or {}).get("lent_devices") or [None])[0]
+        g, c = (b.get("devices") or {}).get(lent) or b.get("gpu"), b.get("cpu")
         if g and c and g.get("tg") and c.get("tg"):
             fast_pp = (g.get("pp") or 0) >= 2 * (c.get("pp") or 1e9)   # procesar el prompt mucho más rápido compensa
             return "gpu" if g["tg"] >= 0.9 * c["tg"] or (fast_pp and g["tg"] >= 0.6 * c["tg"]) else "cpu"
-        return "cpu" if (n.info or {}).get("gpu_old") else "gpu"
+        i = n.info or {}
+        # sin medida: una integrada antigua va a la CPU hasta medirla; una dedicada antigua sigue prestando su GPU
+        # (su VRAM es memoria nueva) y solo pasa a la CPU si la medida dice que va peor (0.48.12)
+        return "cpu" if i.get("gpu_old") and i.get("igpu") else "gpu"
 
 
     @staticmethod
@@ -317,10 +322,12 @@ class PlanMixin:
             igpu = bool(gpu_native and i.get("igpu"))   # GPU integrada: usa la RAM del equipo (0.46.0)
             if igpu and dev == "both":
                 dev = "gpu"                  # su memoria y su RAM son la misma: no se suman
-            if igpu and dev is None and i.get("cpu_device") and self.igpu_choice(n) == "cpu":
+            if (igpu or (gpu_native and i.get("gpu_old"))) and dev is None and i.get("cpu_device") \
+                    and self.igpu_choice(n) == "cpu":
                 dev = "cpu"                  # antigua sin medir, o la CPU salió mejor al medir: se usa como nodo de CPU
                 if (self.node_settings(n.name).get("igpu_bench") or {}).get("cpu"):
-                    igpu_notes.append(f"{n.name}: GPU integrada usada como CPU según la medida CPU/GPU del nodo")
+                    igpu_notes.append(f"{n.name}: GPU integrada usada como CPU según la medida CPU/GPU del nodo" if igpu
+                                      else f"{n.name}: GPU antigua usada como CPU según la medida CPU/GPU del nodo")
                 elif i.get("gpu_old"):
                     igpu_notes.append(f"{n.name}: {i['gpu_old']}, usada como CPU; mide CPU y GPU en Nodos para decidir")
                 else:

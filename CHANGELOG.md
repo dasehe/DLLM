@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.12] - 2026-12-09
+
+### Cambiado
+- **Una GPU dedicada antigua pasa a la CPU si la medida lo dice**: hasta ahora «usar la CPU si la medida CPU/GPU sale peor» solo se aplicaba a GPU *integradas*. En vW (Quadro K600 + UHD 630 + i5-8600) la medida con un modelo pequeño
+  dio K600 pp 23 / tg 18, UHD 630 pp 370 / tg 37 y CPU pp 512 / tg 69, y el reparto seguía usando la K600. Ahora, medido, el nodo se usa como CPU (y la nota lo dice); sin medir, una dedicada antigua sigue prestando su GPU
+  (una integrada antigua sigue yendo a la CPU hasta medir). La tarjeta ya ofrecía «Usar esa GPU» para la más rápida (la UHD 630 en este caso).
+- La decisión «GPU o CPU» usa la medida del dispositivo que se presta **ahora** (`devices[<lent>]`), no la de «la GPU» que había al medir: si se cambia de GPU después de medir ya no decide la medida de la anterior.
+- Probado en vW (orquestador + nodo, i5-8600, Quadro K600 1 GB + UHD 630): la K600 no llega a cargar ni un modelo de 135 M (su 1 GB no cubre el margen de DLLM); con la UHD 630 un modelo de 135 M da ~46 tok/s (CPU ~66);
+  un modelo de 3,3 GB se coloca solo en DSH.
+
 ## [0.48.11] - 2026-12-09
 
 ### Corregido

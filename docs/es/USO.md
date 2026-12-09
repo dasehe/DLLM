@@ -182,6 +182,9 @@ la CPU) y la RAM de la CPU va con ella como siempre. Se puede elegir la integrad
 **todos los dispositivos** (cada GPU y la CPU) y los muestra juntos; si otra GPU es más rápida que la prestada, un botón *Usar esa GPU* la
 aplica. Cuando un nodo tiene varias fuentes de cálculo (una GPU integrada, una GPU antigua o dos GPU distintas), la página Nodos y su tarjeta **recomiendan
 medir** con *Medir ahora*; *Ignorar* lo silencia en ese nodo (una medida hecha con otros dispositivos deja de valer y el aviso vuelve).
+Una GPU **dedicada** antigua sigue prestando su VRAM hasta que midas; si la medida muestra que genera más lento que la CPU (menos del 90 % de su velocidad,
+salvo que procese el prompt el doble de rápido), el nodo se usa como nodo de CPU. Si el nodo tiene además una GPU integrada, el resultado lista todos los
+dispositivos y ofrece **Usar esa GPU** para la más rápida (medido en una Quadro K600 + UHD 630: K600 pp 23 / tg 18, UHD 630 pp 370 / tg 37, CPU pp 512 / tg 69 con un modelo diminuto).
 Las GPU dedicadas antiguas reciben una estimación de velocidad prudente (su memoria es estrecha: una GT 740M lee unos 28 GB/s,
 poco más que la RAM DDR3 de doble canal), así que en esos equipos puede ganar la CPU: mide antes de fiarte. Además el Vulkan de llama.cpp
 necesita Vulkan 1.2 y `storageBuffer16BitAccess`, que las integradas de la era Haswell y las Kepler pueden no ofrecer; entonces
