@@ -54,12 +54,31 @@ class FastHTTPServer(ThreadingHTTPServer):
         return sock, addr
 
 
-def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kill=None):
-    """Linux: tras reiniciar con os.execv el PID es el mismo y los llama-server/rpc-server del proceso anterior siguen
-    siendo hijos suyos pero nadie los gobierna (ocupan VRAM sin estar cargados). Al arrancar no debe haber ninguno:
-    se terminan. Devuelve los PID. Nunca lanza."""
+def _kill_orphans_windows(root):
+    """Windows: llama-server.exe/rpc-server.exe de la carpeta de llama.cpp de DLLM cuyo proceso padre ya no existe."""
+    import subprocess
+    ps = ("$r=$env:DLLM_ROOT; Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'llama-server.exe','rpc-server.exe' "
+          "-and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($r, 'OrdinalIgnoreCase') } | ForEach-Object { "
+          "if (-not (Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue)) { "
+          "Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $_.ProcessId } }")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True,
+                           timeout=30, env=dict(os.environ, DLLM_ROOT=str(root)), creationflags=0x08000000)
+        return [int(x) for x in r.stdout.split() if x.isdigit()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kill=None, root=None):
+    """Al arrancar no debe quedar ningún llama-server/rpc-server de antes: ocuparían VRAM sin estar cargados.
+    Linux: hijos de este mismo proceso (tras os.execv el PID es el mismo) y, si se indica `root` (carpeta de llama.cpp de
+    DLLM), los huérfanos de ahí (padre = init, p. ej. tras un kill -9). Windows: los de `root` sin proceso padre.
+    Devuelve los PID terminados. Nunca lanza."""
+    if os.name == "nt":
+        return _kill_orphans_windows(root) if root else []
     kill = kill or (lambda pid: os.kill(pid, 15))
     out, me = [], os.getpid()
+    top = os.path.realpath(str(root)) + os.sep if root else None
     try:
         for d in os.listdir(proc):
             if not d.isdigit() or int(d) == me:
@@ -68,13 +87,16 @@ def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kil
                 with open(f"{proc}/{d}/stat") as f:
                     st = f.read()
                 ppid = int(st[st.rindex(")") + 2:].split()[1])
-                if ppid != me:
+                if ppid != me and ppid != 1:
                     continue
                 with open(f"{proc}/{d}/cmdline", "rb") as f:
-                    exe = os.path.basename(f.read().split(b"\0")[0].decode("utf-8", "replace"))
-                if any(exe.startswith(n) for n in names):
-                    kill(int(d))
-                    out.append(int(d))
+                    exe0 = f.read().split(b"\0")[0].decode("utf-8", "replace")
+                if not any(os.path.basename(exe0).startswith(n) for n in names):
+                    continue
+                if ppid == 1 and not (top and os.path.realpath(exe0).startswith(top)):
+                    continue  # solo los huérfanos que son de la carpeta de DLLM (no los llama-server del usuario)
+                kill(int(d))
+                out.append(int(d))
             except (OSError, ValueError, IndexError):
                 continue
     except OSError:
