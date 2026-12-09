@@ -85,3 +85,15 @@ Real / estimated (1.00 = exact):
 Takeaways: two GPUs over a normal LAN beat GPU + RAM by far for models that do not fit in one GPU; for small fast models
 (MoE) the network hop per token is a large share of the time, so a single GPU plus its own RAM can be close to a remote
 GPU; dense models on CPU run at ~0.45 of the agent's `memcpy` bandwidth.
+
+## Vulkan vs ROCm on Windows (RX 7600 XT, gemma4 E4B Q4_0, `llama-bench`, whole model on the GPU)
+
+| Backend | Prompt (pp512) | Generation (tg128) |
+|---|---|---|
+| Vulkan (llama.cpp b13098) | 2894 ± 238 tok/s | **69.1** ± 0.3 tok/s |
+| ROCm (lemonade-sdk b1402, gfx110X) | **3559** ± 160 tok/s | 67.4 ± 0.5 tok/s |
+
+ROCm processes the prompt ~23 % faster and generates ~2 % slower: with the network hop of a cluster the difference is not
+noticeable, so Vulkan stays the default. The official `win-rocm` package of llama.cpp needs the AMD HIP SDK installed
+(`hipblas.dll`); lemonade-sdk's standalone builds do not, but they are a different llama.cpp build than the cluster's, so they
+cannot take part in RPC with other nodes.

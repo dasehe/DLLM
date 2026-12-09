@@ -28,7 +28,7 @@ from pathlib import Path
 from . import hw
 
 NVIDIA_FIELDS = ("index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit,"
-                 "fan.speed,clocks.sm")
+                 "fan.speed,clocks.sm,clocks.mem")
 MiB = 1 << 20
 
 
@@ -51,7 +51,8 @@ def parse_nvidia_smi(text):
                     "vram_used": int(used * MiB) if used is not None else None,
                     "vram_total": int(total * MiB) if total is not None else None,
                     "temp": _num(r[5]), "power": _num(r[6]), "power_limit": _num(r[7]),
-                    "fan": _num(r[8]), "clock_mhz": _num(r[9]), "source": "nvidia-smi"})
+                    "fan": _num(r[8]), "clock_mhz": _num(r[9]),
+                    "mem_clock_mhz": _num(r[10]) if len(r) > 10 else None, "source": "nvidia-smi"})
     return out
 
 
@@ -164,7 +165,8 @@ def amdgpu_sysfs(root=None):
             continue
         g = {"index": card.name, "name": "AMD GPU", "util": _read(dev / "gpu_busy_percent"),
              "vram_used": int(_read(dev / "mem_info_vram_used") or 0), "vram_total": int(total),
-             "temp": None, "power": None, "power_limit": None, "fan": None, "clock_mhz": None, "source": "amdgpu"}
+             "temp": None, "power": None, "power_limit": None, "fan": None, "clock_mhz": None, "mem_clock_mhz": None,
+             "source": "amdgpu"}
         for hm in sorted((dev / "hwmon").glob("hwmon*")):
             g["temp"] = _read(hm / "temp1_input", 1000)
             g["power"] = _read(hm / "power1_average", 1e6)
@@ -172,10 +174,101 @@ def amdgpu_sysfs(root=None):
                 g["power"] = _read(hm / "power1_input", 1e6)
             g["power_limit"] = _read(hm / "power1_cap", 1e6)
             g["fan"] = _read(hm / "fan1_input")
+            g["clock_mhz"] = _read(hm / "freq1_input", 1e6)        # sclk (reloj del núcleo)
+            g["mem_clock_mhz"] = _read(hm / "freq2_input", 1e6)    # mclk (reloj de la memoria)
+            g["temp_hotspot"] = _read(hm / "temp2_input", 1000)    # «junction»
+            g["temp_mem"] = _read(hm / "temp3_input", 1000)
             break
         out.append(g)
     return out
 
+
+
+# ============================================================ AMD en Windows (ADL: relojes, temperaturas, ventilador)
+class _Adl:
+    """Sensores de las tarjetas AMD en Windows con atiadlxx.dll (viene con el driver Adrenalin; sin instalar nada).
+    El Administrador de tareas (PDH) solo da uso y VRAM; ADL añade relojes de núcleo y memoria, temperaturas y ventilador.
+    El consumo no se expone: el sensor correspondiente no está identificado con certeza."""
+    # ADLSensorType (adl_defines.h)
+    S_GFXCLK, S_MEMCLK, S_TEMP_EDGE, S_TEMP_MEM, S_FAN_RPM, S_FAN_PCT, S_ACT_GFX, S_ACT_MEM, S_TEMP_HOT = 1, 2, 8, 9, 14, 15, 19, 20, 27
+
+    def __init__(self):
+        import ctypes
+        self.ct = ctypes
+        self.lib = None
+        for n in ("atiadlxx.dll", "atiadlxy.dll"):
+            try:
+                self.lib = ctypes.WinDLL(n)
+                break
+            except OSError:
+                continue
+        if not self.lib:
+            raise OSError("ADL unavailable")
+        self._keep = []
+        alloc = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_int)
+
+        def _alloc(size):
+            b = ctypes.create_string_buffer(size)
+            self._keep.append(b)
+            if len(self._keep) > 64:
+                del self._keep[:32]
+            return ctypes.addressof(b)
+        self._cb = alloc(_alloc)
+        self.ctx = ctypes.c_void_p()
+        if self.lib.ADL2_Main_Control_Create(self._cb, 1, ctypes.byref(self.ctx)) != 0:
+            raise OSError("ADL failed to start")
+        self.cards = self._adapters()
+        if not self.cards:
+            raise OSError("ADL: zero AMD adapters")
+
+    def _adapters(self):
+        ct = self.ct
+        n = ct.c_int()
+        if self.lib.ADL2_Adapter_NumberOfAdapters_Get(self.ctx, ct.byref(n)) != 0 or n.value <= 0:
+            return []
+
+        class Info(ct.Structure):
+            _fields_ = [("iSize", ct.c_int), ("iAdapterIndex", ct.c_int), ("strUDID", ct.c_char * 256), ("iBusNumber", ct.c_int),
+                        ("iDeviceNumber", ct.c_int), ("iFunctionNumber", ct.c_int), ("iVendorID", ct.c_int),
+                        ("strAdapterName", ct.c_char * 256), ("strDisplayName", ct.c_char * 256), ("iPresent", ct.c_int),
+                        ("iExist", ct.c_int), ("strDriverPath", ct.c_char * 256), ("strDriverPathExt", ct.c_char * 256),
+                        ("strPNPString", ct.c_char * 256), ("iOSDisplayIndex", ct.c_int)]
+        arr = (Info * n.value)()
+        for a in arr:
+            a.iSize = ct.sizeof(Info)
+        if self.lib.ADL2_Adapter_AdapterInfo_Get(self.ctx, arr, ct.sizeof(arr)) != 0:
+            return []
+        seen, out = set(), []
+        for a in arr:  # cada tarjeta aparece varias veces (una por salida de vídeo): una por bus
+            if a.iVendorID == 1002 and a.iBusNumber not in seen:
+                seen.add(a.iBusNumber)
+                out.append((a.iAdapterIndex, a.iBusNumber, a.strAdapterName.decode("utf-8", "replace")))
+        return out
+
+    def read(self):
+        ct = self.ct
+
+        class Sensor(ct.Structure):
+            _fields_ = [("supported", ct.c_int), ("value", ct.c_int)]
+
+        class Out(ct.Structure):
+            _fields_ = [("size", ct.c_int), ("sensors", Sensor * 256)]
+        res = []
+        for idx, bus, name in self.cards:
+            o = Out()
+            o.size = ct.sizeof(Out)
+            if self.lib.ADL2_New_QueryPMLogData_Get(self.ctx, idx, ct.byref(o)) != 0:
+                continue
+
+            def v(i):
+                return float(o.sensors[i].value) if o.sensors[i].supported else None
+            fan_rpm, fan_pct = v(self.S_FAN_RPM), v(self.S_FAN_PCT)
+            res.append({"index": f"adl{bus}", "name": name, "util": v(self.S_ACT_GFX), "temp": v(self.S_TEMP_EDGE),
+                        "temp_hotspot": v(self.S_TEMP_HOT), "temp_mem": v(self.S_TEMP_MEM),
+                        "fan": fan_pct if fan_pct is not None else fan_rpm, "fan_rpm": fan_rpm,
+                        "clock_mhz": v(self.S_GFXCLK), "mem_clock_mhz": v(self.S_MEMCLK), "mem_util": v(self.S_ACT_MEM),
+                        "source": "adl"})
+        return res
 
 # ============================================================ Windows (PDH, cualquier fabricante)
 def aggregate_wddm(engine_items, memory_items, shared_items=None):
@@ -355,7 +448,7 @@ def _vendor(text):
     return None
 
 
-_SRC_VENDOR = {"nvidia-smi": "nvidia", "amdgpu": "amd"}
+_SRC_VENDOR = {"nvidia-smi": "nvidia", "amdgpu": "amd", "adl": "amd"}
 
 
 def _match(cands, device):
@@ -399,6 +492,8 @@ class Sampler:
         self._last = (time.time(), 0, 0)
         self._pdh = None
         self._pdh_failed = False
+        self._adl = None
+        self._adl_failed = False
         self.lock = threading.Lock()
 
     def add_bytes(self, direction, n):
@@ -437,6 +532,18 @@ class Sampler:
                                                 "source")} | {"used": (c.get("source"), c.get("index")) in marked})
         return out
 
+    def _adl_extra(self, device):
+        """Relojes, temperaturas y ventilador de una Radeon en Windows (ADL); {} si no hay o no es AMD."""
+        if self._adl_failed or _vendor((device.get("desc") or "").lower()) not in ("amd", None):
+            return {}
+        try:
+            self._adl = self._adl or _Adl()
+            c = _match(self._adl.read(), device)
+        except (OSError, AttributeError, ValueError, ArithmeticError):
+            self._adl_failed = True
+            return {}
+        return {k: c[k] for k in ("temp", "temp_hotspot", "temp_mem", "fan", "clock_mhz", "mem_clock_mhz") if c and c.get(k) is not None}
+
     def _gpu(self, device):
         if not device:  # llama.cpp no usa ninguna GPU, pero si el equipo tiene una se muestra (sin prestarla)
             g = _match(host_gpus(), None)
@@ -453,6 +560,7 @@ class Sampler:
                     used = lambda x: x["vram_used"] + (x.get("shared_used", 0) if igpu else 0)
                     best = max(per.values(), key=used)  # la GPU dedicada es la que tiene VRAM
                     g = {"util": best["util"], "vram_used": used(best), "source": "windows"}
+                    g.update(self._adl_extra(device))
             except (OSError, AttributeError, ValueError):
                 self._pdh_failed = True
         g = dict(g or {"source": "llama.cpp"})
@@ -463,7 +571,7 @@ class Sampler:
             g["vram_total"] = device.get("total")
         if g.get("vram_used") is None and device.get("total") and device.get("free") is not None:
             g["vram_used"] = device["total"] - device["free"]
-        for k in ("util", "temp", "power", "power_limit", "fan", "clock_mhz"):
+        for k in ("util", "temp", "power", "power_limit", "fan", "clock_mhz", "mem_clock_mhz"):
             g.setdefault(k, None)
         return g
 

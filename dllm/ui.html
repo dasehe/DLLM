@@ -656,7 +656,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   else if(!g)b=`<div class="nbody">${n.gpu?ST.nodata:ST.nogpu}</div>`;
   else{const pp=g.power!=null&&g.power_limit?100*g.power/g.power_limit:null;
     b=meter('Consumo',pp,g.power!=null?`${g.power.toFixed(0)} W${g.power_limit?' / '+g.power_limit.toFixed(0)+' W':''}`:ST.nodata)+`<svg class="spark" id="sp${i}"></svg>`+
-      `<div class="facts"><span>Temp. <b>${val(g.temp,fmt(g.temp,0,' °C'))}</b></span><span>Ventilador <b>${g.fan!=null?(g.fan>100?g.fan.toFixed(0)+' rpm':g.fan.toFixed(0)+' %'):ST.nodata}</b></span><span>Reloj <b>${val(g.clock_mhz,fmt(g.clock_mhz,0,' MHz'))}</b></span></div>`}
+      `<div class="facts"><span>Temp. <b>${val(g.temp,fmt(g.temp,0,' °C'))}</b></span><span>Ventilador <b>${g.fan!=null?(g.fan>100?g.fan.toFixed(0)+' rpm':g.fan.toFixed(0)+' %'):ST.nodata}</b></span><span>Reloj <b>${val(g.clock_mhz,fmt(g.clock_mhz,0,' MHz'))}</b></span>${g.mem_clock_mhz!=null?`<span>Reloj mem. <b>${fmt(g.mem_clock_mhz,0,' MHz')}</b></span>`:''}${g.temp_hotspot!=null?`<span title="Temperatura del punto más caliente del chip">Punto caliente <b>${fmt(g.temp_hotspot,0,' °C')}</b></span>`:''}${g.temp_mem!=null?`<span>Temp. mem. <b>${fmt(g.temp_mem,0,' °C')}</b></span>`:''}</div>`}
   h+=blk('Consumo y temperatura',b,'b-pow');
   // CPU
   h+=blk('CPU',down?`<div class="nbody">${ST.off}</div>`:meter('Uso',t.cpu,val(t.cpu,fmt(t.cpu,0,' %')))+`<div class="mut sub">${n.threads??'?'}/${n.cores??'?'} hilos aportados</div>`,'b-cpu');
@@ -1273,7 +1273,7 @@ function chatDetRender(){const box=$('chat_det'),c=CH[CA];if(!c||!c.det){box.cla
       const where=r.kind==='gpu'?'GPU'+(g.name?' · '+g.name:''):r.kind==='ram'?'RAM (CPU)':'—';
       let live='';
       if(gpu)live+=mx('GPU',g.util!=null?pct(g.util):null)+mx('VRAM',g.vram_total?gib(g.vram_used)+' / '+gib(g.vram_total):null)+
-        mx('reloj',g.clock_mhz!=null?Math.round(g.clock_mhz)+' MHz':null)+mx('temp.',g.temp!=null?Math.round(g.temp)+' °C':null)+mx('potencia',g.power!=null?watt(g.power):null);
+        mx('reloj',g.clock_mhz!=null?Math.round(g.clock_mhz)+' MHz':null)+mx('reloj mem.',g.mem_clock_mhz!=null?Math.round(g.mem_clock_mhz)+' MHz':null)+mx('temp.',g.temp!=null?Math.round(g.temp)+' °C':null)+mx('potencia',g.power!=null?watt(g.power):null);
       if(cpu)live+=mx('CPU',nw.cpu!=null?pct(nw.cpu):null)+mx('RAM',nw.ram_total?gib(nw.ram_used)+' / '+gib(nw.ram_total):null)+
         mx('frecuencia',nw.cpu_mhz?nw.cpu_mhz+' MHz':null)+mx('potencia CPU',nw.cpu_power!=null?watt(nw.cpu_power):null);
       return `<tr><td class="notr">${esc(r.name)}</td><td class="notr">${esc(where)}</td><td class="notr">${r.layers??'—'}</td><td class="notr">${r.bytes?gib(r.bytes):'—'}</td><td>${live||'<span class="mut">sin datos</span>'}</td></tr>`}).join('')+'</tbody></table>';

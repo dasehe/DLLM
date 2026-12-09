@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.9] - 2026-12-09
+
+### Añadido
+- **Más datos de GPU**: reloj de memoria (NVIDIA con `clocks.mem`, amdgpu en Linux con `freq2_input`), temperatura del punto caliente y de la memoria (amdgpu) y, en Windows,
+  **Radeon con relojes de núcleo y memoria, temperaturas (borde, memoria, punto caliente) y ventilador** leídos de `atiadlxx.dll` (viene con el driver; sin instalar nada). Se ven en la tarjeta
+  del nodo y en el reparto. El consumo de las Radeon en Windows sigue sin mostrarse (el sensor no está identificado con certeza).
+- Medición **Vulkan frente a ROCm** en la RX 7600 XT de Windows (en MEDICIONES/BENCHMARKS): ROCm +23 % en prompt, −2 % en generación; el paquete oficial `win-rocm` necesita el HIP SDK.
+
 ## [0.48.8] - 2026-12-09
 
 ### Corregido

@@ -213,9 +213,10 @@ DLLM (hoy una GPU por nodo); los datos de la GPU prestada son siempre los suyos,
 | Reloj | ✓ | — | — | — |
 | CPU, RAM, tráfico RPC | ✓ | ✓ | ✓ | ✓ |
 
-Fuentes: `nvidia-smi`, el `sysfs` del driver amdgpu, los contadores del Administrador de tareas de Windows (WDDM). Windows no
-ofrece temperatura ni consumo de GPUs AMD/Intel sin el software propietario del fabricante, por
-eso aparecen como «—». El **tráfico RPC** mide los datos que pasan por el nodo: si sube mientras generas, ese nodo está
+Fuentes: `nvidia-smi`, el `sysfs` del driver amdgpu, los contadores del Administrador de tareas de Windows (WDDM). En Windows, las
+Radeon dan además reloj de núcleo y de memoria, temperaturas (borde, memoria, punto caliente) y ventilador con la `atiadlxx.dll` del
+propio driver (sin instalar nada); su consumo y la temperatura o el consumo de las Intel no están disponibles sin el software del fabricante,
+por eso aparecen como «—». NVIDIA y amdgpu (Linux) muestran también el reloj de memoria. El **tráfico RPC** mide los datos que pasan por el nodo: si sube mientras generas, ese nodo está
 trabajando. Las gráficas guardan los últimos ~5 minutos.
 
 ### Usuarios, grupos y roles
