@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.8] - 2026-12-09
+
+### Corregido
+- **`llama-server`/`rpc-server` huérfanos tras un cierre brusco** (kill -9, corte de luz del servicio, fallo del reinicio): al arrancar DLLM termina los de su propia carpeta de llama.cpp
+  que se quedaron sin proceso padre (Linux: padre = init; Windows: padre inexistente), también en nodos. No toca los `llama-server` que el usuario lance por su cuenta fuera de esa
+  carpeta. Probado en Windows (DSH). Así, en cualquier plataforma, lo que no está cargado no ocupa VRAM; con la recarga al reiniciar activada, los modelos se vuelven a cargar después.
+
 ## [0.48.7] - 2026-12-09
 
 ### Corregido

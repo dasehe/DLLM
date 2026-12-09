@@ -183,7 +183,7 @@ def cmd_run(a):
         sys.exit("no hay configuración: ejecuta `dllm setup`")
     from . import selfupdate
     from .util import kill_orphan_children, log
-    for pid in kill_orphan_children():  # restos de antes de reiniciar con os.execv (mismo PID)
+    for pid in kill_orphan_children(root=config.llama_dir(cfg)):  # restos de antes de reiniciar o de un cierre brusco
         log(f"se termina el proceso huérfano {pid} (llama-server/rpc-server de antes de reiniciar)")
     selfupdate.startup_guard(config.home())  # ¿viene de una actualización? (vuelta atrás si no arranca bien)
     parser = build_parser()
