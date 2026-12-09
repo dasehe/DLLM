@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.7] - 2026-12-09
+
+### Corregido
+- **VRAM ocupada sin ningún modelo cargado tras actualizar el orquestador**: si en el momento de actualizar se estaba cargando un modelo (p. ej. una redistribución automática),
+  su `llama-server` sobrevivía al reinicio (`os.execv` conserva el PID, así que seguía siendo hijo del proceso nuevo) sin que nadie lo gobernara: 4,2 GB de VRAM huérfanos en vAI1.
+  Ahora (1) durante el reinicio no se lanza ningún `llama-server` nuevo, y (2) al arrancar se terminan los `llama-server`/`rpc-server` hijos que no deberían existir.
+
 ## [0.48.6] - 2026-12-09
 
 ### Cambiado

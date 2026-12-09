@@ -195,6 +195,8 @@ class EngineMixin:
                             else self._device_args(plan) if self.tunnels else []),
             "mmproj": mp, "mmproj_device": self._mmproj_device(plan) if mp else None,
             "extra": self.cfg.llama_arg or []})
+        if CLOSING.is_set():  # el proceso se reinicia/apaga: no dejar un llama-server huérfano
+            raise RuntimeError("el orquestador se está reiniciando")
         self.event("lanzando: " + " ".join(cmd))
         self.logbuf.clear()
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)

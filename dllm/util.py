@@ -54,6 +54,34 @@ class FastHTTPServer(ThreadingHTTPServer):
         return sock, addr
 
 
+def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kill=None):
+    """Linux: tras reiniciar con os.execv el PID es el mismo y los llama-server/rpc-server del proceso anterior siguen
+    siendo hijos suyos pero nadie los gobierna (ocupan VRAM sin estar cargados). Al arrancar no debe haber ninguno:
+    se terminan. Devuelve los PID. Nunca lanza."""
+    kill = kill or (lambda pid: os.kill(pid, 15))
+    out, me = [], os.getpid()
+    try:
+        for d in os.listdir(proc):
+            if not d.isdigit() or int(d) == me:
+                continue
+            try:
+                with open(f"{proc}/{d}/stat") as f:
+                    st = f.read()
+                ppid = int(st[st.rindex(")") + 2:].split()[1])
+                if ppid != me:
+                    continue
+                with open(f"{proc}/{d}/cmdline", "rb") as f:
+                    exe = os.path.basename(f.read().split(b"\0")[0].decode("utf-8", "replace"))
+                if any(exe.startswith(n) for n in names):
+                    kill(int(d))
+                    out.append(int(d))
+            except (OSError, ValueError, IndexError):
+                continue
+    except OSError:
+        pass
+    return out
+
+
 CLOSING = threading.Event()   # el proceso se está apagando (SIGTERM): nadie debe «recuperar» lo que se está parando
 
 
