@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, auth, config, devices, hw, limits, pairing, power, selfupdate, telemetry
+from . import __version__, auth, config, cpucores, devices, hw, limits, pairing, power, selfupdate, telemetry
 from .util import FastHTTPServer, bind_retry, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
@@ -71,6 +71,9 @@ class Agent:
         # que el equipo no deje caer el nodo: sin suspensión y sin ahorro de energía en la red/USB (se apaga desde el orquestador)
         self.power = power.Power()
         self.power_on = not getattr(a, "no_power_tweaks", False)
+        # CPU híbrida (núcleos potentes y eficientes): por defecto se usan todos; se puede limitar el rpc-server a uno de los grupos
+        self.cpu_topo = cpucores.topology()
+        self.cpu_cores = getattr(a, "cpu_cores", None) if getattr(a, "cpu_cores", None) in cpucores.MODES else "all"
         self.llama_backend = getattr(a, "llama_backend", None)
         self.update = {"state": "inactiva"}
         self.devices, self.device, self.device_error = [], None, ""
@@ -351,7 +354,11 @@ class Agent:
     def _spawn(self, r):
         r.port = hw.free_port()  # puerto nuevo cada vez: evita choques con sockets en TIME_WAIT
         cmd = [self.rpc_bin, "-H", "127.0.0.1", "-p", str(r.port)]
-        cmd += ["-t", str(self.probe.snapshot(self.limits)["threads"])]  # límite real de CPU
+        threads = self.probe.snapshot(self.limits)["threads"]  # límite real de CPU
+        ids = cpucores.select(self.cpu_topo, self.cpu_cores)   # CPU híbrida y el usuario eligió potentes o eficientes
+        if ids:
+            threads = min(threads, len(ids)) if self.mode == "manual" and self.limits.get("threads") else len(ids)
+        cmd += ["-t", str(threads)]
         gpus = self.rpc_gpu_names(r)
         cpu = next((d["name"] for d in self.devices if devices.is_cpu(d)), None)
         if r.device_pref == "gpu+cpu":  # GPU(s) y RAM del nodo en el mismo rpc-server (por ese orden)
@@ -369,6 +376,10 @@ class Agent:
         cmd += self.a.rpc_arg or []
         r.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ),
                                   text=True, encoding="utf-8", errors="replace", bufsize=1)
+        if ids:
+            ok = cpucores.apply_affinity(r.proc.pid, ids)
+            log(f"rpc-server limitado a los núcleos {'potentes' if self.cpu_cores == 'perf' else 'eficientes'} ({len(ids)} hilos)"
+                if ok else "no se pudo limitar el rpc-server a esos núcleos: usa todos")
         threading.Thread(target=self._read, args=(r, r.proc), daemon=True).start()
         log(f"rpc-server (slot {r.slot}) lanzado:", " ".join(cmd))
 
@@ -571,6 +582,21 @@ class Agent:
         exits = [r.last_exit for r in self.rpcs.values() if r.last_exit]
         return max(exits, key=lambda e: e["t"]) if exits else None
 
+    def set_cpu_cores(self, mode):
+        """Núcleos de la CPU que usa el rpc-server en una CPU híbrida: all, perf (potentes) o eff (eficientes). Vale desde la próxima carga."""
+        if mode not in cpucores.MODES:
+            raise ValueError("'mode' debe ser all, perf o eff")
+        if mode != "all" and not self.cpu_topo.get("hybrid"):
+            raise ValueError("esta CPU no es híbrida: no hay núcleos potentes y eficientes que elegir")
+        self.cpu_cores = mode
+        if self.config_file:
+            cfg = config.load()
+            if cfg:
+                cfg["agent"]["cpu_cores"] = mode
+                config.save(cfg)
+        log(f"núcleos de la CPU: {mode}")
+        return {"cpu_cores": mode, "applies": "en la próxima carga del modelo" if self.rpc_running() else "inmediatamente"}
+
     def set_power(self, enabled):
         """Enciende o apaga los ajustes de energía del nodo (los deshace al apagarlos) y lo recuerda en su configuración."""
         enabled = bool(enabled)
@@ -598,6 +624,10 @@ class Agent:
                   "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
                   "lent_devices": [d["name"] for d in self.lent],
                   "power": dict(self.power.status(), wanted=self.power_on),
+                  "cpu_topology": ({"hybrid": True, "perf_threads": len(self.cpu_topo["perf"]), "eff_threads": len(self.cpu_topo["eff"]),
+                                    "perf_cores": self.cpu_topo["perf_cores"], "eff_cores": self.cpu_topo["eff_cores"]}
+                                   if self.cpu_topo.get("hybrid") else {"hybrid": False}),
+                  "cpu_cores": self.cpu_cores,
                   "auto_update": self.auto_update, "dllm_update": self.dllm_update,
                   "pyz": selfupdate.current_pyz() is not None, "dllm_backup": selfupdate.has_backup(),
                   "dllm_last": self.dllm_last, "llama_backend": self.llama_backend, "update": self.update,
@@ -715,6 +745,11 @@ def make_handler(agent):
                                                           self.headers.get("X-DLLM-Version")))
                     except PermissionError as e:
                         self._send(403, {"error": str(e)})
+                    except ValueError as e:
+                        self._send(400, {"error": str(e)})
+                elif p.path == "/cpu-cores" and self.command == "POST":
+                    try:
+                        self._send(200, agent.set_cpu_cores((json.loads(body or b"{}")).get("mode")))
                     except ValueError as e:
                         self._send(400, {"error": str(e)})
                 elif p.path == "/power" and self.command == "POST":

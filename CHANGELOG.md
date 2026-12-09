@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.24] - 2026-12-10
+
+### Añadido
+- **CPU híbrida: núcleos potentes y eficientes** (`dllm/cpucores.py`, ajuste por nodo `cpu_cores`: `all` por defecto, `perf`, `eff`; `--cpu-cores` en el agente; API `/cpu-cores`): la tarjeta del nodo muestra «CPU híbrida: 2 potentes + 8 eficientes» y *Nodos → Configurar → Núcleos de la CPU* limita el
+  `rpc-server` a un grupo (hilos y afinidad del proceso) desde la próxima carga del modelo. Detección en Windows (conjuntos de CPU, `GetSystemCpuSetInformation`) y Linux (`cpu_core`/`cpu_atom` de Intel y `cpu_capacity` de ARM). Probado en el Latitude 5330 (detecta 2 + 8 y aplica las máscaras exactas, 0xF y 0xFF0).
+- **Medido en ese i5-1245U** (llama3.2 3B Q4_K_M, solo CPU): todos los hilos son lo más rápido (184 tok/s leyendo, 17,5 generando); los 10 de DLLM 183 / 17,1; solo potentes 165 / 14,4; solo eficientes 136 / 15,6. Por eso **el valor por defecto sigue siendo «todos»** y el ajuste es para quien quiera dejar libre un grupo.
+
 ## [0.48.23] - 2026-12-10
 
 ### Cambiado

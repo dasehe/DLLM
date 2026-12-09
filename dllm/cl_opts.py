@@ -427,6 +427,21 @@ class OptsMixin:
                 cur["igpu_mode"] = req["igpu_mode"]
             else:
                 raise ValueError("'igpu_mode' debe ser auto, gpu o cpu")
+        if "cpu_cores" in req:  # CPU híbrida: all (por defecto), perf (potentes) o eff (eficientes)
+            mode = req["cpu_cores"] or "all"
+            if mode not in ("all", "perf", "eff"):
+                raise ValueError("'cpu_cores' debe ser all, perf o eff")
+            if self.reg.is_up(n):
+                try:
+                    call_agent(self.reg.secret, n, "POST", "/cpu-cores", {"mode": mode}, timeout=30)
+                except AgentError as e:
+                    if "404" in str(e):
+                        raise ValueError(f"{n.name}: su versión de DLLM no permite elegir núcleos; actualízalo")
+                    raise ValueError(f"{n.name}: {e}")
+            if mode == "all":
+                cur.pop("cpu_cores", None)
+            else:
+                cur["cpu_cores"] = mode
         if "power_tweaks" in req:  # evitar suspensión y ahorro de energía de red/USB en el equipo del nodo (por defecto sí)
             if req["power_tweaks"] not in (True, False, None):
                 raise ValueError("'power_tweaks' debe ser true o false")

@@ -284,6 +284,15 @@ después **Actualizando…** (ver abajo). El panel se recarga solo cuando vuelve
 a Internet desde el orquestador. API: `GET /api/update/check?channel=release|main`, `POST /api/update/apply {channel,
 nodes}`, `GET /api/update/status` (permiso `system`).
 
+### CPU híbrida: núcleos potentes y eficientes
+
+En una CPU con núcleos potentes y eficientes (Intel de 12ª gen en adelante, Apple, ARM big.LITTLE) la tarjeta del nodo muestra *CPU híbrida: 2 potentes + 8
+eficientes*, y *Nodos → Configurar → Núcleos de la CPU* permite elegir **Todos (por defecto)**, **Solo los potentes** o **Solo los eficientes**: el `rpc-server`
+del nodo se limita a ese grupo (número de hilos y afinidad del proceso; en Windows con los conjuntos de CPU, en Linux con `cpu_core`/`cpu_atom` o `cpu_capacity`). Se aplica
+desde la próxima carga del modelo. **Usar todos es lo recomendado**: medido en un i5-1245U (2 potentes + 8 eficientes, llama3.2 3B Q4_K_M, solo CPU), los 12 hilos dieron 184 tok/s
+leyendo y 17,5 generando; los 10 hilos de DLLM 183 / 17,1; solo los potentes 165 / 14,4 (−18 % generando); solo los eficientes 136 / 15,6 (−26 % leyendo). Elige un grupo solo para dejar el otro libre
+para tus programas.
+
 ### Que el equipo del nodo no se suspenda (ajustes de energía)
 
 Un portátil o mini-PC que se suspende, o un adaptador de red USB que Windows o Linux «duermen» para ahorrar energía, hacen que un nodo salga del
