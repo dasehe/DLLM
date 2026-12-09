@@ -273,6 +273,13 @@ class Setup:
             # 1 · llama.cpp
             step = 1
             self.emit(1, "run")
+            if os.name == "nt" and not self.dry:   # dependencias de llama.cpp que un Windows recién instalado no trae
+                try:
+                    done = installer.ensure_vcredist(lambda pct, msg: self.emit(1, "run", f"{msg} · {pct}%"))
+                    if done:
+                        self.emit(1, "ok", done, label="Dependencias")
+                except installer.InstallError as e:
+                    self.emit(1, "warn", str(e), label="Dependencias")   # sigue: si de verdad hace falta, el error de después lo explica
             need = NEED[role]
             if n["bin_dir"]:
                 build = installer.verify_bins(n["bin_dir"], need)
@@ -726,11 +733,12 @@ def run_tui(a):
     print(short_notice())
     gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "sin GPU detectada"
     print(f"Equipo: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
-    for key in ("sac_warning", "vcredist_warning"):  # Windows no dejará arrancar llama.cpp: se avisa ANTES de descargar nada
-        if d.get(key):
-            print("\n⚠️  " + i18n.tr(d[key]))
-            if not a.yes and not _yn("¿Continuar igualmente con la instalación?", False):
-                return 1
+    if d.get("vcredist_warning"):  # lo arregla el propio instalador: solo se avisa de que va a hacerlo
+        print("\nℹ️  " + i18n.tr(d["vcredist_warning"]))
+    if d.get("sac_warning"):  # no se puede arreglar sin tocar la seguridad del usuario: se avisa ANTES de descargar nada
+        print("\n⚠️  " + i18n.tr(d["sac_warning"]))
+        if not a.yes and not _yn("¿Continuar igualmente con la instalación?", False):
+            return 1
     if d["existing"] and not a.role and not a.yes:
         what = _existing_menu(d)
         if what == "update":

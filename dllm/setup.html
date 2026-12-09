@@ -171,7 +171,8 @@ async function init(){
   const p=D.platform,gpu=(p.nvidia.map(g=>g.name).concat(p.other_gpu)).join(', ')||'sin GPU detectada';
   $('ver').textContent='v'+D.version;$('sub').textContent=`${D.hostname} · ${p.os}/${p.arch} · versión ${D.version}`;
   $('hwbox').innerHTML=`<b>Tu equipo</b><br>${gib(p.ram_total)} de RAM · ${p.cores} núcleos · ${gpu}<br><span class="mut">Backend sugerido: <b>${D.suggested_backend}</b>${D.existing?` · <span class="warn">ya hay una configuración (${D.existing.role}); se sustituirá</span>`:''}</span>`;
-  for(const k of ['sac_warning','vcredist_warning'])if(D[k]){$('hwbox').innerHTML+=`<div class="err" style="margin-top:8px">⚠️ ${(window.L||(x=>x))(D[k])}</div>`}
+  if(D.sac_warning)$('hwbox').innerHTML+=`<div class="err" style="margin-top:8px">⚠️ ${(window.L||(x=>x))(D.sac_warning)}</div>`;
+  if(D.vcredist_warning)$('hwbox').innerHTML+=`<div class="mut" style="margin-top:8px">ℹ️ ${(window.L||(x=>x))(D.vcredist_warning)}</div>`;
   if(D.existing){$('exist').classList.remove('hide');$('exist_info').textContent=`(rol ${D.existing.role}${D.existing.install_dir?' · '+D.existing.install_dir:''})`;
     if(D.existing.install_dir)D.default_install_dir=D.existing.install_dir;
     else if(D.existing.role!=='node'&&D.existing.models_dir)D.default_install_dir=D.keep_models=D.existing.models_dir}  // de ≤0.3.5: misma carpeta, los modelos se quedan donde están
@@ -181,8 +182,7 @@ async function init(){
 }
 async function install(){
   $('e2').textContent='';
-  const warns=[D.sac_warning,D.vcredist_warning].filter(Boolean).map(w=>(window.L||(x=>x))(w)).join('\n\n');
-  if(warns&&!confirm(warns+'\n\n'+(window.L||(x=>x))('¿Continuar igualmente con la instalación?')))return;
+  if(D.sac_warning&&!confirm((window.L||(x=>x))(D.sac_warning)+'\n\n'+(window.L||(x=>x))('¿Continuar igualmente con la instalación?')))return;
   const o={role,name:$('name').value,backend:$('backend').value,autostart:$('autostart').checked,
     bin_dir:$('bindir').value||null,install_dir:$('idir').value,firewall:$('fw').checked};
   if(D.keep_models&&$('idir').value===D.keep_models)o.models_dir=D.keep_models;
