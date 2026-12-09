@@ -360,8 +360,72 @@ def bin_path(bin_dir, name):
 WIN_BLOCKED = {0xC0E90002: "sac", 0xC0000428: "firma", 0xC000007B: "imagen", 0xC0000135: "dll"}
 SAC_HINT = ("Windows lo ha bloqueado: el «Control inteligente de aplicaciones» (Smart App Control) no deja cargar las "
             "DLL sin firmar de llama.cpp (error 0xc0e90002). Desactívalo en Seguridad de Windows → Control de "
-            "aplicaciones y navegador → Configuración de Control inteligente de aplicaciones → Desactivado, y vuelve a "
-            "instalar. Ver docs/TROUBLESHOOTING.md")
+            "aplicaciones y navegador → Configuración de Control inteligente de aplicaciones → Desactivado (es irreversible: "
+            "Windows no deja reactivarlo salvo reinstalando), y vuelve a instalar. Ver docs/TROUBLESHOOTING.md")
+
+
+VCREDIST_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+VCREDIST_CMD = "winget install -e --id Microsoft.VCRedist.2015+.x64"
+VCREDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+VCREDIST_HINT = ("falta una DLL (0xc0000135): casi siempre es el «Visual C++ Redistributable 2015-2022 (x64)», que un Windows recién "
+                 "instalado no trae y llama.cpp necesita. Instálalo con `" + VCREDIST_CMD + "` (o desde " + VCREDIST_URL +
+                 ") y vuelve a instalar; si ya lo tienes, reinstala llama.cpp o el runtime de tu GPU")
+
+
+def vcredist_missing(sysdir=None):
+    """DLL del Visual C++ Redistributable (x64) que faltan en System32 (solo Windows; [] si están o no se puede saber).
+    Python de python.org lleva las suyas en su carpeta, por eso puede haber Python sin esto en System32 y llama.cpp no arranca."""
+    if sysdir is None:
+        if os.name != "nt":
+            return []
+        sysdir = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    try:
+        return [d for d in VCREDIST_DLLS if not os.path.isfile(os.path.join(sysdir, d))]
+    except OSError:
+        return []
+
+
+def vcredist_warning(sysdir=None):
+    """Aviso (en español; quien lo muestra lo traduce) antes de instalar si falta el Visual C++ Redistributable; None si no hace falta."""
+    miss = vcredist_missing(sysdir)
+    if not miss:
+        return None
+    return ("Falta el «Visual C++ Redistributable 2015-2022 (x64)» (" + ", ".join(miss) + "): llama.cpp no arrancará (error 0xc0000135). "
+            "Instálalo con `" + VCREDIST_CMD + "` (o desde " + VCREDIST_URL + ") antes de continuar.")
+
+
+def smart_app_control(read=None):
+    """Estado del «Control inteligente de aplicaciones» de Windows 11: «on», «evaluation» (se está evaluando el equipo y puede
+    activarse solo), «off», o None si no es Windows o no se puede saber. Es la causa de que Windows bloquee las DLL sin firmar de
+    llama.cpp. `read` (para pruebas): función que devuelve el valor del registro."""
+    if read is None:
+        if os.name != "nt":
+            return None
+
+        def read():
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\CI\Policy") as k:
+                return winreg.QueryValueEx(k, "VerifiedAndReputablePolicyState")[0]
+    try:
+        return {0: "off", 1: "on", 2: "evaluation"}.get(int(read()))
+    except (OSError, ValueError, TypeError, ImportError):
+        return None
+
+
+_SAC_TAIL = ("Windows bloqueará llama.cpp, que no está firmado, y DLLM no podrá arrancar el motor. Para usar este equipo con DLLM "
+             "tienes que desactivarlo en Seguridad de Windows → Control de aplicaciones y navegador → Configuración de Control "
+             "inteligente de aplicaciones → Desactivado. OJO: es irreversible; Windows no deja volver a activarlo salvo reinstalando "
+             "el sistema (Defender y SmartScreen siguen activos). Si no quieres desactivarlo, usa otro equipo o Linux.")
+SAC_WARNING = "Este equipo tiene activado el «Control inteligente de aplicaciones» (Smart App Control): " + _SAC_TAIL
+SAC_WARNING_EVAL = ("Este equipo tiene el «Control inteligente de aplicaciones» (Smart App Control) en modo evaluación, y Windows "
+                    "puede activarlo solo: " + _SAC_TAIL)
+
+
+def sac_warning(read=None):
+    """Aviso (en español; quien lo muestra lo traduce) antes de instalar si el Control inteligente de aplicaciones está activo o en
+    evaluación; None si no hace falta."""
+    st = smart_app_control(read)
+    return SAC_WARNING if st == "on" else SAC_WARNING_EVAL if st == "evaluation" else None
 
 
 # Errores de Win32 (OSError.winerror) al lanzar un ejecutable que una directiva de control de aplicaciones bloquea
@@ -379,7 +443,7 @@ def explain_exit(code):
     if kind == "imagen":
         return "ejecutable o DLL de otra arquitectura o dañado (0xc000007b): reinstala llama.cpp"
     if kind == "dll":
-        return "falta una DLL (0xc0000135): reinstala llama.cpp o el runtime de tu GPU"
+        return VCREDIST_HINT
     return None
 
 

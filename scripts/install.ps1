@@ -29,7 +29,34 @@ function Find-Python {
   return $null
 }
 
+function Check-SAC {
+  # Windows 11 «Smart App Control» bloquea las DLL sin firmar de llama.cpp: se avisa ANTES de descargar nada (desactivarlo es irreversible)
+  try { $v = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { return }
+  if ($v -ne 1 -and $v -ne 2) { return }
+  Write-Host ''
+  Write-Host (T 'WARNING: Smart App Control is ON (or in evaluation) on this computer. Windows will block llama.cpp (its DLLs are unsigned) and DLLM will not be able to start its engine.' 'AVISO: el Control inteligente de aplicaciones (Smart App Control) está ACTIVO (o en evaluación) en este equipo. Windows bloqueará llama.cpp (sus DLL no están firmadas) y DLLM no podrá arrancar el motor.') -ForegroundColor Yellow
+  Write-Host (T 'To use this computer with DLLM, turn it off in Windows Security > App & browser control > Smart App Control settings > Off. CAUTION: it is irreversible (Windows cannot turn it on again without reinstalling; Defender and SmartScreen stay on). Otherwise use another computer or Linux.' 'Para usar este equipo con DLLM, desactívalo en Seguridad de Windows > Control de aplicaciones y navegador > Configuración de Control inteligente de aplicaciones > Desactivado. OJO: es irreversible (Windows no deja volver a activarlo sin reinstalar; Defender y SmartScreen siguen activos). Si no, usa otro equipo o Linux.') -ForegroundColor Yellow
+  if ($env:DLLM_YES) { return }
+  $a = Read-Host (T 'Continue anyway? [y/N]' '¿Continuar igualmente? [s/N]')
+  if ($a -notmatch '^(y|yes|s|si|sí)$') { Fail 'Cancelled.' 'Cancelado.' }
+}
+
+function Check-VCRedist {
+  # llama.cpp necesita el Visual C++ Redistributable (x64); un Windows recién instalado no lo trae (error 0xc0000135)
+  $sys = Join-Path $env:SystemRoot 'System32'
+  $miss = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') | Where-Object { -not (Test-Path (Join-Path $sys $_)) }
+  if (-not $miss) { return }
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    Say '==> Installing the Visual C++ Redistributable (needed by llama.cpp)' '==> Instalando el Visual C++ Redistributable (lo necesita llama.cpp)'
+    winget install -e --id Microsoft.VCRedist.2015+.x64 --accept-package-agreements --accept-source-agreements | Out-Host
+  } else {
+    Write-Host (T 'WARNING: the Visual C++ Redistributable (x64) is missing and llama.cpp will not start (error 0xc0000135). Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe and run this again.' 'AVISO: falta el Visual C++ Redistributable (x64) y llama.cpp no arrancará (error 0xc0000135). Instálalo desde https://aka.ms/vs/17/release/vc_redist.x64.exe y vuelve a ejecutar esto.') -ForegroundColor Yellow
+  }
+}
+
 try {
+  Check-SAC
+  Check-VCRedist
   $py = Find-Python
   if (-not $py) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
