@@ -182,6 +182,7 @@
 "4) Desinstalar DLLM de este equipo": "4) Uninstall DLLM from this computer",
 "4+ nodos: cada nodo añade un salto de red por token": "4+ nodes: each node adds a network hop per token",
 ": DLLM actualizado a": ": DLLM updated to",
+": GPU antigua usada como CPU según la medida CPU/GPU del nodo": ": old GPU used as a CPU according to the node's CPU/GPU measurement",
 ": GPU integrada (memoria compartida con la RAM); mide CPU y GPU en Nodos para comprobar que compensa": ": integrated GPU (memory shared with RAM); measure CPU and GPU in Nodes to check it pays off",
 ": GPU integrada usada como CPU según la medida CPU/GPU del nodo": ": integrated GPU used as a CPU according to the node's CPU/GPU measurement",
 ": GPU integrada usada como CPU; mide CPU y GPU en Nodos para decidir": ": integrated GPU used as a CPU; measure CPU and GPU in Nodes to decide",
