@@ -111,6 +111,13 @@ Check with `rpc-server --list-devices` and `python3 ~/.dllm/dllm.pyz doctor`.
 - AMD on Linux without power/temperature: old kernel or driver; check that `/sys/class/drm/card*/device/hwmon` exists.
 - No data at all from the node: the agent is from an older version; reinstall it with the wizard.
 
+## A node drops out of the cluster from time to time (`No route to host`, "timed out")
+
+- Laptops and mini-PCs: the computer suspends or the OS powers down the network adapter (typical with USB network adapters). Since 0.48.17 DLLM
+  avoids it while the node is active (see *Keeping the node's computer awake* in USAGE); check the node's settings to see what was applied and what could
+  not be (Windows needs administrator for the network part; on Linux the lock needs a logged-in session or root).
+- If it still drops: use Ethernet on a direct USB 3 port, set the adapter to 1 Gbps (some 2.5 G Realtek chips flap with some switches) and update its driver.
+
 ## `ErrorDeviceLost` / "the GPU stopped responding"
 
 - On Windows the driver resets any GPU computation longer than ~2 s (TDR). A slow GPU (an integrated one such as a UHD 630, or an old

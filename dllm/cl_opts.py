@@ -427,6 +427,20 @@ class OptsMixin:
                 cur["igpu_mode"] = req["igpu_mode"]
             else:
                 raise ValueError("'igpu_mode' debe ser auto, gpu o cpu")
+        if "power_tweaks" in req:  # evitar suspensión y ahorro de energía de red/USB en el equipo del nodo (por defecto sí)
+            if req["power_tweaks"] not in (True, False, None):
+                raise ValueError("'power_tweaks' debe ser true o false")
+            want = req["power_tweaks"] is not False
+            if self.reg.is_up(n):
+                try:
+                    call_agent(self.reg.secret, n, "POST", "/power", {"enabled": want}, timeout=120)
+                except AgentError as e:
+                    if "404" not in str(e):   # un agente anterior a la 0.49 no lo conoce: solo se recuerda el ajuste
+                        raise ValueError(f"{n.name}: no se pudo cambiar los ajustes de energía ({e})")
+            if want:
+                cur.pop("power_tweaks", None)
+            else:
+                cur["power_tweaks"] = False
         if "cpu_aware" in req:  # en automático, descontar de la CPU la carga que le ponen otros programas (por defecto no: manda la velocidad)
             if req["cpu_aware"] not in (True, False, None):
                 raise ValueError("'cpu_aware' debe ser true o false")
