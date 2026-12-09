@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.10] - 2026-12-09
+
+### Corregido
+- **Los modelos de embeddings y de reranking se reconocen solos**: un GGUF de arquitectura BERT (nomic-embed-text, bge, jina…) se carga como modelo de embeddings y uno con pooling «rank» como reranker,
+  sin tener que marcarlo en Parámetros (antes `/v1/embeddings` respondía «does not support embeddings (supports: chat)» con `nomic-embed-text` recién descargado). Lo que el usuario guarde en Parámetros
+  sigue mandando (también para desactivarlo). El listado de modelos incluye `auto_settings`.
+
 ## [0.48.9] - 2026-12-09
 
 ### Añadido

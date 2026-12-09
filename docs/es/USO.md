@@ -745,6 +745,8 @@ curl http://127.0.0.1:8080/v1/embeddings -d '{"model":"nomic-embed.gguf","input"
 
 - El proxy `/v1/*` enruta por el campo `model` (también en formularios multipart) y por la capacidad de la ruta:
   un modelo con el ajuste `embeddings: true` atiende `/v1/embeddings` y no `/v1/chat/completions` (y al revés → `400`).
+  Los GGUF de la familia BERT (nomic-embed, bge, jina…) se detectan como modelos de embeddings y los de pooling «rank» como
+  rerankers; lo que guardes en Parámetros manda.
   Con un nombre desconocido o sin `model`, responde el modelo principal.
 - `POST /v1/responses` (API Responses de OpenAI) se traduce a chat/completions: `instructions`, entrada de texto/imagen,
   herramientas de función y sus resultados, JSON de `text.format` y streaming con eventos `response.*`. Sin estado:

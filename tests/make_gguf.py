@@ -18,7 +18,7 @@ def _kv_u32(k, v):
 
 
 def write_gguf(path, size_bytes, n_layers=32, n_embd=4096, n_head=32, n_head_kv=8, ctx=8192, arch="llama", chat_template=None,
-               tensors=None, experts=None):
+               tensors=None, experts=None, pooling=None):
     """tensors: [(nombre, bytes)] para escribir su tabla (datos dispersos); experts: (usados, total) de un MoE."""
     kvs = [_kv_str("general.architecture", arch), _kv_str("general.name", "mock-model"),
            _kv_u32(f"{arch}.block_count", n_layers), _kv_u32(f"{arch}.embedding_length", n_embd),
@@ -26,6 +26,8 @@ def write_gguf(path, size_bytes, n_layers=32, n_embd=4096, n_head=32, n_head_kv=
            _kv_u32(f"{arch}.context_length", ctx),
            # array de strings (como el vocabulario): el lector debe saltárselo
            _s("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 3) + _s("a") + _s("bb") + _s("ccc")]
+    if pooling is not None:
+        kvs.append(_kv_u32(f"{arch}.pooling_type", pooling))
     if chat_template:
         kvs.append(_kv_str("tokenizer.chat_template", chat_template))
     if experts:
