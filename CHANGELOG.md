@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.19] - 2026-12-10
+
+### Corregido
+- **Adaptador de red USB que se caía (Dell Latitude 5330, Realtek Gaming USB 2.5GbE con el driver genérico de Microsoft de 2015)**: ese driver no tiene los ajustes propios (`*SelectiveSuspend`, Green Ethernet, EEE), así que `dllm power on` no
+  llegaba a donde importaba. Ahora también desactiva por WMI «Permitir que el equipo apague este dispositivo» en la cadena del adaptador: el concentrador USB raíz y el controlador USB (xHCI) de la placa (con efecto inmediato, sin reiniciar el adaptador),
+  y `dllm power off` lo deja como estaba. Documentado que lo ideal es el driver del fabricante (Realtek por Windows Update → Actualizaciones opcionales).
+
 ## [0.48.18] - 2026-12-09
 
 ### Corregido

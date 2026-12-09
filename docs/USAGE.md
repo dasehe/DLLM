@@ -289,7 +289,10 @@ network power saving while the node is active"*; turning it off puts everything 
 - **Windows:** the agent blocks system sleep (a power request visible in `powercfg /requests`). The rest **needs administrator rights, which the agent
   deliberately does not have**: the installer applies it when you install from an administrator console, or run **`dllm power on`** (and `dllm power off`
   to undo it, `dllm power status`) in an administrator console. It turns off the network adapters' selective suspend and "Green Ethernet /
-  Energy-Efficient Ethernet", USB selective suspend (AC and battery) and sleeping on AC power.
+  Energy-Efficient Ethernet", **"Allow the computer to turn off this device" on the adapter, the USB hubs it hangs from and the board's USB controller**,
+  USB selective suspend (AC and battery) and sleeping on AC power. (A USB adapter that Windows drives with the generic Microsoft driver has no
+  adapter-level settings, so the power saving is cut at the hub and the USB controller; installing the manufacturer's driver, e.g. Realtek's through
+  Windows Update → Optional updates, is the best fix.)
 - **Linux:** a `systemd-inhibit` lock (needs a logged-in session or root; if systemd refuses it says so and how to disable suspend), USB network adapters
   always on (`power/control`) and Wi-Fi power saving off (both need root: use `sudo dllm power on`).
 - What was applied or could not be applied (and why) shows in the node's settings and in the agent's log.
