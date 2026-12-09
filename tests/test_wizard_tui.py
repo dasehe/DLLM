@@ -67,6 +67,68 @@ class TuiTest(unittest.TestCase):
                 self.assertEqual(wizard._existing_menu(d), v)
 
 
+class SmartAppControlTest(unittest.TestCase):
+    """Windows 11 con «Control inteligente de aplicaciones»: se avisa ANTES de instalar (desactivarlo es irreversible)."""
+    def test_estado_segun_el_registro(self):
+        self.assertEqual(installer.smart_app_control(lambda: 1), "on")
+        self.assertEqual(installer.smart_app_control(lambda: 2), "evaluation")
+        self.assertEqual(installer.smart_app_control(lambda: 0), "off")
+        self.assertIsNone(installer.smart_app_control(lambda: 7))        # valor desconocido
+        self.assertIsNone(installer.smart_app_control(lambda: None))
+
+        def roto():
+            raise FileNotFoundError("sin clave")   # Windows sin esa clave (10, Server…)
+        self.assertIsNone(installer.smart_app_control(roto))
+
+    def test_aviso_solo_si_esta_activo_o_en_evaluacion(self):
+        self.assertIsNone(installer.sac_warning(lambda: 0))
+        self.assertIsNone(installer.sac_warning(lambda: None))
+        on, ev = installer.sac_warning(lambda: 1), installer.sac_warning(lambda: 2)
+        for w in (on, ev):
+            self.assertIn("irreversible", w)
+            self.assertIn("Smart App Control", w)
+        self.assertIn("evaluación", ev)
+        self.assertNotEqual(on, ev)
+
+    def test_el_asistente_en_terminal_avisa_y_pregunta_antes_de_instalar(self):
+        os.environ["DLLM_LANG"] = "es"
+        a = mock.Mock(yes=False, role="node", dry_run=True, join=None, models_dir=None, backend="auto", install_dir=None,
+                      no_firewall=True, bin_dir=None, name=None, expose=False, no_service=True, agent_port=None, rpc_port=None,
+                      api_port=None, beacon_port=None, mem_gb=None, bw_gbps=None, advertise_host=None, orch_ip=None, share=None,
+                      threads=None, limits_mode=None)
+        out = io.StringIO()
+        with mock.patch.object(installer, "sac_warning", return_value=installer.SAC_WARNING), \
+                mock.patch("builtins.input", return_value="n") as inp, mock.patch("sys.stdout", out):
+            self.assertEqual(wizard.run_tui(a), 1)          # contesta que no: no instala nada
+        self.assertIn("irreversible", out.getvalue())
+        self.assertTrue(inp.called)
+
+
+class VCRedistTest(unittest.TestCase):
+    """Un Windows recién instalado no trae el Visual C++ Redistributable y llama.cpp no arranca (0xc0000135): se avisa antes."""
+    def test_detecta_las_dll_que_faltan(self):
+        d = tempfile.mkdtemp()
+        try:
+            self.assertEqual(installer.vcredist_missing(d), list(installer.VCREDIST_DLLS))
+            for n in installer.VCREDIST_DLLS:
+                Path(d, n).write_bytes(b"MZ")
+            self.assertEqual(installer.vcredist_missing(d), [])
+            self.assertIsNone(installer.vcredist_warning(d))
+            os.remove(os.path.join(d, "msvcp140.dll"))
+            w = installer.vcredist_warning(d)
+            self.assertIn("msvcp140.dll", w)
+            self.assertNotIn("vcruntime140.dll", w)
+            self.assertIn(installer.VCREDIST_CMD, w)
+            self.assertIn("0xc0000135", w)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_el_error_0xc0000135_explica_la_causa_probable(self):
+        self.assertIn("Visual C++", installer.explain_exit(0xC0000135))
+        self.assertIn(installer.VCREDIST_CMD, installer.explain_exit(0xC0000135))
+        self.assertEqual(installer.vcredist_missing() if os.name != "nt" else [], [])   # fuera de Windows no se avisa
+
+
 class UpdateTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
