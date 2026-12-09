@@ -185,6 +185,8 @@ measuring** with *Measure now*; *Ignore* silences it for that node (a measuremen
 An old **dedicated** GPU keeps lending its VRAM until you measure; if the measurement shows it generating slower than the CPU (less than 90 % of its speed,
 unless it processes the prompt twice as fast), the node is used as a CPU node instead. When the node also has an integrated GPU, the result lists
 every device and offers **Use that GPU** for the fastest one (measured on a Quadro K600 + UHD 630: K600 pp 23 / tg 18, UHD 630 pp 370 / tg 37, CPU pp 512 / tg 69 with a tiny model).
+(On a node with an integrated GPU the panel does not offer "GPU + RAM" nor the "also use its RAM" switch: they would be the same as "GPU", because the iGPU's memory *is* the RAM.)
+
 **You decide, the system suggests.** *Automatic* always picks speed. *Use the integrated GPU* keeps the work off the CPU even if the GPU is slower
 (handy on a laptop you are working on). *Take the CPU load into account in automatic mode* (node settings, off by default) discounts from the measured
 CPU the load other programs put on it right now (only while the node is not already serving a model), so the integrated GPU can win even if it is less powerful.
