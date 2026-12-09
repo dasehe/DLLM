@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.23] - 2026-12-10
+
+### Cambiado
+- **El monitor ya no muestra «VRAM» en las GPU integradas**: su memoria es la propia RAM del equipo (que ya se muestra aparte), así que el medidor «VRAM» de la tarjeta del nodo, el resumen del nodo, la fila «en directo» de cada modelo, «VRAM libre» al redistribuir y el total del clúster ya no
+  cuentan ni nombran la de una iGPU (la tarjeta lo explica en una línea). En la lista de nodos, la memoria aportada pone «de RAM (iGPU)». Con una tarjeta dedicada todo sigue igual.
+- **Equipos con iGPU y tarjeta dedicada a la vez** (vW, portátiles híbridos): la lista de GPU del nodo etiqueta cada memoria como lo que es, «VRAM» para la dedicada y «RAM compartida» para la integrada (`igpu` en cada GPU de la telemetría), y el medidor de cada GPU prestada igual.
+
 ## [0.48.22] - 2026-12-10
 
 ### Cambiado

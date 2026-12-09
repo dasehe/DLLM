@@ -122,7 +122,7 @@ class MetricsMixin:
             i = n.info
             nodes.append({"id": n.id, "name": n.name, "up": self.reg.is_up(n), "used": any(n.id in c.used for c in list(self.slots.values())),
                           "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "gpu_note": i.get("gpu_note"), "cores": i.get("cores"),
-                          "threads": i.get("threads"), "cap_bytes": i.get("cap_bytes"),
+                          "threads": i.get("threads"), "cap_bytes": i.get("cap_bytes"), "igpu": bool(i.get("igpu")),
                           "settings": self.node_settings(n.name), "now": i.get("telemetry") or {},
                           "models": self.node_models(n),
                           "hist": [compact(t) for t in newer(list(n.hist))],
