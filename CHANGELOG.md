@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.13] - 2026-12-09
+
+### Añadido
+- **Recuperación ante `ErrorDeviceLost`** (la GPU deja de responder: el TDR de Windows mata cálculos de más de ~2 s, típico de una iGPU o una GPU antigua con un prompt largo; probado en vW con la UHD 630 y 2300 tokens).
+  Antes todas las peticiones siguientes fallaban hasta recargar a mano. Ahora DLLM lo detecta en la respuesta de llama-server, **recarga el modelo con lotes pequeños** (`-ub 64 -b 128`, salvo que el usuario fije los suyos)
+  y **reintenta la petición una vez** (si vuelve a fallar responde `503` con una explicación).
+- **El reparto automático lo tiene en cuenta**: el nodo queda marcado (`gpu_lost` en sus ajustes) y mientras no se mida con lotes pequeños se usa su **CPU** en vez de esa GPU; *Medir CPU y GPU* mide entonces esa GPU con `-ub 64 -b 128`
+  (el resultado lleva `ub`) y decide con la velocidad real, más lenta al leer el prompt (UHD 630: ~13 tok/s frente a ~33 de la CPU). El aviso de medir lo explica; *Usar la GPU* en los ajustes del nodo lo anula.
+- Test con un `llama-server` simulado que pierde la GPU una vez (recarga, lotes pequeños y reintento).
+
 ## [0.48.12] - 2026-12-09
 
 ### Cambiado

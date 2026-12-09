@@ -2,6 +2,7 @@
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
 """API HTTP del orquestador: permisos por ruta, auditoría y el manejador de peticiones (panel, API de control y proxy /v1)."""
 from .orch_base import *  # noqa: F401,F403
+from .cl_engine import is_device_lost
 
 
 # ============================================================ HTTP
@@ -869,7 +870,7 @@ def make_handler(cfg, cl):
                 time.sleep(0.3)
             return c.state == READY and not c.dead and c.llama_port is not None
 
-        def _forward(self, c, path, body):
+        def _forward(self, c, path, body, _retry=False):
             if self._resp:
                 path = "/v1/chat/completions"
             if body and path in ("/v1/chat/completions", "/v1/completions"):
@@ -905,6 +906,23 @@ def make_handler(cfg, cl):
                 self._st = (r.status, "" if r.status < 500 else f"HTTP {r.status} de llama-server")
                 if r.getheader("Content-Length") is not None:
                     raw = r.read()
+                    if r.status == 500 and not early and is_device_lost(raw):
+                        # la GPU se perdió: se recarga el modelo con lotes pequeños y se reintenta UNA vez (el cliente no nota nada)
+                        if not _retry and cl.on_device_lost(c):
+                            try:
+                                c2 = cl._wait_reload(c)
+                            except RouteError:
+                                c2 = None
+                            if c2 is not None and c2.llama_port is not None:
+                                cl.event(f"petición reintentada: {c.model} se recargó tras perder la GPU", kind="route")
+                                up.close()
+                                return self._forward(c2, path, body, _retry=True)
+                        cl.req_errors += 1
+                        self._st = (503, "la GPU dejó de responder")
+                        return self._send(503, oai_error(503, "la GPU del nodo dejó de responder (ErrorDeviceLost) mientras procesaba "
+                                                              "la petición; el modelo se recarga con lotes pequeños: vuelve a intentarlo "
+                                                              "(si es un prompt muy largo en una GPU integrada o antigua, usa la CPU)"),
+                                          headers={"Retry-After": "10"})
                     if early:  # la respuesta ya empezó en streaming: el error va como evento SSE
                         try:
                             err = json.loads(raw).get("error")

@@ -116,6 +116,16 @@ CUDA o Vulkan, o instala el driver; el agente vuelve a detectar los dispositivos
   `/sys/class/drm/card*/device/hwmon`.
 - Ningún dato del nodo: el agente es de una versión anterior; reinstálalo con el asistente.
 
+## `ErrorDeviceLost` / «la GPU dejó de responder»
+
+- En Windows el driver reinicia cualquier cálculo de GPU de más de ~2 s (TDR). Una GPU lenta (una integrada como la UHD 630, o una tarjeta
+  antigua) que lee un prompt largo en un lote grande lo supera y llama.cpp responde `vk::Queue::submit: ErrorDeviceLost`.
+  Desde la 0.48.13 DLLM lo detecta, **recarga el modelo con lotes pequeños** (`-ub 64 -b 128`) y **reintenta la petición** solo.
+  Además marca el nodo: el reparto automático usa su CPU en vez de esa GPU hasta que la midas (*Medir CPU y GPU*, que desde entonces
+  mide la GPU con lotes pequeños), porque leer el prompt así es mucho más lento (UHD 630: ~13 tok/s frente a ~33 de la CPU).
+  *Usar la GPU* en los ajustes del nodo lo anula.
+- Puedes fijar tus lotes por modelo (Parámetros → *Lote lógico* / *Lote físico*, modo avanzado); entonces DLLM no los toca.
+
 ## VRAM ocupada sin ningún modelo cargado
 
 - Un `llama-server`/`rpc-server` que quedó tras un cierre brusco o tras una actualización que reinició el orquestador mientras

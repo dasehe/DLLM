@@ -150,6 +150,44 @@ class SlotsMixin:
         return {"accepted": True, "slot": c.slot, "model": name, "ctx": ctx}
 
 
+    def on_device_lost(self, c):
+        """llama-server contestó «ErrorDeviceLost» (la GPU dejó de responder: en Windows el TDR mata cálculos de más de ~2 s,
+        típico de una iGPU o una GPU antigua con un prompt largo; también un driver que cae). Tras eso toda petición falla
+        hasta relanzarlo: se recarga el slot con lotes pequeños (-ub 64 -b 128) salvo que el usuario fije los suyos.
+        True si hay una recarga en marcha (o ya la había) a la que esperar; False si no se puede."""
+        with c.lock:
+            if c.reloading or c.state in (LOADING, RECOVERING):
+                return True
+            if c.state != READY or not c.model:
+                return False
+            again = getattr(c, "safe_batch_for", None) == c.model
+        c.safe_batch_for = c.model
+        self.mark_gpu_lost(c)
+        c.event(f"la GPU dejó de responder en {c.model} (ErrorDeviceLost: el temporizador de Windows o el driver la reiniciaron)"
+                + (": ya iba con lotes pequeños, se recarga igualmente" if again else ": se recarga con lotes pequeños"),
+                level="warn", kind="load")
+        try:
+            self.reload_slot(c.slot, drain_timeout=2.0, why=f"recarga de {c.model} tras perder la GPU")
+        except (Busy, ValueError):
+            return c.reloading
+        return True
+
+
+    def mark_gpu_lost(self, c):
+        """Apunta en los ajustes de cada nodo con GPU de este reparto que su GPU se perdió con los lotes normales. El reparto
+        automático deja de contar con ella (usa la CPU del nodo) hasta que se mida con lotes pequeños, que es como va a funcionar."""
+        names = {a.get("name") for a in (c.plan or {}).get("assignments", []) if a.get("device") in ("gpu", "both", None)}
+        allns = self.all_node_settings()
+        for nm in filter(None, names):
+            n = next((x for x in self.reg.all() if x.name == nm), None)
+            dev = (n.info or {}).get("device") if n else None
+            cur = allns.setdefault(nm, {})
+            cur["gpu_lost"] = {"device": dev, "at": time.time(), "count": int((cur.get("gpu_lost") or {}).get("count", 0)) + 1}
+        if names:
+            self._node_file().parent.mkdir(parents=True, exist_ok=True)
+            self._node_file().write_text(json.dumps(allns, indent=2))
+
+
     def _wait_reload(self, c, on_wait=None):
         """La petición espera a que termine la recarga del slot `c` (cola). `on_wait(c, segundos)` se llama mientras
         espera (el proxy lo usa para avisar al cliente en streaming de que su petición sigue en cola)."""

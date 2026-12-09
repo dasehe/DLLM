@@ -3,6 +3,7 @@
 """Administración de nodos: emparejado, altas y bajas, copias, mediciones y actualizaciones."""
 from .orch_base import *  # noqa: F401,F403
 from . import __version__  # noqa: F401
+from .cl_engine import SAFE_BATCH, SAFE_UBATCH
 
 
 class NodesMixin:
@@ -347,6 +348,9 @@ class NodesMixin:
                         raise RuntimeError("llama.cpp no lista el dispositivo del nodo")
                     cmd = [bench, "-m", path, "--rpc", ep, "-dev", rem[0]["name"], "-ngl", "99",
                            "-p", "128", "-n", "24", "-r", "1", "-o", "json"]
+                    small = key != "cpu" and bool(self.node_settings(n.name).get("gpu_lost"))
+                    if small:  # esta GPU se perdió con los lotes normales (ErrorDeviceLost): se mide como va a funcionar
+                        cmd += ["-ub", str(SAFE_UBATCH), "-b", str(SAFE_BATCH)]
                     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
                     rows = json.loads(r.stdout[r.stdout.index("["):r.stdout.rindex("]") + 1])
                     pp = next((x["avg_ts"] for x in rows if x.get("n_prompt") and not x.get("n_gen")), None)
@@ -354,6 +358,8 @@ class NodesMixin:
                     if not tg:
                         raise RuntimeError("llama-bench no dio resultado: " + (r.stderr or r.stdout)[-200:])
                     res = {"pp": round(pp, 2) if pp else None, "tg": round(tg, 2), "desc": desc}
+                    if small:
+                        res["ub"] = SAFE_UBATCH
                     result["devices"][key] = res
                 finally:
                     t.stop()
@@ -362,6 +368,7 @@ class NodesMixin:
                     except Exception:
                         pass
             ds = result["devices"]
+            result["ub"] = SAFE_UBATCH if self.node_settings(n.name).get("gpu_lost") else None
             result["gpu"] = ds.get(lent) or next((v for k, v in ds.items() if k != "cpu"), None)
             result["cpu"] = ds.get("cpu")
             gpus = {k: v for k, v in ds.items() if k != "cpu"}
