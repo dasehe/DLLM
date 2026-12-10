@@ -799,12 +799,12 @@ def run_tui(a):
             print("·", line)
         return
     if o["role"] == "node":
-        if not o["join_code"]:
+        if not o["join_code"] and not a.yes:   # --yes: sin preguntas (sin código el nodo espera a que el orquestador lo reclame)
             print("\nPaso 2/4 · Pega el código de unión que te dio el orquestador (empieza por DLLM1-).\n"
                   "         Déjalo vacío para que el orquestador reclame este equipo desde su panel.")
             o["join_code"] = _ask("Código (opcional)", "",
                                   validate=lambda s: (config.decode_join(s), s)[1] if s.strip() else s)
-        if not o["join_code"] and not o["orch_ip"]:
+        if not o["join_code"] and not o["orch_ip"] and not a.yes:
             print("\n         Si el orquestador ya está activo y no lo encuentra por la red, indica su IP (o IP:puerto).")
             o["orch_ip"] = _ask("IP del orquestador (opcional)", "",
                                 validate=lambda s: (discovery.valid_host(s.partition(':')[0]), s)[1] if s.strip() else s)
