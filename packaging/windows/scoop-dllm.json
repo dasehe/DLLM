@@ -1,6 +1,6 @@
 {
   "version": "0.48.25",
-  "description": "Distributed LLM: orquestador de inferencia distribuida sobre llama.cpp RPC (SIN PROBAR: borrador)",
+  "description": "Distributed LLM: orquestador de inferencia distribuida sobre llama.cpp RPC",
   "homepage": "https://github.com/dasehe/DLLM",
   "license": "AGPL-3.0-or-later",
   "depends": "python",

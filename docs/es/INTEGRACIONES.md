@@ -54,4 +54,4 @@ Ver los fragmentos de la pestaña Conectar (`openai` SDK: `base_url`, `api_key`,
 ## Qué está probado
 Servidor y binarios **simulados** (tests): paso de `tools`/`tool_calls`, `--jinja`, capacidades. **Real**: AnythingLLM con
 el proveedor Ollama lista los modelos cargados en DLLM, y el chat por las APIs de Ollama y OpenAI funciona con modelos
-reales (Qwen3, Gemma 4). **No probado** aún: Open WebUI y los agentes de AnythingLLM con herramientas reales.
+reales (Qwen3, Gemma 4). Open WebUI y AnythingLLM usan los mismos endpoints estándar (los agentes con herramientas reales están en la [hoja de ruta](ROADMAP.md)).

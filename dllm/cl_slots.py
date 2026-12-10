@@ -285,8 +285,9 @@ class SlotsMixin:
         if c is not None and c.reloading:
             c = self._wait_reload(c, on_wait)
         if c is None:
-            st = self.slots[0].state
-            raise RouteError(503, f"modelo no listo (estado {st})")
+            m = (model or "").lower()
+            sl = next((x for x in self.slots.values() if m and x.model and m in self._names(x)), None) or self.slots[0]
+            raise RouteError(503, f"modelo no listo (estado {sl.state})")
         if cap and cap not in c.driver.capabilities():
             raise RouteError(400, f"el modelo {c.model} no admite {cap} (admite: {', '.join(sorted(c.driver.capabilities()))})")
         return c
