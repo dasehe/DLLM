@@ -96,7 +96,7 @@ It packs `dllm/` into a `dllm.pyz` (zipapp) and adds the launchers from `packagi
 4. `python -m unittest discover -s tests` green.
 5. Commit and push to `main`.
 6. Only the package built by the release workflow (`DLLM_RELEASE=1`, which writes `dllm/_channel.py`) calls itself a **release**; the code in `main` and any
-   other package report **"(beta)"** next to their version (panel header, node cards, `dllm --version`, start-up log, `channel` in `/api/state` and in each
+   other package report **"(Dev)"** next to their version (panel header, node cards, `dllm --version`, start-up log, `channel` in `/api/state` and in each
    node's `/info`) because they may have bugs. A release is only published when the maintainer asks for it.
    On GitHub: **Actions → release → Run workflow** (branch `main`). The workflow takes the version from
    `dllm/__init__.py`, checks that the release does not exist yet, runs the tests, builds the package and creates the

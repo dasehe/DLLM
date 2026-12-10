@@ -273,7 +273,7 @@ remembered by the browser.
 
 *System* → **Update DLLM** checks the GitHub repository (when the panel opens, an administrator also sees a **⬆ X.Y.Z**
 button in the header if there is a newer version). Channels: **Release (published version)** (recommended: downloads the
-package of the latest release and checks the sha256 of `dllm.pyz` against its `SHA256SUMS`) or **Beta (main branch, may have bugs)** (builds
+package of the latest release and checks the sha256 of `dllm.pyz` against its `SHA256SUMS`) or **Dev (main branch, may have bugs)** (builds
 the newest code here, to test before it is published; there is no published sha256 for the branch). **⬆ Update now**
 tests the new package (`--version`), keeps the previous one (`dllm.pyz.bak`), stops the models and restarts DLLM; if the
 new version does not keep running it goes back to the previous one by itself. With *Also update the nodes afterwards*,

@@ -3,7 +3,7 @@
 __version__ = "0.48.25"
 
 # Canal: «release» solo en el paquete que construye el flujo de publicación (scripts/build_package.py con DLLM_RELEASE=1 escribe _channel.py);
-# el código de main y cualquier otro paquete son versiones en desarrollo (beta): pueden tener fallos.
+# el código de main y cualquier otro paquete son versiones en desarrollo (Dev): pueden tener fallos.
 try:
     from ._channel import CHANNEL
 except ImportError:
@@ -15,8 +15,8 @@ def is_release():
 
 
 def version_label():
-    """«0.48.25» o, si no es una release, «0.48.25 (beta)»."""
-    return __version__ if is_release() else f"{__version__} (beta)"
+    """«0.48.25» o, si no es una release, «0.48.25 (Dev)»."""
+    return __version__ if is_release() else f"{__version__} (Dev)"
 
 
 # Avisos legales apropiados (GNU AGPL v3, secciones 5.d, 7.b y 13). Ver NOTICE.
