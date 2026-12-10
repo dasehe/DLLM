@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.30] - 2026-12-10
+
+### Añadido
+- **El instalador de Linux mide los requisitos del sistema y corrige lo que puede** (`installer.linux_preflight`), antes de descargar llama.cpp: acceso a GitHub, espacio en disco (≥ 3 GiB), `libgomp` y el cargador Vulkan, el **controlador Vulkan de Mesa** de la GPU Intel o AMD (`mesa-vulkan-drivers` y equivalentes) y el **permiso sobre `/dev/dri`** (si el usuario no está en el grupo `render`, Vulkan no ve la GPU y el nodo se quedaba en CPU sin explicar por qué: se añade a `render` y `video` y se reinicia su servicio de usuario). Instala con `apt`, `dnf`, `yum`, `pacman`, `zypper` o `apk`, como root, con `sudo` sin contraseña o con `sudo` si hay terminal; si no puede, dice el comando exacto. Medido en un Ubuntu Server 26.04 recién instalado en el Latitude 5330. Pruebas en `tests/test_syslibs.py`.
+
 ## [0.48.29] - 2026-12-10
 
 ### Corregido

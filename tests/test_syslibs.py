@@ -4,6 +4,7 @@
 import os
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dllm import installer  # noqa: E402
@@ -52,3 +53,68 @@ class SystemLibs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(os.name == "nt", "solo Linux")
+class Preflight(unittest.TestCase):
+    """0.48.29: el instalador mide los requisitos de Linux y corrige lo que puede."""
+    INFO = {"os": "linux", "arch": "x64", "nvidia": [], "other_gpu": ["Intel Corporation Alder Lake-UP3 GT2 [Iris Xe Graphics]"]}
+
+    def run_pf(self, **kw):
+        calls = []
+        base = dict(which=which_only("apt-get", "sudo"), run=lambda c: calls.append(c) or 0, euid=0, user="ana", free_bytes=50 << 30,
+                    reach=lambda h: True, ldconfig=lambda lib: True, dri=["/dev/dri/renderD128"], icd_dirs=("/no/existe",),
+                    groups_of=lambda u: {"ana"})
+        base.update(kw)
+        return installer.linux_preflight(self.INFO, kw.pop("backend", "vulkan"), "/tmp", **base), calls
+
+    def by_id(self, res):
+        return {c["id"]: c for c in res}
+
+    def test_todo_correcto(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "intel_icd.json"), "w").close()
+        with unittest.mock.patch("os.access", return_value=True):
+            res, calls = self.run_pf(icd_dirs=(d,))
+        self.assertTrue(all(c["level"] == "ok" for c in res), res)
+        self.assertEqual(calls, [])
+
+    def test_sin_red_ni_disco(self):
+        res, _ = self.run_pf(reach=lambda h: False, free_bytes=1 << 30, fix=False)
+        r = self.by_id(res)
+        self.assertEqual(r["red"]["level"], "error")
+        self.assertIn("api.github.com", r["red"]["msg"])
+        self.assertEqual(r["disco"]["level"], "error")
+
+    def test_instala_libgomp_y_controlador_vulkan(self):
+        with unittest.mock.patch("os.access", return_value=True):
+            res, calls = self.run_pf(ldconfig=lambda lib: lib != "libgomp.so.1")
+        r = self.by_id(res)
+        self.assertEqual(r["libgomp"]["level"], "fixed")
+        self.assertEqual(r["vulkan-driver"]["level"], "fixed")
+        self.assertIn(["apt-get", "install", "-y", "libgomp1"], calls)
+        self.assertIn(["apt-get", "install", "-y", "mesa-vulkan-drivers"], calls)
+
+    def test_sin_permiso_en_la_gpu_anade_grupos_y_reinicia_el_servicio_de_usuario(self):
+        with unittest.mock.patch("os.access", return_value=False), unittest.mock.patch("os.getuid", return_value=1000):
+            res, calls = self.run_pf(ldconfig=lambda lib: True, icd_dirs=("/usr/share/vulkan/icd.d",) if os.path.isdir("/usr/share/vulkan/icd.d") else ("/no",))
+        r = self.by_id(res)
+        self.assertEqual(r["gpu-acceso"]["level"], "fixed")
+        self.assertIn(["usermod", "-aG", "render,video", "ana"], calls)
+        self.assertIn(["systemctl", "restart", "user@1000.service"], calls)
+
+    def test_sin_forma_de_elevarse_explica_el_comando(self):
+        with unittest.mock.patch("os.access", return_value=False):
+            res, calls = self.run_pf(euid=1000, interactive=False, run=lambda c: calls_.append(c) or (1 if c[:2] == ["sudo", "-n"] else 0))
+        r = self.by_id(res)
+        self.assertEqual(r["gpu-acceso"]["level"], "warn")
+        self.assertIn("usermod -aG render,video ana", r["gpu-acceso"]["msg"])
+
+    def test_en_cpu_no_pide_gpu_ni_vulkan(self):
+        installer_res = installer.linux_preflight(self.INFO, "cpu", "/tmp", fix=False, which=which_only(), euid=0, free_bytes=50 << 30,
+                                                  reach=lambda h: True, ldconfig=lambda lib: True, dri=["/dev/dri/renderD128"])
+        self.assertEqual({c["id"] for c in installer_res}, {"red", "disco", "libgomp"})
+
+
+calls_ = []
