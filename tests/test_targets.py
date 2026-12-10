@@ -61,6 +61,10 @@ class Targets(unittest.TestCase):
             # estas pruebas comprueban las decisiones del planificador (estimador puro): sin autocalibración, cuyas
             # cifras aprendidas del llama-server simulado (siempre 20 tok/s) dependerían de la carga del equipo
             cls.api("POST", "/api/calibration", {"enabled": False})
+            # el ancho de banda de la RAM lo mide cada agente (varía con el equipo y con los núcleos que tenga): se fija
+            # para que el estimador decida igual en cualquier máquina (con 2 núcleos la CPU sola salía un pelo mejor)
+            for n in cls.api("GET", "/api/state")[1]["nodes"]:
+                cls.api("POST", "/api/node/settings", {"node": n["id"], "ram_bw_gbps": 30})
         except Exception:
             cls.tearDownClass()
             raise
