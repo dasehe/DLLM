@@ -134,6 +134,7 @@ class Windows(unittest.TestCase):
         p.revert()
 
 
+@unittest.skipIf(os.name == "nt", "simula /sys de Linux: sus nombres (1-2:1.0) y enlaces simbólicos no existen en Windows")
 class Linux(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
