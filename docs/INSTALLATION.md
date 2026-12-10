@@ -197,9 +197,17 @@ or `--device CUDA0,CUDA1`, or `"device"` in the agent configuration. **Windows l
 
 **Example: two Windows PCs with an RTX 3060 (12 GB) and an RX 7600 XT (16 GB).** Install the orchestrator on one of them
 with the **Both** role (or on a third computer as *Orchestrator*) and the other as **Node**. The NVIDIA one uses CUDA and
-the AMD one Vulkan, detected on their own (CUDA on Linux is tested on real hardware; CUDA on Windows is not yet). Together they contribute ~24 GiB of VRAM: enough for a 32B in Q4_K_M with ~8k
+the AMD one Vulkan, detected on their own. Together they contribute ~24 GiB of VRAM: enough for a 32B in Q4_K_M with ~8k
 context or a 27B with more. If the model fits in a single GPU, DLLM uses only that one (directly, without RPC, when it is
 the orchestrator's own GPU). Connect both by cable.
+
+## System requirements check (Linux)
+
+Before downloading llama.cpp, the Linux installer measures what the computer has and fixes what it can: access to GitHub, free disk space
+(≥ 3 GiB), `libgomp` and the Vulkan loader, the **Mesa Vulkan driver** of an Intel or AMD GPU, and permission on `/dev/dri` (a user who is not
+in the `render` group makes Vulkan see no GPU: the installer adds it to `render` and `video` and restarts its user service). It installs with
+`apt`, `dnf`, `yum`, `pacman`, `zypper` or `apk`, as root, with passwordless `sudo` or with `sudo` when there is a terminal; if it cannot, it prints the exact
+command to run. On Windows it checks and installs the Visual C++ Redistributable.
 
 ## Unattended installation (no questions)
 
