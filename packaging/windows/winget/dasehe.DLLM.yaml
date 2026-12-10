@@ -1,4 +1,4 @@
-# SIN PROBAR: borrador de manifiesto único de winget (hay que validarlo con `winget validate` y completar el hash).
+# Manifiesto único de winget (validar con `winget validate` y completar el hash antes de enviarlo; estado en docs/ROADMAP.md).
 PackageIdentifier: dasehe.DLLM
 PackageVersion: 0.48.25
 PackageLocale: en-US
