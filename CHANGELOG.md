@@ -7,8 +7,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## [0.48.25] - 2026-12-10
 
 ### Añadido
-- **Las versiones que no son release se identifican como «Dev»**: el panel (cabecera, tarjetas y lista de nodos, pie), `dllm --version`, el log de arranque del orquestador y del agente, y `channel` en `/api/state` y en el `/info` de cada nodo. Solo el paquete que construye el workflow de release (`DLLM_RELEASE=1` escribe `dllm/_channel.py`) no lleva la etiqueta. Pruebas en `tests/test_channel.py`.
-- **Selector de actualización**: *Sistema → Actualizar DLLM* distingue «Estable: versión publicada (recomendado)» de «Dev: rama main (sin publicar, puede tener fallos)», y el resultado de la comprobación y la insignia de aviso llevan la etiqueta «estable» o «🧪 Dev».
+- **Las versiones que no son release se identifican como «Dev»**: el panel (tarjetas y lista de nodos, pie y selector de actualización; no en la cabecera, que es para los modelos y su estado), `dllm --version`, el log de arranque del orquestador y del agente, y `channel` en `/api/state` y en el `/info` de cada nodo. Solo el paquete que construye el workflow de release (`DLLM_RELEASE=1` escribe `dllm/_channel.py`) no lleva la etiqueta. Pruebas en `tests/test_channel.py`.
+- **Selector de actualización**: *Sistema → Actualizar DLLM* distingue «Release: versión publicada (recomendado)» de «Dev: rama main (sin publicar, puede tener fallos)», y el resultado de la comprobación y la insignia de aviso llevan la etiqueta «release» o «🧪 Dev».
 
 ## [0.48.24] - 2026-12-10
 

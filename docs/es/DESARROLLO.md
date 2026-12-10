@@ -92,7 +92,7 @@ Empaqueta `dllm/` en un `dllm.pyz` (zipapp) y añade los lanzadores de `packagin
 3. Actualiza la documentación afectada **en inglés y en español** (`docs/` y `docs/es/`, `README.md` y `README.es.md`).
 4. `python -m unittest discover -s tests` en verde.
 5. Commit y push a `main`.
-6. Solo el paquete construido por el workflow de release (`DLLM_RELEASE=1`, que escribe `dllm/_channel.py`) se presenta como **release**; el código de `main` y cualquier otro paquete muestran **«(Dev)»** junto a la versión (cabecera del panel, tarjetas de nodo, `dllm --version`, log de arranque, `channel` en `/api/state` y en el `/info` de cada nodo) porque podrían tener fallos. Una release solo se publica cuando el responsable lo pide.
+6. Solo el paquete construido por el workflow de release (`DLLM_RELEASE=1`, que escribe `dllm/_channel.py`) se presenta como **release**; el código de `main` y cualquier otro paquete muestran **«(Dev)»** junto a la versión (tarjetas de nodo, pie del panel, `dllm --version`, log de arranque, `channel` en `/api/state` y en el `/info` de cada nodo) porque podrían tener fallos. Una release solo se publica cuando el responsable lo pide.
    En GitHub: **Actions → release → Run workflow** (rama `main`). El workflow toma la versión de `dllm/__init__.py`,
    comprueba que no exista ya esa release, pasa los tests, construye el paquete y crea la etiqueta `vX.Y.Z` y la
    release con el `.zip`, `SHA256SUMS` y la sección del CHANGELOG como notas.
