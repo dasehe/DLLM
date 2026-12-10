@@ -36,6 +36,8 @@ jobs:
       - name: Tests
         run: python -m unittest discover -s tests
       - name: Construir paquete
+        env:
+          DLLM_RELEASE: "1"   # solo el paquete de la release se identifica como release; main y lo demás son «en desarrollo»
         run: python scripts/build_package.py --out dist
       - name: Notas de la versión (CHANGELOG desde la última release publicada hasta esta)
         env:

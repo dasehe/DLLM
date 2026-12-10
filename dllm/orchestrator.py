@@ -8,7 +8,7 @@ El código está repartido en: orch_base (estados, nodos, utilidades), cl_*.py (
 api_http (manejador HTTP). Este módulo conserva el núcleo de Cluster, el arranque (run) y reexporta los nombres
 públicos de los demás para que `from dllm import orchestrator` siga funcionando."""
 from .orch_base import *  # noqa: F401,F403
-from . import __version__  # noqa: F401
+from . import __version__, is_release, version_label  # noqa: F401
 from .orch_base import _headers, _bench_http  # noqa: F401
 from .cl_opts import OptsMixin
 from .cl_rebalance import RebalanceMixin
@@ -254,7 +254,9 @@ def run(cfg):
     srv = bind_retry(lambda: tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl)), f"puerto {cfg.port}")
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True
-    log(f"DLLM {__version__} · " + short_notice())
+    log(f"DLLM {version_label()} · " + short_notice())
+    if not is_release():
+        log("AVISO: versión en desarrollo (no es una release): puede tener fallos")
     log(f"DLLM {__version__} · UI y API en {scheme}://{cfg.host}:{cfg.port} · modelos: {cfg.models_dir}")
     if cl.tls:
         log(f"HTTPS ({cl.tls['mode']}) · huella SHA-256 del certificado: {cl.tls['fingerprint']}")
