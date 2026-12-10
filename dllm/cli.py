@@ -455,7 +455,7 @@ def build_parser():
     p = argparse.ArgumentParser(prog="dllm", description="Distributed LLM: inferencia distribuida sobre llama.cpp RPC",
                                 epilog=short_notice(), formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=f"dllm {version_label()}" + ("" if is_release() else
-                   "\n" + i18n.tr("Versión en desarrollo (no es una release): puede tener fallos.")) + f"\n{short_notice()}")
+                   "\n" + i18n.tr("Versión beta (no es una release): puede tener fallos.")) + f"\n{short_notice()}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("setup", help="asistente de instalación (navegador o terminal)")

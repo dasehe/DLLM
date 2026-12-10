@@ -15,8 +15,8 @@ def is_release():
 
 
 def version_label():
-    """«0.48.25» o, si no es una release, «0.48.25 (en desarrollo)»."""
-    return __version__ if is_release() else f"{__version__} (en desarrollo)"
+    """«0.48.25» o, si no es una release, «0.48.25 (beta)»."""
+    return __version__ if is_release() else f"{__version__} (beta)"
 
 
 # Avisos legales apropiados (GNU AGPL v3, secciones 5.d, 7.b y 13). Ver NOTICE.
