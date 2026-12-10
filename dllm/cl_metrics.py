@@ -2,7 +2,7 @@
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
 """Métricas: tokens por segundo en directo, telemetría, instantánea del estado y /metrics."""
 from .orch_base import *  # noqa: F401,F403
-from . import __version__  # noqa: F401
+from . import CHANNEL, __version__  # noqa: F401
 
 
 class MetricsMixin:
@@ -162,7 +162,7 @@ class MetricsMixin:
                           "llama_backend_suggested": i.get("llama_backend_suggested"), "cap_eff": self.vram_cap(n),
                           "dllm_backup": i.get("dllm_backup"), "dllm_last": i.get("dllm_last"),
                           "telemetry": i.get("telemetry"), "power": i.get("power"),
-                          "cpu_topology": i.get("cpu_topology"), "cpu_cores": i.get("cpu_cores"),
+                          "channel": i.get("channel"), "cpu_topology": i.get("cpu_topology"), "cpu_cores": i.get("cpu_cores"),
                           "rpc_running": i.get("rpc_running"), "models": self.node_models(n), "static": n.static,
                           "used": any(n.id in c.used for c in list(self.slots.values())),
                           "error": n.last_error, "cores": i.get("cores"), "threads": i.get("threads"),
@@ -180,7 +180,7 @@ class MetricsMixin:
                 "calibration": self.calib().view()["entries"], "calibration_splits": self.calib().view()["splits"],
                 "tiers": self.tiers_view(),
                 "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
-                "version": __version__, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
+                "version": __version__, "channel": CHANNEL, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
                 "ctx": self.ctx, "plan": self.plan, "recoveries": self.recoveries, "nodes": nodes,
                 "slots": self.slots_view(), "optimize": self._opt_view(),
