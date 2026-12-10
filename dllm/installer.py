@@ -599,6 +599,164 @@ def install_system_libs(out, which=shutil.which, run=None, euid=None, interactiv
         return None
 
 
+def _pkg_manager(which=shutil.which):
+    return next((m for m in ("apt-get", "dnf", "yum", "pacman", "zypper", "apk") if which(m)), None)
+
+
+def _privileged(cmd, which=shutil.which, run=None, euid=None, interactive=None):
+    """`cmd` con los privilegios necesarios: tal cual si somos root, con `sudo` si se puede usar (sin contraseña o con terminal);
+    None si no hay forma de elevarse."""
+    if (os.geteuid() if hasattr(os, "geteuid") else 0) == 0 if euid is None else euid == 0:
+        return list(cmd)
+    if not which("sudo"):
+        return None
+    runner = run or (lambda c: subprocess.run(c, capture_output=True, text=True, timeout=60).returncode)
+    tty = sys.stdin.isatty() if interactive is None else interactive
+    if runner(["sudo", "-n", "true"]) != 0 and not tty:
+        return None
+    return ["sudo"] + list(cmd)
+
+
+_VK_DRIVER_PKGS = {  # controladores Vulkan de Mesa (Intel / AMD) según el gestor de paquetes
+    "intel": {"apt-get": "mesa-vulkan-drivers", "dnf": "mesa-vulkan-drivers", "yum": "mesa-vulkan-drivers", "pacman": "vulkan-intel",
+              "zypper": "libvulkan_intel", "apk": "mesa-vulkan-intel"},
+    "amd": {"apt-get": "mesa-vulkan-drivers", "dnf": "mesa-vulkan-drivers", "yum": "mesa-vulkan-drivers", "pacman": "vulkan-radeon",
+            "zypper": "libvulkan_radeon", "apk": "mesa-vulkan-ati"},
+}
+_VK_ICD = {"intel": "intel_icd", "amd": "radeon_icd"}
+
+
+def _ldconfig_has(lib, run=None):
+    try:
+        out = (run or (lambda c: subprocess.run(c, capture_output=True, text=True, timeout=20).stdout))(["ldconfig", "-p"])
+    except (OSError, subprocess.SubprocessError):
+        return True      # no se puede comprobar: no se alarma
+    return lib in (out or "")
+
+
+def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, run=None, euid=None, interactive=None,
+                    user=None, free_bytes=None, reach=None, ldconfig=None, dri=None, icd_dirs=("/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"),
+                    groups_of=None):
+    """Mide si este Linux cumple lo que DLLM necesita y, con `fix`, instala o corrige lo que pueda (0.48.29). Devuelve una lista de
+    {"id", "level": ok|fixed|warn|error, "msg"}. Cubre: red hacia GitHub, espacio en disco, bibliotecas del sistema (libgomp, cargador
+    Vulkan), controlador Vulkan de Mesa para la GPU Intel/AMD y permiso sobre /dev/dri (grupo render). Nunca lanza."""
+    out = []
+
+    def add(i, level, msg):
+        out.append({"id": i, "level": level, "msg": msg})
+    runner = run or (lambda c: subprocess.run(c, capture_output=True, text=True, timeout=900).returncode)
+    mgr = _pkg_manager(which)
+    priv = lambda c: _privileged(c, which=which, run=run, euid=euid, interactive=interactive)  # noqa: E731
+
+    def install_pkgs(pk):
+        if not mgr:
+            return False
+        base = {"apt-get": ["apt-get", "install", "-y"], "dnf": ["dnf", "install", "-y"], "yum": ["yum", "install", "-y"],
+                "pacman": ["pacman", "-S", "--noconfirm"], "zypper": ["zypper", "--non-interactive", "install"], "apk": ["apk", "add"]}[mgr]
+        full = priv(base + list(pk))
+        if not full:
+            return False
+        try:
+            if mgr == "apt-get":
+                runner(priv(["apt-get", "update", "-qq"]) or [])
+            return runner(full) == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+    # 1 · red
+    bad = []
+    for host in ("api.github.com", "codeload.github.com"):
+        try:
+            if reach:
+                ok = reach(host)
+            else:
+                import socket
+                socket.create_connection((host, 443), timeout=6).close()
+                ok = True
+        except OSError:
+            ok = False
+        if not ok:
+            bad.append(host)
+    add("red", "error" if bad else "ok", f"sin acceso a {', '.join(bad)} (red, proxy o cortafuegos): hace falta para descargar llama.cpp" if bad
+        else "acceso a GitHub correcto")
+    # 2 · disco
+    try:
+        free = free_bytes if free_bytes is not None else shutil.disk_usage(install_dir if os.path.isdir(install_dir) else os.path.dirname(install_dir) or "/").free
+        need = 3 << 30
+        add("disco", "error" if free < need else "ok", f"quedan {free / (1 << 30):.1f} GiB libres en {install_dir} y llama.cpp necesita unos 3" if free < need
+            else f"{free / (1 << 30):.0f} GiB libres")
+    except OSError:
+        pass
+    # 3 · bibliotecas del sistema
+    has = ldconfig or (lambda lib: _ldconfig_has(lib))
+    for key, lib, pk in (("libgomp", "libgomp.so.1", {m: v for m, v in _LIB_PACKAGES["libgomp"].items()}),) + \
+            ((("libvulkan", "libvulkan.so.1", _LIB_PACKAGES["libvulkan"]),) if backend == "vulkan" else ()):
+        if has(lib):
+            add(key, "ok", f"{lib} presente")
+        elif not fix or not mgr:
+            add(key, "warn", f"falta {lib}" + (f": instala {pk.get(mgr)}" if mgr else ""))
+        elif install_pkgs([pk[mgr]]):
+            add(key, "fixed", f"instalado {pk[mgr]}")
+        else:
+            add(key, "warn", f"falta {lib}: instala {pk[mgr]} (sudo {mgr} install {pk[mgr]})")
+    # 4 · controlador Vulkan de Mesa de la GPU Intel/AMD
+    if backend == "vulkan":
+        names = " ".join(str(g.get("name", g) if isinstance(g, dict) else g) for g in (info.get("other_gpu") or [])).lower()
+        vendor = "intel" if "intel" in names else ("amd" if ("amd" in names or "radeon" in names or "advanced micro" in names) else None)
+        if vendor:
+            present = any(os.path.isfile(os.path.join(d, _VK_ICD[vendor] + ".json")) for d in icd_dirs)
+            if present:
+                add("vulkan-driver", "ok", f"controlador Vulkan de {vendor.upper()} presente")
+            else:
+                pk = _VK_DRIVER_PKGS[vendor].get(mgr) if mgr else None
+                if fix and pk and install_pkgs([pk]):
+                    add("vulkan-driver", "fixed", f"instalado {pk} (controlador Vulkan)")
+                else:
+                    add("vulkan-driver", "warn", f"falta el controlador Vulkan de {vendor.upper()}" + (f": instala {pk}" if pk else ""))
+    # 5 · permiso sobre la GPU (/dev/dri/renderD*)
+    nodes = dri if dri is not None else sorted(str(p) for p in Path("/dev/dri").glob("renderD*"))
+    if nodes and backend != "cpu":
+        if any(os.access(n, os.R_OK | os.W_OK) for n in nodes):
+            add("gpu-acceso", "ok", "permiso sobre la GPU correcto")
+        else:
+            me = user or os.environ.get("USER") or os.environ.get("LOGNAME") or ""
+            gs = groups_of(me) if groups_of else _user_groups(me)
+            want = [g for g in ("render", "video") if g not in gs]
+            done = False
+            if fix and me:
+                if want:
+                    cmd = priv(["usermod", "-aG", ",".join(want), me])
+                    if cmd:
+                        try:
+                            done = runner(cmd) == 0
+                        except (OSError, subprocess.SubprocessError):
+                            done = False
+                else:
+                    done = True     # ya está en los grupos: solo falta una sesión nueva
+                if done:
+                    uid = os.getuid() if hasattr(os, "getuid") else 0
+                    rs = priv(["systemctl", "restart", f"user@{uid}.service"])
+                    try:
+                        if rs:
+                            runner(rs)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+            if done:
+                add("gpu-acceso", "fixed", f"{me} añadido a los grupos {', '.join(want) or 'render, video'} para usar la GPU; se aplica al reiniciar el servicio "
+                    "de usuario (o al volver a entrar)")
+            else:
+                add("gpu-acceso", "warn", f"{me or 'el usuario'} no puede abrir {nodes[0]} y Vulkan no verá la GPU: ejecuta "
+                    f"`sudo usermod -aG render,video {me or '$USER'}` y vuelve a entrar")
+    return out
+
+
+def _user_groups(user):
+    try:
+        import grp
+        return {g.gr_name for g in grp.getgrall() if user in g.gr_mem}
+    except (ImportError, KeyError):
+        return set()
+
+
 def verify_bins(bin_dir, need):
     """Comprueba que los ejecutables existen y arrancan; devuelve la build de llama-server o rpc-server."""
     bid = None

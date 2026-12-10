@@ -283,6 +283,15 @@ class Setup:
                         self.emit(1, "ok", done, label="Dependencias")
                 except installer.InstallError as e:
                     self.emit(1, "warn", str(e), label="Dependencias")   # sigue: si de verdad hace falta, el error de después lo explica
+            gpu_pending = False
+            if os.name != "nt" and sys.platform.startswith("linux") and not self.dry and not n["bin_dir"]:
+                # requisitos del sistema (red, disco, libgomp, Vulkan, permiso sobre la GPU): se miden y se corrige lo que se pueda
+                try:
+                    for c in installer.linux_preflight(info, backend, n["install_dir"]):
+                        self.emit(1, "ok" if c["level"] in ("ok", "fixed") else "warn", c["msg"], label="Requisitos")
+                        gpu_pending = gpu_pending or (c["id"] == "gpu-acceso" and c["level"] == "fixed")
+                except Exception as e:   # el comprobador nunca debe impedir instalar
+                    self.emit(1, "warn", f"no se pudieron comprobar los requisitos del sistema ({e})", label="Requisitos")
             need = NEED[role]
             if n["bin_dir"]:
                 build = installer.verify_bins(n["bin_dir"], need)
@@ -320,7 +329,8 @@ class Setup:
                     devs = devices.probe_rpc_server(hw.find_bin("rpc-server", cfg["bin_dir"]))
                     d = devices.choose(devs)
                     self.emit(1, "ok", f"GPU detectada: {d['desc']} ({d['name']}, {d['total'] / hw.GiB:.1f} GiB)"
-                              if d else "sin GPU utilizable: prestará CPU y RAM", label="Dispositivo")
+                              if d else ("sin GPU utilizable ahora (se acaba de dar permiso sobre la GPU: se detectará al reiniciar el servicio)"
+                                         if gpu_pending else "sin GPU utilizable: prestará CPU y RAM"), label="Dispositivo")
                 except (RuntimeError, ValueError, TypeError) as e:
                     self.emit(1, "warn", f"no se pudo detectar el dispositivo ({e})", label="Dispositivo")
 
