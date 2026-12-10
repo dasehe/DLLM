@@ -216,6 +216,7 @@ def run(cfg):
         h, _, p = n.partition(":")
         reg.add(h, int(p or 8765), static=True)
     cl = Cluster(cfg, reg)
+    reg.busy = lambda n: any(n.id in (getattr(c, "used", None) or []) for c in list(cl.slots.values()) if c.state != IDLE)
     cl.users = users.Users(config.home() / "users.json")
     if cfg.api_key and not cl.users.key_user(cfg.api_key)[0]:  # la API key de siempre pasa a ser de admin
         cl.users.create_key(users.ADMIN, "clave de config.json", key=cfg.api_key)

@@ -4,7 +4,9 @@
 import base64
 import json
 import os
+import re
 import socket
+import uuid
 import zlib
 from pathlib import Path
 
@@ -19,6 +21,26 @@ def home():
 
 def path():
     return home() / "config.json"
+
+
+def node_uid():
+    """Identificador propio y estable de este equipo (0.48.32): el orquestador lo reconoce aunque cambie de IP (cable ↔ Wi-Fi, DHCP).
+    Se crea la primera vez y se guarda en home()/node_uid (600)."""
+    p = home() / "node_uid"
+    try:
+        v = p.read_text().strip()
+        if re.fullmatch(r"[0-9a-f]{32}", v):
+            return v
+    except OSError:
+        pass
+    v = uuid.uuid4().hex
+    try:
+        home().mkdir(parents=True, exist_ok=True)
+        p.write_text(v)
+        os.chmod(p, 0o600)
+    except OSError:
+        pass
+    return v
 
 
 def default_install_dir():

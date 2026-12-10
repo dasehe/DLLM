@@ -202,13 +202,13 @@ el rol **Ambos** (o en un tercer equipo como *Orquestador*) y el otro como **Nod
 AMD Vulkan, detectados solos. Entre los dos aportan ~24 GiB de VRAM: suficiente para un 32B en Q4_K_M con ~8k de
 contexto o un 27B con más. Si el modelo cabe en una sola GPU, DLLM usa solo esa. Conecta ambos por cable.
 
-## Comprobación de requisitos del sistema (Linux)
+## Comprobación de requisitos del sistema (Linux y Windows)
 
 Antes de descargar llama.cpp, el instalador de Linux mide lo que tiene el equipo y corrige lo que puede: acceso a GitHub, espacio libre en
 disco (≥ 3 GiB), `libgomp` y el cargador Vulkan, el **controlador Vulkan de Mesa** de una GPU Intel o AMD y el permiso sobre `/dev/dri` (si el
 usuario no está en el grupo `render`, Vulkan no ve la GPU: el instalador lo añade a `render` y `video` y reinicia su servicio de usuario). Instala
 con `apt`, `dnf`, `yum`, `pacman`, `zypper` o `apk`, como root, con `sudo` sin contraseña o con `sudo` si hay terminal; si no puede, muestra el
-comando exacto que hay que ejecutar. En Windows comprueba e instala el Visual C++ Redistributable.
+comando exacto que hay que ejecutar. En Windows comprueba el acceso a GitHub, el espacio libre y el cargador Vulkan (`vulkan-1.dll`, que instala el driver de la GPU), e instala el Visual C++ Redistributable.
 
 ## Instalación desatendida (sin preguntas)
 

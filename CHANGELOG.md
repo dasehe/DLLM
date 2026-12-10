@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.32] - 2026-12-10
+
+### Añadido
+- **El nodo se reconoce por su identificador propio, no por su IP.** Cada agente crea al arrancar un `uid` estable (`~/.dllm/node_uid`, 600) y lo anuncia en sus balizas firmadas y en `/info`. Si un nodo cambia de dirección (cable ↔ Wi-Fi, DHCP, otra tarjeta), el orquestador **no crea un nodo duplicado**: comprueba que en la dirección nueva responde el mismo `uid` y le cambia la dirección, conservando su id (ajustes, reservas y reparto siguen valiendo) y volviendo a medir el enlace. Si el nodo está sirviendo un modelo no se toca en caliente: se mueve cuando termina o si su dirección anterior deja de responder. Añadir por IP un equipo que ya está con otra dirección devuelve el mismo nodo. Los agentes anteriores (sin `uid`) funcionan como siempre. Pruebas en `tests/test_nodeuid.py`.
+- Si el equipo tiene Ethernet y Wi-Fi, el nodo se anuncia por la interfaz de la ruta por defecto: dale al cable una métrica menor que la del Wi-Fi (Linux: `metric: 100` en la ruta de netplan; Windows: `Set-NetIPInterface -InterfaceAlias "Ethernet" -InterfaceMetric 10`) para que gane cuando está conectado.
+- **Requisitos del sistema también en Windows** (`installer.preflight`): acceso a GitHub, espacio en disco y, con Vulkan, el cargador `vulkan-1.dll` del driver de la GPU; en Linux además las bibliotecas, el controlador de Mesa y el permiso de la GPU (0.48.30). Pruebas que corren en los dos sistemas.
+
 ## [0.48.31] - 2026-12-10
 
 ### Corregido
