@@ -103,6 +103,22 @@ class SmartAppControlTest(unittest.TestCase):
         self.assertIn("irreversible", out.getvalue())
         self.assertTrue(inp.called)
 
+    def test_yes_en_un_nodo_sin_codigo_no_pregunta_nada(self):
+        """--yes --role node sin --join: el nodo espera a que el orquestador lo reclame; no se pide el código por teclado
+        (sin teclado, p. ej. por SSH o en un script, el asistente se caía con EOFError)."""
+        os.environ["DLLM_LANG"] = "es"
+        a = mock.Mock(yes=True, role="node", dry_run=True, join=None, models_dir=None, backend="auto", install_dir=None,
+                      no_firewall=True, bin_dir=None, name="n", expose=False, no_service=True, agent_port=None, rpc_port=None,
+                      api_port=None, beacon_port=None, mem_gb=None, bw_gbps=None, advertise_host=None, orch_ip=None, share=None,
+                      threads=None, limits_mode=None)
+        with mock.patch.object(installer, "sac_warning", return_value=None), \
+                mock.patch("builtins.input", side_effect=EOFError) as inp, mock.patch("sys.stdout", io.StringIO()):
+            try:
+                wizard.run_tui(a)
+            except EOFError:
+                self.fail("el asistente preguntó algo con --yes")
+        self.assertFalse(inp.called)
+
 
 class VCRedistTest(unittest.TestCase):
     """Un Windows recién instalado no trae el Visual C++ Redistributable y llama.cpp no arranca (0xc0000135): se avisa antes."""
