@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.31] - 2026-12-10
+
+### Corregido
+- `install.sh` con `curl … | bash` en una terminal se quedaba colgado: la línea `exec </dev/tty` (para que el asistente tenga teclado) hacía que bash leyese el resto del script desde la terminal. Ahora todo el flujo va dentro de una función `main` que se llama al final, de modo que el script entero se lee antes. (`bash <(curl …)`, la forma documentada, no se veía afectada.) Pruebas con una terminal real (`pty`) en `tests/test_scripts.py`.
+
 ## [0.48.30] - 2026-12-10
 
 ### Añadido

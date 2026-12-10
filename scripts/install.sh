@@ -38,63 +38,69 @@ pkg_install() {  # instala paquetes con el gestor disponible
   else return 1; fi
 }
 
-PY=""
-for c in python3 python; do
-  if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
-    PY="$c"; break
+# Todo el flujo va dentro de una función y se llama al final: con «curl | bash» bash lee el script de la entrada estándar, y la línea
+# `exec </dev/tty` de abajo (para que el asistente tenga teclado) lo dejaba colgado esperando el resto del script desde la terminal.
+main() {
+  PY=""
+  for c in python3 python; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+      PY="$c"; break
+    fi
+  done
+  if [ -z "$PY" ]; then
+    t "==> Installing Python 3" "==> Instalando Python 3"
+    if command -v pacman >/dev/null 2>&1; then pkg_install python
+    else pkg_install python3; fi || die "Install Python 3.9+ from https://www.python.org/downloads/ and run this again." \
+                                        "Instala Python 3.9+ desde https://www.python.org/downloads/ y vuelve a ejecutarlo."
+    PY=python3
   fi
-done
-if [ -z "$PY" ]; then
-  t "==> Installing Python 3" "==> Instalando Python 3"
-  if command -v pacman >/dev/null 2>&1; then pkg_install python
-  else pkg_install python3; fi || die "Install Python 3.9+ from https://www.python.org/downloads/ and run this again." \
-                                      "Instala Python 3.9+ desde https://www.python.org/downloads/ y vuelve a ejecutarlo."
-  PY=python3
-fi
-"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
-  || die "Python 3.9 or newer is required." "Se necesita Python 3.9 o superior."
+  "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
+    || die "Python 3.9 or newer is required." "Se necesita Python 3.9 o superior."
 
-DL=""
-if command -v curl >/dev/null 2>&1; then DL="curl"; elif command -v wget >/dev/null 2>&1; then DL="wget"
-else pkg_install curl && DL="curl" || die "curl or wget is required." "Hace falta curl o wget."; fi
-command -v tar >/dev/null 2>&1 || pkg_install tar || die "tar is required." "Hace falta tar."
+  DL=""
+  if command -v curl >/dev/null 2>&1; then DL="curl"; elif command -v wget >/dev/null 2>&1; then DL="wget"
+  else pkg_install curl && DL="curl" || die "curl or wget is required." "Hace falta curl o wget."; fi
+  command -v tar >/dev/null 2>&1 || pkg_install tar || die "tar is required." "Hace falta tar."
 
-fetch() {  # fetch URL DESTINO — el token, si lo hay, va en una cabecera (no en la URL ni en el historial)
-  local auth=()
-  [ -n "${GH_TOKEN:-}" ] && auth=(-H "Authorization: token $GH_TOKEN")
-  if [ "$DL" = "curl" ]; then curl -fsSL "${auth[@]}" -o "$2" "$1"
-  else wget -q ${GH_TOKEN:+--header="Authorization: token $GH_TOKEN"} -O "$2" "$1"; fi
+  fetch() {  # fetch URL DESTINO — el token, si lo hay, va en una cabecera (no en la URL ni en el historial)
+    local auth=()
+    [ -n "${GH_TOKEN:-}" ] && auth=(-H "Authorization: token $GH_TOKEN")
+    if [ "$DL" = "curl" ]; then curl -fsSL "${auth[@]}" -o "$2" "$1"
+    else wget -q ${GH_TOKEN:+--header="Authorization: token $GH_TOKEN"} -O "$2" "$1"; fi
+  }
+
+  t "==> Downloading $REPO ($REF) into $SRC" "==> Descargando $REPO ($REF) en $SRC"
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  fetch "https://codeload.github.com/$REPO/tar.gz/$REF" "$TMP/src.tgz" \
+    || die "Download failed (check the network, DLLM_REPO and DLLM_REF)." \
+           "Falló la descarga (revisa la red, DLLM_REPO y DLLM_REF)."
+  mkdir -p "$TMP/x"
+  tar -xzf "$TMP/src.tgz" -C "$TMP/x"
+  TOP="$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d | head -n1)"
+  [ -f "$TOP/scripts/build_package.py" ] || die "The download does not look like DLLM." "La descarga no parece DLLM."
+  if [ -e "$SRC" ] && [ ! -f "$SRC/scripts/build_package.py" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
+    die "$SRC exists and is not a DLLM folder: choose another one with DLLM_SRC." \
+        "$SRC existe y no es una carpeta de DLLM: elige otra con DLLM_SRC."
+  fi
+  rm -rf "$SRC"
+  mv "$TOP" "$SRC"
+
+  t "==> Building the package" "==> Construyendo el paquete"
+  cd "$SRC"
+  "$PY" scripts/build_package.py --out dist >/dev/null
+  PKG="$(ls -d dist/dllm-package-*/ 2>/dev/null | head -n1)"
+  [ -n "$PKG" ] || die "The package was not built." "No se generó el paquete."
+
+  # Sin escritorio (SSH): asistente en terminal salvo que se indique otra cosa.
+  args=("$@")
+  if [ "${#args[@]}" -eq 0 ] && [ "$OS" = "Linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then args=(--tui); fi
+
+  t "==> Starting the installer ($PKG)" "==> Lanzando el instalador ($PKG)"
+  cd "$PKG"
+  # Con «curl | bash» la entrada estándar es el propio script: el asistente necesita el teclado.
+  if [ ! -t 0 ] && { : </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
+  exec ./install.sh "${args[@]}"
 }
 
-t "==> Downloading $REPO ($REF) into $SRC" "==> Descargando $REPO ($REF) en $SRC"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-fetch "https://codeload.github.com/$REPO/tar.gz/$REF" "$TMP/src.tgz" \
-  || die "Download failed (check the network, DLLM_REPO and DLLM_REF)." \
-         "Falló la descarga (revisa la red, DLLM_REPO y DLLM_REF)."
-mkdir -p "$TMP/x"
-tar -xzf "$TMP/src.tgz" -C "$TMP/x"
-TOP="$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d | head -n1)"
-[ -f "$TOP/scripts/build_package.py" ] || die "The download does not look like DLLM." "La descarga no parece DLLM."
-if [ -e "$SRC" ] && [ ! -f "$SRC/scripts/build_package.py" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
-  die "$SRC exists and is not a DLLM folder: choose another one with DLLM_SRC." \
-      "$SRC existe y no es una carpeta de DLLM: elige otra con DLLM_SRC."
-fi
-rm -rf "$SRC"
-mv "$TOP" "$SRC"
-
-t "==> Building the package" "==> Construyendo el paquete"
-cd "$SRC"
-"$PY" scripts/build_package.py --out dist >/dev/null
-PKG="$(ls -d dist/dllm-package-*/ 2>/dev/null | head -n1)"
-[ -n "$PKG" ] || die "The package was not built." "No se generó el paquete."
-
-# Sin escritorio (SSH): asistente en terminal salvo que se indique otra cosa.
-args=("$@")
-if [ "${#args[@]}" -eq 0 ] && [ "$OS" = "Linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then args=(--tui); fi
-
-t "==> Starting the installer ($PKG)" "==> Lanzando el instalador ($PKG)"
-cd "$PKG"
-# Con «curl | bash» la entrada estándar es el propio script: el asistente necesita el teclado.
-if [ ! -t 0 ] && { : </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
-exec ./install.sh "${args[@]}"
+main "$@"
