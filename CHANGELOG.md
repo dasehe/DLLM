@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.27] - 2026-12-10
+
+### Corregido
+- Pruebas: `test_targets` (tests 7, 11 y 11b) dependía del ancho de banda de RAM que mide cada equipo y fallaba en máquinas con pocos núcleos (como el runner de GitHub); ahora fija ese ancho de banda y decide igual en cualquier equipo.
+
 ## [0.48.26] - 2026-12-10
 
 ### Corregido
