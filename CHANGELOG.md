@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.28] - 2026-12-10
+
+### Corregido
+- Instalador: `--yes --role node` sin `--join` seguía preguntando el código de unión (y la IP del orquestador) y se caía con `EOFError` donde no hay teclado (SSH, scripts). Con `--yes` ya no pregunta: el nodo espera a que el orquestador lo reclame desde su panel.
+
 ## [0.48.27] - 2026-12-10
 
 ### Corregido
