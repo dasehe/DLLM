@@ -557,6 +557,48 @@ def gpu_backend_problem(bin_dir, backend):
     return f"llama.cpp con {backend} no detecta la GPU: revisa el driver"
 
 
+# Bibliotecas del sistema que llama.cpp necesita en Linux y paquete que las trae según el gestor (0.48.28: un Ubuntu Server
+# mínimo no trae libgomp1 y el rpc-server no arrancaba; ahora el instalador la instala)
+_LIB_PACKAGES = {
+    "libgomp": {"apt-get": "libgomp1", "dnf": "libgomp", "yum": "libgomp", "pacman": "gcc-libs", "zypper": "libgomp1", "apk": "libgomp"},
+    "libvulkan": {"apt-get": "libvulkan1", "dnf": "vulkan-loader", "yum": "vulkan-loader", "pacman": "vulkan-icd-loader",
+                  "zypper": "libvulkan1", "apk": "vulkan-loader"},
+}
+
+
+def install_system_libs(out, which=shutil.which, run=None, euid=None, interactive=None):
+    """Si `out` (la salida de un ejecutable que no arranca) dice que falta libgomp o libvulkan, intenta instalarla con el gestor de
+    paquetes del sistema: como root, con `sudo` sin contraseña o con `sudo` normal si hay terminal. Devuelve el texto de lo hecho o
+    None si no se pudo o no hacía falta. Nunca lanza."""
+    if os.name == "nt":
+        return None
+    libs = [k for k in _LIB_PACKAGES if k in (out or "")]
+    if not libs:
+        return None
+    mgr = next((m for m in ("apt-get", "dnf", "yum", "pacman", "zypper", "apk") if which(m)), None)
+    if not mgr:
+        return None
+    pk = [_LIB_PACKAGES[k][mgr] for k in libs]
+    cmd = {"apt-get": ["apt-get", "install", "-y"], "dnf": ["dnf", "install", "-y"], "yum": ["yum", "install", "-y"],
+           "pacman": ["pacman", "-S", "--noconfirm"], "zypper": ["zypper", "--non-interactive", "install"],
+           "apk": ["apk", "add"]}[mgr] + pk
+    runner = run or (lambda c: subprocess.run(c, capture_output=True, text=True, timeout=900).returncode)
+    root = (os.geteuid() if hasattr(os, "geteuid") else 0) == 0 if euid is None else euid == 0
+    try:
+        if not root:
+            if not which("sudo"):
+                return None
+            tty = sys.stdin.isatty() if interactive is None else interactive
+            if runner(["sudo", "-n", "true"]) != 0 and not tty:
+                return None          # sin contraseña ni terminal: no se puede pedir; el mensaje explica qué instalar
+            cmd = ["sudo"] + cmd
+        if mgr == "apt-get":
+            runner((["sudo"] if not root else []) + ["apt-get", "update", "-qq"])
+        return f"instalado {', '.join(pk)}" if runner(cmd) == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def verify_bins(bin_dir, need):
     """Comprueba que los ejecutables existen y arrancan; devuelve la build de llama-server o rpc-server."""
     bid = None
@@ -565,6 +607,8 @@ def verify_bins(bin_dir, need):
         if not p.is_file():
             raise InstallError(f"falta {' o '.join(a + EXE for a in hw.bin_names(n))} en {bin_dir}")
         ok, out = run_check(p)
+        if not ok and install_system_libs(out):   # falta una biblioteca del sistema: se instala y se reintenta una vez
+            ok, out = run_check(p)
         if not ok:
             if out in (POLICY_HINT, SAC_HINT):
                 raise PolicyBlocked(f"{n} no arranca: {out}")
