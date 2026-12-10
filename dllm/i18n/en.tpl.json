@@ -139,6 +139,7 @@
  "nodo {0} de nuevo en línea": "node {0} back online",
  "nodo {0} detectado ({1})": "node {0} detected ({1})",
  "nodo {0} renombrado a {1}": "node {0} renamed to {1}",
+ "nodo {0}: cambió de dirección {1} → {2}:{3}": "node {0}: changed address {1} → {2}:{3}",
  "nombre del nodo: {0} → {1}": "node name: {0} → {1}",
  "optimizando el reparto: se recargan {0} modelo(s)": "optimizing the placement: reloading {0} model(s)",
  "permiso desconocido: {0}": "unknown permission: {0}",

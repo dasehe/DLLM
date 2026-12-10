@@ -118,3 +118,37 @@ class Preflight(unittest.TestCase):
 
 
 calls_ = []
+
+
+class CrossPlatformPreflight(unittest.TestCase):
+    """0.48.32: red, disco y (Windows) vulkan-1.dll se miden en los dos sistemas; esta clase corre en Linux y en Windows."""
+
+    def test_windows_todo_correcto(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "vulkan-1.dll"), "w").close()
+        res = installer.windows_preflight({}, "vulkan", d, free_bytes=50 << 30, reach=lambda h: True, sysdir=d)
+        self.assertEqual({c["id"]: c["level"] for c in res}, {"red": "ok", "disco": "ok", "vulkan-driver": "ok"})
+
+    def test_windows_sin_vulkan_ni_red_ni_disco(self):
+        import tempfile
+        res = installer.windows_preflight({}, "vulkan", "C:\\DLLM", free_bytes=1 << 30, reach=lambda h: False, sysdir=tempfile.mkdtemp())
+        r = {c["id"]: c for c in res}
+        self.assertEqual(r["red"]["level"], "error")
+        self.assertEqual(r["disco"]["level"], "error")
+        self.assertEqual(r["vulkan-driver"]["level"], "warn")
+        self.assertIn("driver", r["vulkan-driver"]["msg"])
+
+    def test_windows_con_cpu_no_pide_vulkan(self):
+        res = installer.windows_preflight({}, "cpu", "C:\\DLLM", free_bytes=50 << 30, reach=lambda h: True)
+        self.assertEqual({c["id"] for c in res}, {"red", "disco"})
+
+    def test_preflight_elige_segun_el_sistema(self):
+        calls = []
+        with unittest.mock.patch.object(installer, "windows_preflight", lambda *a, **k: calls.append("win") or []), \
+                unittest.mock.patch.object(installer, "linux_preflight", lambda *a, **k: calls.append("lin") or []):
+            with unittest.mock.patch.object(installer.os, "name", "nt"):
+                installer.preflight({}, "cpu", "x")
+            with unittest.mock.patch.object(installer.os, "name", "posix"):
+                installer.preflight({}, "cpu", "x")
+        self.assertEqual(calls, ["win", "lin"])

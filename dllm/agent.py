@@ -83,6 +83,7 @@ class Agent:
         self.allow = set(a.allow_ip or [])
         self.announce = list(a.announce_to or [])
         self.beacon_port = a.beacon_port
+        self.uid = config.node_uid()      # identidad estable: el orquestador la sigue aunque cambie la IP
         # sin secreto: espera a que un orquestador lo reclame (ver pairing.py)
         self.pairing = None if self.secret else pairing.NodePairing(self.adopt)
         # si solo se acepta al propio equipo (rol «ambos»), ni siquiera se escucha en la red
@@ -538,7 +539,7 @@ class Agent:
                     targets.append((h, int(p) if p else self.beacon_port))
                 msg = auth.sign_beacon(self.secret, {"name": self.name, "http_port": self.a.port,
                                                      "rpc_port": self.a.rpc_port, "ts": time.time(),
-                                                     "v": __version__})
+                                                     "v": __version__, "uid": self.uid})
             for t in targets:
                 try:
                     s.sendto(msg, t)
@@ -613,7 +614,7 @@ class Agent:
     def info(self):
         s = self.probe.snapshot(self.limits)
         s.update({"limits_mode": self.mode, "limits": self.limits})
-        s.update({"name": self.name, "version": __version__, "channel": CHANNEL, "rpc_bin": bool(self.rpc_bin),
+        s.update({"name": self.name, "uid": self.uid, "version": __version__, "channel": CHANNEL, "rpc_bin": bool(self.rpc_bin),
                   "rpc_build": self.build, "rpc_running": self.rpc_running(), "rpc_port": self.a.rpc_port,
                   "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0),
                   "devices": self.devices, "device": self.device and self.device["name"],

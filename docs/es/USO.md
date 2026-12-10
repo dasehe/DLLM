@@ -293,6 +293,15 @@ desde la próxima carga del modelo. **Usar todos es lo recomendado**: medido en 
 leyendo y 17,5 generando; los 10 hilos de DLLM 183 / 17,1; solo los potentes 165 / 14,4 (−18 % generando); solo los eficientes 136 / 15,6 (−26 % leyendo). Elige un grupo solo para dejar el otro libre
 para tus programas.
 
+### Nodos que cambian de IP (cable ↔ Wi-Fi)
+
+Cada nodo tiene un identificador propio y estable (`uid`, guardado en `~/.dllm/node_uid`) que anuncia en sus balizas firmadas. Si el nodo cambia de
+dirección (conectas el cable, el DHCP le da otra IP), el orquestador lo reconoce, **no crea un duplicado**, comprueba que responde el mismo nodo en la
+dirección nueva y se lo cambia, conservando su id (los ajustes y las reservas siguen valiendo) y volviendo a medir el enlace. Un nodo que está
+sirviendo un modelo no se mueve mientras trabaja: se mueve al terminar o si su dirección anterior deja de responder. Si el equipo tiene Ethernet y Wi-Fi, el
+nodo se anuncia por la ruta por defecto: dale al cable una métrica menor que la del Wi-Fi (por ejemplo `metric: 100` en su ruta de netplan; en Windows `Set-NetIPInterface -InterfaceAlias "Ethernet" -InterfaceMetric 10`) para que
+gane cuando está conectado.
+
 ### Que el equipo del nodo no se suspenda (ajustes de energía)
 
 Un portátil o mini-PC que se suspende, o un adaptador de red USB que Windows o Linux «duermen» para ahorrar energía, hacen que un nodo salga del

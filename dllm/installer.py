@@ -634,6 +634,32 @@ def _ldconfig_has(lib, run=None):
     return lib in (out or "")
 
 
+def _common_checks(add, install_dir, free_bytes=None, reach=None):
+    """Red hacia GitHub y espacio en disco: valen igual en Linux y en Windows."""
+    bad = []
+    for host in ("api.github.com", "codeload.github.com"):
+        try:
+            if reach:
+                ok = reach(host)
+            else:
+                import socket
+                socket.create_connection((host, 443), timeout=6).close()
+                ok = True
+        except OSError:
+            ok = False
+        if not ok:
+            bad.append(host)
+    add("red", "error" if bad else "ok", f"sin acceso a {', '.join(bad)} (red, proxy o cortafuegos): hace falta para descargar llama.cpp" if bad
+        else "acceso a GitHub correcto")
+    try:
+        free = free_bytes if free_bytes is not None else shutil.disk_usage(install_dir if os.path.isdir(install_dir) else os.path.dirname(install_dir) or "/").free
+        need = 3 << 30
+        add("disco", "error" if free < need else "ok", f"quedan {free / (1 << 30):.1f} GiB libres en {install_dir} y llama.cpp necesita unos 3" if free < need
+            else f"{free / (1 << 30):.0f} GiB libres")
+    except OSError:
+        pass
+
+
 def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, run=None, euid=None, interactive=None,
                     user=None, free_bytes=None, reach=None, ldconfig=None, dri=None, icd_dirs=("/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"),
                     groups_of=None):
@@ -662,30 +688,7 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
             return runner(full) == 0
         except (OSError, subprocess.SubprocessError):
             return False
-    # 1 · red
-    bad = []
-    for host in ("api.github.com", "codeload.github.com"):
-        try:
-            if reach:
-                ok = reach(host)
-            else:
-                import socket
-                socket.create_connection((host, 443), timeout=6).close()
-                ok = True
-        except OSError:
-            ok = False
-        if not ok:
-            bad.append(host)
-    add("red", "error" if bad else "ok", f"sin acceso a {', '.join(bad)} (red, proxy o cortafuegos): hace falta para descargar llama.cpp" if bad
-        else "acceso a GitHub correcto")
-    # 2 · disco
-    try:
-        free = free_bytes if free_bytes is not None else shutil.disk_usage(install_dir if os.path.isdir(install_dir) else os.path.dirname(install_dir) or "/").free
-        need = 3 << 30
-        add("disco", "error" if free < need else "ok", f"quedan {free / (1 << 30):.1f} GiB libres en {install_dir} y llama.cpp necesita unos 3" if free < need
-            else f"{free / (1 << 30):.0f} GiB libres")
-    except OSError:
-        pass
+    _common_checks(add, install_dir, free_bytes, reach)
     # 3 · bibliotecas del sistema
     has = ldconfig or (lambda lib: _ldconfig_has(lib))
     for key, lib, pk in (("libgomp", "libgomp.so.1", {m: v for m, v in _LIB_PACKAGES["libgomp"].items()}),) + \
@@ -747,6 +750,30 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
                 add("gpu-acceso", "warn", f"{me or 'el usuario'} no puede abrir {nodes[0]} y Vulkan no verá la GPU: ejecuta "
                     f"`sudo usermod -aG render,video {me or '$USER'}` y vuelve a entrar")
     return out
+
+
+def windows_preflight(info, backend, install_dir, free_bytes=None, reach=None, sysdir=None):
+    """Requisitos en Windows (0.48.32): red, disco y, con Vulkan, el cargador `vulkan-1.dll` que instala el driver de la GPU. El
+    Visual C++ Redistributable lo gestiona `ensure_vcredist`. Devuelve lo mismo que `linux_preflight`. Nunca lanza."""
+    out = []
+
+    def add(i, level, msg):
+        out.append({"id": i, "level": level, "msg": msg})
+    _common_checks(add, install_dir, free_bytes, reach)
+    if backend == "vulkan":
+        d = sysdir or os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+        if os.path.isfile(os.path.join(d, "vulkan-1.dll")):
+            add("vulkan-driver", "ok", "cargador Vulkan (vulkan-1.dll) presente")
+        else:
+            add("vulkan-driver", "warn", "falta vulkan-1.dll: instala o actualiza el driver de la GPU (NVIDIA, AMD o Intel)")
+    return out
+
+
+def preflight(info, backend, install_dir, **kw):
+    """Mide los requisitos del sistema donde se instala (Linux o Windows) y corrige lo que pueda."""
+    if os.name == "nt":
+        return windows_preflight(info, backend, install_dir, **{k: v for k, v in kw.items() if k in ("free_bytes", "reach", "sysdir")})
+    return linux_preflight(info, backend, install_dir, **kw)
 
 
 def _user_groups(user):

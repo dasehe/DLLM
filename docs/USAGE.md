@@ -290,6 +290,15 @@ applies from the next model load. **Using all of them is the recommended setting
 CPU only), all 12 threads gave 184 tok/s reading and 17.5 generating; DLLM's own 10 threads 183 / 17.1; only the performance cores 165 / 14.4 (−18 % generating); only the
 efficient cores 136 / 15.6 (−26 % reading). Choose a group only to leave the other free for your own programs.
 
+### Nodes that change IP (cable ↔ Wi-Fi)
+
+Each node has its own stable identifier (`uid`, stored in `~/.dllm/node_uid`) that it announces with its signed beacons. If a node changes
+address (you plug the cable, DHCP gives another IP), the orchestrator recognises it, **does not create a duplicate**, checks that the same
+node answers at the new address and moves it there, keeping its id (settings and reservations stay valid) and measuring the link again. A node that is
+serving a model is not moved while it works: it moves when it finishes or if its old address stops answering. If the computer has both Ethernet and Wi-Fi, the
+node announces itself through the default route: give the cable a lower metric than the Wi-Fi (for example `metric: 100` on its netplan route; on Windows `Set-NetIPInterface -InterfaceAlias "Ethernet" -InterfaceMetric 10`) so it
+wins when it is connected.
+
 ### Keeping the node's computer awake (power settings)
 
 A laptop or mini-PC that suspends, or a USB network adapter that Windows or Linux put to sleep to save power, makes a node drop out of the
