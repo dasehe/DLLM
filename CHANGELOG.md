@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.26] - 2026-12-10
+
+### Corregido
+- Una petición a un modelo que aún se está cargando en otro slot devolvía «modelo no listo (estado READY)» con el estado del slot 0; ahora informa del estado del slot pedido.
+
+### Documentación
+- README y guías: el estado probado se describe por lo verificado (CUDA, Vulkan AMD e Intel, GPU integradas, CPU híbridas, instalador de Windows, APIs OpenAI/Responses/Ollama, embeddings…) y lo pendiente queda solo en la hoja de ruta.
+
 ## [0.48.25] - 2026-12-10
 
 ### Añadido
