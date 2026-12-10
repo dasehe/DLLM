@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, auth, config, cpucores, devices, hw, limits, pairing, power, selfupdate, telemetry
+from . import CHANNEL, __version__, auth, config, cpucores, devices, hw, limits, pairing, power, selfupdate, telemetry
 from .util import FastHTTPServer, bind_retry, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
@@ -613,7 +613,7 @@ class Agent:
     def info(self):
         s = self.probe.snapshot(self.limits)
         s.update({"limits_mode": self.mode, "limits": self.limits})
-        s.update({"name": self.name, "version": __version__, "rpc_bin": bool(self.rpc_bin),
+        s.update({"name": self.name, "version": __version__, "channel": CHANNEL, "rpc_bin": bool(self.rpc_bin),
                   "rpc_build": self.build, "rpc_running": self.rpc_running(), "rpc_port": self.a.rpc_port,
                   "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0),
                   "devices": self.devices, "device": self.device and self.device["name"],

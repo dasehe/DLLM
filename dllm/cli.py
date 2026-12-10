@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import __version__, auth, config, hw, i18n, legal_notice, short_notice
+from . import __version__, auth, config, hw, i18n, is_release, legal_notice, short_notice, version_label
 
 
 def _sigterm(*_):
@@ -454,7 +454,8 @@ def cmd_uninstall(a):
 def build_parser():
     p = argparse.ArgumentParser(prog="dllm", description="Distributed LLM: inferencia distribuida sobre llama.cpp RPC",
                                 epilog=short_notice(), formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--version", action="version", version=f"dllm {__version__}\n{short_notice()}")
+    p.add_argument("--version", action="version", version=f"dllm {version_label()}" + ("" if is_release() else
+                   "\n" + i18n.tr("Versión en desarrollo (no es una release): puede tener fallos.")) + f"\n{short_notice()}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("setup", help="asistente de instalación (navegador o terminal)")

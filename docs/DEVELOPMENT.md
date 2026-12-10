@@ -95,7 +95,10 @@ It packs `dllm/` into a `dllm.pyz` (zipapp) and adds the launchers from `packagi
 3. Update the affected documentation **in English and Spanish** (`docs/` and `docs/es/`, `README.md` and `README.es.md`).
 4. `python -m unittest discover -s tests` green.
 5. Commit and push to `main`.
-6. On GitHub: **Actions → release → Run workflow** (branch `main`). The workflow takes the version from
+6. Only the package built by the release workflow (`DLLM_RELEASE=1`, which writes `dllm/_channel.py`) calls itself a **release**; the code in `main` and any
+   other package report **"(in development)"** next to their version (panel header, node cards, `dllm --version`, start-up log, `channel` in `/api/state` and in each
+   node's `/info`) because they may have bugs. A release is only published when the maintainer asks for it.
+   On GitHub: **Actions → release → Run workflow** (branch `main`). The workflow takes the version from
    `dllm/__init__.py`, checks that the release does not exist yet, runs the tests, builds the package and creates the
    `vX.Y.Z` tag and the release with the `.zip`, `SHA256SUMS` and as notes every CHANGELOG section since the last published release up to this version (`scripts/release_notes.py`).
    Equivalent alternative: `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must match the version).

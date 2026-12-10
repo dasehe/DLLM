@@ -8,6 +8,7 @@ Salida: <out>/dllm-package-<version>/  y  <out>/dllm-package-<version>.zip  (+ S
 """
 import argparse
 import hashlib
+import os
 import shutil
 import stat
 import sys
@@ -34,6 +35,8 @@ def build(out_root):
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "src"
         shutil.copytree(ROOT / "dllm", stage / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        if os.environ.get("DLLM_RELEASE") == "1":   # solo el flujo de publicación marca el paquete como release
+            (stage / "dllm" / "_channel.py").write_text('CHANNEL = "release"\n')
         for f in LEGAL:  # los avisos legales viajan también dentro del .pyz
             if (ROOT / f).exists():
                 shutil.copy2(ROOT / f, stage / f)
