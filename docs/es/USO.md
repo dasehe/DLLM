@@ -154,8 +154,8 @@ usa una y uno mayor se reparte entre varias, por orden. El Monitor y Nodos muest
 prestada dentro. Límites y avisos:
 - Un solo paquete de llama.cpp (CUDA, Vulkan…) por nodo: GPU de familias distintas (NVIDIA + AMD con el paquete CUDA) no se
   prestan juntas; la otra aparece como *libre*. El límite de memoria (*memoria exacta*) se aplica a **cada** GPU.
-- **Windows presta una GPU por equipo** (los contadores del sistema no dicen qué GPU es cuál y no se ha probado repartir un
-  modelo entre varias allí): la tarjeta lo avisa y lista las GPU que ve llama.cpp, sin uso por GPU.
+- **Windows presta una GPU por equipo** (los contadores del sistema no dicen qué GPU es cuál, así que allí no se reparte un
+  modelo entre varias GPU del mismo equipo): la tarjeta lo avisa y lista las GPU que ve llama.cpp, sin uso por GPU.
 - Un modelo que corre sin RPC en la GPU del propio orquestador (modo *directo*) usa una GPU; con varias GPU va por RPC.
 
 ### GPU integradas y GPU antiguas (0.46.0)

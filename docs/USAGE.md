@@ -153,8 +153,7 @@ larger one spreads over several, in order. Monitor and Nodes show the machine as
 Limits and notes:
 - One llama.cpp package (CUDA, Vulkan…) per node: GPUs of different families (NVIDIA + AMD with the CUDA package) are not
   lent together; the other family shows as *free*. The memory limit (*exact memory*) applies to **each** GPU.
-- **Windows lends one GPU per machine** (the system counters cannot tell which GPU is which, and splitting over several was not
-  tested there): the card says so and lists the GPUs llama.cpp sees, without per-GPU usage.
+- **Windows lends one GPU per machine** (the system counters cannot tell which GPU is which, so a model is not split over several GPUs of the same computer there): the card says so and lists the GPUs llama.cpp sees, without per-GPU usage.
 - A model that runs without RPC on the orchestrator's own GPU (*direct* mode) uses one GPU; with several GPUs it goes over RPC.
 
 ### Integrated GPUs and old GPUs (0.46.0)

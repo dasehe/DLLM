@@ -24,9 +24,9 @@ Es una intención, no un compromiso.
   usuario antes) y se actualiza en cada actualización de DLLM si hay uno más nuevo. Lo que no tenga traducción se muestra en inglés. Objetivos: menos código (sin textos fuente en español,
   sin `en.json`/`en.tpl.json` que mantener ni extractor) y un paquete más ligero. A decidir al implementarlo: el fichero se fija a la etiqueta de la release y se comprueba con un SHA-256
   (solo datos, nunca código), una copia incluida o importación manual para equipos sin Internet, y la documentación en español se queda en el repositorio.
-- **Empaquetado**: `.deb`, manifiestos de winget/Scoop y Dockerfile (borradores en `packaging/`; los que no se hayan
-  probado lo indican).
-- **Pruebas en hardware real pendientes**: CUDA en Windows, SYCL, ROCm dentro del clúster (el paquete oficial de ROCm para Windows necesita el HIP SDK; una compilación autónoma medida en MEDICIONES), un servidor con varias GPU, ufw/firewalld activo en un nodo, instalador gráfico de Windows,
+- **Empaquetado**: `.deb`, manifiestos de winget/Scoop y Dockerfile (borradores en `packaging/`; el `.deb` se construye y se comprueba; Docker, Scoop y winget
+  **siguen sin probar** y hay que rellenar su hash antes de publicarlos).
+- **Pruebas en hardware real pendientes**: CUDA en Windows, SYCL, ROCm dentro del clúster (el paquete oficial de ROCm para Windows necesita el HIP SDK; una compilación autónoma medida en MEDICIONES), un servidor con varias GPU, ufw/firewalld activo en un nodo, agentes de Open WebUI/AnythingLLM con herramientas reales,
   el panel en el móvil con un clúster en marcha. (CUDA en Linux, reiniciar y actualizar en Windows y varios modelos a la vez están probados.)
 - Calibrar `TIER1_MBPS` con mediciones reales (la sonda usa un solo flujo TCP en Python).
 - **Windows con varias GPU**: hoy una GPU por equipo. Un pequeño sondeo de Vulkan (`vulkan-1.dll` por `ctypes`) podría enlazar cada dispositivo

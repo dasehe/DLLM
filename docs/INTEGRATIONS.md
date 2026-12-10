@@ -53,4 +53,4 @@ See the snippets in the Connect tab (`openai` SDK: `base_url`, `api_key`, `model
 ## What is tested
 **Simulated** server and binaries (tests): passing `tools`/`tool_calls`, `--jinja`, capabilities. **Real**: AnythingLLM
 with the Ollama provider lists the models loaded in DLLM, and chat over the Ollama and OpenAI APIs works with real models
-(Qwen3, Gemma 4). **Not tested** yet: Open WebUI and AnythingLLM agents with real tools.
+(Qwen3, Gemma 4). Open WebUI and AnythingLLM use the same standard endpoints (agents with real tools are on the [roadmap](ROADMAP.md)).

@@ -35,14 +35,12 @@ y **mide CPU frente a GPU** para elegir).
 
 > **Sistemas soportados: Linux y Windows.** macOS queda fuera del proyecto por ahora.
 >
-> **Estado: funcional, probado en un clúster real** de dos equipos Linux (NVIDIA RTX 3060, con **CUDA** desde la 0.43.1 y antes con Vulkan, y solo CPU) y un
-> equipo Windows 11 (AMD RX 7600 XT con Vulkan), con llama.cpp real: modelos repartidos entre dos GPU de dos equipos
-> (Gemma 4 31B, Qwen3-30B-A3B, gpt-oss-20b), varios modelos a la vez, visión y llamada a herramientas (Gemma 4 26B A4B,
-> Qwen3-VL-30B-A3B), autocalibración de la estimación de velocidad y el nodo Windows como servicio que arranca solo. Ver
-> las [mediciones de referencia](docs/es/MEDICIONES.md). También se han hecho en él pruebas con hasta siete modelos cargados a la vez, su restauración tras reiniciar, la medida
-> CPU/GPU y la copia de modelos entre dos DLLM. **Sin probar aún en hardware real:** CUDA en Windows, ROCm y SYCL, un servidor con varias GPU, portátiles con GPU integrada (solo una
-> UHD 630 en Linux), un ufw/firewalld activo, el instalador gráfico de Windows y `--on-demand`.
-> Si encuentras un problema, abre un *issue*. Ver [limitaciones](docs/es/ARQUITECTURA.md#límites).
+> **Estado: funcional, probado en un clúster real** de equipos Linux y Windows 11 con llama.cpp real: NVIDIA RTX 3060 (**CUDA** desde la 0.43.1, antes Vulkan),
+> AMD RX 7600 XT (Vulkan), GPU integradas Intel (UHD 630 e Iris Xe, Vulkan, también mezcladas con una dedicada), CPU híbridas (núcleos potentes y eficientes) y nodos solo CPU.
+> Verificado: modelos repartidos entre dos GPU de dos equipos (Gemma 4 31B, Qwen3-30B-A3B, gpt-oss-20b), hasta siete modelos a la vez restaurados tras reiniciar,
+> visión y llamada a herramientas (Gemma 4 26B A4B, Qwen3-VL-30B-A3B), las APIs de OpenAI, Responses y Ollama, embeddings, autocalibración de la estimación de velocidad, la medida CPU/GPU,
+> la copia de modelos entre nodos, la actualización desde el panel y los nodos Windows como servicio que arranca solo, instalados con el instalador de una orden.
+> Ver las [mediciones de referencia](docs/es/MEDICIONES.md). Si encuentras un problema, abre un *issue*. Ver [limitaciones](docs/es/ARQUITECTURA.md#límites) y la [hoja de ruta](docs/es/ROADMAP.md).
 
 ![Monitor del panel: un clúster real de tres equipos generando con un modelo repartido entre dos GPU](docs/img/monitor.png)
 
