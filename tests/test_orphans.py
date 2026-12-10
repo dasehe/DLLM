@@ -33,6 +33,7 @@ class Huerfanos(unittest.TestCase):
     def run_sweep(self, **kw):
         return sorted(kill_orphan_children(proc=self.proc, kill=self.killed.append, **kw))
 
+    @unittest.skipIf(os.name == "nt", "simula /proc de Linux; en Windows se usa otro camino (_kill_orphans_windows)")
     def test_hijos_de_este_proceso(self):
         me = os.getpid()
         self.add(101, me, "/opt/x/llama-server")
@@ -42,6 +43,7 @@ class Huerfanos(unittest.TestCase):
         self.assertEqual(self.run_sweep(), [101, 102])
         self.assertEqual(sorted(self.killed), [101, 102])
 
+    @unittest.skipIf(os.name == "nt", "simula /proc de Linux; en Windows se usa otro camino (_kill_orphans_windows)")
     def test_huerfano_de_init_solo_si_es_de_la_carpeta_de_dllm(self):
         base = tempfile.mkdtemp()
         try:
