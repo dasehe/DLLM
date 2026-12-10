@@ -122,7 +122,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <body>
 <header>
   <div class="top"><div class="logo">DLLM <span>·</span> Distributed LLM</div>
-    <span id="state" class="badge">…</span><span id="chbadge" class="badge b-use hide" style="background:#f59e0b;color:#fff"></span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
+    <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
     <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('sys')" title="Hay una versión nueva de DLLM: ver en Sistema"></button><label class="advsw" title="Muestra todos los parámetros técnicos (reparto, caché, muestreo, versiones…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Modo avanzado</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="Mi cuenta">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
     <button data-t="mon" class="on">📊 Monitor</button><button data-t="nod">🖥️ Nodos</button><button data-t="mod">🧠 Modelos</button>
@@ -474,7 +474,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section><h2>Actualizar DLLM</h2>
     <div class="row"><span>Versión instalada: <b class="notr" id="up_cur"></b></span>
-      <label class="mut">Canal <select id="up_ch" onchange="upCheck(true)"><option value="release">Estable: versión publicada (recomendado)</option><option value="main">Dev: rama main (sin publicar, puede tener fallos)</option></select></label>
+      <label class="mut">Canal <select id="up_ch" onchange="upCheck(true)"><option value="release">Release: versión publicada (recomendado)</option><option value="main">Dev: rama main (sin publicar, puede tener fallos)</option></select></label>
       <button class="sec" onclick="upCheck(true)">Buscar actualizaciones</button></div>
     <div id="up_res" style="margin-top:8px"></div>
     <div class="row hide" id="up_go" style="margin-top:8px"><label class="switch"><input type="checkbox" id="up_nodes" checked> Actualizar también los nodos después</label><button onclick="upApply()">⬆ Actualizar ahora</button></div>
@@ -582,7 +582,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   // cabecera: TODOS los modelos cargados (el proxy /v1 sirve cada uno por su nombre), y el estado que más importa
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
-  $('state').textContent=top;$('state').className='badge '+top;$('chbadge').classList.toggle('hide',s.channel==='release');$('chbadge').textContent='🧪 '+L('Dev');$('chbadge').title=L('Versión Dev (no es una release): puede tener fallos.');$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Versión Dev (no es una release): puede tener fallos.'))}">${L('Dev')}</span>`);
+  $('state').textContent=top;$('state').className='badge '+top;$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Versión Dev (no es una release): puede tener fallos.'))}">${L('Dev')}</span>`);
   // con varios modelos: un botón «N modelos ▾» que abre la lista con el estado de cada uno (no cabe en la cabecera)
   if(sl.length>1){const cnt={};sl.forEach(x=>cnt[x.state]=(cnt[x.state]||0)+1);
     $('model').innerHTML=`<button class="sec sm" onclick="slotPop(event)" title="Estado de cada modelo">${sl.length} modelos${Object.entries(cnt).filter(([k])=>k!=='READY').map(([k,v])=>` · ${v} ${k}`).join('')} ▾</button>`}
@@ -1023,8 +1023,8 @@ async function upCheck(force){$('up_cur').textContent=S?S.version+(S.channel==='
     m.innerHTML=r.newer?`<span class="pill w">⬆ ${L('Hay una versión nueva')}: <b class="notr">${esc(r.latest)}</b></span> ${chTag(r.channel)} ${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">ver cambios</a>`:''}${r.can_apply?'':' <span class="mut">(este orquestador se ejecuta desde el código fuente: actualízalo con git)</span>'}`
       :`<span class="pill g">✓ Tienes la última versión</span> <span class="mut">(GitHub: <span class="notr">${esc(r.latest)}</span>)</span> ${chTag(r.channel)}`;
     $('up_go').classList.toggle('hide',!(r.newer&&r.can_apply));updBadge(r)}catch(e){if(force)m.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
-function chTag(c){return c==='release'?`<span class="pill g">${L('estable')}</span>`:`<span class="pill w">🧪 ${L('Dev')}</span>`}
-function updBadge(r){const b=$('updbadge');b.classList.toggle('hide',!(r&&r.newer));if(r&&r.newer)b.textContent='⬆ '+r.latest+(r.channel==='release'?'':' 🧪')}
+function chTag(c){return c==='release'?`<span class="pill g">${L('release')}</span>`:`<span class="pill w">🧪 ${L('Dev')}</span>`}
+function updBadge(r){const b=$('updbadge');b.classList.toggle('hide',!(r&&r.newer));if(r&&r.newer)b.textContent='⬆ '+r.latest}
 async function upApply(){if(!UPV||!confirm(`¿Actualizar DLLM a ${UPV.latest}? Se reiniciará y los modelos cargados se descargan un momento.`))return;
   try{await api('POST','/api/update/apply',{channel:$('up_ch').value,nodes:$('up_nodes').checked});$('up_go').classList.add('hide');upPoll()}catch(e){$('up_st').innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
 async function upPoll(){const el=$('up_st');let st;try{st=await api('GET','/api/update/status')}catch(e){st={state:'restarting'}}
