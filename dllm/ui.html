@@ -474,7 +474,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section><h2>Actualizar DLLM</h2>
     <div class="row"><span>Versión instalada: <b class="notr" id="up_cur"></b></span>
-      <label class="mut">Canal <select id="up_ch" onchange="upCheck(true)"><option value="release">Estable: versión publicada (recomendado)</option><option value="main">Beta: rama main (sin publicar, puede tener fallos)</option></select></label>
+      <label class="mut">Canal <select id="up_ch" onchange="upCheck(true)"><option value="release">Estable: versión publicada (recomendado)</option><option value="main">Dev: rama main (sin publicar, puede tener fallos)</option></select></label>
       <button class="sec" onclick="upCheck(true)">Buscar actualizaciones</button></div>
     <div id="up_res" style="margin-top:8px"></div>
     <div class="row hide" id="up_go" style="margin-top:8px"><label class="switch"><input type="checkbox" id="up_nodes" checked> Actualizar también los nodos después</label><button onclick="upApply()">⬆ Actualizar ahora</button></div>
@@ -582,7 +582,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   // cabecera: TODOS los modelos cargados (el proxy /v1 sirve cada uno por su nombre), y el estado que más importa
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
-  $('state').textContent=top;$('state').className='badge '+top;$('chbadge').classList.toggle('hide',s.channel==='release');$('chbadge').textContent='🧪 '+L('beta');$('chbadge').title=L('Versión beta (no es una release): puede tener fallos.');$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Versión beta (no es una release): puede tener fallos.'))}">${L('beta')}</span>`);
+  $('state').textContent=top;$('state').className='badge '+top;$('chbadge').classList.toggle('hide',s.channel==='release');$('chbadge').textContent='🧪 '+L('Dev');$('chbadge').title=L('Versión Dev (no es una release): puede tener fallos.');$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Versión Dev (no es una release): puede tener fallos.'))}">${L('Dev')}</span>`);
   // con varios modelos: un botón «N modelos ▾» que abre la lista con el estado de cada uno (no cabe en la cabecera)
   if(sl.length>1){const cnt={};sl.forEach(x=>cnt[x.state]=(cnt[x.state]||0)+1);
     $('model').innerHTML=`<button class="sec sm" onclick="slotPop(event)" title="Estado de cada modelo">${sl.length} modelos${Object.entries(cnt).filter(([k])=>k!=='READY').map(([k,v])=>` · ${v} ${k}`).join('')} ▾</button>`}
@@ -695,7 +695,7 @@ function netcell(n){if(!n.net)return '<span class="mut">sin medir</span>';const 
   return `<span class="pill ${slow?'w':'g'}">${n.net.mbps} Mbps</span> <span class="mut">${n.net.rtt_ms} ms${n.net.local?' · local':''}${j!=null?' · en conjunto '+j+' Mbps':''}${n.net.tier!=null?' · T'+n.net.tier:''}</span>`}
 function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(n),forced=!!st.allow_slow;
   const badge=!n.up?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
-  let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Distinta de la del orquestador"':''}>${esc(n.version)}</span>${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Versión beta (no es una release): puede tener fallos.'))}">${L('beta')}</span>`:''}`:''}</div></div><div>${badge}</div></div>`;
+  let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Distinta de la del orquestador"':''}>${esc(n.version)}</span>${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Versión Dev (no es una release): puede tener fallos.'))}">${L('Dev')}</span>`:''}`:''}</div></div><div>${badge}</div></div>`;
   h+=`<div class="kv"><span class="k">Aporta</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' de RAM (iGPU)':n.gpu?' de VRAM':' de RAM'))} · ${n.threads??'?'} hilos</span><span class="k">Red</span><span>${netcell(n)}</span></div>`;
   h+=`<div>${nodeChips(n)}</div>`;
   if(n.gpu_warning)h+=`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`;
@@ -709,7 +709,7 @@ function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(
   else if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'su versión es anterior a la 0.19 y no admite actualizarse desde el orquestador; actualízalo una vez con el instalador (opción «Actualizar», conserva la configuración)':!n.pyz?'ejecuta DLLM desde el código fuente':n.dllm_update===false?'el nodo no lo permite (--no-dllm-update)':st.dllm_update===false?'desactivado en Configurar':'';
     h+=`<div class="slowbox">⬆ Este nodo tiene DLLM <b class="notr">${esc(n.version)}</b> y el orquestador <b class="notr">${esc(S.version)}</b>. ${why?'<span class="mut">No se puede actualizar desde aquí: '+why+'.</span>':`<button class="sm" onclick="updDllm('${esc(n.id)}')">Actualizar DLLM</button>`}</div>`}
   const dl=n.dllm_last;if(dl&&dl.ok===false)h+=`<div class="err" style="font-size:12px">Última actualización de DLLM fallida: ${esc(dl.error||'')}</div>`;
-  h+=`<div class="adv mut" style="font-size:12px;margin-top:6px">${devcell(n)}<br>${contrib(n)}<br>${repcell(n)} · DLLM <span class="notr">${esc(n.version||'?')}${n.channel&&n.channel!=='release'?` (${L('beta')})`:''}</span> · llama.cpp ${n.rpc_bin?esc(n.rpc_build||'?'):'sin rpc-server'}${n.static?' · añadido a mano':''}</div>`;
+  h+=`<div class="adv mut" style="font-size:12px;margin-top:6px">${devcell(n)}<br>${contrib(n)}<br>${repcell(n)} · DLLM <span class="notr">${esc(n.version||'?')}${n.channel&&n.channel!=='release'?` (${L('Dev')})`:''}</span> · llama.cpp ${n.rpc_bin?esc(n.rpc_build||'?'):'sin rpc-server'}${n.static?' · añadido a mano':''}</div>`;
   h+=`<div class="row acts"><button class="sec sm" onclick="editNode('${esc(n.id)}')">⚙️ Configurar</button><button class="sec sm" onclick="benchNet('${esc(n.id)}')" ${n.up?'':'disabled'}>📶 Medir red</button>${n.up&&n.dllm_backup?`<button class="sec sm adv" onclick="rollDllm('${esc(n.id)}')" title="Vuelve a la versión de DLLM que tenía antes de la última actualización">↩ DLLM anterior</button>`:''}<button class="sec sm" style="margin-left:auto" onclick="forgetNode('${esc(n.id)}')" title="Quitar de la lista">🗑️ Eliminar</button></div></div>`;
   return h}
 // la medición de red cerrada se queda cerrada (también al recargar) hasta que se pida otra con el botón
@@ -753,7 +753,7 @@ function nodeRow(n){const off=(n.settings||{}).enabled===false;
   const st=!n.up?'<span class="badge b-off">sin conexión</span>':off?'<span class="badge b-off">desactivado</span>':n.used?'<span class="badge b-use">en uso</span>':'<span class="badge">disponible</span>';
   const upd=NUPD[n.name]?'<span class="pill w">actualizando…</span>':n.up&&n.version&&n.version!==S.version?'<span class="pill w">⬆ otra versión</span>':'';
   return `<details class="nrow card" ${NOPEN.has(n.id)?'open':''} ontoggle="nodToggle('${esc(n.id)}',this)"><summary><span class="nm"><span class="dot ${n.up?'up':''}"></span><b class="notr">${esc(n.name)}</b> <span class="mut notr">${esc(n.host||'')}</span></span>${st}${upd}`+
-    `<span class="mut">${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' de RAM (iGPU)':n.gpu?' de VRAM':' de RAM'))}</span><span class="mut notr">DLLM ${esc(n.version||'?')}${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Versión beta (no es una release): puede tener fallos.'))}">${L('beta')}</span>`:''}</span>${n.gpu_warning?'<span title="Hay un aviso en la tarjeta">⚠️</span>':''}</summary>${nodeCard(n)}</details>`}
+    `<span class="mut">${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' de RAM (iGPU)':n.gpu?' de VRAM':' de RAM'))}</span><span class="mut notr">DLLM ${esc(n.version||'?')}${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Versión Dev (no es una release): puede tener fallos.'))}">${L('Dev')}</span>`:''}</span>${n.gpu_warning?'<span title="Hay un aviso en la tarjeta">⚠️</span>':''}</summary>${nodeCard(n)}</details>`}
 function benchAdvBox(n){const a=n.bench_advice;if(!a||!a.recommend)return '';
   return `<div class="okbox" style="margin:6px 0"><b>${esc(n.name)}</b>: <span>varias fuentes de cálculo</span> (${a.why.map(w=>esc(w)).join('; ')}). <span>Se recomienda medir CPU y GPU para ver qué conviene; puedes ignorarlo.</span>
     <button class="sm" onclick="benchNow('${esc(n.id)}')">Medir ahora</button> <button class="sec sm" onclick="benchIgnore('${esc(n.id)}')">Ignorar</button></div>`}
@@ -1018,12 +1018,12 @@ async function unload(){if(!confirm('¿Descargar este modelo y liberar su memori
 /* ---------- sistema: copia de seguridad ---------- */
 function sysLoad(){whLoad();bsLoad();tlsLoad();upCheck(false)}
 let UPV=null;
-async function upCheck(force){$('up_cur').textContent=S?S.version+(S.channel==='release'?'':' ('+L('beta')+')'):'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Consultando GitHub…</span>';
+async function upCheck(force){$('up_cur').textContent=S?S.version+(S.channel==='release'?'':' ('+L('Dev')+')'):'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Consultando GitHub…</span>';
   try{const r=await api('GET',`/api/update/check?channel=${$('up_ch').value}${force?'&force=1':''}`);UPV=r;
     m.innerHTML=r.newer?`<span class="pill w">⬆ ${L('Hay una versión nueva')}: <b class="notr">${esc(r.latest)}</b></span> ${chTag(r.channel)} ${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">ver cambios</a>`:''}${r.can_apply?'':' <span class="mut">(este orquestador se ejecuta desde el código fuente: actualízalo con git)</span>'}`
       :`<span class="pill g">✓ Tienes la última versión</span> <span class="mut">(GitHub: <span class="notr">${esc(r.latest)}</span>)</span> ${chTag(r.channel)}`;
     $('up_go').classList.toggle('hide',!(r.newer&&r.can_apply));updBadge(r)}catch(e){if(force)m.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
-function chTag(c){return c==='release'?`<span class="pill g">${L('estable')}</span>`:`<span class="pill w">🧪 ${L('beta')}</span>`}
+function chTag(c){return c==='release'?`<span class="pill g">${L('estable')}</span>`:`<span class="pill w">🧪 ${L('Dev')}</span>`}
 function updBadge(r){const b=$('updbadge');b.classList.toggle('hide',!(r&&r.newer));if(r&&r.newer)b.textContent='⬆ '+r.latest+(r.channel==='release'?'':' 🧪')}
 async function upApply(){if(!UPV||!confirm(`¿Actualizar DLLM a ${UPV.latest}? Se reiniciará y los modelos cargados se descargan un momento.`))return;
   try{await api('POST','/api/update/apply',{channel:$('up_ch').value,nodes:$('up_nodes').checked});$('up_go').classList.add('hide');upPoll()}catch(e){$('up_st').innerHTML='<span class="err">'+esc(e.message)+'</span>'}}

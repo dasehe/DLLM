@@ -275,7 +275,7 @@ Interruptor **Modo avanzado** (cabecera): sin él se ve lo esencial; con él, to
 
 *Sistema* → **Actualizar DLLM** comprueba el repositorio de GitHub (al abrir el panel, un administrador ve además un botón
 **⬆ X.Y.Z** en la cabecera si hay versión nueva). Canales: **Estable (versión publicada)** (recomendado: descarga el paquete de la
-última versión y comprueba el sha256 de `dllm.pyz` con su `SHA256SUMS`) o **Beta (rama main, puede tener fallos)** (construye aquí el código más
+última versión y comprueba el sha256 de `dllm.pyz` con su `SHA256SUMS`) o **Dev (rama main, puede tener fallos)** (construye aquí el código más
 reciente, para probar antes de publicar; para la rama no hay sha256 publicado). **⬆ Actualizar ahora** prueba el paquete
 nuevo (`--version`), guarda el anterior (`dllm.pyz.bak`), para los modelos y reinicia DLLM; si la versión nueva no aguanta
 en marcha, vuelve sola a la anterior. Con *Actualizar también los nodos después*, al volver a arrancar envía la versión

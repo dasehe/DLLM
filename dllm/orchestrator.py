@@ -256,7 +256,7 @@ def run(cfg):
     srv.daemon_threads = True
     log(f"DLLM {version_label()} · " + short_notice())
     if not is_release():
-        log("AVISO: versión beta (no es una release): puede tener fallos")
+        log("AVISO: versión Dev (no es una release): puede tener fallos")
     log(f"DLLM {__version__} · UI y API en {scheme}://{cfg.host}:{cfg.port} · modelos: {cfg.models_dir}")
     if cl.tls:
         log(f"HTTPS ({cl.tls['mode']}) · huella SHA-256 del certificado: {cl.tls['fingerprint']}")
