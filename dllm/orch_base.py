@@ -260,7 +260,8 @@ def _bench_http(secret, node, size):
 class Node:
     def __init__(self, host, http_port, static=False):
         self.host, self.http_port, self.static = host, http_port, static
-        self.id = f"{host}:{http_port}"
+        self.id = f"{host}:{http_port}"   # estable: si el equipo cambia de IP (`host`) el id no cambia (ajustes, reservas…)
+        self.uid = None                   # identificador propio del nodo (0.48.32), lo anuncia el agente
         self.info, self.net = {}, None
         self.last_seen, self.last_error = 0.0, ""
         self.hist = collections.deque(maxlen=150)  # telemetría reciente (≈5 min a 2 s por muestra)
@@ -280,14 +281,63 @@ class Registry:
         self.nodes, self.lock = {}, threading.RLock()
         self.pending = {}  # ip → anuncio de un nodo sin emparejar (ver pairing.py)
         self.banned = {}   # host → instante hasta el que se ignoran sus anuncios (nodo eliminado a mano)
+        self.busy = lambda n: False   # ¿está el nodo sirviendo un modelo? (lo fija el orquestador: no se cambia su dirección en caliente)
+        self.moving = set()           # uid → ya se está comprobando una dirección nueva
 
     def add(self, host, http_port, static=False):
         with self.lock:
             nid = f"{host}:{http_port}"
             if nid not in self.nodes:
+                cur = next((n for n in self.nodes.values() if n.host == host and n.http_port == http_port), None)
+                if cur:       # ese equipo ya está, con otro id (cambió de IP y ahora se añade por su dirección nueva)
+                    return cur
                 self.nodes[nid] = Node(host, http_port, static)
                 log(f"nodo nuevo: {nid}")
             return self.nodes[nid]
+
+    def by_uid(self, uid):
+        with self.lock:
+            return next((n for n in self.nodes.values() if uid and n.uid == uid), None)
+
+    def handle_beacon(self, addr, d):
+        """Anuncio firmado de un nodo ya emparejado. Con `uid` (0.48.32) el nodo se reconoce por su identidad, no por su IP: si llega
+        desde otra dirección (cable ↔ Wi-Fi, DHCP) NO se crea un nodo duplicado; tras comprobar que responde allí y que es el mismo,
+        el nodo pasa a esa dirección (si no está sirviendo un modelo; si lo está, cuando termine o si su dirección anterior cae)."""
+        port, uid = int(d["http_port"]), d.get("uid")
+        n = self.by_uid(uid) if uid else None
+        if n is None:
+            n = self.add(addr, port)
+            if uid and n.uid is None:
+                n.uid = uid
+            return n
+        if (n.host, n.http_port) != (addr, port) and uid not in self.moving:
+            self.moving.add(uid)
+            threading.Thread(target=self._follow, args=(n, addr, port, uid), daemon=True).start()
+        return n
+
+    def _follow(self, n, host, port, uid):
+        try:
+            tmp = Node(host, port)
+            try:
+                info = call_agent(self.secret, tmp, "GET", "/info", timeout=2.5)
+            except Exception:
+                return                                  # esa dirección aún no responde (o no es alcanzable desde aquí)
+            if info.get("uid") != uid:
+                return
+            if self.is_up(n) and self.busy(n):
+                return                                  # sirviendo un modelo por la dirección actual: no se toca en caliente
+            self.rehome(n, host, port)
+        finally:
+            self.moving.discard(uid)
+
+    def rehome(self, n, host, port=None):
+        with self.lock:
+            old = f"{n.host}:{n.http_port}"
+            n.host = host
+            if port:
+                n.http_port = port
+            n.net, n.last_seen, n.last_error = None, 0.0, ""      # se vuelve a medir el enlace y a comprobar por la dirección nueva
+            log(f"nodo {n.name}: cambió de dirección {old} → {n.host}:{n.http_port}")
 
     def all(self):
         with self.lock:
@@ -332,7 +382,7 @@ class Registry:
                 continue
             d = auth.verify_beacon(self.secret, data)
             if d:
-                self.add(addr[0], int(d["http_port"]))
+                self.handle_beacon(addr[0], d)
                 self.pending.pop(addr[0], None)
             else:
                 log(f"beacon inválido/firma incorrecta desde {addr[0]} (ignorado)")
@@ -341,6 +391,8 @@ class Registry:
         try:
             n.info = call_agent(self.secret, n, "GET", "/info", timeout=2.5)
             n.last_seen, n.last_error = time.time(), ""
+            if n.info.get("uid"):
+                n.uid = n.info["uid"]
             t = n.info.get("telemetry") or {}
             if t.get("t") and (not n.hist or n.hist[-1]["t"] != t["t"]):
                 n.hist.append(t)

@@ -284,10 +284,11 @@ class Setup:
                 except installer.InstallError as e:
                     self.emit(1, "warn", str(e), label="Dependencias")   # sigue: si de verdad hace falta, el error de después lo explica
             gpu_pending = False
-            if os.name != "nt" and sys.platform.startswith("linux") and not self.dry and not n["bin_dir"]:
-                # requisitos del sistema (red, disco, libgomp, Vulkan, permiso sobre la GPU): se miden y se corrige lo que se pueda
+            if (os.name == "nt" or sys.platform.startswith("linux")) and not self.dry and not n["bin_dir"]:
+                # requisitos del sistema (Linux: red, disco, libgomp, Vulkan, permiso sobre la GPU; Windows: red, disco, vulkan-1.dll):
+                # se miden y se corrige lo que se pueda
                 try:
-                    for c in installer.linux_preflight(info, backend, n["install_dir"]):
+                    for c in installer.preflight(info, backend, n["install_dir"]):
                         self.emit(1, "ok" if c["level"] in ("ok", "fixed") else "warn", c["msg"], label="Requisitos")
                         gpu_pending = gpu_pending or (c["id"] == "gpu-acceso" and c["level"] == "fixed")
                 except Exception as e:   # el comprobador nunca debe impedir instalar
