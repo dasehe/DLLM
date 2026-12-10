@@ -18,7 +18,7 @@ class Canal(unittest.TestCase):
     def test_el_codigo_fuente_es_una_version_en_desarrollo(self):
         self.assertEqual(dllm.CHANNEL, "dev")
         self.assertFalse(dllm.is_release())
-        self.assertIn("(beta)", dllm.version_label())
+        self.assertIn("(Dev)", dllm.version_label())
 
     def build(self, release):
         d = tempfile.mkdtemp()
@@ -35,10 +35,10 @@ class Canal(unittest.TestCase):
         d1, dev = self.build(False)
         d2, rel = self.build(True)
         try:
-            self.assertIn(f"dllm {dllm.__version__} (beta)", dev)
+            self.assertIn(f"dllm {dllm.__version__} (Dev)", dev)
             self.assertIn("puede tener fallos", dev)
             self.assertIn(f"dllm {dllm.__version__}", rel)
-            self.assertNotIn("beta", rel)
+            self.assertNotIn("Dev", rel)
         finally:
             shutil.rmtree(d1, ignore_errors=True)
             shutil.rmtree(d2, ignore_errors=True)
