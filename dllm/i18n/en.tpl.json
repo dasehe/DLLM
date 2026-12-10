@@ -97,6 +97,7 @@
  "falta {0} en la copia": "{0} is missing from the backup",
  "falta {0} en {1}": "{0} is missing in {1}",
  "grupo desconocido: {0}": "unknown group: {0}",
+ "instalado {0}": "installed {0}",
  "la actualización a DLLM {0} no arranca bien: se vuelve a {1}": "the update to DLLM {0} does not start properly: going back to {1}",
  "la prioridad debe ser un número entero entre {0} y {1}": "the priority must be a whole number between {0} and {1}",
  "la recarga de {0} falló: {1}": "the reload of {0} failed: {1}",

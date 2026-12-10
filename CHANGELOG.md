@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.29] - 2026-12-10
+
+### Corregido
+- Instalador en Linux: en un servidor mínimo (Ubuntu Server recién instalado) `rpc-server` no arrancaba por falta de `libgomp1` y el instalador solo lo decía. Ahora instala `libgomp` (o el cargador Vulkan, si falta) con el gestor de paquetes del sistema —como root, con `sudo` sin contraseña o con `sudo` si hay terminal— y reintenta; si no puede, explica qué instalar. Pruebas en `tests/test_syslibs.py`.
+
 ## [0.48.28] - 2026-12-10
 
 ### Corregido
