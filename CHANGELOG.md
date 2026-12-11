@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.34] - 2026-12-11
+
+### Corregido
+- **Instalador de Windows en un Windows recién instalado** (probado en un Windows 11 26H2 limpio): `winget` existe pero no funciona (sus orígenes sin inicializar: `0x8a15000f`), y el instalador lo daba por bueno —tanto para Python como para el Visual C++ Redistributable— y terminaba diciendo «Python se instaló pero aún no es visible» sin haberlo instalado. Ahora usa solo el origen `winget` (el de `msstore` pide aceptar condiciones), comprueba el código de salida y, si falla, descarga directamente el instalador oficial (python.org y aka.ms, con comprobación de firma). Prueba en `tests/test_scripts.py`.
+
 ## [0.48.33] - 2026-12-10
 
 ### Corregido
