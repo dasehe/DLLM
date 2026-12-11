@@ -75,6 +75,16 @@ class OneLiners(unittest.TestCase):
         self.assertNotIn(b"despues", suelto)      # el fallo que había: se queda esperando
         self.assertIn(b"despues", en_main)        # la forma corregida
 
+    def test_install_ps1_no_se_fia_de_winget(self):
+        """0.48.34: en un Windows recién instalado winget existe pero falla (0x8a15000f): se comprueba el resultado y hay descarga directa."""
+        ps = (SCRIPTS / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("--source winget", ps)                 # sin el origen msstore (pide aceptar condiciones)
+        self.assertIn("$LASTEXITCODE -eq 0", ps)             # se mira si winget funcionó de verdad
+        self.assertIn("function Install-PythonDirect", ps)   # plan B: instalador oficial de python.org
+        self.assertIn("python-3.12.8-amd64.exe", ps)
+        self.assertIn("Get-VCMissing", ps)                   # y para VC++: tras winget se vuelven a comprobar las DLL
+        self.assertIn("aka.ms/vs/17/release/vc_redist.x64.exe", ps)
+
     @unittest.skipUnless(shutil.which("pwsh"), "sin PowerShell")
     def test_ps1_sintaxis(self):
         cmd = ("$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('%s',[ref]$null,[ref]$e)|Out-Null;"
