@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.35] - 2026-12-11
+
+### Corregido
+- **Descargas de modelos en un Windows recién instalado** (probado en un Windows 11 26H2 limpio con el rol «ambos»): Python daba `CERTIFICATE_VERIFY_FAILED` contra Hugging Face y el registro de Ollama, aunque GitHub iba bien. Windows trae pocas raíces de confianza y baja el resto cuando una aplicación del sistema las necesita; Python solo ve las que ya están. Ahora, si una conexión falla por certificado en Windows, DLLM pide a Windows (PowerShell/Schannel) que incorpore la raíz de ese servidor y reintenta una vez (`util.urlopen_roots`, usada en las descargas de modelos, de llama.cpp y de actualizaciones). Pruebas en `tests/test_syslibs.py`.
+
 ## [0.48.34] - 2026-12-11
 
 ### Corregido
