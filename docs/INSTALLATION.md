@@ -201,6 +201,8 @@ the AMD one Vulkan, detected on their own. Together they contribute ~24 GiB of V
 context or a 27B with more. If the model fits in a single GPU, DLLM uses only that one (directly, without RPC, when it is
 the orchestrator's own GPU). Connect both by cable.
 
+On a computer without `curl` (a minimal server image) use `wget`: `bash <(wget -qO- https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)`.
+
 ## System requirements check (Linux and Windows)
 
 Before downloading llama.cpp, the Linux installer measures what the computer has and fixes what it can: access to GitHub, free disk space

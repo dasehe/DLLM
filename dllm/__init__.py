@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-__version__ = "0.48.32"
+__version__ = "0.48.33"
 
 # Canal: «release» solo en el paquete que construye el flujo de publicación (scripts/build_package.py con DLLM_RELEASE=1 escribe _channel.py);
 # el código de main y cualquier otro paquete son versiones en desarrollo (Dev): pueden tener fallos.
@@ -15,7 +15,7 @@ def is_release():
 
 
 def version_label():
-    """«0.48.32» o, si no es una release, «0.48.32 (Dev)»."""
+    """«0.48.33» o, si no es una release, «0.48.33 (Dev)»."""
     return __version__ if is_release() else f"{__version__} (Dev)"
 
 

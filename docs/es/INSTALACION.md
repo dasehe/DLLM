@@ -202,6 +202,8 @@ el rol **Ambos** (o en un tercer equipo como *Orquestador*) y el otro como **Nod
 AMD Vulkan, detectados solos. Entre los dos aportan ~24 GiB de VRAM: suficiente para un 32B en Q4_K_M con ~8k de
 contexto o un 27B con más. Si el modelo cabe en una sola GPU, DLLM usa solo esa. Conecta ambos por cable.
 
+En un equipo sin `curl` (imagen mínima de servidor) usa `wget`: `bash <(wget -qO- https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)`.
+
 ## Comprobación de requisitos del sistema (Linux y Windows)
 
 Antes de descargar llama.cpp, el instalador de Linux mide lo que tiene el equipo y corrige lo que puede: acceso a GitHub, espacio libre en

@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.33] - 2026-12-10
+
+### Corregido
+- Instalador en Linux: si `loginctl enable-linger` no se puede hacer sin permisos (polkit), se reintenta con `sudo` (credencial reciente o terminal), de modo que el nodo de un servidor sigue en marcha al cerrar la última sesión en lugar de limitarse a avisar. Antes el aviso era lo único que quedaba.
+- El asistente mostraba «Cortafuegos:» sin texto cuando no había ninguno activo; ahora dice que no hace falta abrir nada.
+- Documentación: instalación en equipos sin `curl` (`bash <(wget -qO- …/install.sh)`).
+- Probado en un contenedor LXC de Ubuntu 26.04 recién creado (sin `curl` ni `git`) con la iGPU UHD 630 de un i5-8600: el comprobador de requisitos instaló `libgomp1`, `libvulkan1` y `mesa-vulkan-drivers`, dio permisos sobre la GPU al usuario y el nodo se unió al clúster viendo la iGPU.
+
 ## [0.48.32] - 2026-12-10
 
 ### Añadido
