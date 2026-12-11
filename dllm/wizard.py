@@ -409,7 +409,7 @@ class Setup:
                 fw = installer.open_firewall(cfg, dry_run=self.dry, interactive=_tty())
                 if fw["auto"]:
                     self.emit(4, "ok" if fw["ok"] else "warn",
-                              fw["detail"] if fw["ok"] else f"{fw['detail']} · ábrelo a mano con los comandos de abajo",
+                              (fw["detail"] or "no hace falta abrir nada") if fw["ok"] else f"{fw['detail']} · ábrelo a mano con los comandos de abajo",
                               label="Cortafuegos")
 
             # 5 · comprobación

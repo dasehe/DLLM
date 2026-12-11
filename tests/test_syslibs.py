@@ -152,3 +152,33 @@ class CrossPlatformPreflight(unittest.TestCase):
             with unittest.mock.patch.object(installer.os, "name", "posix"):
                 installer.preflight({}, "cpu", "x")
         self.assertEqual(calls, ["win", "lin"])
+
+
+@unittest.skipIf(os.name == "nt", "solo Linux")
+class Linger(unittest.TestCase):
+    """0.48.32: un nodo en un servidor debe seguir en marcha al cerrar la última sesión: se activa `linger`, con sudo si hace falta."""
+
+    def run_install(self, results, priv):
+        calls = []
+
+        def fake_run(cmd, dry):
+            calls.append(list(cmd))
+            return results.get(cmd[0] if cmd[0] != "sudo" else "sudo", (True, ""))
+        with unittest.mock.patch.object(installer, "_run", fake_run), \
+                unittest.mock.patch.object(installer, "_privileged", lambda c, **k: priv(c)), \
+                unittest.mock.patch.object(installer.shutil, "which", lambda n: "/bin/" + n), \
+                unittest.mock.patch.object(installer.platform, "system", lambda: "Linux"), \
+                unittest.mock.patch.object(installer.Path, "home", lambda: __import__("pathlib").Path(__import__("tempfile").mkdtemp())), \
+                unittest.mock.patch.dict(os.environ, {"USER": "ana"}):
+            r = installer.install_service(["dllm", "run"])
+        return r, calls
+
+    def test_con_sudo_activa_linger_y_no_avisa(self):
+        res = {"loginctl": (False, "denied")}
+        r, calls = self.run_install(res, lambda c: ["sudo"] + c)
+        self.assertEqual(r["note"], "")
+        self.assertIn(["sudo", "loginctl", "enable-linger", "ana"], calls)
+
+    def test_sin_forma_de_elevarse_deja_el_aviso(self):
+        r, calls = self.run_install({"loginctl": (False, "denied")}, lambda c: None)
+        self.assertIn("sudo loginctl enable-linger ana", r["note"])
