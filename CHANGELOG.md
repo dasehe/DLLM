@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.36] - 2026-12-11
+
+### Corregido
+- La corrección de las raíces de confianza de Windows (0.48.35) reintentaba demasiado pronto: Windows incorpora la raíz de forma asíncrona, unos segundos después de la petición que la provoca, y la conexión seguía fallando. Ahora reintenta con esperas cortas (hasta ≈15 s). Comprobado en la VM: la raíz de Ollama aparecía pocos minutos después sin hacer nada.
+
 ## [0.48.35] - 2026-12-11
 
 ### Corregido

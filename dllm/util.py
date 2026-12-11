@@ -290,14 +290,26 @@ def prime_windows_roots(url, run=None):
     return True
 
 
-def urlopen_roots(req, timeout=30, opener=None, prime=prime_windows_roots):
-    """`urlopen` que, si falla por un certificado (raíz que Windows aún no ha incorporado), lo corrige y reintenta una vez."""
+def _cert_error(e):
+    return isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError)
+
+
+def urlopen_roots(req, timeout=30, opener=None, prime=prime_windows_roots, sleep=time.sleep, waits=(0, 2, 3, 5, 5)):
+    """`urlopen` que, si falla por un certificado (raíz que Windows aún no ha incorporado), pide a Windows que la incorpore y reintenta.
+    Windows la añade de forma asíncrona, unos segundos después de la petición que la provoca: se reintenta con esperas cortas (≈15 s)."""
     op = (opener.open if opener else urllib.request.urlopen)
     try:
         return op(req, timeout=timeout)
     except urllib.error.URLError as e:
-        cause = getattr(e, "reason", None)
-        url = req if isinstance(req, str) else req.full_url
-        if isinstance(cause, ssl.SSLCertVerificationError) and prime(url):
+        if not _cert_error(e) or not prime(req if isinstance(req, str) else req.full_url):
+            raise
+        last = e
+    for w in waits:
+        sleep(w)
+        try:
             return op(req, timeout=timeout)
-        raise
+        except urllib.error.URLError as e:
+            if not _cert_error(e):
+                raise
+            last = e
+    raise last
