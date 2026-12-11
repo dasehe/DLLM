@@ -25,7 +25,7 @@ import zipapp
 import zipfile
 from pathlib import Path
 
-from . import __version__, config, installer, selfupdate
+from . import __version__, config, installer, selfupdate, util
 
 REPO = "dasehe/DLLM"
 CHANNELS = ("release", "main")
@@ -46,7 +46,7 @@ def _get(url, timeout=30, accept=None):
     req = urllib.request.Request(url, headers={"User-Agent": f"DLLM/{__version__}",
                                                **({"Accept": accept} if accept else {})})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with util.urlopen_roots(req, timeout=timeout) as r:
             data = r.read(MAX_DOWNLOAD + 1)
     except Exception as e:  # sin Internet, GitHub caído, límite de la API…
         raise UpdateError(f"no se pudo consultar GitHub ({url.split('/')[2]}): {e}")
