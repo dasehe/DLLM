@@ -978,6 +978,9 @@ def install_service(cmd, env=None, dry_run=False):
                     "note": f"no se pudo activar el servicio de usuario ({(o2 or o1)[:160]})"}
         user = os.environ.get("USER") or ""
         okl, _ = _run(["loginctl", "enable-linger", user], dry_run) if user else (False, "")
+        if user and not okl and not dry_run:   # 0.48.32: sin permiso de polkit; con sudo (credencial reciente o terminal) se activa igual
+            priv = _privileged(["loginctl", "enable-linger", user])
+            okl = bool(priv) and _run(priv, dry_run)[0]
         if not okl:
             notes.append("para que arranque sin iniciar sesión: sudo loginctl enable-linger " + user)
         return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "note": "; ".join(notes)}
