@@ -274,6 +274,22 @@ class Tunnel:
             pass
 
 
+_EXTRA_PEM = ""   # raíces leídas de un proceso nuevo (ver refresh_windows_roots)
+
+
+def _ps(script, run=None, timeout=45):
+    """Ejecuta PowerShell sin ventana y devuelve su salida (texto) o '' si no se pudo."""
+    cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
+    try:
+        if run:
+            r = run(cmd)
+            return r if isinstance(r, str) else ""
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def prime_windows_roots(url, run=None):
     """Windows recién instalado (0.48.34): solo trae unas pocas raíces de confianza y baja las demás cuando una aplicación del sistema
     (Schannel: Edge, PowerShell…) las necesita; Python (OpenSSL) solo ve las que ya están y falla con `CERTIFICATE_VERIFY_FAILED` en
@@ -281,12 +297,45 @@ def prime_windows_roots(url, run=None):
     host = urllib.parse.urlsplit(url).hostname or ""
     if os.name != "nt" or not host or not all(c.isalnum() or c in ".-" for c in host):
         return False
-    ps = f"try {{ Invoke-WebRequest -UseBasicParsing -Method Head -Uri 'https://{host}/' -TimeoutSec 20 | Out-Null }} catch {{ }}"
-    try:
-        (run or (lambda c: subprocess.run(c, capture_output=True, timeout=45, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))))(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps])
-    except (OSError, subprocess.SubprocessError):
+    _ps(f"try {{ Invoke-WebRequest -UseBasicParsing -Method Head -Uri 'https://{host}/' -TimeoutSec 20 | Out-Null }} catch {{ }}", run)
+    return True
+
+
+def windows_root_pem(run=None):
+    """Todas las raíces de confianza del equipo en PEM, leídas desde un proceso NUEVO (PowerShell). Un proceso ya en marcha no ve las raíces
+    que Windows incorpora después: crypt32 guarda una copia del almacén en cada proceso, así que ni esperando ni creando otro contexto
+    SSL aparecen (0.48.36: comprobado en un Windows 11 limpio, 40 s sin verlas)."""
+    ps = ("Get-ChildItem Cert:\\LocalMachine\\Root, Cert:\\CurrentUser\\Root | ForEach-Object { '-----BEGIN CERTIFICATE-----'; "
+          "[Convert]::ToBase64String($_.RawData, 'InsertLineBreaks'); '-----END CERTIFICATE-----' }")
+    pem = _ps(ps, run).replace("\r", "")
+    return pem if pem.count("BEGIN CERTIFICATE") >= 5 else ""
+
+
+def _extend_default_context():
+    """Hace que toda conexión HTTPS nueva de este proceso confíe también en `_EXTRA_PEM` (se aplica una sola vez)."""
+    # http.client crea el contexto con `ssl._create_default_https_context()` en cada conexión (3.9 a 3.13): basta con sustituirlo
+    base = getattr(ssl, "_dllm_base_ctx", None) or ssl._create_default_https_context
+    ssl._dllm_base_ctx = base
+
+    def make(*a, **k):
+        c = base(*a, **k)
+        if _EXTRA_PEM:
+            c.load_verify_locations(cadata=_EXTRA_PEM)
+        return c
+    ssl._create_default_https_context = make
+
+
+def refresh_windows_roots(url, run=None):
+    """Pide a Windows la raíz que falta para `url` y la incorpora a este proceso. True si se pudo."""
+    global _EXTRA_PEM
+    if not prime_windows_roots(url, run=run):
         return False
+    time.sleep(0 if run else 2)          # Windows la escribe de forma asíncrona, unos instantes después
+    pem = windows_root_pem(run=run)
+    if not pem:
+        return False
+    _EXTRA_PEM = pem
+    _extend_default_context()
     return True
 
 
@@ -294,9 +343,8 @@ def _cert_error(e):
     return isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError)
 
 
-def urlopen_roots(req, timeout=30, opener=None, prime=prime_windows_roots, sleep=time.sleep, waits=(0, 2, 3, 5, 5)):
-    """`urlopen` que, si falla por un certificado (raíz que Windows aún no ha incorporado), pide a Windows que la incorpore y reintenta.
-    Windows la añade de forma asíncrona, unos segundos después de la petición que la provoca: se reintenta con esperas cortas (≈15 s)."""
+def urlopen_roots(req, timeout=30, opener=None, prime=refresh_windows_roots, sleep=time.sleep, waits=(0, 3)):
+    """`urlopen` que, si falla por un certificado (raíz que Windows aún no ha incorporado), la incorpora y reintenta."""
     op = (opener.open if opener else urllib.request.urlopen)
     try:
         return op(req, timeout=timeout)

@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import (__version__, auth, backup, config, devices, discovery, hw, i18n, installer, limits, short_notice,
                presence, users)
+from . import util
 from .util import FastHTTPServer
 
 ROLES = ("orchestrator", "node", "both")
@@ -293,6 +294,11 @@ class Setup:
                         gpu_pending = gpu_pending or (c["id"] == "gpu-acceso" and c["level"] == "fixed")
                 except Exception as e:   # el comprobador nunca debe impedir instalar
                     self.emit(1, "warn", f"no se pudieron comprobar los requisitos del sistema ({e})", label="Requisitos")
+            if os.name == "nt" and not self.dry and role != "node":
+                # Windows recién instalado: pide ya las raíces de confianza de los servidores de modelos para que el servicio, que arranca
+                # después, las vea desde el primer momento (un proceso en marcha no ve las que Windows incorpora luego)
+                for host in ("huggingface.co", "registry.ollama.ai"):
+                    util.prime_windows_roots(f"https://{host}/")
             need = NEED[role]
             if n["bin_dir"]:
                 build = installer.verify_bins(n["bin_dir"], need)

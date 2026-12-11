@@ -211,11 +211,11 @@ class RootsWindows(unittest.TestCase):
         class Op:
             def open(self, req, timeout=None):
                 calls.append(1)
-                if len(calls) < 4:          # la raíz aparece al cuarto intento
+                if len(calls) < 3:          # la raíz aparece al tercer intento
                     raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
                 return "ok"
         r = util.urlopen_roots("https://registry.ollama.ai/", opener=Op(), prime=lambda u: True, sleep=waits.append)
-        self.assertEqual((r, len(calls), waits), ("ok", 4, [0, 2, 3]))
+        self.assertEqual((r, len(calls), waits), ("ok", 3, [0, 3]))
         calls.clear()
 
         class Nunca:
@@ -224,7 +224,29 @@ class RootsWindows(unittest.TestCase):
                 raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
         with self.assertRaises(urllib.error.URLError):
             util.urlopen_roots("https://registry.ollama.ai/", opener=Nunca(), prime=lambda u: True, sleep=lambda s: None)
-        self.assertEqual(len(calls), 1 + 5)
+        self.assertEqual(len(calls), 1 + 2)
+
+    def test_las_raices_nuevas_se_leen_de_un_proceso_nuevo_y_se_aplican_al_contexto(self):
+        import ssl
+        from dllm import util
+        pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n" * 6
+        orig_ssl, orig_pem = ssl._create_default_https_context, util._EXTRA_PEM
+        base = getattr(ssl, "_dllm_base_ctx", None)
+        self.addCleanup(lambda: (setattr(ssl, "_create_default_https_context", orig_ssl), setattr(util, "_EXTRA_PEM", orig_pem),
+                                 setattr(ssl, "_dllm_base_ctx", base)))
+        cmds = []
+
+        def run(cmd):
+            cmds.append(cmd[-1])
+            return pem if "RawData" in cmd[-1] else ""
+        with unittest.mock.patch.object(util.os, "name", "nt"):
+            self.assertTrue(util.refresh_windows_roots("https://huggingface.co/x", run=run))
+        self.assertEqual(util._EXTRA_PEM, pem)
+        self.assertNotEqual(ssl._create_default_https_context, orig_ssl)           # las conexiones nuevas confiarán también en esas raíces
+        self.assertEqual(len(cmds), 2)                                              # petición que provoca la descarga + lectura de raíces
+        self.assertIn("huggingface.co", cmds[0])
+        with unittest.mock.patch.object(util.os, "name", "nt"):
+            self.assertEqual(util.windows_root_pem(run=lambda c: "-----BEGIN CERTIFICATE-----\n"), "")   # salida insuficiente: nada
 
     def test_no_reintenta_otros_errores_ni_si_no_se_pudo_preparar(self):
         import ssl
