@@ -199,8 +199,32 @@ class RootsWindows(unittest.TestCase):
                 if len(calls) == 1:
                     raise urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
                 return "respuesta"
-        r = util.urlopen_roots("https://huggingface.co/x", opener=Op(), prime=lambda u: primed.append(u) or True)
+        r = util.urlopen_roots("https://huggingface.co/x", opener=Op(), prime=lambda u: primed.append(u) or True, sleep=lambda s: None)
         self.assertEqual((r, len(calls), primed), ("respuesta", 2, ["https://huggingface.co/x"]))
+
+    def test_windows_tarda_en_incorporar_la_raiz_se_reintenta_con_esperas(self):
+        import ssl
+        import urllib.error
+        from dllm import util
+        calls, waits = [], []
+
+        class Op:
+            def open(self, req, timeout=None):
+                calls.append(1)
+                if len(calls) < 4:          # la raíz aparece al cuarto intento
+                    raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
+                return "ok"
+        r = util.urlopen_roots("https://registry.ollama.ai/", opener=Op(), prime=lambda u: True, sleep=waits.append)
+        self.assertEqual((r, len(calls), waits), ("ok", 4, [0, 2, 3]))
+        calls.clear()
+
+        class Nunca:
+            def open(self, req, timeout=None):
+                calls.append(1)
+                raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
+        with self.assertRaises(urllib.error.URLError):
+            util.urlopen_roots("https://registry.ollama.ai/", opener=Nunca(), prime=lambda u: True, sleep=lambda s: None)
+        self.assertEqual(len(calls), 1 + 5)
 
     def test_no_reintenta_otros_errores_ni_si_no_se_pudo_preparar(self):
         import ssl
@@ -218,7 +242,7 @@ class RootsWindows(unittest.TestCase):
             def open(self, req, timeout=None):
                 raise urllib.error.URLError(OSError("sin red"))
         with self.assertRaises(urllib.error.URLError):
-            util.urlopen_roots("https://a.b/", opener=Cert(), prime=lambda u: False)
+            util.urlopen_roots("https://a.b/", opener=Cert(), prime=lambda u: False, sleep=lambda s: None)
         self.assertEqual(Cert.n, 1)
         with self.assertRaises(urllib.error.URLError):
             util.urlopen_roots("https://a.b/", opener=Red(), prime=lambda u: 1 / 0)   # otros errores: ni se intenta
