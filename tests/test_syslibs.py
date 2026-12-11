@@ -182,3 +182,54 @@ class Linger(unittest.TestCase):
     def test_sin_forma_de_elevarse_deja_el_aviso(self):
         r, calls = self.run_install({"loginctl": (False, "denied")}, lambda c: None)
         self.assertIn("sudo loginctl enable-linger ana", r["note"])
+
+
+class RootsWindows(unittest.TestCase):
+    """0.48.34: en un Windows recién instalado Python no ve raíces que Windows aún no ha incorporado (Hugging Face, Ollama…)."""
+
+    def test_reintenta_una_vez_tras_preparar_las_raices(self):
+        import ssl
+        import urllib.error
+        from dllm import util
+        calls, primed = [], []
+
+        class Op:
+            def open(self, req, timeout=None):
+                calls.append(1)
+                if len(calls) == 1:
+                    raise urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+                return "respuesta"
+        r = util.urlopen_roots("https://huggingface.co/x", opener=Op(), prime=lambda u: primed.append(u) or True)
+        self.assertEqual((r, len(calls), primed), ("respuesta", 2, ["https://huggingface.co/x"]))
+
+    def test_no_reintenta_otros_errores_ni_si_no_se_pudo_preparar(self):
+        import ssl
+        import urllib.error
+        from dllm import util
+
+        class Cert:
+            n = 0
+
+            def open(self, req, timeout=None):
+                Cert.n += 1
+                raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
+
+        class Red:
+            def open(self, req, timeout=None):
+                raise urllib.error.URLError(OSError("sin red"))
+        with self.assertRaises(urllib.error.URLError):
+            util.urlopen_roots("https://a.b/", opener=Cert(), prime=lambda u: False)
+        self.assertEqual(Cert.n, 1)
+        with self.assertRaises(urllib.error.URLError):
+            util.urlopen_roots("https://a.b/", opener=Red(), prime=lambda u: 1 / 0)   # otros errores: ni se intenta
+
+    def test_prime_solo_en_windows_y_con_host_valido(self):
+        from dllm import util
+        with unittest.mock.patch.object(util.os, "name", "posix"):
+            self.assertFalse(util.prime_windows_roots("https://huggingface.co"))
+        cmds = []
+        with unittest.mock.patch.object(util.os, "name", "nt"):
+            self.assertTrue(util.prime_windows_roots("https://huggingface.co/api", run=cmds.append))
+            self.assertFalse(util.prime_windows_roots("https://x';calc;'/", run=cmds.append))   # nada raro en el comando
+        self.assertEqual(len(cmds), 1)
+        self.assertIn("https://huggingface.co/", cmds[0][-1])

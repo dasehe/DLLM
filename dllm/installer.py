@@ -28,7 +28,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import cleanup, config, hw
+from . import cleanup, config, hw, util
 
 GH_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases"
 UA = {"User-Agent": "dllm-installer"}
@@ -152,7 +152,7 @@ RE_BUILD_TAG = re.compile(r"b(\d+)")
 def _gh_json(url):
     req = urllib.request.Request(url, headers={**UA, "Accept": "application/vnd.github+json"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with util.urlopen_roots(req, timeout=30) as r:
             return json.load(r)
     except Exception as e:
         raise InstallError(f"no se pudo consultar las releases de llama.cpp ({e}). "
@@ -268,7 +268,7 @@ def download(url, dest, sha256=None, progress=None):
     h, got = hashlib.sha256(), 0
     req = urllib.request.Request(url, headers=UA)
     try:
-        with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
+        with util.urlopen_roots(req, timeout=60) as r, open(dest, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
             while True:
                 chunk = r.read(1 << 20)
@@ -441,7 +441,7 @@ def ensure_vcredist(progress=None, sysdir=None, download=None, run=None, is_admi
 def _download_file(url, dest):
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": "dllm-installer"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+    with util.urlopen_roots(req, timeout=120) as r, open(dest, "wb") as f:
         shutil.copyfileobj(r, f)
 
 

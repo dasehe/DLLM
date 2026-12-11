@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import __version__, config, gguf
+from . import __version__, config, gguf, util
 
 GiB = 1 << 30
 UA = {"User-Agent": f"dllm/{__version__}"}
@@ -79,7 +79,7 @@ _opener = urllib.request.build_opener(_StripAuthRedirect)
 def _open(url, headers=None, timeout=30):
     req = urllib.request.Request(url, headers={**UA, **(headers or {})})
     try:
-        return _opener.open(req, timeout=timeout)
+        return util.urlopen_roots(req, timeout=timeout, opener=_opener)
     except urllib.error.HTTPError as e:
         hint = ""
         if e.code in (401, 403):

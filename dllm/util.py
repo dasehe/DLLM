@@ -3,11 +3,16 @@
 """Utilidades de red: log, pipe bidireccional y túnel autenticado hacia los agentes."""
 import os
 import socket
+import ssl
+import subprocess
 import socketserver
 import struct
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import ThreadingHTTPServer
 
 from . import auth
@@ -267,3 +272,32 @@ class Tunnel:
             self.srv.close()
         except OSError:
             pass
+
+
+def prime_windows_roots(url, run=None):
+    """Windows recién instalado (0.48.34): solo trae unas pocas raíces de confianza y baja las demás cuando una aplicación del sistema
+    (Schannel: Edge, PowerShell…) las necesita; Python (OpenSSL) solo ve las que ya están y falla con `CERTIFICATE_VERIFY_FAILED` en
+    Hugging Face, el registro de Ollama… Una petición de PowerShell a ese servidor hace que Windows la incorpore. Devuelve True si lo intentó."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if os.name != "nt" or not host or not all(c.isalnum() or c in ".-" for c in host):
+        return False
+    ps = f"try {{ Invoke-WebRequest -UseBasicParsing -Method Head -Uri 'https://{host}/' -TimeoutSec 20 | Out-Null }} catch {{ }}"
+    try:
+        (run or (lambda c: subprocess.run(c, capture_output=True, timeout=45, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))))(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps])
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def urlopen_roots(req, timeout=30, opener=None, prime=prime_windows_roots):
+    """`urlopen` que, si falla por un certificado (raíz que Windows aún no ha incorporado), lo corrige y reintenta una vez."""
+    op = (opener.open if opener else urllib.request.urlopen)
+    try:
+        return op(req, timeout=timeout)
+    except urllib.error.URLError as e:
+        cause = getattr(e, "reason", None)
+        url = req if isinstance(req, str) else req.full_url
+        if isinstance(cause, ssl.SSLCertVerificationError) and prime(url):
+            return op(req, timeout=timeout)
+        raise
