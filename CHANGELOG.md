@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.37] - 2026-12-11
+
+### Corregido
+- Las raíces de confianza de Windows (0.48.35 y 0.48.36): esperar no servía, porque un proceso en marcha **no ve nunca** las raíces que Windows incorpora después (cada proceso guarda una copia del almacén; comprobado: 40 s sin verlas en un Windows 11 limpio, mientras un proceso nuevo las veía). Ahora, tras pedirle la raíz a Windows, DLLM lee las raíces de confianza desde un proceso nuevo (PowerShell) y las añade al contexto TLS de ese proceso (`util.refresh_windows_roots`), y el asistente de instalación las pide por adelantado (Hugging Face y el registro de Ollama) para que el servicio, que arranca después, las vea desde el primer momento.
+
 ## [0.48.36] - 2026-12-11
 
 ### Corregido
