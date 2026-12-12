@@ -762,6 +762,23 @@ The **Chat** tab is a quick test against any loaded model, with the speed of eac
 
 ![Test chat (real): Qwen3-VL-30B-A3B split across two GPUs, about 60 tok/s](img/ejemplo-real-chat.png)
 
+## Several orchestrators
+
+Two or more DLLM orchestrators can live on the same network. What they can do together (all of it tested in 0.48.38 with the orchestrator
+of one cluster and another one on a Windows 11 computer, each with its own nodes):
+
+| What | How | Tested result |
+|---|---|---|
+| **Run side by side** | Each orchestrator has its own secret, panel, users and nodes. | Cluster A (CUDA GPU node) and cluster B (CPU node) served at the same time at 83 tok/s and 15 tok/s: the same figures as alone. |
+| **Copy models from one to the other** | *Add models → Another DLLM* (or `POST /api/downloads {"source":"dllm","url":"http://HOST:8080","key":"API_KEY","name":"…"}`) with an API key of a user with the `models` permission on the source. | 1.88 GiB in about 20 s (≈85 MB/s over the LAN), resumable, and the SHA-256 is identical in both. The copy is usable straight away. |
+| **Manage several from one terminal** | `dllm status --url http://HOST:8080 --api-key KEY` (also `load`, `plan`, `unload`…). | Works against both at the same time. |
+| **Clone or move an orchestrator** | *System → Create backup* on one and *Restore backup* on the other (or `dllm backup export|import`). | The restored orchestrator takes the identity of the original: its secret, API key, users and passwords, node settings and the list of models. Models are not included: copy them with *Another DLLM*. A safety copy of the previous state is saved first and can be restored the same way. |
+| **Move a node from one to the other** | Uninstall DLLM on the node (`dllm uninstall --purge`) and install it again without a join code; then claim it from the other orchestrator. | Works; a node never belongs to two orchestrators. |
+
+What there is **not**: a node belongs to **one** orchestrator (it trusts only its secret and its IP). Adding it to another one is refused (`that agent is
+already paired with another secret`), even if that other orchestrator was restored from a backup with the same secret. There is no unified API over several
+clusters, no load balancing or failover between orchestrators, and a model cannot be split across nodes of different clusters. See the [roadmap](ROADMAP.md).
+
 ## Backup and recovery
 
 *System* → **Create backup** downloads a single `.dllmbak` file (ZIP with sha256 per file; encrypted with

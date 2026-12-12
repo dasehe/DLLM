@@ -19,6 +19,7 @@ Es una intención, no un compromiso.
 - **Calidad**: orquestador dividido en módulos, ejecutor de tests en paralelo, probado con Python 3.9.
 
 ## Próximamente (ideas, sin orden)
+- **Trabajo entre orquestadores** (lo que mostró la 0.48.38 que falta, ver [USO](USO.md#varios-orquestadores)): (1) un botón **liberar nodo** que lo desempareja para que otro orquestador lo reclame sin reinstalar; (2) un **orquestador de respaldo hacia arriba** (*upstream*): si un modelo no está cargado en local, reenviar la petición a otro DLLM (una API sobre varios clústeres, p. ej. casa y oficina); (3) un **orquestador en espera** restaurado de una copia que toma el relevo cuando el principal se para (conmutación por fallo); (4) *sincronizar biblioteca*: copiar todos los modelos de otro DLLM de una vez.
 - **Inglés como idioma de desarrollo; español descargado a petición** (decidido para la siguiente versión). Todo el código, los mensajes, los comentarios y la documentación
   se escriben en inglés; la interfaz está en inglés por defecto. Al elegir español se descarga el fichero de traducción del repositorio del proyecto la primera vez (se avisa al
   usuario antes) y se actualiza en cada actualización de DLLM si hay uno más nuevo. Lo que no tenga traducción se muestra en inglés. Objetivos: menos código (sin textos fuente en español,

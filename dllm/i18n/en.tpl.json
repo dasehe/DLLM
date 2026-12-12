@@ -12,6 +12,7 @@
  "API Ollama: ruta no encontrada {0} {1} (desde {2})": "Ollama API: route not found {0} {1} (from {2})",
  "API compatible con Ollama desactivada: no se puede abrir el puerto {0} ni los siguientes ({1}); usa --ollama-port con otro puerto": "Ollama-compatible API disabled: cannot open port {0} nor the next ones ({1}); use --ollama-port with another port",
  "API compatible con Ollama {0}": "Ollama-compatible API {0}",
+ "AVISO: {0}:{1} y {2}:{3} tienen el mismo identificador de nodo (¿equipo clonado?): se tratan como nodos distintos": "WARNING: {0}:{1} and {2}:{3} have the same node identifier (cloned computer?): they are treated as different nodes",
  "Adjunto: {0} ({1} MB) · se enviará con el próximo mensaje": "Attachment: {0} ({1} MB) · it will be sent with the next message",
  "Aporta {0}{1}": "Contributes {0}{1}",
  "Arranque manual: {0}": "Manual start: {0}",

@@ -760,6 +760,23 @@ La pestaña **Chat** es una prueba rápida contra cualquier modelo cargado, con 
 
 ![Chat de prueba (real): Qwen3-VL-30B-A3B repartido entre dos GPU, unos 60 tok/s](../img/ejemplo-real-chat.png)
 
+## Varios orquestadores
+
+Dos o más orquestadores DLLM pueden convivir en la misma red. Lo que pueden hacer juntos (todo probado en la 0.48.38 con el orquestador de un
+clúster y otro en un equipo con Windows 11, cada uno con sus nodos):
+
+| Qué | Cómo | Resultado probado |
+|---|---|---|
+| **Funcionar en paralelo** | Cada orquestador tiene su secreto, panel, usuarios y nodos. | El clúster A (nodo con GPU CUDA) y el B (nodo de CPU) sirvieron a la vez a 83 tok/s y 15 tok/s: las mismas cifras que por separado. |
+| **Copiar modelos de uno a otro** | *Añadir modelos → Otro DLLM* (o `POST /api/downloads {"source":"dllm","url":"http://HOST:8080","key":"API_KEY","name":"…"}`) con una API key de un usuario con permiso `models` en el origen. | 1,88 GiB en unos 20 s (≈85 MB/s por la red local), reanudable, y el SHA-256 es idéntico en los dos. La copia se puede usar al momento. |
+| **Manejar varios desde una terminal** | `dllm status --url http://HOST:8080 --api-key KEY` (también `load`, `plan`, `unload`…). | Funciona contra los dos a la vez. |
+| **Clonar o mover un orquestador** | *Sistema → Crear copia* en uno y *Restaurar copia* en el otro (o `dllm backup export|import`). | El orquestador restaurado toma la identidad del original: su secreto, API key, usuarios y contraseñas, ajustes de nodos y lista de modelos. Los modelos no van incluidos: se copian con *Otro DLLM*. Antes guarda una copia del estado anterior, que se puede restaurar igual. |
+| **Pasar un nodo de uno a otro** | Desinstala DLLM en el nodo (`dllm uninstall --purge`) e instálalo de nuevo sin código de unión; luego reclámalo desde el otro orquestador. | Funciona; un nodo nunca es de dos orquestadores. |
+
+Lo que **no** hay: un nodo pertenece a **un** orquestador (solo confía en su secreto y su IP). Añadirlo a otro se rechaza (`that agent is already paired
+with another secret`), aunque ese otro orquestador se haya restaurado de una copia con el mismo secreto. No hay una API unificada sobre varios clústeres, ni
+reparto de carga ni conmutación por fallo entre orquestadores, ni se puede repartir un modelo entre nodos de clústeres distintos. Ver la [hoja de ruta](ROADMAP.md).
+
 ## Copia de seguridad y recuperación
 
 *Sistema* → **Crear copia** descarga un único fichero `.dllmbak` (ZIP con sha256 por fichero; cifrado con

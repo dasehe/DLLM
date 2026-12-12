@@ -15,8 +15,8 @@ from dllm.orch_base import Registry  # noqa: E402
 UID = "a" * 32
 
 
-def info_for(host_uid):
-    return lambda secret, node, method, path, **kw: {"uid": host_uid, "name": "n"}
+def info_for(host_uid, started=None):
+    return lambda secret, node, method, path, **kw: ({"uid": host_uid, "name": "n"} | ({"started": started} if started is not None else {}))
 
 
 class NodeUid(unittest.TestCase):
@@ -26,8 +26,8 @@ class NodeUid(unittest.TestCase):
         n.uid, n.last_seen = UID, time.time()
         return r, n
 
-    def follow_now(self, r, addr, uid=UID, answer_uid=UID):
-        with mock.patch.object(orch_base, "call_agent", info_for(answer_uid)):
+    def follow_now(self, r, addr, uid=UID, answer_uid=UID, started=None):
+        with mock.patch.object(orch_base, "call_agent", info_for(answer_uid, started)):
             n = r.handle_beacon(addr, {"http_port": 8765, "uid": uid})
             for _ in range(100):               # el seguimiento corre en un hilo
                 if not r.moving:
@@ -79,6 +79,43 @@ class NodeUid(unittest.TestCase):
         n = r.handle_beacon("10.0.0.5", {"http_port": 8765, "uid": UID})
         self.assertEqual(n.uid, UID)
         self.assertIs(r.by_uid(UID), n)
+
+    def test_una_direccion_ya_registrada_no_se_mueve_nunca(self):
+        """0.48.40: tres agentes con el mismo uid (carpeta compartida o equipos clonados) llegaban a cambiarse la dirección sin parar."""
+        r = Registry("secreto-de-prueba-123456789012345")
+        a = r.handle_beacon("10.0.0.1", {"http_port": 8765, "uid": UID})
+        b = r.handle_beacon("10.0.0.1", {"http_port": 9000, "uid": UID})   # mismo equipo, otro puerto, mismo uid: nodo nuevo aun así
+        self.assertEqual(len(r.all()), 2 if b is not a else 1)
+        for _ in range(5):
+            r.handle_beacon("10.0.0.1", {"http_port": 8765, "uid": UID})
+        self.assertEqual({(n.host, n.http_port) for n in r.all()} >= {("10.0.0.1", 8765)}, True)
+
+    def test_dos_procesos_distintos_con_el_mismo_uid_son_dos_nodos(self):
+        r, n = self.reg()
+        n.info = {"started": 1000}
+        self.follow_now(r, "192.168.1.155", started=2000)          # responden las dos direcciones y arrancaron a horas distintas: un clon
+        self.assertEqual(n.host, "192.168.1.198")
+        self.assertEqual(sorted(x.host for x in r.all()), ["192.168.1.155", "192.168.1.198"])
+
+    def test_el_mismo_proceso_por_otra_direccion_si_se_mueve(self):
+        r, n = self.reg()
+        n.info = {"started": 1000}
+        self.follow_now(r, "192.168.1.155", started=1000)          # mismo proceso alcanzable por cable y por Wi-Fi
+        self.assertEqual((n.host, len(r.all())), ("192.168.1.155", 1))
+
+    def test_no_se_vuelve_a_mover_en_un_minuto(self):
+        r, n = self.reg()
+        self.follow_now(r, "192.168.1.155")
+        self.assertEqual(n.host, "192.168.1.155")
+        self.follow_now(r, "192.168.1.198")                        # baliza desde la dirección anterior: no se vuelve atrás de inmediato
+        self.assertEqual(n.host, "192.168.1.155")
+
+    def test_agentes_del_mismo_equipo_con_otro_puerto_no_comparten_uid(self):
+        d = tempfile.mkdtemp()
+        with mock.patch.object(config, "home", return_value=__import__("pathlib").Path(d)):
+            self.assertNotEqual(config.node_uid(8765), config.node_uid(9001))
+            self.assertEqual(config.node_uid(9001), config.node_uid(9001))
+            self.assertEqual(config.node_uid(), config.node_uid(8765))
 
 
 class AgentUid(unittest.TestCase):
