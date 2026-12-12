@@ -338,7 +338,18 @@ class Standby:
         c = conf()
         c.update(enabled=False, peers=[])
         save_conf(c)
-        log("HA: el activo me ha quitado del grupo: alta disponibilidad desactivada aquí")
+        # se queda con un secreto propio nuevo: con el del grupo, al volver a ser un orquestador normal adoptaría los nodos del grupo y
+        # pelearía con el activo (los nodos solo hacen caso a quien firma con SU secreto)
+        cfg = config.load() or {}
+        fresh = auth.new_secret()
+        cfg["secret"] = fresh
+        config.save(cfg)
+        try:
+            (config.home() / "cluster.json").write_text(json.dumps({"secret": fresh}))
+            (config.home() / "nodes_added.json").unlink()
+        except OSError:
+            pass
+        log("HA: el activo me ha quitado del grupo: alta disponibilidad desactivada aquí (secreto propio nuevo)")
         threading.Thread(target=lambda: (time.sleep(1), restart_as("off")), daemon=True).start()
         return 200, {"ok": True}
 
@@ -439,7 +450,7 @@ class Standby:
         if self.snap_blob:
             try:
                 _man, files = backup.open_backup(self.snap_blob, None)
-                backup.restore(files, config.home(), safety=False)   # config.json conserva lo propio (HA incluido): merge_config
+                backup.restore(files, config.home(), safety=False, keep_local=True)   # config.json conserva lo propio (HA, agente, puertos)
             except Exception as e:                        # sin copia o dañada: se asume el control con lo que haya
                 log(f"HA: no se pudo aplicar la copia del activo ({e})")
         c = conf()
@@ -626,7 +637,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
         raise ValueError(f"el orquestador activo rechazó la unión ({r.status}): {msg}")
     resp = json.loads(payload)
     man, files = backup.open_backup(base64.b64decode(resp["backup"]), _mac(token, "key", nonce))
-    backup.restore(files, config.home(), safety=True)
+    backup.restore(files, config.home(), safety=True, keep_local=True)
     me["peers"] = [m for m in resp["group"] if m["id"] != me["id"]]
     me["priority"] = int(next((m["priority"] for m in resp["group"] if m["id"] == me["id"]), me["priority"]))
     save_conf(dict(DEFAULTS, **me))

@@ -26,7 +26,7 @@ class Invitacion(unittest.TestCase):
         p = mock.patch.object(config, "home", side_effect=lambda: self.cur)
         p.start()
         self.addCleanup(p.stop)
-        config.save({"version": "x", "role": "orchestrator", "secret": SECRET, "orchestrator": {"port": 8080}})
+        config.save({"version": "x", "role": "orchestrator", "secret": SECRET, "orchestrator": {"port": 8080, "min_mbps": 500}, "agent": {"device": "Vulkan1"}})
         ha.save_conf(dict(ha.DEFAULTS, **ha.new_identity("A", 1, "http://10.0.0.1:8080")))
         self.cl = types.SimpleNamespace(shutdown=mock.Mock(), inventory=lambda: [])
         self.act = ha.HAActive(self.cl, Registry(SECRET), SECRET)
@@ -79,7 +79,8 @@ class Invitacion(unittest.TestCase):
         """join_group contra join_route con una conexión simulada: la copia sustituye la configuración y se guarda la identidad."""
         home_b = Path(tempfile.mkdtemp())
         self.cur = home_b
-        config.save({"version": "x", "role": "orchestrator", "secret": "otro-secreto-antiguo-123456789", "orchestrator": {"port": 8081}})
+        config.save({"version": "x", "role": "both", "secret": "otro-secreto-antiguo-123456789", "orchestrator": {"port": 8081},
+                     "agent": {"device": "CUDA0", "mem_gb": 12}})
         self.cur = self.home
         code = self.act.invite()["code"]
 
@@ -104,6 +105,9 @@ class Invitacion(unittest.TestCase):
         with mock.patch.object(ha.http.client, "HTTPConnection", Conn):
             me = ha.join_group(code, "B", 2, "http://10.0.0.2:8080", 8080)
         self.assertEqual(config.load()["secret"], SECRET)                       # ya es del clúster
+        mine = config.load()
+        self.assertEqual(mine["orchestrator"]["port"], 8081)                    # puerto propio; lo demás del orquestador viene del activo
+        self.assertEqual(mine["agent"], {"device": "CUDA0", "mem_gb": 12})      # el agente de este equipo no se pisa con el del activo
         self.assertEqual(ha.conf()["id"], me["id"])
         self.assertEqual([p["name"] for p in ha.conf()["peers"]], ["A"])
         self.assertTrue(list((home_b / "backups").glob("*")), "se guardó una copia de lo anterior")
@@ -206,6 +210,8 @@ class Gestion(unittest.TestCase):
             time.sleep(1.5)
         self.assertFalse(ha.conf()["enabled"])
         r.assert_called_once_with("off")
+        self.assertNotEqual(config.load()["secret"], SECRET)                     # ya no comparte el secreto del grupo
+        self.assertEqual(json.loads((self.home / "cluster.json").read_text())["secret"], config.load()["secret"])
 
 
 if __name__ == "__main__":

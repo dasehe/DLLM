@@ -18,7 +18,7 @@ This is intent, not commitment.
 - **Quality**: orchestrator split into modules, parallel test runner, Python 3.9 tested.
 
 ## Next (ideas, in no order)
-- **High availability** (0.49.0, see [USAGE](USAGE.md#high-availability-several-orchestrators-only-one-in-charge)) is in place; still to do: (1) automatic **sync of the model files** to the standbys; (2) a standby that **forwards** requests to the active one (any URL works); (3) the panel card for HA; (4) a **release node** button; (5) an **upstream orchestrator** (one API over several clusters).
+- **High availability** (0.49.0, see [USAGE](USAGE.md#high-availability-several-orchestrators-only-one-in-charge)) is in place; setup, invitations and management are in the panel (System → High availability); still to do: (1) automatic **sync of the model files** to the standbys; (2) a standby that **forwards** requests to the active one (any URL works); (3) a **release node** button; (4) an **upstream orchestrator** (one API over several clusters).
 - **English as the development language; Spanish downloaded on demand** (decided for the next version). All code, messages, comments and docs are written in English; the
   interface is in English by default. Choosing Spanish downloads the translation file from the project repository the first time (the user is told before it
   happens), and it is refreshed on every DLLM update when a newer one exists. Anything without a translation is shown in English. Goals: less code (no

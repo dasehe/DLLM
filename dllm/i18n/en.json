@@ -664,6 +664,7 @@
 "Guardar y recargar": "Save and reload",
 "Guárdala fuera de este equipo (otro disco, NAS, gestor de contraseñas). Sin la contraseña no se puede abrir.": "Keep it off this computer (another disk, NAS, password manager). It cannot be opened without the password.",
 "HA: el activo me ha quitado del grupo: alta disponibilidad desactivada aquí": "HA: the active one removed me from the group: high availability disabled here",
+"HA: el activo me ha quitado del grupo: alta disponibilidad desactivada aquí (secreto propio nuevo)": "HA: the active one removed me from the group: high availability disabled here (new own secret)",
 "HA: error en el ciclo:": "HA: error in the cycle:",
 "HA: error en la vigilancia:": "HA: error while watching:",
 "HA: este orquestador asume el control": "HA: this orchestrator takes over",
