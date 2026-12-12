@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.43] - 2026-12-12
+
+### Documentación
+- Nueva sección «Si el orquestador muere o hay que sustituirlo» (USO/USAGE) con las cinco vías para que los nodos obedezcan a un orquestador de sustitución (traspaso, misma IP, reapuntar con el código de unión, reclamarlos de nuevo y `--no-restrict-ip`), cada una probada en un clúster real con cifras. La copia de seguridad lleva el secreto pero no la IP, y cada nodo solo acepta la IP de su orquestador.
+
 ## [0.48.42] - 2026-12-12
 
 ### Corregido
