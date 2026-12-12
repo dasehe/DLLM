@@ -533,6 +533,8 @@ def make_handler(cfg, cl):
                     return self._send(200, {"ok": True})
                 if path == "/api/models/settings" and self.command == "POST":
                     return self._send(200, {"settings": mm.set_settings(req.get("model"), req.get("settings") or {})})
+                if path == "/api/nodes/handover" and self.command == "POST":
+                    return self._send(200, cl.handover_nodes(req.get("orch_ip"), req.get("beacon_port"), bool(req.get("keep_old"))))
                 if path == "/api/node/rename" and self.command == "POST":
                     return self._send(200, cl.rename_node(req.get("node"), req.get("name")))
                 if path == "/api/node/settings" and self.command == "POST":

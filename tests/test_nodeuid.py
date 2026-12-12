@@ -131,3 +131,54 @@ class AgentUid(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Handover(unittest.TestCase):
+    """0.48.41: el orquestador que va a dejar de funcionar pasa sus nodos a otro (que ha restaurado su copia: mismo secreto)."""
+
+    def agent(self, allow=("10.0.0.1", "127.0.0.1")):
+        import threading
+        import types
+        from dllm import agent as A
+        a = types.SimpleNamespace(lock=threading.RLock(), allow=set(allow), announce=["10.0.0.1:50999"], beacon_port=50999,
+                                  config_file="x", a=types.SimpleNamespace(restrict_pair=True))
+        a.handover = types.MethodType(A.Agent.handover, a)
+        return a
+
+    def test_el_nodo_pasa_a_aceptar_y_anunciarse_al_orquestador_nuevo(self):
+        saved = {}
+        a = self.agent()
+        with mock.patch.object(config, "load", return_value={}), mock.patch.object(config, "save", side_effect=saved.update):
+            r = a.handover({"orch_ip": "10.0.0.9", "beacon_port": 51000})
+        self.assertEqual(sorted(a.allow), ["10.0.0.9", "127.0.0.1"])
+        self.assertEqual((a.announce, a.beacon_port), (["10.0.0.9:51000"], 51000))
+        self.assertEqual(r["allow"], ["10.0.0.9", "127.0.0.1"])
+        self.assertEqual(saved["agent"]["allow_ip"], ["10.0.0.9", "127.0.0.1"])          # y se guarda para el próximo reinicio
+        self.assertEqual(saved["agent"]["announce_to"], ["10.0.0.9:51000"])
+
+    def test_con_keep_old_sigue_aceptando_al_anterior(self):
+        a = self.agent()
+        with mock.patch.object(config, "load", return_value={}), mock.patch.object(config, "save"):
+            a.handover({"orch_ip": "10.0.0.9", "keep_old": True})
+        self.assertEqual(sorted(a.allow), ["10.0.0.1", "10.0.0.9", "127.0.0.1"])
+
+    def test_ip_no_valida_se_rechaza_sin_cambiar_nada(self):
+        a = self.agent()
+        for bad in ("", "10.0.0.9; rm -rf /", "a b"):
+            with self.assertRaises(ValueError):
+                a.handover({"orch_ip": bad})
+        self.assertEqual(sorted(a.allow), ["10.0.0.1", "127.0.0.1"])
+
+    def test_el_orquestador_avisa_a_los_nodos_remotos_y_no_a_los_de_su_equipo(self):
+        import types
+        from dllm import cl_opts
+        reg = Registry("secreto-de-prueba-123456789012345")
+        loc, rem, off = reg.add("127.0.0.1", 8765), reg.add("10.0.0.5", 8765), reg.add("10.0.0.6", 8765)
+        for n in (loc, rem):
+            n.last_seen = time.time()
+        calls = []
+        cl = types.SimpleNamespace(reg=reg, cfg=types.SimpleNamespace(beacon_port=50999), event=lambda *a, **k: None)
+        with mock.patch.object(cl_opts, "call_agent", lambda secret, n, m, p, body=None, timeout=0: calls.append((n.host, p, body))):
+            r = cl_opts.OptsMixin.handover_nodes(cl, "10.0.0.9")
+        self.assertEqual(calls, [("10.0.0.5", "/handover", {"orch_ip": "10.0.0.9", "keep_old": False, "beacon_port": 50999})])
+        self.assertEqual({x["node"]: x["ok"] for x in r["results"]}, {"10.0.0.5:8765": True, "10.0.0.6:8765": False})

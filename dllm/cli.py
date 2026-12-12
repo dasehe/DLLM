@@ -88,6 +88,15 @@ def cmd_init(a):
     print("\n(Más fácil: `dllm setup` hace todo esto con un asistente.)")
 
 
+def cmd_handover(a):
+    """Traspasa los nodos de este orquestador a otro (que debe haber restaurado la copia de seguridad de este)."""
+    r = _api(a, "POST", "/api/nodes/handover", {"orch_ip": a.new_ip, "keep_old": a.keep_old})
+    for x in r["results"]:
+        print(f"  {'✓' if x['ok'] else '✗'} {x['node']}" + ("" if x["ok"] else f": {x.get('error')}"))
+    ok = sum(1 for x in r["results"] if x["ok"])
+    print(f"{ok} de {len(r['results'])} nodos obedecerán a {r['orch_ip']}")
+
+
 def cmd_status(a):
     st = _api(a, "GET", "/api/state")
     print(f"estado: {st['state']}" + (f" · modelo: {st['model']}" if st["model"] else "")
@@ -642,6 +651,12 @@ def build_parser():
             s.add_argument("--slot", help="número de slot o «new» para cargarlo junto a los que ya hay")
             s.add_argument("--on-demand", action="store_true", help="no fijar el modelo: podrá expulsarse por LRU")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("handover", help="traspasa los nodos a otro orquestador (que haya restaurado la copia de seguridad de este)")
+    s.add_argument("new_ip", help="IP del orquestador nuevo")
+    s.add_argument("--keep-old", action="store_true", help="los nodos siguen aceptando también a este orquestador")
+    s.add_argument("--url", default="http://127.0.0.1:8080")
+    s.add_argument("--api-key")
+    s.set_defaults(fn=cmd_handover)
     s = sub.add_parser("template", help="plantillas de despliegue: listar, aplicar o borrar")
     s.add_argument("action", choices=["list", "apply", "delete"])
     s.add_argument("name", nargs="?")
