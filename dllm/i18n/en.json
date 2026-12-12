@@ -2094,6 +2094,7 @@
 "tiene modelos cargados: descárgalos antes de medir": "has models loaded: unload them before measuring",
 "tiene una red por debajo de": "has a network below",
 "tiene varias GPU distintas (p. ej. dedicada e integrada)": "has several different GPUs (e.g. dedicated and integrated)",
+"tienen el mismo identificador de nodo (¿equipo clonado?): se tratan como nodos distintos": "have the same node identifier (cloned computer?): they are treated as different nodes",
 "tienen roles y los": "have roles and",
 "tipo de contenido no admitido:": "unsupported content type:",
 "tipos (vacío = todos)": "types (empty = all)",

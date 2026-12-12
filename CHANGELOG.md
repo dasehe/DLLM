@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.40] - 2026-12-12
+
+### Corregido
+- **Identificador de nodo (0.48.32): dos nodos con el mismo `uid` se confundían y el orquestador les cambiaba la dirección sin parar.** Pasaba con agentes del mismo equipo que comparten carpeta (la suite completa de extremo a extremo, que no se había vuelto a ejecutar con ese código, lo destapó) y pasaría con **equipos clonados** (VM copiada con su `~/.dllm`). Ahora: (1) cada agente guarda su `uid` por puerto (`node_uid_PUERTO`, el 8765 sigue como `node_uid`); (2) una dirección ya registrada no se mueve nunca; (3) una dirección nueva solo se toma como «el mismo nodo que cambió de IP» si responde el mismo **proceso** (el agente informa de su instante de arranque, `started`) o si la anterior ha caído; si responden las dos y son procesos distintos, se tratan como dos nodos y se avisa del posible clon; (4) un nodo no cambia de dirección más de una vez por minuto. Pruebas en `tests/test_nodeuid.py`.
+
+## [0.48.39] - 2026-12-12
+
+### Documentación
+- Nueva sección «Varios orquestadores» (USO/USAGE) con lo que se puede y no se puede hacer entre dos orquestadores DLLM, probado en la 0.48.38 con dos clústeres reales (vW + nodo con GPU CUDA, y un Windows 11 + nodo de CPU): funcionan en paralelo sin molestarse, un modelo de 1,88 GiB se copia de uno a otro en ~20 s con la misma huella SHA-256, se manejan los dos desde una terminal con `--url`, la copia de seguridad clona la identidad del orquestador (y se puede deshacer), y un nodo es siempre de un solo orquestador. Lo que falta pasa a la hoja de ruta.
+
 ## [0.48.38] - 2026-12-12
 
 ### Corregido

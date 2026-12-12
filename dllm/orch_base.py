@@ -283,6 +283,7 @@ class Registry:
         self.banned = {}   # host → instante hasta el que se ignoran sus anuncios (nodo eliminado a mano)
         self.busy = lambda n: False   # ¿está el nodo sirviendo un modelo? (lo fija el orquestador: no se cambia su dirección en caliente)
         self.moving = set()           # uid → ya se está comprobando una dirección nueva
+        self.last_move = {}           # uid → instante del último cambio de dirección (no se cambia más de una vez por minuto)
 
     def add(self, host, http_port, static=False):
         with self.lock:
@@ -299,21 +300,31 @@ class Registry:
         with self.lock:
             return next((n for n in self.nodes.values() if uid and n.uid == uid), None)
 
+    def find_addr(self, host, port):
+        with self.lock:
+            return next((n for n in self.nodes.values() if n.host == host and n.http_port == port), None)
+
     def handle_beacon(self, addr, d):
         """Anuncio firmado de un nodo ya emparejado. Con `uid` (0.48.32) el nodo se reconoce por su identidad, no por su IP: si llega
-        desde otra dirección (cable ↔ Wi-Fi, DHCP) NO se crea un nodo duplicado; tras comprobar que responde allí y que es el mismo,
-        el nodo pasa a esa dirección (si no está sirviendo un modelo; si lo está, cuando termine o si su dirección anterior cae)."""
+        desde una dirección NUEVA (cable ↔ Wi-Fi, DHCP) no se crea un nodo duplicado; tras comprobar que responde allí y que es el mismo
+        proceso, el nodo pasa a esa dirección (si no está sirviendo un modelo; si lo está, cuando termine o si su dirección anterior cae).
+        Una dirección ya registrada nunca se mueve (0.48.40): dos equipos con el mismo `uid` (un clon) no se confunden."""
         port, uid = int(d["http_port"]), d.get("uid")
-        n = self.by_uid(uid) if uid else None
-        if n is None:
+        n = self.find_addr(addr, port)
+        if n is not None:
+            if uid and n.uid is None:
+                n.uid = uid
+            return n
+        old = self.by_uid(uid) if uid else None
+        if old is None:
             n = self.add(addr, port)
             if uid and n.uid is None:
                 n.uid = uid
             return n
-        if (n.host, n.http_port) != (addr, port) and uid not in self.moving:
+        if uid not in self.moving and time.time() - self.last_move.get(uid, 0) > 60:
             self.moving.add(uid)
-            threading.Thread(target=self._follow, args=(n, addr, port, uid), daemon=True).start()
-        return n
+            threading.Thread(target=self._follow, args=(old, addr, port, uid), daemon=True).start()
+        return old
 
     def _follow(self, n, host, port, uid):
         try:
@@ -324,7 +335,15 @@ class Registry:
                 return                                  # esa dirección aún no responde (o no es alcanzable desde aquí)
             if info.get("uid") != uid:
                 return
-            if self.is_up(n) and self.busy(n):
+            up = self.is_up(n)
+            a, b = n.info.get("started"), info.get("started")
+            if up and a is not None and b is not None and a != b:
+                # las dos direcciones responden y son procesos distintos con el mismo uid (equipo clonado): son dos nodos
+                log(f"AVISO: {host}:{port} y {n.host}:{n.http_port} tienen el mismo identificador de nodo (¿equipo clonado?): se tratan como nodos distintos")
+                m = self.add(host, port)
+                m.uid = uid
+                return
+            if up and self.busy(n):
                 return                                  # sirviendo un modelo por la dirección actual: no se toca en caliente
             self.rehome(n, host, port)
         finally:
@@ -337,6 +356,8 @@ class Registry:
             if port:
                 n.http_port = port
             n.net, n.last_seen, n.last_error = None, 0.0, ""      # se vuelve a medir el enlace y a comprobar por la dirección nueva
+            if n.uid:
+                self.last_move[n.uid] = time.time()
             log(f"nodo {n.name}: cambió de dirección {old} → {n.host}:{n.http_port}")
 
     def all(self):
