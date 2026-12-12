@@ -340,7 +340,7 @@ The uninstaller is a **separate program** from the installer and works the same 
 
 ```bash
 dllm uninstall                   # stops the program, removes autostart and firewall rules
-dllm uninstall --purge           # also deletes llama.cpp and ~/.dllm (configuration and secret)
+dllm uninstall --purge           # also deletes llama.cpp, ~/.dllm (configuration and secret) and the source copy left by the one-line installer (dllm-src)
 dllm uninstall --purge --models  # also deletes the models, only if they are in <DLLM folder>/models
 ```
 

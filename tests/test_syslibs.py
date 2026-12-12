@@ -279,3 +279,38 @@ class RootsWindows(unittest.TestCase):
             self.assertFalse(util.prime_windows_roots("https://x';calc;'/", run=cmds.append))   # nada raro en el comando
         self.assertEqual(len(cmds), 1)
         self.assertIn("https://huggingface.co/", cmds[0][-1])
+
+
+class UninstallSource(unittest.TestCase):
+    """0.48.38: --purge también borra la copia del código que dejó el instalador de una orden, pero solo si de verdad es de DLLM."""
+
+    def run_uninstall(self, make):
+        import tempfile
+        home = tempfile.mkdtemp()
+        src = os.path.join(home, "dllm-src")
+        make(src)
+        with unittest.mock.patch.object(installer.Path, "home", lambda: __import__("pathlib").Path(home)), \
+                unittest.mock.patch.dict(os.environ, {"DLLM_SRC": ""}), \
+                unittest.mock.patch.object(installer, "uninstall_service"), unittest.mock.patch.object(installer, "remove_shortcuts"), \
+                unittest.mock.patch.object(installer, "close_firewall"), unittest.mock.patch.object(installer.cleanup, "kill_all", lambda *a, **k: ([], [])), \
+                unittest.mock.patch.object(installer.cleanup, "remove_legacy_service", lambda *a, **k: []), \
+                unittest.mock.patch.object(installer.cleanup, "legacy_dirs", lambda: ([], [])), \
+                unittest.mock.patch.object(installer.config, "home", lambda: __import__("pathlib").Path(home) / ".dllm"), \
+                unittest.mock.patch.object(installer.config, "llama_dir", lambda cfg=None: __import__("pathlib").Path(home) / "DLLM" / "llama.cpp"):
+            done = installer.uninstall_all(cfg={"role": "both"}, purge=True)
+        return src, done
+
+    def test_borra_la_copia_del_codigo_de_dllm(self):
+        def make(src):
+            os.makedirs(os.path.join(src, "scripts")); os.makedirs(os.path.join(src, "dllm"))
+            open(os.path.join(src, "scripts", "build_package.py"), "w").close(); open(os.path.join(src, "dllm", "__init__.py"), "w").close()
+        src, done = self.run_uninstall(make)
+        self.assertFalse(os.path.exists(src))
+        self.assertTrue(any("dllm-src" in d for d in done), done)
+
+    def test_no_toca_una_carpeta_que_no_es_de_dllm(self):
+        def make(src):
+            os.makedirs(src)
+            open(os.path.join(src, "mis-cosas.txt"), "w").close()
+        src, done = self.run_uninstall(make)
+        self.assertTrue(os.path.exists(os.path.join(src, "mis-cosas.txt")))

@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.38] - 2026-12-12
+
+### Corregido
+- `dllm uninstall --purge` dejaba la copia del código que descarga el instalador de una orden (`~/dllm-src` o `%USERPROFILE%\dllm-src`, unos 30 MB). Ahora también se borra, solo si de verdad es una carpeta de DLLM (con `scripts/build_package.py` y `dllm/__init__.py`). Probado en Windows 11: la desinstalación quita la tarea de arranque, las reglas del cortafuegos, los accesos directos, los procesos y las carpetas, y cierra los puertos.
+
 ## [0.48.37] - 2026-12-11
 
 ### Corregido

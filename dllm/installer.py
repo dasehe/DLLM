@@ -1260,6 +1260,10 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
     mdir = Path(cfg["models_dir"]).resolve() if cfg.get("models_dir") else None
     conf_old, llama_old = cleanup.legacy_dirs()
     targets = [config.llama_dir(cfg), config.home()] + llama_old + conf_old
+    # copia del código que descarga el instalador de una orden (install.sh / install.ps1): solo si de verdad es una carpeta de DLLM
+    src = Path(os.environ.get("DLLM_SRC") or (Path.home() / "dllm-src"))
+    if (src / "scripts" / "build_package.py").is_file() and (src / "dllm" / "__init__.py").is_file():
+        targets.append(src)
     if models and mdir:
         if idir and mdir == idir / "models":
             targets.append(mdir)
