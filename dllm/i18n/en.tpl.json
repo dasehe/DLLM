@@ -42,6 +42,7 @@
  "HA: no se pudo avisar a {0}: {1}": "HA: could not tell {0}: {1}",
  "HA: no se pudo dar a {0} la lista de orquestadores ({1})": "HA: could not give {0} the list of orchestrators ({1})",
  "HA: no se pudo desactivar en el nodo {0}: {1}": "HA: could not disable it on node {0}: {1}",
+ "HA: no se pudo recordar los nodos del activo: {0}": "HA: could not remember the active one's nodes: {0}",
  "HA: no se pudo traspasar el control al cerrar: {0}": "HA: could not hand over control when closing: {0}",
  "HA: orquestador «{0}» en ESPERA (prioridad {1}); pares:": "HA: orchestrator «{0}» on STANDBY (priority {1}); peers:",
  "HA: traspaso de control a {0}": "HA: handing control over to {0}",
