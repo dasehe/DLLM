@@ -779,6 +779,23 @@ What there is **not**: a node belongs to **one** orchestrator (it trusts only it
 already paired with another secret`), even if that other orchestrator was restored from a backup with the same secret. There is no unified API over several
 clusters, no load balancing or failover between orchestrators, and a model cannot be split across nodes of different clusters. See the [roadmap](ROADMAP.md).
 
+### If the orchestrator dies or has to be replaced
+
+A node only obeys **the orchestrator it paired with**: it knows the cluster secret *and* accepts only that orchestrator's IP (and announces itself to it).
+The backup carries the secret, but **not the IP**. So a replacement orchestrator needs both things. What works, all tested in 0.48.42 with the orchestrator
+of a real cluster (CUDA GPU node) and a replacement on another computer:
+
+| Situation | What to do | Tested |
+|---|---|---|
+| **The old one is still alive** (planned move) | Restore its backup on the new one, then on the old one `dllm handover NEW_IP` (or `POST /api/nodes/handover {"orch_ip": …}`). Every remote node starts obeying and announcing itself to the new one; with `--keep-old` it also keeps accepting the old one. | The node obeyed the replacement after the old one was powered off and **also after the node restarted** (it keeps the new IP in its configuration): 86 tok/s. It also moves an orchestrator to a new IP of its own. |
+| **Already dead, the new one can take its IP** (static address or a router reservation) | Restore the backup on the new computer and give it the old IP. | Nodes obey at once, with no action on them: 88 tok/s. |
+| **Already dead, different IP — repoint the nodes** | On each node: `dllm setup --tui --yes --role node --join CODE` with the **join code of the new orchestrator** (`dllm join-code`); the node is not reinstalled and keeps its llama.cpp. | Worked: the node accepted and announced itself to the new IP and the orchestrator used it. |
+| **Already dead, different IP — claim again** | On each node: `dllm setup --tui --yes --role node` (no code) leaves it waiting; claim it from the new orchestrator and confirm the code with `dllm pair`. No secret is typed anywhere. | Worked. |
+| **Prepare it in advance** | Install the nodes with `dllm setup --role node --no-restrict-ip` (or untick *Accept connections only from the orchestrator* in the wizard): they accept any IP that knows the secret. The replacement, restored from the backup, adds them with *Add by IP*. | Worked: an orchestrator with the same secret and another IP added the node and ran a model on it; a node installed with the restriction was refused. |
+
+Two recommendations: take **scheduled backups** on a NAS (*System → Scheduled backups*) so there is always a recent one, and keep the orchestrator on a **fixed IP**
+(a router reservation). Models are not in the backup: copy them with *Another DLLM* or let the backup's list download them again.
+
 ## Backup and recovery
 
 *System* → **Create backup** downloads a single `.dllmbak` file (ZIP with sha256 per file; encrypted with
