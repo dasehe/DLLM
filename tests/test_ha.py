@@ -25,6 +25,7 @@ def fake_agent(ha_enabled=False, allow=("10.0.0.1", "127.0.0.1")):
                               config_file="x", a=types.SimpleNamespace(restrict_pair=True))
     for name in ("lease_view", "lease_call", "control_ok", "set_ha_peers"):
         setattr(a, name, types.MethodType(getattr(A.Agent, name), a))
+    a.sync_firewall = mock.Mock()
     a.LEASE_MIN, a.LEASE_MAX = A.Agent.LEASE_MIN, A.Agent.LEASE_MAX
     return a
 
@@ -82,6 +83,16 @@ class Lease(unittest.TestCase):
         self.assertEqual(r["peers"], 2)
         with self.assertRaises(ValueError):
             a.set_ha_peers({"peers": [{"id": "X", "host": "10.0.0.5; rm -rf /"}]})
+        a.sync_firewall.assert_called()                                        # el cortafuegos se amplía a los orquestadores nuevos
+
+    def test_al_disolver_el_grupo_el_nodo_olvida_a_los_que_salen(self):
+        a = fake_agent()
+        with mock.patch.object(config, "load", return_value={}), mock.patch.object(config, "save"):
+            a.set_ha_peers({"peers": [{"id": "A", "host": "10.0.0.1", "beacon_port": 50999}, {"id": "B", "host": "10.0.0.9", "beacon_port": 51000}]})
+            a.set_ha_peers({"enabled": False, "peers": [{"id": "A", "host": "10.0.0.1", "beacon_port": 50999}]})
+        self.assertFalse(a.ha["enabled"])
+        self.assertEqual(sorted(a.allow), ["10.0.0.1", "127.0.0.1"])           # B ya no puede mandar ni se le anuncia el nodo
+        self.assertEqual(a.announce, ["10.0.0.1:50999"])
 
 
 class Conf(unittest.TestCase):
@@ -159,6 +170,9 @@ class Standby(unittest.TestCase):
             self.assertFalse(self.st.try_takeover())
         self.assertFalse(prom.called)
         self.assertIn(("10.0.1.1", "release"), calls)                       # lo que había conseguido lo devuelve
+        # y reintenta en el siguiente ciclo (el arrendamiento del caído puede no haber caducado aún), no tras otra espera entera
+        due = self.st.last_active + self.st.c["failover_s"] + self.st.rank_delay()
+        self.assertLessEqual(due - time.time(), self.st.c["tick_s"] + 0.5)
 
     def test_relevo_correcto_si_se_consiguen_todos(self):
         with mock.patch.object(ha, "call_agent", return_value={"ok": True}), mock.patch.object(self.st, "promote") as prom:

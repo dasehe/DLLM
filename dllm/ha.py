@@ -283,6 +283,8 @@ class HAActive:
                 peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", {}, timeout=3)
             except (AgentError, OSError) as e:
                 log(f"HA: no se pudo avisar a {best.get('name')}: {e}")
+        if best:
+            log(f"HA: parada ordenada: el control pasa a {best['name']}")
         return best["name"] if best else None
 
     def step_down(self, to=None):
@@ -434,7 +436,9 @@ class Standby:
                             pass
                     self.state = "otro orquestador manda en un nodo: sigo esperando"
                     self.requested = False
-                    self.last_active = time.time()       # reintento tras una nueva espera
+                    # el arrendamiento del activo caído puede no haber caducado aún (tarda hasta lease_ttl): se reintenta en el siguiente ciclo, no tras
+                    # otra espera completa; si no, una reserva de menor prioridad que llega más tarde pero con los arrendamientos ya libres se le adelanta
+                    self.last_active = time.time() - self.c["failover_s"] - self.rank_delay() + self.c["tick_s"]
                     return False
             except OSError:
                 continue                                  # nodo caído: no se puede (ni hace falta) arrendarlo
@@ -777,7 +781,7 @@ def _disable(self):
     nodes = [n for n in self.reg.all() if not is_local(n.host)]
     for n in nodes:
         try:
-            call_agent(self.secret, n, "POST", "/ha/peers", {"enabled": False, "peers": []}, timeout=5)
+            call_agent(self.secret, n, "POST", "/ha/peers", {"enabled": False, "peers": nodes_payload([member(self.c)])}, timeout=5)
             call_agent(self.secret, n, "POST", "/lease", {"action": "release", "holder": self.id}, timeout=3)
         except (AgentError, OSError) as e:
             log(f"HA: no se pudo desactivar en el nodo {n.name or n.host}: {e}")

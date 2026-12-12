@@ -143,6 +143,7 @@ class Handover(unittest.TestCase):
         a = types.SimpleNamespace(lock=threading.RLock(), allow=set(allow), announce=["10.0.0.1:50999"], beacon_port=50999,
                                   config_file="x", a=types.SimpleNamespace(restrict_pair=True))
         a.handover = types.MethodType(A.Agent.handover, a)
+        a.sync_firewall = lambda: None
         return a
 
     def test_el_nodo_pasa_a_aceptar_y_anunciarse_al_orquestador_nuevo(self):

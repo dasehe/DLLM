@@ -186,7 +186,9 @@ class Gestion(unittest.TestCase):
         with mock.patch.object(ha, "call_agent", lambda s, nd, m, p, body=None, timeout=0: seen.append((p, body)) or {}), \
                 mock.patch.object(ha, "peer_request", lambda *a, **k: {}):
             self.act.disable()
-        self.assertEqual(seen[0], ("/ha/peers", {"enabled": False, "peers": []}))
+        self.assertEqual(seen[0][0], "/ha/peers")
+        self.assertFalse(seen[0][1]["enabled"])
+        self.assertEqual([p["host"] for p in seen[0][1]["peers"]], ["10.0.0.1"])           # el nodo se queda solo con quien disuelve
         self.assertEqual(seen[1][0], "/lease")
         self.assertFalse(ha.conf()["enabled"])
         self.assertEqual(ha.conf()["peers"], [])

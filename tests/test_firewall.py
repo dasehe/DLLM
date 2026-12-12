@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -113,6 +114,20 @@ class Reglas(unittest.TestCase):
 
     def test_sync_con_el_interruptor(self):
         self.assertIn("DLLM_NO_FIREWALL", firewall.sync(config.default("node"))["detail"])
+
+
+class VentanasNodoAmpliaLaRegla(unittest.TestCase):
+    def test_un_nodo_de_windows_amplia_el_origen_permitido(self):
+        calls = []
+        cfg = {"role": "node", "agent": {"allow_ip": ["127.0.0.1", "10.0.0.1", "10.0.0.9"]}}
+        with mock.patch.object(firewall.platform, "system", return_value="Windows"), mock.patch.object(firewall, "rule_exists", return_value=True), \
+                mock.patch.object(firewall.subprocess, "run", lambda cmd, **k: calls.append(cmd) or types.SimpleNamespace(returncode=0, stdout="", stderr="")), \
+                mock.patch.dict(os.environ, {"DLLM_NO_FIREWALL": "0"}):
+            r = firewall.sync(cfg)
+        self.assertTrue(r["ok"])
+        self.assertIn("remoteip=10.0.0.1,10.0.0.9", calls[0])
+        self.assertEqual(calls[0][:6], ["netsh", "advfirewall", "firewall", "set", "rule", "name=DLLM"])
+
 
 
 if __name__ == "__main__":

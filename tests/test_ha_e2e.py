@@ -176,6 +176,16 @@ class HAe2e(unittest.TestCase):
         self.wait(lambda: all(self.lease(i) == self.A["id"] for i in (0, 1)), 30, "los nodos vuelven a A")
         self.wait(lambda: self.role(self.B) == "standby", 40, "B queda en espera")
 
+    def test_6_parar_el_servicio_traspasa_el_control(self):
+        """SIGTERM (lo que envía `systemctl stop`) al activo: libera los nodos y la reserva manda sin esperar a que caduque nada."""
+        self.wait(lambda: self.status(self.B).get("synced"), 30, "B tiene copia")
+        t0 = time.time()
+        _proc.killpg(self.procs["orchA"].pid, __import__("signal").SIGTERM)
+        self.wait(lambda: self.role(self.B) == "active", 30, "B manda tras parar A")
+        self.assertLess(time.time() - t0, 8.0)                                                 # sin esperar al relevo por caída (≥ 9 s en este test)
+        self.assertIn("parada ordenada", (self.tmp / "orchA.log").read_text(errors="replace"))
+        self.wait(lambda: all(self.lease(i) == self.B["id"] for i in (0, 1)), 20, "los nodos son de B")
+
 
 if __name__ == "__main__":
     unittest.main()

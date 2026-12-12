@@ -357,6 +357,19 @@ class Agent:
         view = self.lease_view()
         return bool(view["holder"]) and view["holder"] == str(holder or "")
 
+    def sync_firewall(self):
+        """Tras cambiar a quién se obedece (alta disponibilidad, traspaso) el cortafuegos del equipo debe dejar pasar también a esos orquestadores:
+        si no, una reserva con otra IP ni siquiera llegaría al nodo. En segundo plano; si no hay permisos solo se avisa."""
+        if not self.config_file:
+            return
+
+        def go():
+            from . import firewall
+            r = firewall.sync(config.load() or {})
+            if not r.get("ok"):
+                log(f"AVISO: no se pudo ajustar el cortafuegos a la nueva lista de orquestadores ({r.get('detail')})")
+        threading.Thread(target=go, daemon=True, name="fw-sync").start()
+
     def set_ha_peers(self, data):
         """El orquestador que manda da a conocer a todos los orquestadores pares: este nodo acepta sus IP, se anuncia a todos y exige
         el arrendamiento para obedecer órdenes (0.49.0)."""
@@ -373,16 +386,23 @@ class Agent:
                 if self.allow:
                     self.allow |= {p["host"] for p in peers}
                 self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
+            elif peers:
+                # el grupo se disuelve y estos son quienes se quedan con el nodo: se olvidan las IP de los orquestadores que salen
+                if self.allow:
+                    self.allow = {p["host"] for p in peers} | {"127.0.0.1"}
+                self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
         if self.config_file:
             cfg = config.load() or {}
             ag = cfg.setdefault("agent", {})
             ag["ha"] = self.ha
-            if enabled and peers:
+            if peers:
                 ag["announce_to"] = list(self.announce)
                 if self.allow:
                     ag["allow_ip"] = sorted(self.allow)
             config.save(cfg)
         log(f"alta disponibilidad {'activada' if enabled else 'desactivada'}: orquestadores pares {', '.join(p['host'] for p in peers) or 'ninguno'}")
+        if peers:
+            self.sync_firewall()
         return {"ok": True, "enabled": enabled, "peers": len(peers), "allow": sorted(self.allow)}
 
     def handover(self, data):
@@ -411,6 +431,7 @@ class Agent:
                 cfg["agent"]["allow_ip"] = sorted(self.allow)
             config.save(cfg)
         log(f"traspaso: ahora obedece al orquestador {orch} (antes: {', '.join(old) or 'cualquiera'})")
+        self.sync_firewall()
         return {"ok": True, "orch_ip": orch, "allow": sorted(self.allow)}
 
     def set_name(self, name):
