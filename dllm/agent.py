@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from . import CHANNEL, __version__, auth, config, cpucores, devices, hw, limits, pairing, power, selfupdate, telemetry
+from . import CHANNEL, __version__, auth, config, cpucores, devices, discovery, hw, limits, pairing, power, selfupdate, telemetry
 from .util import FastHTTPServer, bind_retry, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
@@ -302,6 +302,34 @@ class Agent:
         except Exception as e:
             self.update = {"state": "error", "tag": tag, "error": str(e)[:300]}
             log(f"no se pudo actualizar llama.cpp: {e}")
+
+    def handover(self, data):
+        """Traspaso (0.48.41): el orquestador actual pide a este nodo que pase a obedecer a OTRO orquestador (el que ha restaurado su copia de
+        seguridad, con el mismo secreto) y a anunciarse a él. Hace falta porque cada nodo solo acepta la IP de su orquestador."""
+        orch = str(data.get("orch_ip") or "").strip()
+        try:
+            discovery.valid_host(orch)
+        except ValueError as e:
+            raise ValueError(f"IP del orquestador nuevo no válida: {e}")
+        try:
+            beacon = int(data.get("beacon_port") or self.beacon_port)
+        except (TypeError, ValueError):
+            raise ValueError("puerto de balizas no válido")
+        keep = bool(data.get("keep_old"))
+        with self.lock:
+            old = sorted(self.allow)
+            self.announce = [f"{orch}:{beacon}"]
+            self.allow = ({orch, "127.0.0.1"} | (set(old) if keep else set())) if getattr(self.a, "restrict_pair", True) else self.allow
+            self.beacon_port = beacon
+        if self.config_file:
+            cfg = config.load() or {}
+            cfg.setdefault("orchestrator", {})["beacon_port"] = beacon
+            cfg.setdefault("agent", {})["announce_to"] = list(self.announce)
+            if getattr(self.a, "restrict_pair", True):
+                cfg["agent"]["allow_ip"] = sorted(self.allow)
+            config.save(cfg)
+        log(f"traspaso: ahora obedece al orquestador {orch} (antes: {', '.join(old) or 'cualquiera'})")
+        return {"ok": True, "orch_ip": orch, "allow": sorted(self.allow)}
 
     def set_name(self, name):
         """Nuevo nombre del nodo (identificador que se ve en el orquestador), pedido desde el panel. Se guarda en la
@@ -728,6 +756,11 @@ def make_handler(agent):
                     except (ValueError, TypeError, AttributeError) as e:
                         return self._send(400, {"error": str(e)})
                     self._send(200, {"ok": True, "rpc_port": agent.a.rpc_port, "slot": slot})
+                elif p.path == "/handover" and self.command == "POST":
+                    try:
+                        self._send(200, agent.handover(json.loads(body or b"{}")))
+                    except (ValueError, AttributeError) as e:
+                        self._send(400, {"error": str(e)})
                 elif p.path == "/name" and self.command == "POST":
                     try:
                         self._send(200, agent.set_name(json.loads(body or b"{}").get("name")))

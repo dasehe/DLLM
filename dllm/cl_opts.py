@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
 """Opciones del clúster, API de Ollama, acceso sin clave, calibración, estrategia, redes y ajustes de nodos."""
+from . import discovery
 from .orch_base import *  # noqa: F401,F403
 
 
@@ -343,6 +344,29 @@ class OptsMixin:
     def node_settings(self, name):
         return self.all_node_settings().get(name, {})
 
+
+    def handover_nodes(self, orch_ip, beacon_port=None, keep_old=False):
+        """Traspaso a otro orquestador (0.48.41): pide a cada nodo conectado (menos los de este mismo equipo) que obedezca y se anuncie al
+        orquestador de `orch_ip`, que debe haber restaurado la copia de seguridad de este (mismo secreto). Devuelve el resultado por nodo."""
+        discovery.valid_host(str(orch_ip or ""))
+        bp = beacon_port or getattr(self.cfg, "beacon_port", None)
+        out = []
+        for n in self.reg.all():
+            if n.host in ("127.0.0.1", "localhost", "::1"):
+                continue                                   # los agentes de este equipo no se mueven con él
+            if not self.reg.is_up(n):
+                out.append({"node": n.name, "ok": False, "error": "sin conexión: no se le pudo avisar"})
+                continue
+            try:
+                body = {"orch_ip": orch_ip, "keep_old": bool(keep_old)}
+                if bp:
+                    body["beacon_port"] = int(bp)
+                call_agent(self.reg.secret, n, "POST", "/handover", body, timeout=15)
+                out.append({"node": n.name, "ok": True})
+            except AgentError as e:
+                out.append({"node": n.name, "ok": False, "error": str(e)[:160]})
+        self.event(f"traspaso de nodos al orquestador {orch_ip}: {sum(1 for o in out if o['ok'])} de {len(out)}", kind="security")
+        return {"orch_ip": orch_ip, "results": out}
 
     def rename_node(self, node, name):
         """Cambia el nombre (identificador) de un nodo desde el panel: se lo pide a su agente, que lo guarda en su

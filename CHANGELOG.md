@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.41] - 2026-12-12
+
+### Añadido
+- **Traspaso de nodos a otro orquestador** (`dllm handover IP_NUEVA`, `POST /api/nodes/handover {"orch_ip":…, "keep_old":…}`, permiso `nodes`). Cada nodo solo acepta la IP del orquestador con el que se emparejó y le anuncia a esa IP; por eso un orquestador nuevo restaurado de una copia de seguridad (mismo secreto) **no** podía controlar los nodos del anterior. Ahora, con el orquestador viejo aún vivo, se restaura su copia en el nuevo, se ejecuta el traspaso y todos los nodos remotos pasan a obedecer y anunciarse al nuevo (los agentes del propio equipo del orquestador no se mueven con él). El nodo lo guarda en su configuración y sigue así tras reiniciar; con `--keep-old` sigue aceptando también al anterior. Pruebas en `tests/test_nodeuid.py`.
+
 ## [0.48.40] - 2026-12-12
 
 ### Corregido
