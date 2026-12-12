@@ -199,6 +199,11 @@ def run(cfg):
     if not secret:
         sys.exit("falta el secreto del clúster: ejecuta `dllm init` o usa --secret / DLLM_SECRET")
     from . import ha
+    if ha.conf()["enabled"]:       # al unirse a un grupo la configuración trae el secreto del clúster; un --secret antiguo de la línea de órdenes ya no vale
+        own = (config.load() or {}).get("secret")
+        if own and own != secret:
+            log("HA: se usa el secreto del grupo (el de la línea de órdenes es el anterior)")
+            secret = cfg.secret = own
     role = ha.decide_role(secret)     # alta disponibilidad: «off», «active» o «standby»
     if role == "standby":
         return ha.standby_main(cfg)

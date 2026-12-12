@@ -332,12 +332,67 @@ def make_handler(cfg, cl):
             from . import ha
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n) if n else b""
+            if self.path.split("?")[0] == "/api/ha/peer/join" and self.command == "POST":
+                return self._send(*ha.join_route(getattr(cl, "ha", None), body))
             if not getattr(cl, "ha", None):
                 return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador"})
             if not ha.verify_peer(cl.reg.secret, self.command, self.path, self.headers, body):
                 return self._send(401, {"error": "firma inválida"})
             code, out = ha.peer_route(cl.ha, self.command, self.path, body)
             return self._send(code, raw=out, ctype="application/octet-stream") if isinstance(out, bytes) else self._send(code, out)
+
+        def _ha_admin(self, path, req):
+            """Asistente de alta disponibilidad del panel (permiso «system»)."""
+            from . import __version__, config, ha
+            act = getattr(cl, "ha", None)
+            c = ha.conf()
+            get = self.command == "GET"
+            try:
+                if path == "/api/ha/status" and get:
+                    if not act:
+                        import socket
+                        o = (config.load() or {}).get("orchestrator") or {}
+                        return self._send(200, {"enabled": bool(c["enabled"]), "role": "off", "version": __version__,
+                                                "suggest": {"name": socket.gethostname(), "url": f"http://{config.lan_ip()}:{o.get('port') or 8080}"}})
+                    return self._send(200, dict(act.status(), enabled=True, url=c["url"], members=act.members(), failover_s=c["failover_s"]),
+                                      headers={"Cache-Control": "no-store"})
+                if self.command != "POST":
+                    return self._send(404, {"error": "no encontrado"})
+                if path == "/api/ha/enable":
+                    if act:
+                        return self._send(409, {"error": "la alta disponibilidad ya está activa"})
+                    ha.enable(str(req.get("name") or "").strip()[:40] or None, 1, str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
+                    cl.event("alta disponibilidad activada: este orquestador será el preferido del grupo (se reinicia)", kind="system")
+                    ha.restart_soon_as("active", cl)
+                    return self._send(200, {"ok": True, "restarting": True})
+                if path == "/api/ha/accept":
+                    if act or c["enabled"]:
+                        return self._send(409, {"error": "este orquestador ya está en un grupo de alta disponibilidad"})
+                    me = ha.join_group(str(req.get("code") or ""), str(req.get("name") or "").strip()[:40] or None, req.get("priority"),
+                                       str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
+                    cl.event(f"unido al grupo de alta disponibilidad como «{me['name']}» (se reinicia en espera)", kind="system")
+                    ha.restart_soon_as("standby", cl)
+                    return self._send(200, {"ok": True, "restarting": True, "name": me["name"], "priority": me["priority"]})
+                if not act:
+                    return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador (o este está en espera)"})
+                if path == "/api/ha/invite":
+                    return self._send(200, act.invite())
+                if path == "/api/ha/stepdown":
+                    to = str(req.get("to") or "") or None
+                    cl.event("traspaso de control a " + (to or "el siguiente en espera"), kind="system")
+                    return self._send(*act.stepdown(to))
+                if path == "/api/ha/priority":
+                    return self._send(200, {"group": act.set_priority(str(req.get("id")), req.get("priority"))})
+                if path == "/api/ha/remove":
+                    return self._send(200, {"group": act.remove_member(str(req.get("id")))})
+                if path == "/api/ha/disable":
+                    act.disable()
+                    cl.event("alta disponibilidad desactivada en todo el grupo (se reinicia)", kind="system")
+                    ha.restart_soon_as("off", cl)
+                    return self._send(200, {"ok": True, "restarting": True})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(404, {"error": "no encontrado"})
 
         def _route(self):
             path = urlparse(self.path).path
@@ -547,14 +602,8 @@ def make_handler(cfg, cl):
                     return self._send(200, {"ok": True})
                 if path == "/api/models/settings" and self.command == "POST":
                     return self._send(200, {"settings": mm.set_settings(req.get("model"), req.get("settings") or {})})
-                if path == "/api/ha/status" and self.command == "GET":
-                    from . import ha
-                    c = ha.conf()
-                    return self._send(200, dict(cl.ha.status(), enabled=True, url=c["url"]) if getattr(cl, "ha", None) else {"enabled": bool(c["enabled"]), "role": "off"})
-                if path == "/api/ha/stepdown" and self.command == "POST":
-                    if not getattr(cl, "ha", None):
-                        return self._send(409, {"error": "la alta disponibilidad no está activa"})
-                    return self._send(*cl.ha.stepdown())
+                if path.startswith("/api/ha/"):
+                    return self._ha_admin(path, req)
                 if path == "/api/nodes/handover" and self.command == "POST":
                     return self._send(200, cl.handover_nodes(req.get("orch_ip"), req.get("beacon_port"), bool(req.get("keep_old"))))
                 if path == "/api/node/rename" and self.command == "POST":
