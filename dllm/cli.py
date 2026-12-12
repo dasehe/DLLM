@@ -88,6 +88,85 @@ def cmd_init(a):
     print("\n(Más fácil: `dllm setup` hace todo esto con un asistente.)")
 
 
+def _ha_secret():
+    cfg = config.load() or {}
+    if not cfg.get("secret"):
+        sys.exit("este equipo no tiene el secreto del clúster: instala o restaura el orquestador primero")
+    return cfg["secret"]
+
+
+def cmd_ha(a):
+    """Alta disponibilidad: varios orquestadores, uno manda y los demás esperan (init, join, status, stepdown, promote, leave)."""
+    from . import backup, ha
+    act = a.action
+    if act == "init":
+        c = ha.conf()
+        if c["enabled"] and c["id"]:
+            sys.exit(f"la alta disponibilidad ya está activa en este orquestador («{c['name']}», prioridad {c['priority']})")
+        o = (config.load() or {}).get("orchestrator") or {}
+        new = ha.new_identity(a.name, a.priority or 1, a.url, a.port or o.get("port") or 8080, o.get("beacon_port") or 50999)
+        ha.save_conf(dict(ha.DEFAULTS, **new))
+        print(f"✓ Alta disponibilidad activada: «{new['name']}» ({new['url']}), prioridad {new['priority']}. Reinicia DLLM para aplicarlo.")
+        print(f"  Para añadir un orquestador en espera, en el otro equipo: dllm ha join {new['url']} --api-key CLAVE")
+        return
+    if act == "join":
+        if not a.target or not a.api_key:
+            sys.exit("uso: dllm ha join URL_DEL_ACTIVO --api-key CLAVE [--name N] [--priority P] [--url MI_URL]")
+        base = a.target.rstrip("/")
+        pw = auth.new_secret()[:24]
+        req = urllib.request.Request(base + "/api/backup/export", method="POST", data=json.dumps({"passphrase": pw}).encode(),
+                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {a.api_key}"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                blob = r.read()
+        except urllib.error.HTTPError as e:
+            sys.exit(f"el orquestador activo rechazó la petición ({e.code}): ¿la clave de API es de un administrador?")
+        except OSError as e:
+            sys.exit(f"no se pudo conectar con {base}: {e}")
+        man, files = backup.open_backup(blob, pw)
+        backup.restore(files, config.home(), safety=True)
+        o = (config.load() or {}).get("orchestrator") or {}
+        me = ha.new_identity(a.name, a.priority or 2, a.url, a.port or o.get("port") or 8080, o.get("beacon_port") or 50999)
+        secret = _ha_secret()
+        try:
+            r = ha.peer_request(secret, base, "POST", "/api/ha/peer/register", ha.member(dict(ha.DEFAULTS, **me)), timeout=15)
+        except Exception as e:
+            sys.exit(f"copiada la configuración, pero no se pudo registrar este orquestador en el grupo: {e}\n(¿está activa en el otro la alta disponibilidad? dllm ha init)")
+        me["peers"] = [m for m in r["group"] if m["id"] != me["id"]]
+        ha.save_conf(dict(ha.DEFAULTS, **me))
+        print(f"✓ «{me['name']}» se ha unido al grupo (prioridad {me['priority']}); pares: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
+        print("  Su configuración es ahora copia de la del activo. Reinicia DLLM aquí: arrancará EN ESPERA y vigilará al activo.")
+        return
+    if act == "leave":
+        c = ha.conf()
+        c["enabled"] = False
+        ha.save_conf(c)
+        print("✓ Alta disponibilidad desactivada en este orquestador (reinicia DLLM). Los demás siguen contándolo en su lista hasta que lo quites del activo.")
+        return
+    c = ha.conf()
+    if not c["enabled"]:
+        sys.exit("la alta disponibilidad no está activa en este orquestador (dllm ha init)")
+    secret = _ha_secret()
+    target = a.target or c["url"]
+    if act == "stepdown":
+        r = ha.peer_request(secret, target, "POST", "/api/ha/peer/stepdown", {}, timeout=15)
+        print("✓", r.get("message") or "hecho")
+        return
+    if act == "promote":
+        r = ha.peer_request(secret, target, "POST", "/api/ha/peer/takeover", {}, timeout=15)
+        print("✓", r.get("message") or "hecho")
+        return
+    # status
+    print(f"Grupo de alta disponibilidad (prioridad 1 = preferido), este equipo: «{c['name']}»")
+    for m in ha.group(c):
+        try:
+            st = ha.peer_request(secret, m["url"], "GET", "/api/ha/peer/status", timeout=3)
+            extra = f" · nodos {st.get('held', 0)} arrendados" if st["role"] == "active" else f" · {st.get('state', '')}"
+            print(f"  {'★' if st['role'] == 'active' else '○'} {m['name'] or m['id']:<16} {st['role']:<8} prioridad {m['priority']}  {m['url']} · v{st.get('version')}{extra}")
+        except Exception:
+            print(f"  ✗ {m['name'] or m['id']:<16} sin respuesta  prioridad {m['priority']}  {m['url']}")
+
+
 def cmd_handover(a):
     """Traspasa los nodos de este orquestador a otro (que debe haber restaurado la copia de seguridad de este)."""
     r = _api(a, "POST", "/api/nodes/handover", {"orch_ip": a.new_ip, "keep_old": a.keep_old})
@@ -654,6 +733,15 @@ def build_parser():
             s.add_argument("--slot", help="número de slot o «new» para cargarlo junto a los que ya hay")
             s.add_argument("--on-demand", action="store_true", help="no fijar el modelo: podrá expulsarse por LRU")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("ha", help="alta disponibilidad: varios orquestadores, uno manda y los demás esperan")
+    s.add_argument("action", choices=["init", "join", "status", "stepdown", "promote", "leave"])
+    s.add_argument("target", nargs="?", help="join: URL del orquestador activo · stepdown/promote: URL del orquestador al que se le pide")
+    s.add_argument("--api-key", help="join: clave de API de un administrador del activo")
+    s.add_argument("--name", help="nombre de este orquestador en el grupo")
+    s.add_argument("--priority", type=int, default=0, help="1 = preferido; mayor número = espera más antes de asumir el control")
+    s.add_argument("--url", help="URL con la que los demás alcanzan a este orquestador (por defecto http://su-IP:8080)")
+    s.add_argument("--port", type=int, help="puerto del panel/API de este orquestador")
+    s.set_defaults(fn=cmd_ha)
     s = sub.add_parser("handover", help="traspasa los nodos a otro orquestador (que haya restaurado la copia de seguridad de este)")
     s.add_argument("new_ip", help="IP del orquestador nuevo")
     s.add_argument("--keep-old", action="store_true", help="los nodos siguen aceptando también a este orquestador")

@@ -33,7 +33,7 @@ ITERATIONS = 600_000
 MAX_BACKUP = 16 << 20         # tamaño máximo del fichero que se acepta
 MAX_MEMBER = 12 << 20         # y de cada fichero descomprimido (anti zip-bomb)
 CORE = ("config.json", "cluster.json", "cluster_opts.json", "models.json", "secrets.json", "nodes.json", "nodes_added.json", "users.json",
-        "webhooks.json", "templates.json")
+        "webhooks.json", "templates.json", "loaded.json")   # loaded.json: qué modelos había cargados (el orquestador de relevo los restaura)
 OPTIONAL = ("events.jsonl",)
 ALLOWED = CORE + OPTIONAL
 EXT = ".dllmbak"

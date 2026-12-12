@@ -760,6 +760,39 @@ La pestaña **Chat** es una prueba rápida contra cualquier modelo cargado, con 
 
 ![Chat de prueba (real): Qwen3-VL-30B-A3B repartido entre dos GPU, unos 60 tok/s](../img/ejemplo-real-chat.png)
 
+## Alta disponibilidad (varios orquestadores, solo uno manda)
+
+Desde la 0.49.0 puedes tener uno o varios orquestadores **en espera**. Si el activo muere de golpe (o lo apagas a propósito), el siguiente toma el control de los
+nodos, **aunque tenga otra IP**.
+
+**Cómo funciona.** Los nodos son el árbitro. Cada nodo concede su *arrendamiento* a **un** orquestador a la vez y solo obedece a ese; el activo lo renueva cada
+pocos segundos. Si deja de hacerlo, el arrendamiento caduca y un orquestador en espera, que ve que el activo ya no está, adquiere el de **todos** los nodos (o de
+ninguno) y pasa a mandar: así dos orquestadores nunca pueden mandar a un mismo nodo, ni siquiera si la red se parte. El activo da a cada nodo la **lista de
+orquestadores del grupo**: los nodos aceptan esas IP y se anuncian a todos, de modo que un orquestador en espera con otra IP funciona sin tocar los nodos. Todos los miembros
+comparten el secreto del clúster (`dllm ha join` clona la configuración) y firman con él sus mensajes.
+
+| Qué | Detalle |
+|---|---|
+| **Roles** | *Activo*: el orquestador normal, renueva los arrendamientos. *En espera*: corre un servidor mínimo (sin panel, responde `503` con el nombre del activo), copia cada 10 s la configuración del activo (usuarios, claves, ajustes, plantillas, lista de modelos **y qué modelos había cargados**) y lo vigila. |
+| **Relevo** | El activo deja de responder → tras `failover_s` (12 s) más 5 s por cada orquestador en espera de mayor prioridad que siga vivo, el siguiente adquiere todos los arrendamientos, aplica la última copia y se reinicia como activo, restaurando los modelos cargados. Si algún nodo ya es de otro orquestador, desiste y sigue esperando. |
+| **Prioridad** | 1 = preferido. Pueden esperar varios, por orden de prioridad. El activo original que vuelve lo hace como **en espera** (no hay expulsión automática). |
+| **Parada planificada** | `dllm ha stepdown` en el activo (o parar su servicio): libera los nodos, avisa al siguiente para que asuma el control ya y se reinicia en espera. |
+
+**Puesta en marcha** (todos los orquestadores y nodos deben ser 0.49.0 o posterior):
+
+```bash
+# en el orquestador actual (pasa a ser el miembro 1)
+dllm ha init --name A --priority 1          # y reinicia DLLM
+# en el segundo equipo: instala DLLM como orquestador y luego
+dllm ha join http://IP_DE_A:8080 --api-key CLAVE_ADMIN --name B --priority 2   # y reinicia DLLM: arranca en espera
+dllm ha status                              # quién es el activo y quién espera
+dllm ha stepdown                            # relevo planificado (en el activo)
+```
+
+Notas: los clientes deben hablar con el orquestador activo; pon delante un nombre o una IP virtual (keepalived, DNS, tu router) y un orquestador en espera responde `503` con
+`/api/ha/active`. El que espera necesita los **ficheros de los modelos** para restaurar lo que había cargado: usa un almacenamiento compartido para la carpeta de modelos o cópialos con *Otro DLLM*.
+Los nodos de `127.0.0.1` (el agente de un orquestador *ambos*) no se comparten: cada orquestador conserva el suyo.
+
 ## Varios orquestadores
 
 Dos o más orquestadores DLLM pueden convivir en la misma red. Lo que pueden hacer juntos (todo probado en la 0.48.38 con el orquestador de un

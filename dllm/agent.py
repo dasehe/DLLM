@@ -84,6 +84,13 @@ class Agent:
         self.announce = list(a.announce_to or [])
         self.beacon_port = a.beacon_port
         self.uid = config.node_uid(a.port)   # identidad estable: el orquestador la sigue aunque cambie la IP
+        # alta disponibilidad (0.49.0): varios orquestadores pares pueden mandar, pero solo uno a la vez (arrendamiento)
+        self.lease = {"holder": None, "epoch": 0, "until": 0.0, "ip": None}
+        self.ha = {"enabled": False, "peers": []}
+        try:
+            self.ha = dict(self.ha, **((config.load() or {}).get("agent", {}).get("ha") or {})) if getattr(a, "config_file", None) else self.ha
+        except Exception:
+            pass
         # sin secreto: espera a que un orquestador lo reclame (ver pairing.py)
         self.pairing = None if self.secret else pairing.NodePairing(self.adopt)
         # si solo se acepta al propio equipo (rol «ambos»), ni siquiera se escucha en la red
@@ -302,6 +309,79 @@ class Agent:
         except Exception as e:
             self.update = {"state": "error", "tag": tag, "error": str(e)[:300]}
             log(f"no se pudo actualizar llama.cpp: {e}")
+
+    # ------------------------------------------------------------ alta disponibilidad (arrendamiento)
+    LEASE_MIN, LEASE_MAX = 3.0, 120.0
+
+    def lease_view(self):
+        now = time.time()
+        L = self.lease
+        valid = bool(L["holder"]) and L["until"] > now
+        return {"holder": L["holder"] if valid else None, "epoch": L["epoch"], "ttl_left": round(max(0.0, L["until"] - now), 1) if valid else 0.0}
+
+    def lease_call(self, data, ip):
+        """Arrendamiento del control del nodo. Solo UN orquestador lo tiene a la vez: `acquire` solo lo concede si está libre, caducado o ya
+        es suyo (el `epoch` sube al cambiar de titular); `renew` lo alarga; `release` lo suelta (traspaso ordenado)."""
+        act = str(data.get("action") or "")
+        holder = str(data.get("holder") or "").strip()[:64]
+        if act not in ("acquire", "renew", "release") or not holder:
+            raise ValueError("hace falta action (acquire, renew o release) y holder")
+        try:
+            ttl = min(max(float(data.get("ttl") or 15.0), self.LEASE_MIN), self.LEASE_MAX)
+        except (TypeError, ValueError):
+            raise ValueError("ttl no válido")
+        now = time.time()
+        with self.lock:
+            L = self.lease
+            valid = bool(L["holder"]) and L["until"] > now
+            if act == "release":
+                if valid and L["holder"] == holder:
+                    L["until"], L["holder"] = 0.0, None
+                    log(f"arrendamiento liberado por {holder}")
+                    return dict(self.lease_view(), ok=True, released=True)
+                return dict(self.lease_view(), ok=True, released=False)
+            if valid and L["holder"] != holder:
+                raise LeaseHeld(self.lease_view())
+            if L["holder"] != holder:
+                L["epoch"] += 1
+                log(f"arrendamiento concedido a {holder} (epoch {L['epoch']}, desde {ip})")
+            L.update(holder=holder, until=now + ttl, ip=ip)
+            return dict(self.lease_view(), ok=True)
+
+    def control_ok(self, holder):
+        """¿Puede mandar quien envía esta petición? Sin alta disponibilidad, sí (como siempre). Con ella, solo el titular del arrendamiento."""
+        if not self.ha.get("enabled"):
+            return True
+        view = self.lease_view()
+        return bool(view["holder"]) and view["holder"] == str(holder or "")
+
+    def set_ha_peers(self, data):
+        """El orquestador que manda da a conocer a todos los orquestadores pares: este nodo acepta sus IP, se anuncia a todos y exige
+        el arrendamiento para obedecer órdenes (0.49.0)."""
+        peers = []
+        for p in data.get("peers") or []:
+            host = str(p.get("host") or "").strip()
+            discovery.valid_host(host)
+            peers.append({"id": str(p.get("id") or "")[:64], "name": str(p.get("name") or "")[:40], "host": host,
+                          "beacon_port": int(p.get("beacon_port") or self.beacon_port)})
+        enabled = bool(data.get("enabled", True))
+        with self.lock:
+            self.ha = {"enabled": enabled, "peers": peers}
+            if enabled and peers:
+                if self.allow:
+                    self.allow |= {p["host"] for p in peers}
+                self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
+        if self.config_file:
+            cfg = config.load() or {}
+            ag = cfg.setdefault("agent", {})
+            ag["ha"] = self.ha
+            if enabled and peers:
+                ag["announce_to"] = list(self.announce)
+                if self.allow:
+                    ag["allow_ip"] = sorted(self.allow)
+            config.save(cfg)
+        log(f"alta disponibilidad {'activada' if enabled else 'desactivada'}: orquestadores pares {', '.join(p['host'] for p in peers) or 'ninguno'}")
+        return {"ok": True, "enabled": enabled, "peers": len(peers), "allow": sorted(self.allow)}
 
     def handover(self, data):
         """Traspaso (0.48.41): el orquestador actual pide a este nodo que pase a obedecer a OTRO orquestador (el que ha restaurado su copia de
@@ -644,7 +724,7 @@ class Agent:
         s.update({"limits_mode": self.mode, "limits": self.limits})
         s.update({"name": self.name, "uid": self.uid, "version": __version__, "channel": CHANNEL, "rpc_bin": bool(self.rpc_bin),
                   "rpc_build": self.build, "rpc_running": self.rpc_running(), "rpc_port": self.a.rpc_port,
-                  "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0), "started": int(self.t0),
+                  "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0), "started": int(self.t0), "ha": bool(self.ha.get("enabled")), "lease": self.lease_view(),
                   "devices": self.devices, "device": self.device and self.device["name"],
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
                   "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note,
@@ -663,6 +743,14 @@ class Agent:
                   "llama_backends": self.backends()[1], "llama_backend_suggested": self.backends()[0],
                   "telemetry": self.sampler.latest})
         return s
+
+
+class LeaseHeld(Exception):
+    """Otro orquestador tiene el arrendamiento del control de este nodo."""
+
+    def __init__(self, view):
+        super().__init__("el control de este nodo lo tiene otro orquestador")
+        self.view = view
 
 
 def make_handler(agent):
@@ -744,8 +832,23 @@ def make_handler(agent):
             if body is None:
                 return
             try:
+                if p.path == "/lease" and self.command == "POST":
+                    try:
+                        return self._send(200, agent.lease_call(json.loads(body or b"{}"), self.client_address[0]))
+                    except LeaseHeld as e:
+                        return self._send(409, {"error": str(e), "lease": e.view})
+                    except ValueError as e:
+                        return self._send(400, {"error": str(e)})
+                solo_lectura = p.path in ("/ping", "/info") or p.path.startswith("/bench/")
+                if not solo_lectura and not agent.control_ok(self.headers.get("X-DLLM-Holder")):
+                    return self._send(409, {"error": "el control de este nodo lo tiene otro orquestador (o ninguno)", "lease": agent.lease_view()})
                 if p.path == "/ping":
                     self._send(200, {"t": time.time()})
+                elif p.path == "/ha/peers" and self.command == "POST":
+                    try:
+                        self._send(200, agent.set_ha_peers(json.loads(body or b"{}")))
+                    except (ValueError, TypeError) as e:
+                        self._send(400, {"error": str(e)})
                 elif p.path == "/info":
                     self._send(200, agent.info())
                 elif p.path == "/rpc/start" and self.command == "POST":

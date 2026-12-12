@@ -176,10 +176,16 @@ def parse_prometheus(text):
 
 
 # ============================================================ cliente de agentes
+HOLDER = None   # identificador de este orquestador en un grupo de alta disponibilidad (lo fija ha.HAActive): acompaña a toda orden a un nodo
+
+
 def _headers(secret, method, path, data):
     bh = auth.body_hash(data)
     ts, sig = auth.sign_request(secret, method, path, bh)
-    return {"X-DLLM-Time": ts, "X-DLLM-Sig": sig, "X-DLLM-Body": bh, "Content-Type": "application/json"}
+    h = {"X-DLLM-Time": ts, "X-DLLM-Sig": sig, "X-DLLM-Body": bh, "Content-Type": "application/json"}
+    if HOLDER:
+        h["X-DLLM-Holder"] = HOLDER
+    return h
 
 
 def call_agent(secret, node, method, path, body=None, timeout=5, raw=None, extra_headers=None):
