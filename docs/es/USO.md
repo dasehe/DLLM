@@ -807,7 +807,7 @@ y se gasta al usarlo. Aun así, trátalo como una contraseña: da acceso a la co
 no está protegido frente a dos orquestadores). El que espera necesita los **ficheros de los modelos** con el mismo nombre para restaurar lo que había cargado (almacenamiento compartido
 para la carpeta de modelos, o cópialos con *Otro DLLM*; un equipo *ambos* necesita además su propio llama.cpp, que instala el instalador). En espera no hay panel ni TLS. Los clientes deben
 hablar con el orquestador activo: pon delante un nombre o una IP virtual (keepalived, DNS, tu router); uno en espera responde `503` y `/api/ha/active` dice quién manda.
-En un equipo que es orquestador **y** nodo (rol *ambos*), su agente propio sigue obedeciendo a su orquestador local aunque otro mande en el resto de nodos.
+Un nodo que estaba **apagado cuando cambió el grupo** aún no conoce las IP de los nuevos orquestadores y responde *IP no permitida* a una reserva hasta que vuelva un orquestador que ya acepta (normalmente el activo original) y se lo cuente: enciende los nodos antes de contar con una reserva. En un equipo que es orquestador **y** nodo (rol *ambos*), su agente propio sigue obedeciendo a su orquestador local aunque otro mande en el resto de nodos.
 
 ### Medido en un laboratorio real
 
@@ -823,6 +823,7 @@ Orquestador Windows 11 (vW, VM) ↔ orquestadores Linux (dos procesos en un cont
 | Relevo planificado desde el panel (a un miembro elegido) | nuevo activo en **8–9 s**, modelo y chat funcionando ~12 s después |
 | Activo congelado (`SIGSTOP`) un rato y luego reanudado | otro toma el control en 13 s; el congelado despierta, ve que lo han sustituido y se aparta solo en ~14 s sin tocar los nodos |
 | Los tres orquestadores arrancan en frío a la vez | uno manda a los 13 s, los demás esperan; nunca hubo dos activos (los nodos nunca fueron de dos) |
+| Windows 11 limpio instalado desde cero y unido desde su propio panel como 4.º miembro | unido en 4,5 s; recibe el control en 6 s; apagado de golpe, el principal Windows asume en 21 s y todos los nodos (Linux, CPU, Vulkan) le siguen |
 | Quitar un miembro / desactivar la alta disponibilidad | el miembro sale con un secreto nuevo; los nodos dejan de exigir arrendamiento en pocos segundos |
 
 ## Varios orquestadores
