@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.48.42] - 2026-12-12
+
+### Corregido
+- **CUDA no se detectaba con los drivers NVIDIA nuevos**: `nvidia-smi` imprime ahora «CUDA UMD Version: 13.5» (junto a «KMD Version») en vez de «CUDA Version: 12.x»; el instalador no lo reconocía y elegía Vulkan en lugar de CUDA (se vio al volver a ejecutar el asistente en vAI1, una RTX 3060). `installer.parse_cuda_version` entiende los dos formatos. Pruebas en `tests/test_syslibs.py`.
+
+### Añadido
+- `dllm setup --no-restrict-ip` (rol nodo): el nodo acepta conexiones de cualquier IP que conozca el secreto, no solo la de su orquestador. Un orquestador de sustitución restaurado de una copia de seguridad (mismo secreto) con otra IP puede controlarlo sin reconfigurarlo, añadiéndolo por IP. Es menos estricto: úsalo si prefieres poder reemplazar el orquestador a cambio de aceptar cualquier IP de tu red de confianza.
+
 ## [0.48.41] - 2026-12-12
 
 ### Añadido

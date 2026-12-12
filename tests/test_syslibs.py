@@ -314,3 +314,23 @@ class UninstallSource(unittest.TestCase):
             open(os.path.join(src, "mis-cosas.txt"), "w").close()
         src, done = self.run_uninstall(make)
         self.assertTrue(os.path.exists(os.path.join(src, "mis-cosas.txt")))
+
+
+class CudaVersion(unittest.TestCase):
+    """0.48.42: nvidia-smi de los drivers nuevos dice «CUDA UMD Version», no «CUDA Version»."""
+
+    def test_formatos_de_nvidia_smi(self):
+        p = installer.parse_cuda_version
+        self.assertEqual(p("| NVIDIA-SMI 550.54.14   Driver Version: 550.54.14   CUDA Version: 12.4     |"), "12.4")
+        self.assertEqual(p("| NVIDIA-SMI 620.70.06              KMD Version: 620.70.06     CUDA UMD Version: 13.5     |"), "13.5")
+        self.assertEqual(p("NVIDIA-SMI 570.00  Driver Version: 570.00  CUDA Driver Version: 12.8"), "12.8")
+        self.assertIsNone(p("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver."))
+        self.assertIsNone(p(None))
+
+    def test_con_el_formato_nuevo_se_elige_cuda(self):
+        info = {"os": "linux", "arch": "x64", "nvidia": [{"name": "RTX 3060"}], "cuda": p_cuda("CUDA UMD Version: 13.5"), "other_gpu": []}
+        self.assertEqual(installer.suggest_backends(info)[0], "cuda")
+
+
+def p_cuda(t):
+    return installer.parse_cuda_version(t)

@@ -45,11 +45,20 @@ class PolicyBlocked(InstallError):
 
 
 # ============================================================ plataforma
+CUDA_RE = re.compile(r"CUDA\s+(?:UMD\s+|Driver\s+)?Version\s*:\s*([\d.]+)")
+
+
+def parse_cuda_version(text):
+    """Versión de CUDA que admite el driver según `nvidia-smi`. Los drivers recientes imprimen «CUDA UMD Version: 13.5» (con «KMD
+    Version» al lado) en vez de «CUDA Version: 12.x»: con la expresión antigua no se reconocía CUDA y el instalador caía a Vulkan (0.48.42)."""
+    m = CUDA_RE.search(text or "")
+    return m.group(1) if m else None
+
+
 def _cuda_version():
     try:
         r = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=8)
-        m = re.search(r"CUDA Version:\s*([\d.]+)", r.stdout)
-        return m.group(1) if m else None
+        return parse_cuda_version(r.stdout)
     except Exception:
         return None
 
