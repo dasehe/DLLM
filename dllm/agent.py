@@ -348,9 +348,11 @@ class Agent:
             L.update(holder=holder, until=now + ttl, ip=ip)
             return dict(self.lease_view(), ok=True)
 
-    def control_ok(self, holder):
-        """¿Puede mandar quien envía esta petición? Sin alta disponibilidad, sí (como siempre). Con ella, solo el titular del arrendamiento."""
-        if not self.ha.get("enabled"):
+    def control_ok(self, holder, ip=None):
+        """¿Puede mandar quien envía esta petición? Sin alta disponibilidad, sí (como siempre). Con ella, solo el titular del arrendamiento.
+        El orquestador de este mismo equipo (bucle local) es el dueño del agente propio y no necesita arrendamiento: así un equipo que es
+        orquestador y nodo a la vez puede mandar a su propio agente aunque como nodo esté arrendado a otro orquestador."""
+        if not self.ha.get("enabled") or ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
             return True
         view = self.lease_view()
         return bool(view["holder"]) and view["holder"] == str(holder or "")
@@ -840,7 +842,7 @@ def make_handler(agent):
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
                 solo_lectura = p.path in ("/ping", "/info") or p.path.startswith("/bench/")
-                if not solo_lectura and not agent.control_ok(self.headers.get("X-DLLM-Holder")):
+                if not solo_lectura and not agent.control_ok(self.headers.get("X-DLLM-Holder"), self.client_address[0]):
                     return self._send(409, {"error": "el control de este nodo lo tiene otro orquestador (o ninguno)", "lease": agent.lease_view()})
                 if p.path == "/ping":
                     self._send(200, {"t": time.time()})
