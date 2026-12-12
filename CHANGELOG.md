@@ -22,6 +22,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Un equipo que es orquestador **y** nodo (rol *ambos*) manda a su agente local aunque, como nodo, esté arrendado a otro orquestador.
 - La identidad de HA usa el puerto de baliza real del orquestador (antes 50999 fijo si no era el de por defecto: los nodos no se anunciaban al relevo).
 - Desactivar la HA espera a ver los nodos tras un arranque reciente y ya no se deshace por un ciclo de renovación en curso; el panel sugiere la URL con el puerto real.
+- **El cortafuegos del nodo se amplía solo** al recibir la lista de orquestadores (regla `DLLM` de Windows con `netsh … set rule … remoteip`, ayudante de Linux): en DSH la regla solo dejaba pasar a la IP de vW y una reserva con otra IP no podía ni conectar. Al disolver el grupo los nodos **olvidan** las IP de los orquestadores que salen (permitidas y anuncios).
+- **Parar el servicio (`SIGTERM`) ahora sí traspasa el control**: la condición `CLOSING` del `finally` lo impedía; antes la reserva tardaba lo de una caída.
+- **Prioridad respetada en el relevo**: si el arrendamiento del activo caído aún no había caducado, la reserva preferida esperaba otro periodo entero y una de menor prioridad la adelantaba (visto al apagar Windows en la batería real). Ahora reintenta en el siguiente ciclo (de paso baja el relevo a ~22 s).
+- La reserva que asume el control **recuerda los nodos del activo** como añadidos por IP (un relevo justo tras unirse no los encontraba porque ninguna baliza llegaba aún a ella).
 - Pruebas: 13 tests unitarios nuevos (`tests/test_ha_join.py`), un E2E del asistente con procesos reales (`tests/test_ha_wizard_e2e.py`) y la batería real del laboratorio (Windows ↔ Linux, 1 a 3 orquestadores; resultados en USO/USAGE).
 
 ## [0.48.43] - 2026-12-12
