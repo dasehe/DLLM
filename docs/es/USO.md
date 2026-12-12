@@ -763,35 +763,67 @@ La pestaña **Chat** es una prueba rápida contra cualquier modelo cargado, con 
 ## Alta disponibilidad (varios orquestadores, solo uno manda)
 
 Desde la 0.49.0 puedes tener uno o varios orquestadores **en espera**. Si el activo muere de golpe (o lo apagas a propósito), el siguiente toma el control de los
-nodos, **aunque tenga otra IP**.
+nodos, **aunque tenga otra IP** e incluso otro sistema operativo (probado Windows ↔ Linux).
 
 **Cómo funciona.** Los nodos son el árbitro. Cada nodo concede su *arrendamiento* a **un** orquestador a la vez y solo obedece a ese; el activo lo renueva cada
 pocos segundos. Si deja de hacerlo, el arrendamiento caduca y un orquestador en espera, que ve que el activo ya no está, adquiere el de **todos** los nodos (o de
 ninguno) y pasa a mandar: así dos orquestadores nunca pueden mandar a un mismo nodo, ni siquiera si la red se parte. El activo da a cada nodo la **lista de
 orquestadores del grupo**: los nodos aceptan esas IP y se anuncian a todos, de modo que un orquestador en espera con otra IP funciona sin tocar los nodos. Todos los miembros
-comparten el secreto del clúster (`dllm ha join` clona la configuración) y firman con él sus mensajes.
+comparten el secreto del clúster y firman con él sus mensajes.
+
+### Puesta en marcha desde el panel (recomendada)
+
+1. **Orquestador principal** → *Sistema → Alta disponibilidad* → **Activar alta disponibilidad**. El panel se reinicia unos segundos.
+2. Misma tarjeta → **Añadir orquestador de reserva**. Muestra un **código de invitación** (`dllmha.…`): vale 15 minutos y **una sola vez**.
+3. **Segundo equipo** (instala allí DLLM como orquestador, nada más) → *Sistema → Alta disponibilidad* → **Unirme a un grupo existente** → pega el código, marca la
+   confirmación y pulsa **Unirme como reserva**. Copia la configuración del principal (la que tenía se guarda antes en `backups/`), conserva sus propios puertos y su
+   propio agente de nodo y se reinicia en espera. Tarda unos segundos.
+4. A partir de ahí lo gestionas todo desde el panel del orquestador **activo**: una tabla muestra cada miembro (manda / en espera / sin respuesta, prioridad, dirección,
+   versión, si ya tiene copia) y un aviso dice si estás protegido.
+   - **Prioridad** (1 = preferido): quién toma el control primero. Dos miembros no pueden tener la misma.
+   - **Pasarle el control** / **Traspasar el control (mantenimiento)**: relevo planificado a ese miembro (o al siguiente). El activo libera los nodos y se reinicia en
+     espera; el nuevo manda en ~10 s.
+   - **Quitar**: saca a un miembro del grupo (se queda con un secreto propio nuevo, así que no puede interferir con tus nodos). **Desactivar alta disponibilidad** disuelve el grupo.
+   - La dirección propia de un orquestador en espera muestra una pequeña página de estado (quién manda, con enlace) en lugar del panel.
+
+Añade tantas reservas como quieras: repite los pasos 2–3 (cada una recibe la siguiente prioridad libre).
+
+Lo mismo desde una terminal: `dllm ha init --name A` (reinicia), `dllm ha invite` (imprime el código), `dllm ha join CÓDIGO --name B` (reinicia), `dllm ha status`,
+`dllm ha stepdown` (relevo planificado). La forma antigua `dllm ha join URL --api-key CLAVE` sigue funcionando.
+
+**Cómo se protege la invitación.** El código lleva la dirección del orquestador activo y un secreto de un solo uso que **nunca viaja**: quien se une demuestra conocerlo con un
+HMAC y la copia de la configuración se cifra con una clave derivada de él. Tras 5 intentos fallidos en 5 minutos el activo se niega durante un rato; el código caduca a los 15 minutos
+y se gasta al usarlo. Aun así, trátalo como una contraseña: da acceso a la configuración del clúster.
 
 | Qué | Detalle |
 |---|---|
-| **Roles** | *Activo*: el orquestador normal, renueva los arrendamientos. *En espera*: corre un servidor mínimo (sin panel, responde `503` con el nombre del activo), copia cada 10 s la configuración del activo (usuarios, claves, ajustes, plantillas, lista de modelos **y qué modelos había cargados**) y lo vigila. |
+| **Roles** | *Activo*: el orquestador normal, renueva los arrendamientos. *En espera*: corre un servidor mínimo (página de estado, `503` para la API con el nombre del activo), copia cada 10 s la configuración del activo (usuarios, claves, ajustes, plantillas, lista de modelos **y qué modelos había cargados**; **no** su agente de nodo, puertos ni carpetas) y lo vigila. |
 | **Relevo** | El activo deja de responder → tras `failover_s` (12 s) más 5 s por cada orquestador en espera de mayor prioridad que siga vivo, el siguiente adquiere todos los arrendamientos, aplica la última copia y se reinicia como activo, restaurando los modelos cargados. Si algún nodo ya es de otro orquestador, desiste y sigue esperando. |
-| **Prioridad** | 1 = preferido. Pueden esperar varios, por orden de prioridad. El activo original que vuelve lo hace como **en espera** (no hay expulsión automática). |
-| **Parada planificada** | `dllm ha stepdown` en el activo (o parar su servicio): libera los nodos, avisa al siguiente para que asuma el control ya y se reinicia en espera. |
+| **Prioridad** | 1 = preferido. Pueden esperar varios, por orden de prioridad. El activo original que vuelve lo hace como **en espera** (no hay expulsión automática): cuando quieras recuperar al preferido, pásale el control. Si todos arrancan a la vez, el primero que está listo manda y los demás esperan. |
+| **Vallado** | Un activo que pierde los arrendamientos de todos sus nodos (se quedó congelado, aislado o alguien tomó el control) pasa solo a espera. |
+| **Parada planificada** | *Pasar el control* en el panel, `dllm ha stepdown` (o parar el servicio): libera los nodos, avisa al siguiente para que asuma el control ya y se reinicia en espera. |
 
-**Puesta en marcha** (todos los orquestadores y nodos deben ser 0.49.0 o posterior):
+**Requisitos y límites.** Todos los orquestadores y nodos deben ser 0.49.0 o posterior (un nodo anterior no conoce los arrendamientos: sigue obedeciendo a quien le mande, así que
+no está protegido frente a dos orquestadores). El que espera necesita los **ficheros de los modelos** con el mismo nombre para restaurar lo que había cargado (almacenamiento compartido
+para la carpeta de modelos, o cópialos con *Otro DLLM*; un equipo *ambos* necesita además su propio llama.cpp, que instala el instalador). En espera no hay panel ni TLS. Los clientes deben
+hablar con el orquestador activo: pon delante un nombre o una IP virtual (keepalived, DNS, tu router); uno en espera responde `503` y `/api/ha/active` dice quién manda.
+En un equipo que es orquestador **y** nodo (rol *ambos*), su agente propio sigue obedeciendo a su orquestador local aunque otro mande en el resto de nodos.
 
-```bash
-# en el orquestador actual (pasa a ser el miembro 1)
-dllm ha init --name A --priority 1          # y reinicia DLLM
-# en el segundo equipo: instala DLLM como orquestador y luego
-dllm ha join http://IP_DE_A:8080 --api-key CLAVE_ADMIN --name B --priority 2   # y reinicia DLLM: arranca en espera
-dllm ha status                              # quién es el activo y quién espera
-dllm ha stepdown                            # relevo planificado (en el activo)
-```
+### Medido en un laboratorio real
 
-Notas: los clientes deben hablar con el orquestador activo; pon delante un nombre o una IP virtual (keepalived, DNS, tu router) y un orquestador en espera responde `503` con
-`/api/ha/active`. El que espera necesita los **ficheros de los modelos** para restaurar lo que había cargado: usa un almacenamiento compartido para la carpeta de modelos o cópialos con *Otro DLLM*.
-Los nodos de `127.0.0.1` (el agente de un orquestador *ambos*) no se comparten: cada orquestador conserva el suyo.
+Orquestador Windows 11 (vW, VM) ↔ orquestadores Linux (dos procesos en un contenedor, prioridades 2 y 3), nodos Linux y de CPU, un modelo cargado y fijado; 0.49.0.
+
+| Escenario | Resultado |
+|---|---|
+| Unir una reserva con invitación (Windows → Linux) | 3–5 s, configuración copiada |
+| Activo muerto (VM apagada de golpe) | la reserva manda a los **25 s**; los nodos le obedecen al instante; modelo restaurado y chat funcionando ~30 s después |
+| Segundo fallo con la primera reserva al mando | la siguiente reserva manda a los **33 s** |
+| Mueren a la vez el activo **y** la primera reserva | la última manda a los **37 s** (nodos a los 40 s) |
+| Vuelve el activo antiguo | arranca como **en espera** (~30 s), copia la configuración; no molesta al activo |
+| Relevo planificado desde el panel (a un miembro elegido) | nuevo activo en **8–9 s**, modelo y chat funcionando ~12 s después |
+| Activo congelado (`SIGSTOP`) un rato y luego reanudado | otro toma el control en 13 s; el congelado despierta, ve que lo han sustituido y se aparta solo en ~14 s sin tocar los nodos |
+| Los tres orquestadores arrancan en frío a la vez | uno manda a los 13 s, los demás esperan; nunca hubo dos activos (los nodos nunca fueron de dos) |
+| Quitar un miembro / desactivar la alta disponibilidad | el miembro sale con un secreto nuevo; los nodos dejan de exigir arrendamiento en pocos segundos |
 
 ## Varios orquestadores
 

@@ -137,7 +137,7 @@ def cmd_ha(a):
         except OSError as e:
             sys.exit(f"no se pudo conectar con {base}: {e}")
         man, files = backup.open_backup(blob, pw)
-        backup.restore(files, config.home(), safety=True)
+        backup.restore(files, config.home(), safety=True, keep_local=True)
         o = (config.load() or {}).get("orchestrator") or {}
         me = ha.new_identity(a.name, a.priority or 2, a.url, a.port or o.get("port") or 8080, o.get("beacon_port") or 50999)
         secret = _ha_secret()
