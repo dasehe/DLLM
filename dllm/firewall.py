@@ -144,6 +144,13 @@ def sync(cfg, overrides=None, interactive=False):
             return {"ok": ok, "auto": True, "detail": out}
         if osn == "windows":
             ok = rule_exists(WIN_RULE)
+            if ok and cfg.get("role") == "node":
+                # un nodo solo deja pasar a su(s) orquestador(es): si la lista cambia (alta disponibilidad, traspaso) hay que ampliar la regla
+                r = subprocess.run(["netsh", "advfirewall", "firewall", "set", "rule", f"name={WIN_RULE}", "new", f"remoteip={win_remote(cfg)}"],
+                                   capture_output=True, text=True, timeout=30)
+                if r.returncode != 0:
+                    return {"ok": False, "auto": False, "detail": f"no se pudo actualizar la regla DLLM (¿se ejecuta como administrador?): {(r.stdout or r.stderr).strip()[:120]}"}
+                return {"ok": True, "auto": True, "detail": f"regla DLLM: origen permitido {win_remote(cfg)}"}
             return {"ok": ok, "auto": ok, "detail": "reglas por programa: los puertos nuevos no necesitan cambios" if ok
                     else "falta la regla DLLM: vuelve a ejecutar el instalador como administrador"}
         return {"ok": False, "auto": False, "detail": "sistema no soportado (solo Linux y Windows)"}

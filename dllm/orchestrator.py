@@ -280,7 +280,7 @@ def run(cfg):
     except KeyboardInterrupt:
         pass
     finally:
-        if getattr(cl, "ha", None) and not CLOSING.is_set():   # parada ordenada (no reinicio de actualización): libera los nodos y avisa al siguiente
+        if getattr(cl, "ha", None) and not cl.ha.stopping:   # parada ordenada (SIGTERM/Ctrl-C; los reinicios usan execv y no llegan aquí): libera los nodos y avisa al siguiente
             try:
                 cl.ha.hand_over()
             except Exception as e:

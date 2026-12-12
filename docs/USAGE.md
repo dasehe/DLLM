@@ -803,13 +803,13 @@ expires after 15 minutes and is spent when used. Still, treat the code as a pass
 | **Takeover** | The active one stops answering → after `failover_s` (12 s) plus 5 s for each standby with higher priority that is still alive, the next one acquires all the leases, applies the last copy and restarts as active, restoring the loaded models. If any node already belongs to another orchestrator it gives up and keeps waiting. |
 | **Priority** | 1 = preferred. Several standbys can wait; they wait in order of priority. A restarted original active one comes back as **standby** (no automatic preemption): when you want the preferred one back, hand control to it. If every orchestrator starts at the same time, the first that is ready takes over and the rest wait. |
 | **Fencing** | An active orchestrator that loses all its nodes' leases (it was frozen, partitioned, or someone else took over) steps down to standby by itself. |
-| **Planned stop** | *Hand over control* in the panel, `dllm ha stepdown` (or stopping the service): it releases the nodes, tells the next one to take over at once and restarts as standby. |
+| **Planned stop** | *Hand over control* in the panel, `dllm ha stepdown` or stopping the service on Linux (`systemctl stop`, `SIGTERM`); a Windows shutdown has no such hook, so it behaves like a crash (use *Hand over control* before shutting down on purpose): it releases the nodes, tells the next one to take over at once and restarts as standby. |
 
 **Requirements and limits.** Every orchestrator and node must run 0.49.0 or later (an older node does not know leases: it keeps obeying whoever commands it, so it
 is not protected against two orchestrators). A standby needs the **model files** to restore what was loaded, under the same name (shared storage for the models folder, or
 copy them with *Another DLLM*; a *both* machine also needs its own llama.cpp, which the installer provides). The standby has no panel and no TLS while waiting. Clients must
 talk to the active orchestrator: put a name or a virtual IP in front (keepalived, DNS, your router); a standby answers `503` and `/api/ha/active` tells who is in charge.
-A node that was **switched off while the group changed** does not know the new orchestrators' IPs yet and answers *IP not allowed* to a standby until an orchestrator it already accepts (normally the original active one) is back and tells it: start the nodes before relying on a standby. On a computer that is orchestrator **and** node (role *both*), its own agent keeps obeying its local orchestrator even while another one is in charge of the rest of the nodes.
+A node's own firewall must let the standbys through: DLLM widens its Windows rule or Linux helper automatically when the group changes (it needs administrator rights, which the installer's scheduled task has). A node that was **switched off while the group changed** does not know the new orchestrators' IPs yet and answers *IP not allowed* to a standby until an orchestrator it already accepts (normally the original active one) is back and tells it: start the nodes before relying on a standby. On a computer that is orchestrator **and** node (role *both*), its own agent keeps obeying its local orchestrator even while another one is in charge of the rest of the nodes.
 
 ### Measured in a real lab
 
@@ -818,7 +818,7 @@ Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a con
 | Scenario | Result |
 |---|---|
 | Join a standby with an invitation (Windows → Linux) | 3–5 s, configuration copied |
-| Active killed (VM powered off) | standby in charge in **25 s**; nodes obey it at once; model restored and chat working ~30 s later |
+| Active killed (VM powered off) | standby in charge in **22–25 s**; nodes obey it at once; model restored and chat working ~30 s later |
 | Second failure while the first standby is in charge | the next standby in charge in **33 s** |
 | Active **and** first standby die together | the last one in charge in **37 s** (nodes at 40 s) |
 | The old active comes back | starts as **standby** (~30 s), copies the configuration; the active is not disturbed |
@@ -826,6 +826,9 @@ Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a con
 | Active frozen (`SIGSTOP`) for a while, then resumed | another takes over in 13 s; the frozen one wakes up, sees it was replaced and steps down by itself in ~14 s without touching the nodes |
 | All three orchestrators cold-started together | one in charge after 13 s, the others wait; never two active (nodes were never held by two) |
 | Fresh Windows 11 installed from scratch, joined from its own panel as 4th member | joined in 4.5 s; handed control in 6 s; killed abruptly, the Windows main one took over in 21 s with all nodes (Linux, CPU, Vulkan) following |
+| Model on a CUDA node (RTX 3060) loaded next to another one, active killed | both models restored by the new active (~2.5 min for a 2 GB model, copied over RPC) and both answering chat |
+| `systemctl stop` / `SIGTERM` on the active | nodes released and the next standby in charge in a few seconds (planned hand-over) |
+| Real Windows shutdown (ACPI) of the active | Windows kills the process without warning: the preferred standby takes over like in a crash (~26 s from the shutdown order) |
 | Remove a member / disable high availability | the member leaves with a new secret; nodes stop requiring leases within seconds |
 
 ## Several orchestrators
