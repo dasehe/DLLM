@@ -67,6 +67,8 @@ class Lease(unittest.TestCase):
         self.assertTrue(b.control_ok("A"))
         self.assertFalse(b.control_ok("B"))
         self.assertFalse(b.control_ok(None))
+        self.assertTrue(b.control_ok(None, "127.0.0.1"))          # el orquestador de este mismo equipo manda a su agente propio
+        self.assertFalse(b.control_ok("B", "10.0.0.9"))
 
     def test_la_lista_de_orquestadores_se_acepta_se_anuncia_y_se_guarda(self):
         a = fake_agent()
@@ -274,7 +276,7 @@ class RutasDePares(unittest.TestCase):
 
     def test_rutas(self):
         ctx = types.SimpleNamespace(status=lambda: {"role": "x"}, snapshot=lambda: (200, b"z"), takeover=lambda: (200, {"ok": True}),
-                                    stepdown=lambda: (409, {}), register=lambda m, remove=False: (200, {"ok": True, "remove": remove}))
+                                    stepdown=lambda to=None: (409, {}), register=lambda m, remove=False: (200, {"ok": True, "remove": remove}))
         self.assertEqual(ha.peer_route(ctx, "GET", "/api/ha/peer/status", b""), (200, {"role": "x"}))
         self.assertEqual(ha.peer_route(ctx, "GET", "/api/ha/peer/snapshot", b""), (200, b"z"))
         self.assertEqual(ha.peer_route(ctx, "POST", "/api/ha/peer/unregister", b'{"id":"b"}'), (200, {"ok": True, "remove": True}))

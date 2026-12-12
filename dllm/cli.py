@@ -104,10 +104,23 @@ def cmd_ha(a):
         if c["enabled"] and c["id"]:
             sys.exit(f"la alta disponibilidad ya está activa en este orquestador («{c['name']}», prioridad {c['priority']})")
         o = (config.load() or {}).get("orchestrator") or {}
-        new = ha.new_identity(a.name, a.priority or 1, a.url, a.port or o.get("port") or 8080, o.get("beacon_port") or 50999)
-        ha.save_conf(dict(ha.DEFAULTS, **new))
+        new = ha.enable(a.name, a.priority or 1, a.url, a.port or o.get("port") or 8080, o.get("beacon_port") or 50999)
         print(f"✓ Alta disponibilidad activada: «{new['name']}» ({new['url']}), prioridad {new['priority']}. Reinicia DLLM para aplicarlo.")
-        print(f"  Para añadir un orquestador en espera, en el otro equipo: dllm ha join {new['url']} --api-key CLAVE")
+        print("  Para añadir un orquestador en espera: dllm ha invite (o en el panel: Sistema → Alta disponibilidad) y en el otro equipo dllm ha join CÓDIGO")
+        return
+    if act == "invite":
+        port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
+        r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/invite", {})
+        print(f"Código de invitación (vale {r['expires_in'] // 60} min y una sola vez):\n\n  {r['code']}\n")
+        print("En el otro equipo (con DLLM instalado como orquestador): dllm ha join CÓDIGO  — o en su panel: Sistema → Alta disponibilidad.")
+        return
+    if act == "join" and a.target and a.target.startswith(ha.CODE_PREFIX):
+        try:
+            me = ha.join_group(a.target, a.name, a.priority or None, a.url, a.port)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"✓ «{me['name']}» se ha unido al grupo (prioridad {me['priority']}); pares: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
+        print("  Su configuración es ahora copia de la del activo. Reinicia DLLM aquí: arrancará EN ESPERA y vigilará al activo.")
         return
     if act == "join":
         if not a.target or not a.api_key:
@@ -734,8 +747,8 @@ def build_parser():
             s.add_argument("--on-demand", action="store_true", help="no fijar el modelo: podrá expulsarse por LRU")
         s.set_defaults(fn=fn)
     s = sub.add_parser("ha", help="alta disponibilidad: varios orquestadores, uno manda y los demás esperan")
-    s.add_argument("action", choices=["init", "join", "status", "stepdown", "promote", "leave"])
-    s.add_argument("target", nargs="?", help="join: URL del orquestador activo · stepdown/promote: URL del orquestador al que se le pide")
+    s.add_argument("action", choices=["init", "invite", "join", "status", "stepdown", "promote", "leave"])
+    s.add_argument("target", nargs="?", help="join: CÓDIGO de invitación (o URL del activo con --api-key) · stepdown/promote: URL del orquestador al que se le pide")
     s.add_argument("--api-key", help="join: clave de API de un administrador del activo")
     s.add_argument("--name", help="nombre de este orquestador en el grupo")
     s.add_argument("--priority", type=int, default=0, help="1 = preferido; mayor número = espera más antes de asumir el control")

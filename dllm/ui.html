@@ -494,6 +494,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="mut notr" style="font-size:12px;margin-top:6px" id="wh_kl"></div>
     <div id="wh_msg" style="margin-top:6px"></div>
   </section>
+  <section id="ha_sec"><h2>Alta disponibilidad</h2>
+    <div class="mut" style="line-height:1.6">Un segundo orquestador espera en reserva y, si el principal se cae (o lo apagas a propósito), <b>toma el control solo</b> en unos segundos, con la misma configuración, usuarios y modelos. Los nodos obedecen a uno solo a la vez, así que no hay conflictos. Puedes tener varios en reserva.</div>
+    <div id="ha_body" style="margin-top:12px"><span class="mut">Consultando…</span></div>
+    <div id="ha_msg" style="margin-top:8px"></div>
+  </section>
   <section><h2>Recuperación ante desastres</h2>
     <div class="mut" style="line-height:1.7">1. En el equipo nuevo, instala DLLM con el <b>Instalador</b> y elige <b>Restaurar desde una copia</b> (o, con DLLM ya instalado, usa «Restaurar copia» aquí o <code>dllm backup import</code>).<br>
     2. Los nodos siguen funcionando: la copia lleva el secreto del clúster, así que se reconectan solos (si no estaban en la misma red, quedan listados porque se recuerdan los añadidos por IP).<br>
@@ -1016,7 +1021,56 @@ function renderSlots(){renderOpt();const sl=(S&&S.slots||[]).filter(x=>x.model||
 async function unload(){if(!confirm('¿Descargar este modelo y liberar su memoria? Las peticiones en curso se cortan.'))return;try{await api('POST','/api/unload');renderPlan(null);refresh()}catch(e){alert(e.message)}}
 
 /* ---------- sistema: copia de seguridad ---------- */
-function sysLoad(){whLoad();bsLoad();tlsLoad();upCheck(false)}
+function sysLoad(){haLoad();whLoad();bsLoad();tlsLoad();upCheck(false)}
+
+/* ---------- alta disponibilidad ---------- */
+let HAT=null,HAB=false;
+function haMsg(t,k){const m=$('ha_msg');m.className=k||'mut';m.textContent=t||''}
+function haPill(r){return r==='active'?`<span class="pill g">${L('manda')}</span>`:r==='standby'?`<span class="pill">${L('en espera')}</span>`:`<span class="pill r">${L('sin respuesta')}</span>`}
+async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
+  let r;try{r=await api('GET','/api/ha/status')}catch(e){b.innerHTML=`<span class="err">${esc(e.message)}</span>`;return}
+  if(!r.enabled||r.role==='off'){
+    b.innerHTML=`<div class="grid"><div class="card"><h3>🛡️ ${L('Este será el orquestador principal')}</h3>
+      <div class="mut" style="font-size:13px;margin-top:6px">${L('Activa la alta disponibilidad aquí y después añade los orquestadores de reserva con un código. Se reinicia el panel unos segundos.')}</div>
+      <div class="form" style="margin-top:10px"><label>${L('Nombre de este orquestador')}<input id="ha_name" class="notr" value="${esc(r.suggest.name)}"></label></div>
+      <div class="row" style="margin-top:10px"><button onclick="haEnable()">${L('Activar alta disponibilidad')}</button></div></div>
+      <div class="card"><h3>➕ ${L('Unirme a un grupo existente')}</h3>
+      <div class="mut" style="font-size:13px;margin-top:6px">${L('Este orquestador pasará a ser una reserva: copia la configuración del principal (la actual se guarda antes en una copia de seguridad) y espera.')}</div>
+      <div class="form" style="margin-top:10px"><label>${L('Código de invitación')}<input id="ha_code" class="notr" placeholder="dllmha.…" autocomplete="off"></label>
+      <label>${L('Nombre de este orquestador')}<input id="ha_jname" class="notr" value="${esc(r.suggest.name)}"></label></div>
+      <label class="switch" style="margin-top:8px"><input type="checkbox" id="ha_jok"> ${L('Entiendo que se sustituye la configuración de este orquestador por la del principal')}</label>
+      <div class="row" style="margin-top:10px"><button onclick="haJoin()">${L('Unirme como reserva')}</button></div></div></div>`;return}
+  if(r.role!=='active'){b.innerHTML=`<span class="mut">${L('Este orquestador está en espera.')}</span>`;return}
+  const ms=r.members||[],stand=ms.filter(m=>m.role==='standby').length;
+  const bar=stand?`<div class="slowbox ok" style="margin:0 0 10px">✅ ${L('Protegido')}: ${stand} ${L('en reserva')}. ${L('Si este orquestador cae, el siguiente toma el control en unos')} ${Math.round((r.failover_s||12))} s.</div>`
+    :`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Sin reserva todavía: añade otro orquestador para estar protegido.')}</div>`;
+  let h=bar+`<table class="tbl"><tr><th>${L('Orquestador')}</th><th>${L('Estado')}</th><th>${L('Prioridad')}</th><th>${L('Dirección')}</th><th>${L('Versión')}</th><th></th></tr>`;
+  for(const m of ms){h+=`<tr><td><b class="notr">${esc(m.name||m.id)}</b>${m.self?' <span class="mut">('+L('este')+')</span>':''}</td><td>${haPill(m.role)}${m.role==='standby'&&m.synced===false?' <span class="mut">'+L('sin copia aún')+'</span>':''}</td>
+    <td><input type="number" min="1" max="99" value="${m.priority}" style="width:60px" onchange="haPrio('${esc(m.id)}',this.value)" title="${L('1 = preferido: es el primero en tomar el control')}"></td>
+    <td class="notr">${esc(m.url)}</td><td class="notr">${esc(m.version||'')}</td>
+    <td class="row acts">${m.role==='standby'?`<button class="sec sm" onclick="haSwitch('${esc(m.id)}','${esc(m.name||m.id)}')">↪ ${L('Pasarle el control')}</button>`:''}${m.self?'':`<button class="sec sm" onclick="haRemove('${esc(m.id)}','${esc(m.name||m.id)}')">🗑️ ${L('Quitar')}</button>`}</td></tr>`}
+  h+=`</table><div class="row" style="margin-top:12px"><button onclick="haInvite()">➕ ${L('Añadir orquestador de reserva')}</button><button class="sec" onclick="haSwitch('','')" ${stand?'':'disabled'}>↪ ${L('Traspasar el control (mantenimiento)')}</button><button class="sec adv" style="margin-left:auto" onclick="haDisable()">${L('Desactivar alta disponibilidad')}</button></div><div id="ha_inv" style="margin-top:10px"></div>`;
+  const keep=$('ha_inv')?$('ha_inv').innerHTML:'';b.innerHTML=h;$('ha_inv').innerHTML=keep}
+async function haWait(msg){HAB=true;haMsg(msg,'mut');const t0=Date.now();
+  const poll=async()=>{try{const r=await fetch('/healthz',{cache:'no-store'});if(r.ok&&Date.now()-t0>4000){location.reload();return}}catch(e){}setTimeout(poll,1500)};setTimeout(poll,3000)}
+async function haEnable(){const n=$('ha_name').value.trim();
+  try{await api('POST','/api/ha/enable',{name:n});haWait(L('Activando alta disponibilidad: el panel se reinicia…'))}catch(e){haMsg(e.message,'err')}}
+async function haJoin(){if(!$('ha_jok').checked){haMsg(L('Marca la casilla para confirmar.'),'warn');return}
+  const code=$('ha_code').value.trim();if(!code){haMsg(L('Pega el código de invitación.'),'warn');return}
+  haMsg(L('Uniéndose al grupo…'),'mut');
+  try{const r=await api('POST','/api/ha/accept',{code,name:$('ha_jname').value.trim()});haWait(L('Unido como reserva: este equipo se reinicia en espera. Usa el panel del orquestador principal para gestionarlo.'))}catch(e){haMsg(e.message,'err')}}
+async function haInvite(){haMsg('');try{const r=await api('POST','/api/ha/invite',{});HAT=Date.now()+r.expires_in*1000;
+  $('ha_inv').innerHTML=`<div class="card"><b>${L('Código de invitación')}</b> <span class="mut">(${L('vale 15 minutos y una sola vez')})</span>
+    <div class="row" style="margin-top:8px"><input id="ha_c" class="notr" readonly value="${esc(r.code)}" style="flex:1;min-width:280px" onclick="this.select()"><button class="sec sm" onclick="navigator.clipboard&&navigator.clipboard.writeText($('ha_c').value);haMsg(L('Copiado.'),'ok')">📋 ${L('Copiar')}</button></div>
+    <div class="mut" style="font-size:12.5px;margin-top:8px;line-height:1.6">${L('En el otro equipo: instala DLLM como orquestador, abre su panel → Sistema → Alta disponibilidad → «Unirme a un grupo existente» y pega este código. O por consola:')} <code class="notr">dllm ha join &lt;code&gt;</code></div></div>`}catch(e){haMsg(e.message,'err')}}
+async function haPrio(id,v){try{await api('POST','/api/ha/priority',{id,priority:+v});haMsg(L('Prioridad cambiada.'),'ok');haLoad()}catch(e){haMsg(e.message,'err');haLoad()}}
+async function haRemove(id,name){if(!confirm(L('¿Quitar este orquestador del grupo?')+'\n'+name))return;
+  try{await api('POST','/api/ha/remove',{id});haLoad()}catch(e){haMsg(e.message,'err')}}
+async function haSwitch(id,name){if(!confirm(id?L('¿Pasar el control a')+' '+name+'?\n'+L('Este orquestador queda en reserva y el panel se reinicia.'):L('¿Traspasar el control al siguiente en reserva?')+'\n'+L('Este orquestador queda en reserva y el panel se reinicia.')))return;
+  try{await api('POST','/api/ha/stepdown',id?{to:id}:{});haWait(L('Traspasando el control… usa el panel del nuevo orquestador activo.'))}catch(e){haMsg(e.message,'err')}}
+async function haDisable(){if(!confirm(L('¿Desactivar la alta disponibilidad en todo el grupo? Los orquestadores de reserva salen del grupo.')))return;
+  try{await api('POST','/api/ha/disable',{});haWait(L('Desactivando alta disponibilidad…'))}catch(e){haMsg(e.message,'err')}}
+setInterval(()=>{if(cur==='sys'&&!document.hidden&&!$('ha_inv').innerHTML.includes('input'))haLoad();else if(cur==='sys'&&!document.hidden)haLoad()},6000);
 let UPV=null;
 async function upCheck(force){$('up_cur').textContent=S?S.version+(S.channel==='release'?'':' ('+L('Dev')+')'):'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Consultando GitHub…</span>';
   try{const r=await api('GET',`/api/update/check?channel=${$('up_ch').value}${force?'&force=1':''}`);UPV=r;
