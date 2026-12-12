@@ -340,7 +340,7 @@ El desinstalador es un **programa aparte** del instalador (el instalador ya no l
 
 ```bash
 dllm uninstall                   # para el programa, quita el arranque automático y las reglas del cortafuegos
-dllm uninstall --purge           # además borra llama.cpp y ~/.dllm (configuración y secreto)
+dllm uninstall --purge           # además borra llama.cpp, ~/.dllm (configuración y secreto) y la copia del código que deja el instalador de una orden (dllm-src)
 dllm uninstall --purge --models  # además borra los modelos, solo si están en <carpeta de DLLM>/models
 ```
 
