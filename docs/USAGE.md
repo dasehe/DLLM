@@ -809,7 +809,7 @@ expires after 15 minutes and is spent when used. Still, treat the code as a pass
 is not protected against two orchestrators). A standby needs the **model files** to restore what was loaded, under the same name (shared storage for the models folder, or
 copy them with *Another DLLM*; a *both* machine also needs its own llama.cpp, which the installer provides). The standby has no panel and no TLS while waiting. Clients must
 talk to the active orchestrator: put a name or a virtual IP in front (keepalived, DNS, your router); a standby answers `503` and `/api/ha/active` tells who is in charge.
-On a computer that is orchestrator **and** node (role *both*), its own agent keeps obeying its local orchestrator even while another one is in charge of the rest of the nodes.
+A node that was **switched off while the group changed** does not know the new orchestrators' IPs yet and answers *IP not allowed* to a standby until an orchestrator it already accepts (normally the original active one) is back and tells it: start the nodes before relying on a standby. On a computer that is orchestrator **and** node (role *both*), its own agent keeps obeying its local orchestrator even while another one is in charge of the rest of the nodes.
 
 ### Measured in a real lab
 
@@ -825,6 +825,7 @@ Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a con
 | Planned hand-over from the panel (to a chosen member) | new active in **8–9 s**, model back and chat working ~12 s later |
 | Active frozen (`SIGSTOP`) for a while, then resumed | another takes over in 13 s; the frozen one wakes up, sees it was replaced and steps down by itself in ~14 s without touching the nodes |
 | All three orchestrators cold-started together | one in charge after 13 s, the others wait; never two active (nodes were never held by two) |
+| Fresh Windows 11 installed from scratch, joined from its own panel as 4th member | joined in 4.5 s; handed control in 6 s; killed abruptly, the Windows main one took over in 21 s with all nodes (Linux, CPU, Vulkan) following |
 | Remove a member / disable high availability | the member leaves with a new secret; nodes stop requiring leases within seconds |
 
 ## Several orchestrators
