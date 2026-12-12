@@ -257,3 +257,24 @@ class UpdateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RestrictIpTest(unittest.TestCase):
+    """0.48.42: `setup --no-restrict-ip` deja un nodo que acepta a cualquier orquestador con su secreto (listo para un cambio de IP)."""
+
+    def test_opciones_de_setup(self):
+        import argparse
+        from dllm import cli
+        p = cli.build_parser() if hasattr(cli, "build_parser") else None
+        self.assertIsNotNone(p)
+        a = p.parse_args(["setup", "--role", "node", "--no-restrict-ip"])
+        self.assertTrue(a.no_restrict_ip)
+        self.assertFalse(p.parse_args(["setup", "--role", "node"]).no_restrict_ip)
+
+    def test_el_nodo_sin_restriccion_arranca_con_la_opcion_del_agente(self):
+        from dllm import config
+        cfg = {"secret": "x" * 24, "name": "n", "bin_dir": "/b", "orchestrator": {"beacon_port": 50999},
+               "agent": {"port": 8765, "rpc_port": 50051, "backend": "auto", "reserve_gb": 1.0, "restrict_ip": False}}
+        self.assertIn("--no-restrict-pair", config.agent_argv(cfg))
+        cfg["agent"]["restrict_ip"] = True
+        self.assertNotIn("--no-restrict-pair", config.agent_argv(cfg))

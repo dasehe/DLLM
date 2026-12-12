@@ -488,6 +488,9 @@ def build_parser():
                                      "el nodo se anuncia a esa IP en vez de por broadcast")
     s.add_argument("--advertise-host", help="IP del orquestador que irá en el código de unión (p. ej. la de WireGuard)")
     s.add_argument("--no-service", action="store_true", help="no instalar el arranque automático")
+    s.add_argument("--no-restrict-ip", action="store_true",
+                   help="(nodo) aceptar conexiones de cualquier IP que conozca el secreto, no solo la del orquestador: un orquestador "
+                        "de sustitución con otra IP podrá controlarlo sin reconfigurarlo (menos seguro)")
     s.add_argument("--no-power-tweaks", action="store_true",
                    help="no evitar la suspensión del equipo ni el ahorro de energía de la red/USB mientras el nodo esté activo")
     s.add_argument("--agent-port", type=int, help="puerto HTTP del agente (def. 8765)")

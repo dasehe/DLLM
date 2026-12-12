@@ -50,6 +50,7 @@
 "(ninguno cargado)": "(none loaded)",
 "(no existe: revisa el nombre)": "(does not exist: check the name)",
 "(nodo sin código) IP[:puerto de descubrimiento] del orquestador ya activo; el nodo se anuncia a esa IP en vez de por broadcast": "(node without code) IP[:discovery port] of the running orchestrator; the node announces itself to that IP instead of by broadcast",
+"(nodo) aceptar conexiones de cualquier IP que conozca el secreto, no solo la del orquestador: un orquestador de sustitución con otra IP podrá controlarlo sin reconfigurarlo (menos seguro)": "(node) accept connections from any IP that knows the secret, not only the orchestrator's: a replacement orchestrator with another IP will be able to control it without reconfiguring it (less strict)",
 "(o": "(or",
 "(o, con DLLM ya instalado, usa «Restaurar copia» aquí o": "(or, with DLLM already installed, use «Restore backup» here or",
 "(opcional)": "(optional)",
