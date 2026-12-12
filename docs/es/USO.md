@@ -777,6 +777,23 @@ Lo que **no** hay: un nodo pertenece a **un** orquestador (solo confía en su se
 with another secret`), aunque ese otro orquestador se haya restaurado de una copia con el mismo secreto. No hay una API unificada sobre varios clústeres, ni
 reparto de carga ni conmutación por fallo entre orquestadores, ni se puede repartir un modelo entre nodos de clústeres distintos. Ver la [hoja de ruta](ROADMAP.md).
 
+### Si el orquestador muere o hay que sustituirlo
+
+Un nodo solo obedece al **orquestador con el que se emparejó**: conoce el secreto del clúster *y* acepta solo la IP de ese orquestador (y se le anuncia a él). La
+copia de seguridad lleva el secreto, pero **no la IP**. Un orquestador de sustitución necesita las dos cosas. Lo que funciona, todo probado en la 0.48.42 con el
+orquestador de un clúster real (nodo con GPU CUDA) y un sustituto en otro equipo:
+
+| Situación | Qué hacer | Probado |
+|---|---|---|
+| **El viejo aún vive** (traslado planificado) | Restaura su copia en el nuevo y, en el viejo, `dllm handover IP_NUEVA` (o `POST /api/nodes/handover {"orch_ip": …}`). Cada nodo remoto pasa a obedecer y anunciarse al nuevo; con `--keep-old` sigue aceptando también al viejo. | El nodo obedeció al sustituto con el viejo apagado y **también tras reiniciar el nodo** (guarda la IP nueva en su configuración): 86 tok/s. También sirve para mover un orquestador a otra IP suya. |
+| **Ya ha muerto y el nuevo puede tomar su IP** (dirección fija o reserva en el router) | Restaura la copia en el equipo nuevo y dale la IP antigua. | Los nodos obedecen al momento, sin tocarlos: 88 tok/s. |
+| **Ya ha muerto, otra IP — reapuntar los nodos** | En cada nodo: `dllm setup --tui --yes --role node --join CÓDIGO` con el **código de unión del orquestador nuevo** (`dllm join-code`); el nodo no se reinstala y conserva su llama.cpp. | Funcionó: el nodo aceptó y se anunció a la IP nueva y el orquestador lo usó. |
+| **Ya ha muerto, otra IP — reclamarlos de nuevo** | En cada nodo: `dllm setup --tui --yes --role node` (sin código) lo deja a la espera; reclámalo desde el orquestador nuevo y confirma el código con `dllm pair`. No se escribe ningún secreto. | Funcionó. |
+| **Dejarlo preparado de antemano** | Instala los nodos con `dllm setup --role node --no-restrict-ip` (o desmarca *Aceptar conexiones solo del orquestador* en el asistente): aceptan cualquier IP que conozca el secreto. El sustituto, restaurado de la copia, los añade con *Añadir por IP*. | Funcionó: un orquestador con el mismo secreto y otra IP añadió el nodo y ejecutó un modelo en él; un nodo instalado con la restricción fue rechazado. |
+
+Dos recomendaciones: haz **copias programadas** en un NAS (*Sistema → Copias programadas*) para tener siempre una reciente, y deja el orquestador en una **IP fija**
+(una reserva en el router). Los modelos no van en la copia: cópialos con *Otro DLLM* o deja que se vuelvan a descargar con la lista de la copia.
+
 ## Copia de seguridad y recuperación
 
 *Sistema* → **Crear copia** descarga un único fichero `.dllmbak` (ZIP con sha256 por fichero; cifrado con
