@@ -674,6 +674,7 @@
 "HA: no se pudo avisar a": "HA: could not tell",
 "HA: no se pudo dar a": "HA: could not give",
 "HA: no se pudo desactivar en el nodo": "HA: could not disable it on node",
+"HA: no se pudo recordar los nodos del activo:": "HA: could not remember the active one's nodes:",
 "HA: no se pudo traspasar el control al cerrar:": "HA: could not hand over control when closing:",
 "HA: otro orquestador tiene el control de los nodos: este pasa a modo en espera": "HA: another orchestrator controls the nodes: this one goes to standby",
 "HA: se usa el secreto del grupo (el de la línea de órdenes es el anterior)": "HA: using the group's secret (the command-line one is the old one)",

@@ -444,6 +444,27 @@ class Standby:
         self.promote()
         return True
 
+    def seed_nodes(self):
+        """Los nodos que el activo tenía se recuerdan como «añadidos por IP»: el nuevo activo los conoce desde el primer segundo y les da la lista
+        de orquestadores, aunque aún no se anunciaran a él (relevo muy poco después de unirse, o nodos que no oyen su baliza)."""
+        f = config.home() / "nodes_added.json"
+        try:
+            cur = json.loads(f.read_text())
+        except (OSError, ValueError):
+            cur = []
+        have = {(x.get("host"), int(x.get("port") or 8765)) for x in cur if isinstance(x, dict)}
+        for n in self.nodes:
+            try:
+                host, port = n["host"], int(n["port"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not is_local(host) and (host, port) not in have:
+                cur.append({"host": host, "port": port})
+        try:
+            f.write_text(json.dumps(cur, indent=2))
+        except OSError as e:
+            log(f"HA: no se pudo recordar los nodos del activo: {e}")
+
     def promote(self):
         log("HA: este orquestador asume el control")
         self.state = "asumiendo el control"
@@ -456,6 +477,7 @@ class Standby:
         c = conf()
         c["peers"] = self.c["peers"]
         save_conf(c)
+        self.seed_nodes()
         os.environ[ENV_ROLE] = "active"
         selfupdate.restart()
 
