@@ -803,7 +803,8 @@ def run_tui(a):
          "agent_port": a.agent_port, "rpc_port": a.rpc_port, "api_port": a.api_port,
          "beacon_port": a.beacon_port, "mem_gb": a.mem_gb, "bw_gbps": a.bw_gbps,
          "advertise_host": a.advertise_host, "orch_ip": a.orch_ip, "share": a.share, "threads": a.threads,
-         "limits_mode": a.limits_mode, "power_tweaks": not getattr(a, "no_power_tweaks", False)}
+         "limits_mode": a.limits_mode, "power_tweaks": not getattr(a, "no_power_tweaks", False),
+         "restrict_ip": not getattr(a, "no_restrict_ip", False)}
     o["role"] = o["role"] or _choose_role(bool(d["existing"]))
     if o["role"] in ("node", "both") and o["power_tweaks"]:
         print("\nℹ️  " + i18n.tr("Mientras el nodo esté activo, DLLM evitará que el equipo se suspenda y desactivará el ahorro de energía del "
