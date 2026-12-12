@@ -198,20 +198,34 @@ def _write(path, data, mode=0o600):
     os.replace(tmp, path)
 
 
-def merge_config(imported, local):
+LOCAL_ORCH = ("host", "port", "beacon_port", "models_dir", "bin_dir")   # de la copia del activo NO se toma lo propio de cada equipo
+
+
+def merge_config(imported, local, keep_local=False):
     """config.json restaurado: del clúster se toma lo que define su identidad (secreto, API key y ajustes del
     orquestador y del agente); lo propio de este equipo (rol, nombre, rutas, versión de llama.cpp) se queda como está,
     porque en un equipo nuevo las carpetas serán otras."""
     out = dict(local or {})
     for k in ("secret", "orchestrator", "agent"):
-        if imported.get(k) is not None:
-            out[k] = imported[k]
+        if imported.get(k) is None:
+            continue
+        if keep_local and local:
+            # alta disponibilidad (0.49.0): el orquestador de reserva es OTRO equipo; su agente (dispositivo, memoria, hilos…) y sus
+            # puertos son suyos y no se pisan con los del activo
+            if k == "agent" and local.get(k) is not None:
+                continue
+            if k == "orchestrator":
+                merged = dict(imported[k])
+                merged.update({a: b for a, b in (local.get(k) or {}).items() if a in LOCAL_ORCH})
+                out[k] = merged
+                continue
+        out[k] = imported[k]
     if not local:          # no había configuración local: se toma entera
         out = dict(imported)
     return out
 
 
-def restore(files, home, safety=True):
+def restore(files, home, safety=True, keep_local=False):
     """Aplica la copia en `home`. Antes guarda una copia de seguridad de lo que había (home/backups/…). Devuelve las
     acciones realizadas y la ruta de la copia previa."""
     home = Path(home)
@@ -227,7 +241,7 @@ def restore(files, home, safety=True):
                 local = json.loads((home / name).read_text())
             except (OSError, ValueError):
                 local = None
-            cfg = merge_config(json.loads(data), local)
+            cfg = merge_config(json.loads(data), local, keep_local)
             _write(home / name, json.dumps(cfg, indent=2, ensure_ascii=False).encode())
             actions.append("config.json: secreto, API key y ajustes del clúster")
         elif name == "events.jsonl":

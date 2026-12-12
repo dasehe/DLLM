@@ -9,6 +9,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Añadido
 - **Alta disponibilidad (HA): varios orquestadores del mismo clúster, uno manda y los demás esperan** (`dllm/ha.py`, `dllm ha init|join|status|stepdown|promote|leave`). Los nodos son el árbitro: cada uno concede su **arrendamiento** (`POST /lease`) a un solo orquestador a la vez y solo obedece a ese (exigen la cabecera `X-DLLM-Holder`; la lectura, `/info`, sigue abierta a todos los del grupo). El activo lo renueva cada 3 s; los orquestadores en espera copian su configuración (usuarios, claves, ajustes, plantillas, lista de modelos y `loaded.json`, que ahora también va en las copias de seguridad) y vigilan; si el activo cae, el de mayor prioridad adquiere **todos** los arrendamientos (o ninguno) tras `failover_s` + 5 s por puesto, aplica la copia y se reinicia como activo, restaurando los modelos. Un activo que ve que otro tiene ya todos sus nodos se aparta solo (vallado). El activo da a los nodos la lista del grupo (`POST /ha/peers`): aceptan sus IP y se anuncian a todos, así que un sustituto con otra IP funciona sin tocar los nodos. Parada ordenada (`dllm ha stepdown` o parar el servicio): libera los nodos y avisa al siguiente. Mensajes entre orquestadores firmados con el secreto del clúster (`/api/ha/peer/*`). Pruebas unitarias (`tests/test_ha.py`) y de extremo a extremo con procesos reales (`tests/test_ha_e2e.py`): arranque, espera y copia, muerte súbita del activo, regreso como en espera y traspaso ordenado. Pendiente: sincronizar los ficheros de modelos, un servidor intermedio que reenvíe al activo y el panel.
 
+### Añadido (asistente de alta disponibilidad)
+- **Tarjeta «Alta disponibilidad» en el panel (Sistema)**: activar, **invitar** (código `dllmha.…` de un solo uso y 15 min), **unirse** desde el panel del segundo orquestador, tabla de miembros en vivo (manda / en espera / sin respuesta, prioridad, dirección, versión, si ya tiene copia), cambiar prioridad, **pasar el control** a un miembro concreto o al siguiente, **quitar** y **desactivar**. Aviso de «protegido / sin reserva». En el CLI: `dllm ha invite` y `dllm ha join CÓDIGO`.
+- Invitación segura: el secreto del código nunca viaja (prueba con HMAC y la copia de la configuración va cifrada con una clave derivada); límite de 5 intentos fallidos en 5 min; caduca y se gasta.
+- El orquestador en espera sirve una **página de estado** (quién manda, con enlace) en su dirección, en lugar de un error.
+- API: `GET /api/ha/status` (con miembros en vivo), `POST /api/ha/enable|invite|accept|priority|stepdown|remove|disable` y `POST /api/ha/peer/leave`.
+
+### Corregido / mejorado (hallado en la batería real con Windows y Linux)
+- Al unirse a un grupo (y al asumir el control) **no se pisa lo propio del equipo**: su agente de nodo (dispositivo, memoria, hilos), puertos, carpetas y llama.cpp. Antes un orquestador Linux heredaba `device: Vulkan1` de uno Windows.
+- Un `--secret` antiguo de la línea de órdenes ya no impide que un orquestador que se ha unido use el secreto del grupo.
+- El orquestador que **sale** del grupo (o al que se quita) se queda con un secreto propio nuevo: con el del grupo habría adoptado los nodos y peleado con el activo.
+- Un equipo que es orquestador **y** nodo (rol *ambos*) manda a su agente local aunque, como nodo, esté arrendado a otro orquestador.
+- La identidad de HA usa el puerto de baliza real del orquestador (antes 50999 fijo si no era el de por defecto: los nodos no se anunciaban al relevo).
+- Desactivar la HA espera a ver los nodos tras un arranque reciente y ya no se deshace por un ciclo de renovación en curso; el panel sugiere la URL con el puerto real.
+- Pruebas: 13 tests unitarios nuevos (`tests/test_ha_join.py`), un E2E del asistente con procesos reales (`tests/test_ha_wizard_e2e.py`) y la batería real del laboratorio (Windows ↔ Linux, 1 a 3 orquestadores; resultados en USO/USAGE).
+
 ## [0.48.43] - 2026-12-12
 
 ### Documentación

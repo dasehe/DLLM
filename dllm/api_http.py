@@ -353,7 +353,7 @@ def make_handler(cfg, cl):
                         import socket
                         o = (config.load() or {}).get("orchestrator") or {}
                         return self._send(200, {"enabled": bool(c["enabled"]), "role": "off", "version": __version__,
-                                                "suggest": {"name": socket.gethostname(), "url": f"http://{config.lan_ip()}:{o.get('port') or 8080}"}})
+                                                "suggest": {"name": socket.gethostname(), "url": f"http://{config.lan_ip()}:{cfg.port}"}})
                     return self._send(200, dict(act.status(), enabled=True, url=c["url"], members=act.members(), failover_s=c["failover_s"]),
                                       headers={"Cache-Control": "no-store"})
                 if self.command != "POST":

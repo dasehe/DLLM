@@ -765,35 +765,67 @@ The **Chat** tab is a quick test against any loaded model, with the speed of eac
 ## High availability (several orchestrators, only one in charge)
 
 Since 0.49.0 you can keep one or more orchestrators **on standby**. If the active one dies suddenly (or you shut it down on purpose), the next one takes over
-control of the nodes, **even if it has another IP**.
+control of the nodes, **even if it has another IP** and even if it runs another operating system (Windows ↔ Linux tested).
 
 **How it works.** The nodes are the referee. Each node grants its *lease* to **one** orchestrator at a time and only obeys that one; the active orchestrator
 renews it every few seconds. If it stops, the lease expires and a standby that sees the active one has gone acquires the lease of **all** the nodes (or none)
 and takes over, so two orchestrators can never command the same node, not even if the network splits. The active one gives every node the **list of
 orchestrators of the group**: the nodes accept those IPs and announce themselves to all of them, so a standby with another IP works without touching the nodes. All
-members share the cluster secret (`dllm ha join` clones the configuration) and sign their messages with it.
+members share the cluster secret and sign their messages with it.
+
+### Set it up from the panel (recommended)
+
+1. **Main orchestrator** → *System → High availability* → **Enable high availability**. The panel restarts for a few seconds.
+2. Same card → **Add a standby orchestrator**. It shows an **invitation code** (`dllmha.…`): valid 15 minutes and **single use**.
+3. **Second computer** (install DLLM as an orchestrator there, nothing else) → *System → High availability* → **Join an existing group** → paste the code, tick the
+   confirmation and press **Join as standby**. It copies the main one's configuration (the one it had is saved first in `backups/`), keeps its own ports and
+   its own node agent, and restarts on standby. It takes a few seconds.
+4. From then on you manage everything in the **active** orchestrator's panel: a table shows every member (in charge / on standby / no response, priority, address,
+   version, whether it already has a copy) and a banner says whether you are protected.
+   - **Priority** (1 = preferred): who takes over first. Two members cannot share a priority.
+   - **Hand it control** / **Hand over control (maintenance)**: planned switch-over to that member (or to the next one). The active one releases the nodes and
+     restarts on standby; the new one is in charge within ~10 s.
+   - **Remove**: takes a member out of the group (it gets its own new secret, so it cannot interfere with your nodes). **Disable high availability** dissolves the group.
+   - A standby's own address shows a small status page (who is in charge, with a link) instead of the panel.
+
+Add as many standbys as you want: repeat steps 2–3 (each one gets the next free priority).
+
+The same from a terminal: `dllm ha init --name A` (restart), `dllm ha invite` (prints the code), `dllm ha join CODE --name B` (restart), `dllm ha status`,
+`dllm ha stepdown` (planned switch-over). The old form `dllm ha join URL --api-key KEY` still works.
+
+**How the invitation is protected.** The code carries the address of the active orchestrator and a one-time secret that **never travels**: the newcomer proves it knows it
+with an HMAC, and the configuration copy is encrypted with a key derived from it. After 5 wrong attempts in 5 minutes the active one refuses for a while; a code
+expires after 15 minutes and is spent when used. Still, treat the code as a password: it hands over the cluster's configuration.
 
 | What | Detail |
 |---|---|
-| **Roles** | *Active*: the normal orchestrator, renews the leases. *Standby*: runs a minimal server (no panel, `503` with the name of the active one), copies the active one's configuration every 10 s (users, keys, settings, templates, model list **and which models were loaded**) and watches it. |
+| **Roles** | *Active*: the normal orchestrator, renews the leases. *Standby*: runs a minimal server (status page, `503` for the API with the name of the active one), copies the active one's configuration every 10 s (users, keys, settings, templates, model list **and which models were loaded**; **not** its node agent, ports or folders) and watches it. |
 | **Takeover** | The active one stops answering → after `failover_s` (12 s) plus 5 s for each standby with higher priority that is still alive, the next one acquires all the leases, applies the last copy and restarts as active, restoring the loaded models. If any node already belongs to another orchestrator it gives up and keeps waiting. |
-| **Priority** | 1 = preferred. Several standbys can wait; they wait in order of priority. A restarted original active one comes back as **standby** (no automatic preemption). |
-| **Planned stop** | `dllm ha stepdown` on the active one (or stopping its service): it releases the nodes, tells the next one to take over at once and restarts as standby. |
+| **Priority** | 1 = preferred. Several standbys can wait; they wait in order of priority. A restarted original active one comes back as **standby** (no automatic preemption): when you want the preferred one back, hand control to it. If every orchestrator starts at the same time, the first that is ready takes over and the rest wait. |
+| **Fencing** | An active orchestrator that loses all its nodes' leases (it was frozen, partitioned, or someone else took over) steps down to standby by itself. |
+| **Planned stop** | *Hand over control* in the panel, `dllm ha stepdown` (or stopping the service): it releases the nodes, tells the next one to take over at once and restarts as standby. |
 
-**Set up** (every orchestrator and node must be 0.49.0 or later):
+**Requirements and limits.** Every orchestrator and node must run 0.49.0 or later (an older node does not know leases: it keeps obeying whoever commands it, so it
+is not protected against two orchestrators). A standby needs the **model files** to restore what was loaded, under the same name (shared storage for the models folder, or
+copy them with *Another DLLM*; a *both* machine also needs its own llama.cpp, which the installer provides). The standby has no panel and no TLS while waiting. Clients must
+talk to the active orchestrator: put a name or a virtual IP in front (keepalived, DNS, your router); a standby answers `503` and `/api/ha/active` tells who is in charge.
+On a computer that is orchestrator **and** node (role *both*), its own agent keeps obeying its local orchestrator even while another one is in charge of the rest of the nodes.
 
-```bash
-# on the current orchestrator (it becomes member 1)
-dllm ha init --name A --priority 1          # then restart DLLM
-# on the second computer: install DLLM as orchestrator, then
-dllm ha join http://IP_OF_A:8080 --api-key ADMIN_KEY --name B --priority 2   # then restart DLLM: it starts on standby
-dllm ha status                              # who is active, who waits
-dllm ha stepdown                            # planned switch-over (on the active one)
-```
+### Measured in a real lab
 
-Notes: clients must talk to the active orchestrator; put a name or virtual IP in front (keepalived, DNS, your router) and a standby answers `503` with
-`/api/ha/active`. The standby needs the **model files** to restore what was loaded: use shared storage for the models folder or copy them with *Another DLLM*.
-Orchestrators on `127.0.0.1` nodes (the agent of a *both* orchestrator) are not shared: each orchestrator keeps its own.
+Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a container, priorities 2 and 3), Linux and CPU nodes, a model loaded and pinned; 0.49.0.
+
+| Scenario | Result |
+|---|---|
+| Join a standby with an invitation (Windows → Linux) | 3–5 s, configuration copied |
+| Active killed (VM powered off) | standby in charge in **25 s**; nodes obey it at once; model restored and chat working ~30 s later |
+| Second failure while the first standby is in charge | the next standby in charge in **33 s** |
+| Active **and** first standby die together | the last one in charge in **37 s** (nodes at 40 s) |
+| The old active comes back | starts as **standby** (~30 s), copies the configuration; the active is not disturbed |
+| Planned hand-over from the panel (to a chosen member) | new active in **8–9 s**, model back and chat working ~12 s later |
+| Active frozen (`SIGSTOP`) for a while, then resumed | another takes over in 13 s; the frozen one wakes up, sees it was replaced and steps down by itself in ~14 s without touching the nodes |
+| All three orchestrators cold-started together | one in charge after 13 s, the others wait; never two active (nodes were never held by two) |
+| Remove a member / disable high availability | the member leaves with a new secret; nodes stop requiring leases within seconds |
 
 ## Several orchestrators
 
