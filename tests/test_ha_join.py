@@ -201,6 +201,16 @@ class Gestion(unittest.TestCase):
         self.assertEqual(ha.conf()["priority"], 5)
         self.assertEqual(ha.conf()["peers"][0]["name"], "Principal")
 
+    def test_la_reserva_que_asume_recuerda_los_nodos_del_activo(self):
+        c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
+        ha.save_conf(c)
+        (self.home / "nodes_added.json").write_text(json.dumps([{"host": "10.0.1.1", "port": 8765}]))
+        st = ha.Standby(SECRET)
+        st.nodes = [{"host": "10.0.1.1", "port": 8765}, {"host": "10.0.1.2", "port": 8766}, {"host": "127.0.0.1", "port": 8765}, {"host": "x"}]
+        st.seed_nodes()
+        got = json.loads((self.home / "nodes_added.json").read_text())
+        self.assertEqual([(x["host"], x["port"]) for x in got], [("10.0.1.1", 8765), ("10.0.1.2", 8766)])   # sin duplicados, sin locales ni basura
+
     def test_el_en_espera_que_sale_se_desactiva(self):
         c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
         ha.save_conf(c)
