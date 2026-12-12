@@ -23,10 +23,11 @@ def path():
     return home() / "config.json"
 
 
-def node_uid():
-    """Identificador propio y estable de este equipo (0.48.32): el orquestador lo reconoce aunque cambie de IP (cable ↔ Wi-Fi, DHCP).
-    Se crea la primera vez y se guarda en home()/node_uid (600)."""
-    p = home() / "node_uid"
+def node_uid(port=None):
+    """Identificador propio y estable de este agente (0.48.32): el orquestador lo reconoce aunque cambie de IP (cable ↔ Wi-Fi, DHCP).
+    Se crea la primera vez y se guarda en home()/node_uid (600). Con otro puerto que el 8765, `node_uid_PUERTO`: dos agentes del mismo
+    equipo que comparten carpeta no deben compartir identidad (0.48.40)."""
+    p = home() / ("node_uid" if port in (None, 0, 8765) else f"node_uid_{int(port)}")
     try:
         v = p.read_text().strip()
         if re.fullmatch(r"[0-9a-f]{32}", v):

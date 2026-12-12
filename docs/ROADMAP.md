@@ -18,6 +18,7 @@ This is intent, not commitment.
 - **Quality**: orchestrator split into modules, parallel test runner, Python 3.9 tested.
 
 ## Next (ideas, in no order)
+- **Working between orchestrators** (what 0.48.38 showed is missing, see [USAGE](USAGE.md#several-orchestrators)): (1) a **release node** button that unpairs a node so another orchestrator can claim it without reinstalling; (2) an **upstream orchestrator**: if a model is not loaded locally, forward the request to another DLLM (one API over several clusters, e.g. home and office); (3) a **standby orchestrator** restored from a backup that takes over when the main one stops (failover); (4) *sync library*: copy all the models of another DLLM in one go.
 - **English as the development language; Spanish downloaded on demand** (decided for the next version). All code, messages, comments and docs are written in English; the
   interface is in English by default. Choosing Spanish downloads the translation file from the project repository the first time (the user is told before it
   happens), and it is refreshed on every DLLM update when a newer one exists. Anything without a translation is shown in English. Goals: less code (no
