@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [0.49.0] - 2026-12-12
+
+### Añadido
+- **Alta disponibilidad (HA): varios orquestadores del mismo clúster, uno manda y los demás esperan** (`dllm/ha.py`, `dllm ha init|join|status|stepdown|promote|leave`). Los nodos son el árbitro: cada uno concede su **arrendamiento** (`POST /lease`) a un solo orquestador a la vez y solo obedece a ese (exigen la cabecera `X-DLLM-Holder`; la lectura, `/info`, sigue abierta a todos los del grupo). El activo lo renueva cada 3 s; los orquestadores en espera copian su configuración (usuarios, claves, ajustes, plantillas, lista de modelos y `loaded.json`, que ahora también va en las copias de seguridad) y vigilan; si el activo cae, el de mayor prioridad adquiere **todos** los arrendamientos (o ninguno) tras `failover_s` + 5 s por puesto, aplica la copia y se reinicia como activo, restaurando los modelos. Un activo que ve que otro tiene ya todos sus nodos se aparta solo (vallado). El activo da a los nodos la lista del grupo (`POST /ha/peers`): aceptan sus IP y se anuncian a todos, así que un sustituto con otra IP funciona sin tocar los nodos. Parada ordenada (`dllm ha stepdown` o parar el servicio): libera los nodos y avisa al siguiente. Mensajes entre orquestadores firmados con el secreto del clúster (`/api/ha/peer/*`). Pruebas unitarias (`tests/test_ha.py`) y de extremo a extremo con procesos reales (`tests/test_ha_e2e.py`): arranque, espera y copia, muerte súbita del activo, regreso como en espera y traspaso ordenado. Pendiente: sincronizar los ficheros de modelos, un servidor intermedio que reenvíe al activo y el panel.
+
 ## [0.48.43] - 2026-12-12
 
 ### Documentación

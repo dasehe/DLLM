@@ -23,7 +23,7 @@ def extract_model(body, ctype=""):
 
 _PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
-    ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
+    ("/api/ha", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
     ("/api/load", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
@@ -327,6 +327,18 @@ def make_handler(cfg, cl):
             finally:
                 self._audit_flush()
 
+        def _ha_peer(self):
+            """Mensajes entre orquestadores del mismo grupo de alta disponibilidad: se autentican con el secreto del clúster (firma), no con usuario."""
+            from . import ha
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if n else b""
+            if not getattr(cl, "ha", None):
+                return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador"})
+            if not ha.verify_peer(cl.reg.secret, self.command, self.path, self.headers, body):
+                return self._send(401, {"error": "firma inválida"})
+            code, out = ha.peer_route(cl.ha, self.command, self.path, body)
+            return self._send(code, raw=out, ctype="application/octet-stream") if isinstance(out, bytes) else self._send(code, out)
+
         def _route(self):
             path = urlparse(self.path).path
             try:
@@ -341,6 +353,8 @@ def make_handler(cfg, cl):
                                       headers={"ETag": etag, "Cache-Control": "no-cache"})
                 if path == "/healthz":
                     return self._send(200, {"ok": True})
+                if path.startswith("/api/ha/peer/"):
+                    return self._ha_peer()
                 ip = self.client_address[0]
                 if cfg.allow_ip and ip not in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and ip not in cfg.allow_ip:
                     self.close_connection = True
@@ -533,6 +547,14 @@ def make_handler(cfg, cl):
                     return self._send(200, {"ok": True})
                 if path == "/api/models/settings" and self.command == "POST":
                     return self._send(200, {"settings": mm.set_settings(req.get("model"), req.get("settings") or {})})
+                if path == "/api/ha/status" and self.command == "GET":
+                    from . import ha
+                    c = ha.conf()
+                    return self._send(200, dict(cl.ha.status(), enabled=True, url=c["url"]) if getattr(cl, "ha", None) else {"enabled": bool(c["enabled"]), "role": "off"})
+                if path == "/api/ha/stepdown" and self.command == "POST":
+                    if not getattr(cl, "ha", None):
+                        return self._send(409, {"error": "la alta disponibilidad no está activa"})
+                    return self._send(*cl.ha.stepdown())
                 if path == "/api/nodes/handover" and self.command == "POST":
                     return self._send(200, cl.handover_nodes(req.get("orch_ip"), req.get("beacon_port"), bool(req.get("keep_old"))))
                 if path == "/api/node/rename" and self.command == "POST":

@@ -198,6 +198,10 @@ def run(cfg):
     secret = cfg.secret
     if not secret:
         sys.exit("falta el secreto del clúster: ejecuta `dllm init` o usa --secret / DLLM_SECRET")
+    from . import ha
+    role = ha.decide_role(secret)     # alta disponibilidad: «off», «active» o «standby»
+    if role == "standby":
+        return ha.standby_main(cfg)
     loopback = cfg.host in ("127.0.0.1", "localhost", "::1")
     if cfg.api_key == "auto":
         cfg.api_key = auth.new_secret()[:24]
@@ -216,6 +220,7 @@ def run(cfg):
         h, _, p = n.partition(":")
         reg.add(h, int(p or 8765), static=True)
     cl = Cluster(cfg, reg)
+    cl.ha = ha.HAActive(cl, reg, secret) if role == "active" else None
     reg.busy = lambda n: any(n.id in (getattr(c, "used", None) or []) for c in list(cl.slots.values()) if c.state != IDLE)
     cl.users = users.Users(config.home() / "users.json")
     if cfg.api_key and not cl.users.key_user(cfg.api_key)[0]:  # la API key de siempre pasa a ser de admin
@@ -236,7 +241,11 @@ def run(cfg):
             reg.add(discovery.valid_host(x["host"]), discovery.valid_port(x.get("port")), static=True)
         except ValueError:
             pass
-    for fn in (reg.probe_loop, cl.watchdog, cl.metrics_loop, cl.rebalance_loop, cl.restore_loaded):
+    restore = cl.restore_loaded
+    if cl.ha:      # con alta disponibilidad, primero se reparten los arrendamientos de los nodos y solo entonces se restauran los modelos
+        cl.ha.start()
+        restore = lambda: (cl.ha.ready.wait(30), cl.restore_loaded())  # noqa: E731
+    for fn in (reg.probe_loop, cl.watchdog, cl.metrics_loop, cl.rebalance_loop, restore):
         threading.Thread(target=fn, daemon=True).start()
     threading.Thread(target=reg.beacon_loop, args=(cfg.beacon_port,), daemon=True).start()
 
@@ -266,5 +275,10 @@ def run(cfg):
     except KeyboardInterrupt:
         pass
     finally:
+        if getattr(cl, "ha", None) and not CLOSING.is_set():   # parada ordenada (no reinicio de actualización): libera los nodos y avisa al siguiente
+            try:
+                cl.ha.hand_over()
+            except Exception as e:
+                log(f"HA: no se pudo traspasar el control al cerrar: {e}")
         log("cerrando: deteniendo llama-server y rpc-servers")
         cl.shutdown()
