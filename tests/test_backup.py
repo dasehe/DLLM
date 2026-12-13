@@ -274,6 +274,28 @@ class BackupApi(unittest.TestCase):
         self.wait(lambda: any(n["name"] == "oculto" and n["up"] for n in self.api("GET", "/api/state")[1]["nodes"]), 30,
                   "nodo añadido restaurado")
 
+class LimpiezaDeJson(unittest.TestCase):
+    def test_la_copia_se_hace_aunque_el_estado_auxiliar_este_corrupto(self):
+        import tempfile
+        from pathlib import Path
+        h = Path(tempfile.mkdtemp())
+        (h / "config.json").write_text('{"secret": "s"}')
+        (h / "loaded.json").write_bytes(b"\x00" * 370)
+        (h / "nodes_added.json").write_bytes(b"\x00" * 239)
+        _m, files = backup.open_backup(backup.build(h, [], "x", "h"), None)
+        self.assertIn("config.json", files)
+        self.assertNotIn("loaded.json", files)
+        self.assertNotIn("nodes_added.json", files)
+
+    def test_json_de_otra_herramienta_se_normaliza_a_utf8(self):
+        self.assertEqual(backup._utf8_json("nodes_added.json", '[{"host": "a"}]'.encode("utf-16")), b'[{"host": "a"}]')       # PowerShell
+        self.assertEqual(backup._utf8_json("nodes_added.json", b'\xef\xbb\xbf[1]'), b"[1]")                                  # BOM
+        self.assertIsNone(backup._utf8_json("nodes_added.json", b"basura"))                                                    # estado auxiliar roto: se omite
+        self.assertIsNone(backup._utf8_json("loaded.json", b"\x00" * 370))                                                     # relleno de ceros tras un apagado brusco
+        self.assertEqual(backup._utf8_json("users.json", b"basura"), b"basura")                                                # el resto se deja para que se rechace con claridad
+        self.assertEqual(backup._utf8_json("x.gguf", b"\xff"), b"\xff")
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

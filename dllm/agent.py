@@ -11,6 +11,7 @@ import atexit
 import collections
 import json
 import os
+import ipaddress
 import re
 import socket
 import subprocess
@@ -86,7 +87,8 @@ class Agent:
         self.uid = config.node_uid(a.port)   # identidad estable: el orquestador la sigue aunque cambie la IP
         # alta disponibilidad (0.49.0): varios orquestadores pares pueden mandar, pero solo uno a la vez (arrendamiento)
         self.lease = {"holder": None, "epoch": 0, "until": 0.0, "ip": None}
-        self.ha = {"enabled": False, "peers": []}
+        self.ha = {"enabled": False, "peers": [], "gen": 0, "cluster_id": "", "cluster_name": ""}
+        self._resolved = set()
         try:
             self.ha = dict(self.ha, **((config.load() or {}).get("agent", {}).get("ha") or {})) if getattr(a, "config_file", None) else self.ha
         except Exception:
@@ -371,8 +373,9 @@ class Agent:
         threading.Thread(target=go, daemon=True, name="fw-sync").start()
 
     def set_ha_peers(self, data):
-        """El orquestador que manda da a conocer a todos los orquestadores pares: este nodo acepta sus IP, se anuncia a todos y exige
-        el arrendamiento para obedecer órdenes (0.49.0)."""
+        """El orquestador que manda da a conocer la lista de orquestadores del clúster: este nodo acepta sus IP, se anuncia a todos y exige
+        el arrendamiento para obedecer órdenes (0.49.0). La lista lleva una **generación** (solo se acepta una igual o más nueva), el ID del
+        clúster y puede traer varios orquestadores por IP o nombre de equipo. `state: dissolved`: el clúster se disuelve y quedan estos."""
         peers = []
         for p in data.get("peers") or []:
             host = str(p.get("host") or "").strip()
@@ -380,16 +383,25 @@ class Agent:
             peers.append({"id": str(p.get("id") or "")[:64], "name": str(p.get("name") or "")[:40], "host": host,
                           "beacon_port": int(p.get("beacon_port") or self.beacon_port)})
         enabled = bool(data.get("enabled", True))
+        gen = int(data.get("gen") or 0)
+        cur = int(self.ha.get("gen") or 0)
+        if gen and gen < cur:
+            raise StaleList(f"lista de orquestadores más antigua que la guardada (generación {gen} < {cur})")
+        ips = set()
+        for p in peers:
+            ips |= _peer_ips(p["host"])
         with self.lock:
-            self.ha = {"enabled": enabled, "peers": peers}
+            self.ha = {"enabled": enabled, "peers": peers, "gen": gen or cur, "cluster_id": str(data.get("cluster_id") or "")[:32],
+                       "cluster_name": str(data.get("cluster_name") or "")[:40]}
+            self._resolved = ips
             if enabled and peers:
                 if self.allow:
-                    self.allow |= {p["host"] for p in peers}
+                    self.allow |= ips
                 self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
             elif peers:
                 # el grupo se disuelve y estos son quienes se quedan con el nodo: se olvidan las IP de los orquestadores que salen
                 if self.allow:
-                    self.allow = {p["host"] for p in peers} | {"127.0.0.1"}
+                    self.allow = ips | {"127.0.0.1"}
                 self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
         if self.config_file:
             cfg = config.load() or {}
@@ -400,10 +412,60 @@ class Agent:
                 if self.allow:
                     ag["allow_ip"] = sorted(self.allow)
             config.save(cfg)
-        log(f"alta disponibilidad {'activada' if enabled else 'desactivada'}: orquestadores pares {', '.join(p['host'] for p in peers) or 'ninguno'}")
+        log(f"alta disponibilidad {'activada' if enabled else 'desactivada'}: orquestadores pares {', '.join(p['host'] for p in peers) or 'ninguno'}"
+            f" · generación {self.ha['gen']}")
         if peers:
             self.sync_firewall()
-        return {"ok": True, "enabled": enabled, "peers": len(peers), "allow": sorted(self.allow)}
+        return {"ok": True, "enabled": enabled, "peers": len(peers), "allow": sorted(self.allow), "gen": self.ha["gen"]}
+
+    def refresh_peers(self):
+        """Los orquestadores de la lista dados por nombre pueden cambiar de IP: se vuelven a resolver de vez en cuando."""
+        names = [p["host"] for p in self.ha.get("peers", []) if not re.fullmatch(r"[\d.:a-fA-F]+", p["host"])]
+        if not names:
+            return
+        ips = set()
+        for p in self.ha.get("peers", []):
+            ips |= _peer_ips(p["host"])
+        if not ips or ips == getattr(self, "_resolved", set()):
+            return
+        with self.lock:
+            if self.allow:
+                self.allow = (self.allow - getattr(self, "_resolved", set())) | ips
+            self._resolved = ips
+        if self.config_file:
+            cfg = config.load() or {}
+            if self.allow:
+                cfg.setdefault("agent", {})["allow_ip"] = sorted(self.allow)
+                config.save(cfg)
+        log(f"direcciones de los orquestadores actualizadas: {', '.join(sorted(ips))}")
+        self.sync_firewall()
+
+    def release(self):
+        """«Liberar nodo»: olvida su clúster y queda sin emparejar, a la espera de que algún orquestador lo reclame (0.49.x)."""
+        for slot in list(self.rpcs):
+            try:
+                self.stop_rpc(slot)
+            except Exception:
+                pass
+        with self.lock:
+            self.secret = ""
+            self.pairing = pairing.NodePairing(self.adopt)
+            self.allow, self.announce = set(), []
+            self.ha = {"enabled": False, "peers": [], "gen": 0, "cluster_id": "", "cluster_name": ""}
+            self.lease = {"holder": None, "epoch": 0, "until": 0.0, "ip": None}
+        if self.config_file:
+            cfg = config.load() or {}
+            cfg.pop("secret", None)
+            ag = cfg.setdefault("agent", {})
+            ag["announce_to"], ag["allow_ip"] = [], []
+            ag.pop("ha", None)
+            config.save(cfg)
+            try:
+                (config.home() / "cluster.json").unlink()
+            except OSError:
+                pass
+        log("nodo liberado: sin emparejar, esperando a que un orquestador lo reclame")
+        return {"ok": True}
 
     def handover(self, data):
         """Traspaso (0.48.41): el orquestador actual pide a este nodo que pase a obedecer a OTRO orquestador (el que ha restaurado su copia de
@@ -655,7 +717,14 @@ class Agent:
     def beacon_loop(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        last_refresh = 0.0
         while True:
+            if time.time() - last_refresh > 60:
+                last_refresh = time.time()
+                try:
+                    self.refresh_peers()
+                except Exception as e:
+                    log(f"no se pudo refrescar las direcciones de los orquestadores: {e}")
             pr = self.pairing
             if pr:  # sin emparejar: anuncio sin firma (solo nombre y puerto) para que el orquestador lo liste
                 msg = pairing.beacon(self.name, self.a.port, pr.pid)
@@ -747,7 +816,7 @@ class Agent:
         s.update({"limits_mode": self.mode, "limits": self.limits})
         s.update({"name": self.name, "uid": self.uid, "version": __version__, "channel": CHANNEL, "rpc_bin": bool(self.rpc_bin),
                   "rpc_build": self.build, "rpc_running": self.rpc_running(), "rpc_port": self.a.rpc_port,
-                  "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0), "started": int(self.t0), "ha": bool(self.ha.get("enabled")), "lease": self.lease_view(),
+                  "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0), "started": int(self.t0), "ha": bool(self.ha.get("enabled")), "ha_gen": int(self.ha.get("gen") or 0), "cluster_id": self.ha.get("cluster_id") or "", "cluster_name": self.ha.get("cluster_name") or "", "lease": self.lease_view(),
                   "devices": self.devices, "device": self.device and self.device["name"],
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
                   "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note,
@@ -766,6 +835,23 @@ class Agent:
                   "llama_backends": self.backends()[1], "llama_backend_suggested": self.backends()[0],
                   "telemetry": self.sampler.latest})
         return s
+
+
+def _peer_ips(host):
+    """IP de un orquestador de la lista (admite IP o nombre de equipo: se resuelve; si no resuelve, no se acepta nada de él)."""
+    try:
+        ipaddress.ip_address(host)
+        return {host}
+    except ValueError:
+        pass
+    try:
+        return {i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET)}
+    except OSError:
+        return set()
+
+
+class StaleList(ValueError):
+    """La lista de orquestadores recibida es más antigua que la que el nodo ya tiene (generación menor)."""
 
 
 class LeaseHeld(Exception):
@@ -870,8 +956,12 @@ def make_handler(agent):
                 elif p.path == "/ha/peers" and self.command == "POST":
                     try:
                         self._send(200, agent.set_ha_peers(json.loads(body or b"{}")))
+                    except StaleList as e:
+                        self._send(409, {"error": str(e)})
                     except (ValueError, TypeError) as e:
                         self._send(400, {"error": str(e)})
+                elif p.path == "/release" and self.command == "POST":
+                    self._send(200, agent.release())
                 elif p.path == "/info":
                     self._send(200, agent.info())
                 elif p.path == "/rpc/start" and self.command == "POST":

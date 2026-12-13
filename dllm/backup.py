@@ -57,6 +57,25 @@ def _stream(enc_key, nonce, n):
     return bytes(out[:n])
 
 
+OPTIONAL_STATE = ("nodes_added.json", "loaded.json", "nodes.json", "models_usage.json", "calibration.json", "cluster_opts.json", "webhooks.json", "templates.json")
+
+
+def _utf8_json(name, data):
+    """Un .json escrito por otra herramienta (BOM, UTF-16 de PowerShell…) se normaliza a UTF-8; si no es JSON válido se deja como está
+    (la restauración lo rechazará con un mensaje claro) salvo el estado auxiliar (listas de nodos, modelos cargados, calibración…), que se
+    omite (devuelve None) antes que impedir una copia entera: tras un apagado brusco un fichero así puede quedar relleno de ceros."""
+    if not name.endswith(".json"):
+        return data
+    for enc in ("utf-8-sig", "utf-16"):
+        try:
+            txt = data.decode(enc)
+            json.loads(txt)
+            return txt.encode("utf-8")
+        except (UnicodeError, ValueError):
+            continue
+    return None if name in OPTIONAL_STATE else data
+
+
 def encrypt(data, passphrase):
     if len(passphrase or "") < 8:
         raise BackupError("la contraseña debe tener al menos 8 caracteres")
@@ -85,7 +104,7 @@ def decrypt(blob, passphrase):
 
 
 # ------------------------------------------------------------------ crear / leer
-def build(home, inventory=None, version="", host="", include_logs=False, passphrase=None):
+def build(home, inventory=None, version="", host="", include_logs=False, passphrase=None, config_extra=None):
     """Crea la copia. `inventory`: lista de modelos instalados. Sin contraseña queda sin cifrar (hay que pedirlo
     explícitamente: contiene el secreto del clúster)."""
     home = Path(home)
@@ -93,7 +112,16 @@ def build(home, inventory=None, version="", host="", include_logs=False, passphr
     for n in names:
         p = home / n
         if p.is_file() and p.stat().st_size <= MAX_MEMBER:
-            files[n] = p.read_bytes()
+            data = _utf8_json(n, p.read_bytes())
+            if data is not None:
+                files[n] = data
+    if config_extra:       # lo que de verdad está en uso (p. ej. el secreto dado con --secret y que no está en config.json)
+        try:
+            cur = json.loads(files.get("config.json") or b"{}")
+        except ValueError:
+            cur = {}
+        cur.update(config_extra)
+        files["config.json"] = json.dumps(cur, indent=2, ensure_ascii=False).encode()
     if "config.json" not in files and "cluster.json" not in files:
         raise BackupError("no hay configuración que copiar (¿está instalado DLLM en este equipo?)")
     manifest = {"format": FORMAT, "app": "dllm", "version": version, "created": int(time.time()), "host": host,
@@ -222,6 +250,7 @@ def merge_config(imported, local, keep_local=False):
         out[k] = imported[k]
     if not local:          # no había configuración local: se toma entera
         out = dict(imported)
+        out.pop("ha", None)    # salvo la identidad de alta disponibilidad (id, prioridad, miembros): es de CADA equipo, nunca se clona de otra copia
     return out
 
 

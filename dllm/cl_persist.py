@@ -31,6 +31,8 @@ class PersistMixin:
             fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
                 json.dump({"v": 1, "slots": entries}, f)
+                f.flush()
+                os.fsync(f.fileno())     # sin esto, un corte de luz o una VM apagada de golpe deja el fichero relleno de ceros (visto en NTFS)
             os.replace(tmp, p)
         except OSError as e:
             log("no se pudo guardar los modelos cargados:", e)

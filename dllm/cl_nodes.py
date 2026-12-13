@@ -164,8 +164,14 @@ class NodesMixin:
         if add:
             cur.append({"host": host, "port": int(port)})
         try:
-            self._added_file().parent.mkdir(parents=True, exist_ok=True)
-            self._added_file().write_text(json.dumps(cur, indent=2))
+            f = self._added_file()
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            with open(tmp, "w") as fh:
+                fh.write(json.dumps(cur, indent=2))
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, f)
         except OSError as e:
             self.event(f"no se pudo guardar la lista de nodos añadidos: {e}", level="warn")
 
