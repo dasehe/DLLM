@@ -44,6 +44,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Los nodos anteriores a la 0.49.0 no se admiten en un clúster: se actualizan a mano (el panel los avisa).
 - Pruebas: `tests/test_ha_proxy_models.py` (9) y `tests/test_ha_models_e2e.py` (5, con carpetas de modelos distintas: copia, reenvío del panel y del chat en streaming, restauración del modelo copiado al caer el activo).
 
+### Añadido (IP fija del clúster)
+- **IP flotante**: el clúster tiene una IP fija (`ha.vip`, nueva en la lista versionada: la conocen todos los miembros) que **solo pone en su tarjeta el orquestador que manda** y anuncia con ARP gratuito; la suelta al traspasar, en mantenimiento, al parar el servicio, al apartarse por vallado o por quedarse ciego, y al disolver o limpiar el clúster. Una reserva nunca la tiene (si le queda una puesta de un activo anterior, la quita). Antes de ponerla comprueba que nadie responde en ella.
+- **La elige el usuario o DLLM**: al crear el clúster se designa automáticamente una IP libre de la subred (`.254`, `.253`…) si no se escribe una; se puede cambiar a mano, volver a elegir una libre o quitarla (`POST /api/ha/vip`, `dllm ha vip`, tarjeta «Dirección fija del clúster» con botón de copiar). Valida que sea de la misma subred y no la use un orquestador ni un nodo.
+- **Permisos**: Windows `New-NetIPAddress -SkipAsSource` (la tarea ya es administrador); Linux, un ayudante (`dllm/vip_helper.sh`, `/usr/local/libexec/dllm-vip`) con regla de sudo limitada, que valida IP, prefijo e interfaz; lo instala el instalador de un orquestador o `dllm vip setup`; `dllm vip status`.
+- Aviso en el panel cuando **el activo no alcanza ninguno de sus nodos** («otra reserva lo relevará en unos segundos»); mientras está así no mantiene la IP fija.
+- La IP **caduca sola** (12 s) y el activo la renueva en cada ciclo: si su proceso muere con la máquina viva, desaparece sin ayuda (Linux `ip addr … valid_lft`, Windows `-ValidLifetime`). Corregido en la prueba real: el ayudante de Linux calculaba mal el prefijo al quitarla.
+- Pruebas: `tests/test_vip.py` (14) y el E2E de modelos ampliado (la IP la pone solo el activo en cada relevo, `DLLM_VIP_DRYRUN`).
+
 ### Corregido en la batería de exploración con todos los equipos
 - **Un activo que pierde todos sus nodos pero sigue contestando no era relevado** (las reservas solo miraban si el activo respondía): ahora la reserva que sí alcanza los nodos lo releva a los 30–40 s. No cuentan como nodos los agentes de los propios orquestadores (equipos «ambos»), y un clúster formado solo por equipos «ambos» nunca se considera ciego.
 - **Un equipo con dos tarjetas de red (DSH: cobre y fibra) se contaba dos veces** (su GPU se repartía doble) y se movía de una dirección a otra cada minuto: ahora una sola entrada, y se queda la dirección que ya estaba mientras responda; la copia de nodos de una reserva tampoco duplica.

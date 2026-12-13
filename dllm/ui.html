@@ -1061,7 +1061,8 @@ async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
     b.innerHTML=haTomb(r.tombstone)+`<div class="grid"><div class="card"><h3>🛡️ ${L('Crear un clúster de alta disponibilidad')}</h3>
       <div class="mut" style="font-size:13px;margin-top:6px">${L('Un clúster necesita al menos 2 orquestadores. Al crearlo se genera un código de invitación para el segundo; la alta disponibilidad empieza cuando se une.')}</div>
       <div class="form" style="margin-top:10px"><label>${L('Nombre del clúster')}<input id="ha_cname" class="notr" value="DLLM"></label>
-      <label>${L('Nombre de este orquestador')}<input id="ha_name" class="notr" value="${esc(r.suggest.name)}"></label></div>
+      <label>${L('Nombre de este orquestador')}<input id="ha_name" class="notr" value="${esc(r.suggest.name)}"></label>
+      <label>${L('IP fija del clúster (opcional)')}<input id="ha_cvip" class="notr" placeholder="${L('en blanco: se elige una libre')}" autocomplete="off"></label></div>
       <div class="row" style="margin-top:10px"><button onclick="haCreate()">${L('Crear clúster')}</button></div></div>
       <div class="card"><h3>➕ ${L('Unirme a un clúster existente')}</h3>
       <div class="mut" style="font-size:13px;margin-top:6px">${L('Este orquestador pasará a ser una reserva: copia la configuración del principal (la actual se guarda antes en una copia de seguridad) y espera.')}</div>
@@ -1073,10 +1074,20 @@ async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
   const ms=r.members||[],stand=ms.filter(m=>m.role==='standby').length;
   const head=`<div class="mut" style="margin:0 0 8px">${L('Clúster')} «<b class="notr">${esc(r.cluster_name||'')}</b>» · ID <span class="notr">${esc(r.cluster_id||'')}</span> · ${L('generación')} <span class="notr">${r.gen||0}</span></div>`;
   const pn=(r.pending_nodes||[]).length?`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Nodos que aún no conocen la lista de orquestadores')}: <b class="notr">${r.pending_nodes.map(esc).join(', ')}</b> ${L('(si estaban apagados, la recibirán al volver)')}</div>`:'';
+  const vip=r.vip||{},vs=r.vip_state||{};let vport='';try{vport=new URL(r.url).port}catch(e){}
+  const vurl=vip.ip?`http://${vip.ip}${vport&&vport!=='80'?':'+vport:''}/`:'';
+  const vbox=`<div class="card" style="margin:0 0 12px"><b>🌐 ${L('Dirección fija del clúster')}</b>
+    ${vip.ip?`<div style="margin-top:6px"><code class="notr" style="font-size:15px" id="ha_vurl">${esc(vurl)}</code> <button class="sec sm" onclick="navigator.clipboard&&navigator.clipboard.writeText($('ha_vurl').textContent);haMsg(L('Copiado.'),'ok')">📋 ${L('Copiar')}</button>
+      <span class="mut" style="margin-left:6px">${vs.present?'✅ '+L('puesta ahora en el orquestador que manda'):vs.waiting?'⏳ '+esc(L(vs.detail)):'⚠️ '+L('aún no está puesta')}</span>${vs.ok===false&&vs.detail&&!vs.waiting?`<div class="warn" style="font-size:12.5px;margin-top:4px">⚠️ ${esc(vs.detail)}</div>`:''}</div>`
+      :`<div class="mut" style="margin-top:6px">${vip.off?L('Desactivada.'):L('Sin asignar.')}</div>`}
+    <div class="row" style="margin-top:8px"><input id="ha_vip" class="notr" placeholder="192.168.1.200" value="${esc(vip.ip||'')}" style="width:160px" autocomplete="off">
+      <button class="sec sm" onclick="haVip($('ha_vip').value)">${L('Guardar')}</button><button class="sec sm" onclick="haVip('auto')">${L('Elegir una libre')}</button>${vip.ip?`<button class="sec sm" onclick="haVip('off')">${L('Quitar')}</button>`:''}</div>
+    <div class="mut" style="font-size:12.5px;margin-top:6px;line-height:1.5">${L('Es una IP de tu red que pone solo el orquestador que manda en cada momento: úsala en tus aplicaciones y no tendrás que cambiarla cuando haya un relevo. Debe estar libre y en la misma red que los orquestadores (que deben ser máquinas, no contenedores sin privilegios).')}</div></div>`;
+  const dg=r.degraded?`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Este orquestador no alcanza ninguno de sus nodos: otra reserva lo relevará en unos segundos.')}</div>`:'';
   const lg=(r.legacy_nodes||[]).length?`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Nodos con una versión anterior a la 0.49: no están protegidos frente a dos orquestadores (siguen obedeciendo a quien les mande). Actualízalos')}: <b class="notr">${r.legacy_nodes.map(esc).join(', ')}</b></div>`:'';
   const bar=stand?`<div class="slowbox" style="margin:0 0 10px;background:rgba(22,163,74,.1);border-color:var(--ok)">✅ ${L('Protegido')}: ${stand} ${L('en reserva')}. ${L('Si este orquestador cae, el siguiente toma el control en unos')} ${Math.round((r.failover_s||12))} s.</div>`
     :`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Sin reserva todavía: añade otro orquestador para estar protegido.')}</div>`;
-  let h=haTomb(r.tombstone)+head+bar+pn+lg+`<table class="tbl"><tr><th>${L('Orquestador')}</th><th>${L('Estado')}</th><th>${L('Prioridad')}</th><th>${L('Dirección')}</th><th>${L('Versión')}</th><th></th></tr>`;
+  let h=haTomb(r.tombstone)+head+dg+vbox+bar+pn+lg+`<table class="tbl"><tr><th>${L('Orquestador')}</th><th>${L('Estado')}</th><th>${L('Prioridad')}</th><th>${L('Dirección')}</th><th>${L('Versión')}</th><th></th></tr>`;
   for(const m of ms){h+=`<tr><td><b class="notr">${esc(m.name||m.id)}</b>${m.self?' <span class="mut">('+L('este')+')</span>':''}</td><td>${haPill(m.role,m.maintenance)}${m.role==='standby'&&!m.maintenance&&m.synced===false?' <span class="mut">'+L('sin copia aún')+'</span>':''}${haModels(m)}</td>
     <td><input type="number" min="1" max="99" value="${m.priority}" style="width:60px" onchange="haPrio('${esc(m.id)}',this.value)" title="${L('1 = preferido: es el primero en tomar el control')}"></td>
     <td class="notr">${esc(m.url)}</td><td class="notr">${esc(m.version||'')}</td>
@@ -1088,7 +1099,7 @@ async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
 async function haWait(msg){HAB=true;haMsg(msg,'mut');const t0=Date.now();
   const poll=async()=>{try{const r=await fetch('/healthz',{cache:'no-store'});if(r.ok&&Date.now()-t0>4000){location.reload();return}}catch(e){}setTimeout(poll,1500)};setTimeout(poll,3000)}
 async function haCreate(){const n=$('ha_cname').value.trim();if(!n){haMsg(L('Indica un nombre para el clúster.'),'warn');return}
-  try{await api('POST','/api/ha/create',{cluster_name:n,name:$('ha_name').value.trim()});haMsg('');haLoad()}catch(e){haMsg(e.message,'err')}}
+  try{await api('POST','/api/ha/create',{cluster_name:n,name:$('ha_name').value.trim(),vip:$('ha_cvip').value.trim()});haMsg('');haLoad()}catch(e){haMsg(e.message,'err')}}
 async function haCancel(){if(!confirm(L('¿Cancelar la creación del clúster?')))return;try{await api('POST','/api/ha/cancel',{});haLoad()}catch(e){haMsg(e.message,'err')}}
 async function haJoin(){if(!$('ha_jok').checked){haMsg(L('Marca la casilla para confirmar.'),'warn');return}
   const code=$('ha_code').value.trim();if(!code){haMsg(L('Pega el código de invitación.'),'warn');return}
@@ -1106,6 +1117,7 @@ async function haSwitch(id,name){if(!confirm(id?L('¿Pasar el control a')+' '+na
 async function haMaint(id,on,self){
   if(self&&!confirm(L('¿Poner este orquestador en mantenimiento?')+'\n'+L('Pasa el control a la siguiente reserva y el panel se reinicia; este no volverá a tomar el mando hasta que lo saques de mantenimiento.')))return;
   try{await api('POST','/api/ha/maintenance',{id,on});if(self)haWait(L('Pasando el control… usa el panel del nuevo orquestador activo.'));else{haMsg(on?L('En mantenimiento: no tomará el control.'):L('Fuera de mantenimiento.'),'ok');haLoad()}}catch(e){haMsg(e.message,'err')}}
+async function haVip(v){haMsg('');try{const r=await api('POST','/api/ha/vip',{ip:v});haMsg(L('IP fija: ')+(r.vip.ip||L('ninguna')),'ok');haLoad()}catch(e){haMsg(e.message,'err')}}
 async function haSync(v){try{await api('POST','/api/ha/settings',{sync_models:v});haMsg(L('Ajuste guardado.'),'ok')}catch(e){haMsg(e.message,'err')}}
 async function haDissolve(){const keep=$('ha_keep').value,name=$('ha_dname').value.trim();
   if(!name){haMsg(L('Escribe el nombre del clúster para confirmar.'),'warn');return}

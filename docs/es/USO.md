@@ -799,6 +799,22 @@ Lo mismo desde una terminal: `dllm ha init --cluster NOMBRE` (imprime el código
 disco, solo aceptan una con generación igual o más nueva (una copia vieja de un orquestador no puede devolver miembros ya quitados) y, al despertar, encuentran a su orquestador
 entre los miembros. El panel avisa de los nodos que aún no conocen la generación vigente (normalmente los apagados: la reciben al volver).
 
+### Dirección fija para los clientes (IP flotante)
+
+El orquestador que manda cambia (fallo, mantenimiento, traspaso), pero tus aplicaciones necesitan **una dirección que no cambie**. El clúster tiene una **IP fija** que solo pone
+en su tarjeta de red el orquestador que manda y que conocen todos los miembros:
+
+- Al **crear el clúster**, DLLM elige por ti una **IP libre de tu red** (desde el final de la subred: `.254`, `.253`…) salvo que escribas otra. Puedes cambiarla cuando quieras en
+  *Sistema → Alta disponibilidad → Dirección fija del clúster* (escribir otra, *Elegir una libre* o *Quitar*), o con `dllm ha vip [IP|auto|off]`.
+- El activo la añade y la anuncia a la red (ARP gratuito) y la **renueva en cada ciclo**: la IP caduca sola a los pocos segundos si el proceso del activo muere (aunque la máquina siga viva); una reserva nunca la tiene. Se suelta en un traspaso, en mantenimiento, al parar el servicio (`systemctl stop`), cuando el
+  orquestador pierde sus nodos (se aparta) o al disolver el clúster. Si muere, la IP desaparece con él y el siguiente que mande la pone (unos segundos).
+- Usa `http://IP_FIJA:PUERTO/` en AnythingLLM, scripts y aplicaciones (el panel la muestra con un botón *Copiar*). Usa el **mismo puerto en todos los orquestadores**.
+- Debe estar libre, en **la misma subred** que los orquestadores (que deben ser máquinas reales o virtuales; un contenedor sin privilegios no puede añadir IPs) y fuera del rango de
+  DHCP de tu router (una reserva o un rango que no repartas). DLLM comprueba que nadie responde en ella antes de ponerla.
+- **Permiso.** *Windows*: nada que hacer (la tarea de DLLM ya es administrador). *Linux*: DLLM pone la IP con un pequeño ayudante que solo acepta esa operación; lo prepara el instalador
+  cuando puede, o ejecuta `dllm vip setup` una vez (pide sudo). `dllm vip status` dice si puede.
+- Sin IP fija todo sigue funcionando: cada orquestador reenvía al activo, así que vale la dirección de cualquier miembro; solo tienes que elegir una.
+
 ### Disolver, lápida y reset
 
 - **Disolver el clúster** (*Opciones avanzadas y peligrosas*): eliges **qué orquestador vivo se queda con los nodos** (por defecto el que manda ahora) y escribes el nombre del
@@ -861,6 +877,11 @@ Orquestador Windows 11 (vW, VM) ↔ orquestadores Linux (dos procesos en un cont
 | Panel, API y chat (también en streaming) por la dirección de una **reserva** | se atiende reenviando al activo; sin clave lo rechaza el activo, no la reserva |
 | Una reserva Windows copia un modelo de 2 GB que no tenía, releva y lo restaura en la GPU CUDA | fichero copiado con el tamaño exacto; releva en 20 s, restaura el modelo en ~2,5 min y responde al chat |
 | Chat en streaming (SSE) por la dirección de la reserva Windows | primer fragmento al segundo, 36 fragmentos, igual que preguntando al activo |
+| IP fija del clúster designada automáticamente y puesta por el orquestador Windows activo | contesta desde un cliente de la LAN; solo la tiene el activo; la red la resuelve a su tarjeta (misma MAC) |
+| Traspaso planificado (Windows → VM Linux) | la IP fija se mueve en ~5 s; un cliente que la consultaba cada 0,4 s no vio ningún corte |
+| Muere la máquina activa | la siguiente manda en ~15 s y la IP fija contesta 1 s después (14 s de corte para un cliente) |
+| Muere el **proceso** activo pero la máquina sigue viva | la IP caduca sola en la máquina vieja (12 s) y el nuevo activo la pone; el cliente ve ~25 s sin servicio |
+| Cambiarla a mano / elegir una libre / quitarla / disolver el clúster | la nueva se pone y la antigua se suelta al instante; una dirección que ya responde (el router) se rechaza; tras disolver no la conserva nadie |
 | Quitar un miembro / desactivar la alta disponibilidad | el miembro sale con un secreto nuevo; los nodos dejan de exigir arrendamiento en pocos segundos |
 
 ## Varios orquestadores

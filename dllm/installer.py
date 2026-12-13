@@ -1211,6 +1211,10 @@ def open_firewall(cfg, dry_run=False, interactive=False):
             if not ok:
                 return {"ok": False, "auto": False,
                         "detail": f"no se pudo instalar el ayudante de cortafuegos ({d}): ejecuta «dllm firewall setup»"}
+        if cfg.get("role") in ("orchestrator", "both"):      # permiso (una vez) para la IP flotante del clúster de alta disponibilidad; sin él solo no se podrá poner
+            from . import vip
+            if not vip.helper_installed() or vip.helper_outdated():
+                vip.install_linux_helper(interactive=interactive)
         r = firewall.sync(cfg, interactive=interactive)
         return {"ok": r["ok"], "auto": True, "detail": r["detail"].replace("\n", " · ")}
     if osn != "windows":

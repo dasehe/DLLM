@@ -24,7 +24,7 @@ def log(*a):
 
 
 # ------------------------------------------------------------------ crear (pendiente hasta que se une el segundo)
-def create(cluster_name, name=None, url=None, port=8080, beacon_port=None):
+def create(cluster_name, name=None, url=None, port=8080, beacon_port=None, vip_ip=None):
     """Prepara el clúster en este orquestador. No hay HA todavía: hace falta que se una un segundo orquestador."""
     c = ha.conf()
     if c["enabled"] or c.get("pending"):
@@ -36,8 +36,24 @@ def create(cluster_name, name=None, url=None, port=8080, beacon_port=None):
     me = ha.new_identity(name, 1, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     conf = dict(ha.DEFAULTS, **me)
     conf.update(enabled=False, pending=True, cluster_name=cluster_name, gen=int(c.get("gen") or 0) + 1)   # la generación no vuelve atrás entre clústeres
+    conf["vip"] = designate_vip(vip_ip, me["host"])
     ha.save_conf(conf)
     return conf
+
+
+def designate_vip(wanted, lan_ip=None, taken=()):
+    """La IP fija del clúster: la que pide el usuario (validada) o, si no dice ninguna, una libre de la red designada automáticamente.
+    Si no se puede (red desconocida, sin hueco libre) queda sin IP fija: el clúster funciona igual."""
+    from . import vip as vipmod
+    try:
+        if wanted and str(wanted).lower() not in ("auto", ""):
+            return {"ip": vipmod.validate(wanted, lan_ip, None, taken), "off": False}
+        ip = vipmod.suggest(lan_ip, None, taken)
+        return {"ip": ip or "", "off": False}
+    except ValueError:
+        raise
+    except Exception:
+        return {"ip": "", "off": False}
 
 
 def cancel_pending():
@@ -136,6 +152,7 @@ def dissolve(act, keep=None):
         except (AgentError, OSError):
             pass                                            # caído: al volver encontrará que ya no es del grupo y se aparta solo
     act.stopping = True
+    act.release_vip()                                       # el clúster ya no existe: la IP fija se suelta
     pending = []
     end = time.time() + 8.0                                 # recién arrancado aún puede no haber visto a sus nodos
     while time.time() < end and not nodes:
@@ -170,6 +187,7 @@ def reset_cluster(cl, act):
     old = cl.reg.secret
     if act is not None:
         act.stopping = True
+        act.release_vip()
         for p in list(c.get("peers", [])):
             try:
                 ha.peer_request(old, p["url"], "POST", "/api/ha/peer/leave", {}, timeout=4)
