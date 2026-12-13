@@ -65,7 +65,7 @@ class HAmodels(unittest.TestCase):
 
     @classmethod
     def _spawn(cls, name, env, args):
-        e = dict(os.environ, DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_LANG="es", **env)
+        e = dict(os.environ, DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_VIP_DRYRUN="1", DLLM_LANG="es", **env)
         log = open(cls.tmp / f"{name}.log", "w")
         cls.procs[name] = subprocess.Popen([sys.executable, str(cls.pyz)] + args, cwd=str(cls.tmp), env=e, stdout=log, stderr=subprocess.STDOUT,
                                            start_new_session=True)
@@ -173,6 +173,25 @@ class HAmodels(unittest.TestCase):
         self.assertEqual(self.req("A", "POST", "/api/ha/settings", {"sync_models": "mal"})[0], 400)
         self.req("A", "POST", "/api/ha/settings", {"sync_models": "loaded"})
 
+    def dry_ips(self, name):
+        try:
+            return set(json.loads((self.tmp / f"home-{name}" / "vip_dry.json").read_text()))
+        except (OSError, ValueError):
+            return set()
+
+    def test_4b_la_ip_fija_la_pone_solo_el_activo_y_la_conocen_todos(self):
+        code, r, _ = self.req("A", "POST", "/api/ha/vip", {"ip": "auto"})
+        self.assertEqual(code, 200, r)
+        ip = r["vip"]["ip"]
+        self.assertTrue(ip)
+        self.wait(lambda: ip in self.dry_ips("A"), 20, "el activo pone la IP fija")
+        self.wait(lambda: ha.peer_request(SECRET, self.m["B"]["url"], "GET", "/api/ha/peer/status")["vip"]["ip"] == ip, 30, "la reserva conoce la IP fija")
+        self.assertEqual(self.dry_ips("B"), set())                                         # pero no la tiene puesta
+        st = self.req("A", "GET", "/api/ha/status")[1]
+        self.assertEqual((st["vip"]["ip"], st["vip_state"]["present"], st["degraded"]), (ip, True, False))
+        self.assertEqual(self.req("A", "POST", "/api/ha/vip", {"ip": "10.9.9.9"})[0], 400)    # otra red
+        type(self).vip_ip = ip
+
     def test_5_si_cae_el_activo_la_reserva_restaura_el_modelo_copiado(self):
         _proc.killpg(self.procs["orchA"].pid, _proc.SIGKILL)
         self.wait(lambda: self.role("B") == "active", 60, "B asume el control")
@@ -180,6 +199,7 @@ class HAmodels(unittest.TestCase):
                   "B restaura el modelo copiado")
         code, r, _ = self.req("B", "POST", "/v1/chat/completions", {"model": MODEL, "messages": [{"role": "user", "content": "hola"}], "max_tokens": 8})
         self.assertEqual(code, 200, r)
+        self.wait(lambda: self.vip_ip in self.dry_ips("B"), 30, "la IP fija la pone ahora el nuevo activo")
 
 
 if __name__ == "__main__":

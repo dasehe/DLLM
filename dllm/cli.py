@@ -113,6 +113,11 @@ def cmd_ha(a):
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/maintenance", {"id": a.id or "", "on": on})
         print("✓ Mantenimiento " + ("activado" if on else "desactivado") + (": este orquestador pasa el control a la siguiente reserva" if r.get("handover") else ""))
         return
+    if act == "vip":
+        port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
+        r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/vip", {"ip": a.target or "auto"})
+        print(f"✓ IP fija del clúster: {r['vip']['ip'] or '(desactivada)'}")
+        return
     if act == "dissolve":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/dissolve", {"confirm": a.confirm or "", "keep": a.keep or ""})
@@ -188,6 +193,24 @@ def cmd_ha(a):
             print(f"  {'★' if st['role'] == 'active' else '○'} {m['name'] or m['id']:<16} {st['role']:<8} prioridad {m['priority']}  {m['url']} · v{st.get('version')}{extra}")
         except Exception:
             print(f"  ✗ {m['name'] or m['id']:<16} sin respuesta  prioridad {m['priority']}  {m['url']}")
+
+
+def cmd_vip(a):
+    """IP flotante del clúster de alta disponibilidad: `dllm vip setup` (Linux, una vez, pide sudo) y `dllm vip status`."""
+    from . import ha, vip
+    if a.action == "setup":
+        if platform.system().lower() != "linux":
+            print("En Windows no hace falta: la tarea de DLLM ya tiene permisos de administrador.")
+            return
+        ok, d = vip.install_linux_helper(interactive=True)
+        print(("✓ " if ok else "✗ ") + d)
+        sys.exit(0 if ok else 1)
+    c = ha.conf()["vip"]
+    iface, prefix = vip.iface_of()
+    print(f"IP fija del clúster: {c.get('ip') or ('(desactivada)' if c.get('off') else '(sin asignar)')}")
+    print(f"Tarjeta de red de este equipo: {iface or '?'}/{prefix or '?'} · ¿puesta aquí ahora? {'sí' if c.get('ip') and vip.present(c['ip']) else 'no'}")
+    if platform.system().lower() == "linux":
+        print(f"Permiso para ponerla: {'sí' if vip.helper_installed() or os.geteuid() == 0 else 'no (ejecuta «dllm vip setup»)'}")
 
 
 def cmd_handover(a):
@@ -757,7 +780,7 @@ def build_parser():
             s.add_argument("--on-demand", action="store_true", help="no fijar el modelo: podrá expulsarse por LRU")
         s.set_defaults(fn=fn)
     s = sub.add_parser("ha", help="alta disponibilidad: varios orquestadores, uno manda y los demás esperan")
-    s.add_argument("action", choices=["init", "invite", "join", "status", "stepdown", "promote", "leave", "dissolve", "maintenance"])
+    s.add_argument("action", choices=["init", "invite", "join", "status", "stepdown", "promote", "leave", "dissolve", "maintenance", "vip"])
     s.add_argument("target", nargs="?", help="join: CÓDIGO de invitación (o URL del activo con --api-key) · stepdown/promote: URL del orquestador al que se le pide")
     s.add_argument("--api-key", help="join: clave de API de un administrador del activo")
     s.add_argument("--cluster", help="init: nombre del clúster")
@@ -769,6 +792,9 @@ def build_parser():
     s.add_argument("--url", help="URL con la que los demás alcanzan a este orquestador (por defecto http://su-IP:8080)")
     s.add_argument("--port", type=int, help="puerto del panel/API de este orquestador")
     s.set_defaults(fn=cmd_ha)
+    s = sub.add_parser("vip", help="IP flotante del clúster de alta disponibilidad (setup: da permiso en Linux una vez; status)")
+    s.add_argument("action", choices=["setup", "status"])
+    s.set_defaults(fn=cmd_vip)
     s = sub.add_parser("handover", help="traspasa los nodos a otro orquestador (que haya restaurado la copia de seguridad de este)")
     s.add_argument("new_ip", help="IP del orquestador nuevo")
     s.add_argument("--keep-old", action="store_true", help="los nodos siguen aceptando también a este orquestador")
