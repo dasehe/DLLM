@@ -465,6 +465,7 @@ class Agent:
             except OSError:
                 pass
         log("nodo liberado: sin emparejar, esperando a que un orquestador lo reclame")
+        self.sync_firewall()          # sin lista de orquestadores el cortafuegos vuelve a dejar pasar a la red local: otro orquestador debe poder reclamarlo
         return {"ok": True}
 
     def handover(self, data):
