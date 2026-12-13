@@ -420,6 +420,15 @@ def make_handler(cfg, cl):
                     return self._send(200, {"group": act.set_priority(str(req.get("id")), req.get("priority"))})
                 if path == "/api/ha/remove":
                     return self._send(200, {"group": act.remove_member(str(req.get("id")))})
+                if path == "/api/ha/maintenance":
+                    mid = str(req.get("id") or c["id"])
+                    out = act.set_maintenance(mid, req.get("on", True))
+                    if out.get("handover"):                     # el activo se pone en mantenimiento: pasa el control a la mejor reserva y se reinicia en espera
+                        cl.event("este orquestador entra en mantenimiento: pasa el control a la siguiente reserva", kind="system")
+                        act.stepdown(None)
+                    else:
+                        cl.event(f"mantenimiento {'activado' if req.get('on', True) else 'desactivado'} en un orquestador del clúster", kind="system")
+                    return self._send(200, dict(out, group=ha.group(ha.conf())))
                 if path in ("/api/ha/dissolve", "/api/ha/disable"):
                     if path.endswith("dissolve") and str(req.get("confirm") or "") != (c.get("cluster_name") or ""):
                         return self._send(400, {"error": f"escribe «{c.get('cluster_name')}» para confirmar"})

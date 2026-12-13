@@ -309,6 +309,84 @@ class Clúster(unittest.TestCase):
         with mock.patch.object(act, "remote_nodes", return_value=self.cl.reg.all()):
             self.assertEqual(act.pending_nodes(), ["uid-2"])
 
+class Mantenimiento(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        p = mock.patch.object(config, "home", return_value=self.home)
+        p.start()
+        self.addCleanup(p.stop)
+        config.save({"version": "x", "role": "orchestrator", "secret": SECRET})
+        c = dict(ha.DEFAULTS, **ha.new_identity("A", 1, "http://10.0.0.1:8080"))
+        c["cluster_name"] = "Casa"
+        c["gen"] = 3
+        c["peers"] = [{"id": "b", "name": "B", "url": "http://10.0.0.2:8080", "host": "10.0.0.2", "port": 8080, "beacon_port": 50999, "priority": 2},
+                      {"id": "c", "name": "C", "url": "http://10.0.0.3:8080", "host": "10.0.0.3", "port": 8080, "beacon_port": 50999, "priority": 3}]
+        ha.save_conf(c)
+        self.act = ha.HAActive(types.SimpleNamespace(shutdown=mock.Mock(), inventory=lambda: [], event=lambda *a, **k: None), Registry(SECRET), SECRET)
+
+    def test_marcar_una_reserva_sube_la_generacion_y_la_excluye_del_relevo(self):
+        self.act.set_maintenance("b", True)
+        self.assertEqual(ha.conf()["gen"], 4)
+        self.assertTrue(next(m for m in ha.group(ha.conf()) if m["id"] == "b")["maintenance"])
+        with mock.patch.object(ha, "peer_request", lambda s, u, m, p, b=None, timeout=0, raw=False: {"role": "standby"}):
+            self.assertEqual(self.act.best_standby()["id"], "c")                     # B (prioridad 2) se salta: pasa a C
+            self.assertIsNone(self.act.best_standby("b"))                              # y no se le puede dar el control a propósito
+        with self.assertRaises(ValueError):
+            self.act.stepdown("b")
+        self.act.set_maintenance("b", False)
+        with mock.patch.object(ha, "peer_request", lambda s, u, m, p, b=None, timeout=0, raw=False: {"role": "standby"}):
+            self.assertEqual(self.act.best_standby()["id"], "b")
+        with self.assertRaises(ValueError):
+            self.act.set_maintenance("zz", True)
+
+    def test_el_activo_solo_entra_en_mantenimiento_si_hay_otra_reserva(self):
+        with mock.patch.object(ha, "peer_request", side_effect=AgentError(0, "caído")):
+            with self.assertRaises(ValueError) as e:
+                self.act.set_maintenance(ha.conf()["id"], True)
+        self.assertIn("otra reserva", str(e.exception))
+        self.assertFalse(ha.conf()["maintenance"])
+        with mock.patch.object(ha, "peer_request", lambda s, u, m, p, b=None, timeout=0, raw=False: {"role": "standby"}):
+            out = self.act.set_maintenance(ha.conf()["id"], True)
+        self.assertTrue(out["handover"])
+        self.assertTrue(ha.conf()["maintenance"])
+
+    def test_la_reserva_en_mantenimiento_nunca_toma_el_control(self):
+        c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
+        c.update(maintenance=True, peers=[{"id": "a", "name": "A", "url": "http://10.0.0.1:8080", "host": "10.0.0.1", "port": 8080, "beacon_port": 50999, "priority": 1}])
+        ha.save_conf(c)
+        st = ha.Standby(SECRET)
+        st.nodes = [{"host": "10.0.1.1", "port": 8765}]
+        st.last_active = time.time() - 600                                           # el activo lleva diez minutos sin dar señales
+        with mock.patch.object(st, "poll", return_value=None), mock.patch.object(st, "try_takeover") as tk:
+            st.tick()
+        tk.assert_not_called()
+        self.assertEqual(st.takeover({})[0], 409)                                     # tampoco por una petición explícita
+        self.assertIn("mantenimiento", st.state)
+        self.assertTrue(st.status()["maintenance"])
+        # arrancando solo (todos los demás caídos) tampoco asume el mando
+        with mock.patch.object(ha, "peer_request", side_effect=AgentError(0, "caído")):
+            self.assertEqual(ha.decide_role(SECRET, sleep=lambda s: None, now=iter([0, 100]).__next__), "standby")
+
+    def test_la_reserva_adopta_el_interruptor_que_pone_el_activo(self):
+        c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
+        ha.save_conf(c)
+        st = ha.Standby(SECRET)
+        grp = [{"id": "a", "name": "A", "url": "http://10.0.0.1:8080", "host": "10.0.0.1", "port": 8080, "beacon_port": 50999, "priority": 1},
+               dict(ha.member(c), maintenance=True)]
+        st.merge_group(grp, gen=5)
+        self.assertTrue(ha.conf()["maintenance"])
+        st.merge_group([grp[0], dict(ha.member(c), maintenance=False)], gen=6)
+        self.assertFalse(ha.conf()["maintenance"])
+
+    def test_los_en_mantenimiento_no_cuentan_para_el_escalonado(self):
+        c = dict(ha.DEFAULTS, **ha.new_identity("C", 3, "http://10.0.0.3:8080"))
+        ha.save_conf(c)
+        st = ha.Standby(SECRET)
+        now = time.time()
+        st.alive = {"b": ({"role": "standby", "priority": 2, "maintenance": True}, now), "x": ({"role": "standby", "priority": 1}, now)}
+        self.assertEqual(st.rank_delay(), ha.PRIORITY_DELAY)                          # solo espera por X, no por B en mantenimiento
+
+
 
 if __name__ == "__main__":
     unittest.main()
