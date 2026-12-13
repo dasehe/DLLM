@@ -39,6 +39,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Corregido (hallado al probarlo)
 - **La reserva que sale del grupo volvía a arrancar como activa**: su vigilancia guardaba la copia antigua de la configuración y deshacía la salida.
 - Una copia restaurada en un equipo **sin configuración propia clonaba la identidad de HA** (id, prioridad, miembros) del orquestador de origen; ahora nunca se hereda.
+- **Un nodo liberado vuelve a abrir su cortafuegos a la red local** (antes solo dejaba pasar al orquestador anterior y otro no podía reclamarlo: visto con el nodo Windows en la batería real).
 - **Las copias de seguridad ya no fallan por estado auxiliar corrupto**: tras apagar una VM de golpe `loaded.json` y `nodes_added.json` aparecieron rellenos de ceros (NTFS) y la unión de un miembro fallaba con «no es JSON válido»; ahora se normalizan (BOM/UTF-16) o se omiten, y `loaded.json`/`nodes_added.json` se escriben con `fsync`.
 - La copia que recibe el nuevo miembro lleva siempre el **secreto en uso** (antes faltaba si el activo se había arrancado con `--secret` sin tenerlo en `config.json`), y un `--secret` antiguo ya no manda sobre el de la configuración tras unirse, salir o limpiar.
 

@@ -86,6 +86,7 @@ class Agente(unittest.TestCase):
         self.assertNotIn("secret", saved)
         self.assertEqual(saved["agent"]["allow_ip"], [])
         self.assertNotIn("ha", saved["agent"])
+        a.sync_firewall.assert_called()                                            # y el cortafuegos se abre de nuevo a la red local para poder reclamarlo
 
 
 class Clúster(unittest.TestCase):
