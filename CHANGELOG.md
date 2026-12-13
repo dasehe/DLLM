@@ -38,6 +38,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 - **Modo mantenimiento por miembro**: una reserva en mantenimiento sigue copiando la configuración pero no toma el control (ni por caída del activo, ni por petición, ni arrancando sola) y no cuenta en el escalonado de prioridades; en el activo, «Poner este en mantenimiento» pasa antes el control a la siguiente reserva disponible. Interruptor en la tabla, `dllm ha maintenance on|off`, `POST /api/ha/maintenance`; la marca viaja en la lista de miembros versionada.
 
+### Corregido en la batería de exploración con todos los equipos
+- **Un activo que pierde todos sus nodos pero sigue contestando no era relevado** (las reservas solo miraban si el activo respondía): ahora la reserva que sí alcanza los nodos lo releva a los 30–40 s. No cuentan como nodos los agentes de los propios orquestadores (equipos «ambos»), y un clúster formado solo por equipos «ambos» nunca se considera ciego.
+- **Un equipo con dos tarjetas de red (DSH: cobre y fibra) se contaba dos veces** (su GPU se repartía doble) y se movía de una dirección a otra cada minuto: ahora una sola entrada, y se queda la dirección que ya estaba mientras responda; la copia de nodos de una reserva tampoco duplica.
+- **Los nodos anteriores a la 0.49 se avisan aparte** («no están protegidos») en vez de mezclarse con «aún no conocen la lista».
+- **El traspaso lleva la lista de miembros vigente a la reserva elegida**: antes la nueva activa podía arrancar con la de unos segundos atrás (un miembro recién sacado de mantenimiento volvía a quedar en mantenimiento).
+- Un `401` entre orquestadores sugiere revisar el reloj (las firmas valen ±60 s).
+- Comprobaciones nuevas en la batería real: usuarios y claves creados después de unirse se heredan, corte de red solo entre orquestadores (sin cerebro dividido), activo aislado de sus nodos, nodo antiguo, mantenimiento real y relevos con un modelo en la GPU CUDA.
+
 ### Corregido (hallado al probarlo)
 - **La reserva que sale del grupo volvía a arrancar como activa**: su vigilancia guardaba la copia antigua de la configuración y deshacía la salida.
 - Una copia restaurada en un equipo **sin configuración propia clonaba la identidad de HA** (id, prioridad, miembros) del orquestador de origen; ahora nunca se hereda.

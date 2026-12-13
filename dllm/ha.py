@@ -115,7 +115,8 @@ def peer_request(secret, url, method, path, body=None, timeout=4.0, raw=False):
                 msg = json.loads(payload).get("error") or ""
             except ValueError:
                 msg = payload[:120].decode("utf-8", "replace")
-            raise AgentError(r.status, f"{url}{path}: HTTP {r.status} {msg}")
+            hint = " (¿reloj desajustado entre equipos? las firmas solo valen ±60 s)" if r.status == 401 else ""
+            raise AgentError(r.status, f"{url}{path}: HTTP {r.status} {msg}{hint}")
         return payload if raw else json.loads(payload or b"{}")
     finally:
         c.close()
@@ -167,7 +168,7 @@ class HAActive:
         self.cl, self.reg, self.secret = cl, reg, secret
         self.c = conf()
         self.id = self.c["id"]
-        self.held, self.lost = set(), set()
+        self.held, self.lost, self.held_hosts = set(), set(), set()
         self.pushed = {}              # nodo → huella de la lista de orquestadores que ya conoce
         self.lost_ticks = 0
         self.ready = threading.Event()
@@ -209,11 +210,12 @@ class HAActive:
         grp = group(self.c)
         meta = cluster_meta(self.c, self.secret)
         sig = json.dumps([nodes_payload(grp), meta], sort_keys=True)
-        held, lost = set(), set()
+        held, lost, held_hosts = set(), set(), set()
         for n in self.remote_nodes():
             try:
                 call_agent(self.secret, n, "POST", "/lease", {"action": "acquire", "holder": self.id, "ttl": self.c["lease_ttl"]}, timeout=3)
                 held.add(n.id)
+                held_hosts.add(n.host)
             except AgentError as e:
                 if e.status == 409:
                     lost.add(n.id)
@@ -232,7 +234,7 @@ class HAActive:
                         log(f"HA: no se pudo dar a {n.name} la lista de orquestadores ({e})")
                 except OSError as e:
                     log(f"HA: no se pudo dar a {n.name} la lista de orquestadores ({e})")
-        self.held, self.lost = held, lost
+        self.held, self.lost, self.held_hosts = held, lost, held_hosts
         if lost and not held:
             self.lost_ticks += 1
             if self.lost_ticks >= 2:
@@ -254,12 +256,12 @@ class HAActive:
 
     # -- información y mensajes de los pares
     def nodes_list(self):
-        return [{"host": n.host, "port": n.http_port} for n in self.reg.all() if not is_local(n.host)]
+        return [{"host": n.host, "port": n.http_port, "uid": n.uid} for n in self.reg.all() if not is_local(n.host)]
 
     def status(self):
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="active", priority=self.c["priority"], version=__version__,
                     t=time.time(), nodes=self.nodes_list(), group=group(self.c), held=len(self.held), lost=len(self.lost),
-                    pending_nodes=self.pending_nodes())
+                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), up_s=int(time.time() - self.t0))
 
     def pending_nodes(self):
         """Nodos conectados que aún no conocen la lista de orquestadores vigente (generación o clúster distintos)."""
@@ -267,9 +269,13 @@ class HAActive:
         out = []
         for n in self.remote_nodes():
             info = getattr(n, "info", None) or {}
-            if info and (info.get("ha_gen") != gen or info.get("cluster_id") != cid):
+            if info and "ha_gen" in info and (info.get("ha_gen") != gen or info.get("cluster_id") != cid):
                 out.append(n.name or n.host)
         return out
+
+    def legacy_nodes(self):
+        """Nodos con una versión anterior a la 0.49 (no conocen arrendamientos ni listas): no están protegidos frente a dos orquestadores."""
+        return [n.name or n.host for n in self.remote_nodes() if (getattr(n, "info", None) or {}) and "ha_gen" not in n.info]
 
     def snapshot(self):
         blob = backup.build(config.home(), self.cl.inventory(), __version__, socket.gethostname(), False, None)
@@ -337,7 +343,11 @@ class HAActive:
         best = self.best_standby(to)
         if best:
             try:
-                peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", {"dissolve": True} if dissolve else {}, timeout=3)
+                c = conf()                           # se le da la lista de miembros VIGENTE: la que tenía en reserva puede ir unos segundos por detrás
+                body = {"group": group(c), "gen": int(c.get("gen") or 0), "cluster_name": c.get("cluster_name") or ""}
+                if dissolve:
+                    body["dissolve"] = True
+                peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", body, timeout=3)
             except (AgentError, OSError) as e:
                 log(f"HA: no se pudo avisar a {best.get('name')}: {e}")
         if best:
@@ -368,6 +378,7 @@ class Standby:
         self.snap_t = 0.0
         self.snap_blob = None
         self.requested = False
+        self.blind_since = None       # desde cuándo el activo responde pero no controla ninguno de sus nodos
         self.left = False             # el activo me ha quitado del grupo: la vigilancia no debe volver a guardar la configuración antigua
         self.then_dissolve = False
         self.state = "esperando"
@@ -387,6 +398,8 @@ class Standby:
         if conf().get("maintenance"):
             return 409, {"error": "este orquestador está en mantenimiento: no toma el control"}
         self.requested = True
+        if (opts or {}).get("group"):
+            self.merge_group(opts["group"], opts.get("gen"), opts.get("cluster_name"))
         if (opts or {}).get("dissolve"):
             self.then_dissolve = True            # el activo que se aparta quiere que quien le releve disuelva el clúster y se quede con los nodos
         return 200, {"ok": True, "message": "relevo pedido"}
@@ -489,6 +502,8 @@ class Standby:
             peer, st = found
             self.active, self.last_active, self.nodes = st, now, st.get("nodes") or []
             self.merge_group(st.get("group") or [], st.get("gen"), st.get("cluster_name"))
+            if self.watch_blind(st, now):
+                return
             if now - self.snap_t >= self.c["sync_s"]:
                 self.sync(peer)
             self.requested = False
@@ -498,6 +513,28 @@ class Standby:
             return
         if self.requested or now - self.last_active >= self.c["failover_s"] + self.rank_delay():
             self.try_takeover()
+
+    def watch_blind(self, st, now):
+        """Un activo que contesta pero no tiene arrendado NINGUNO de sus nodos (se quedó sin red hacia ellos, p. ej.) no sirve de nada: si esta reserva
+        sí los alcanza, tras la espera habitual (más la caducidad de los arrendamientos) toma el control. Con todos los nodos apagados no hay relevo
+        (tampoco los alcanzaría). Devuelve True si ha asumido el control."""
+        nodes, held = st.get("nodes") or [], st.get("held", 0)
+        if "held_hosts" in st:
+            # los agentes de los propios orquestadores (equipos «ambos») también son nodos: solo cuentan los nodos que no están en un miembro del clúster
+            members = {m.get("host") for m in group(self.c)}
+            nodes = [n for n in nodes if n.get("host") not in members]
+            held = len([h for h in st["held_hosts"] if h not in members])
+        if not nodes or held or int(st.get("up_s") or 0) < 20 or self.c.get("maintenance"):
+            self.blind_since = None
+            return False
+        if self.blind_since is None:
+            self.blind_since = now
+        if now - self.blind_since < self.c["failover_s"] + self.rank_delay() + self.c["lease_ttl"]:
+            self.state = "el activo no alcanza a ninguno de sus nodos: vigilando"
+            return False
+        log("HA: el activo responde pero no controla ninguno de sus nodos: se intenta el relevo")
+        self.blind_since = now
+        return self.try_takeover()
 
     def try_takeover(self):
         """Todos los nodos o ninguno: si alguno ya está arrendado por otro, se deshace y se sigue esperando."""
@@ -538,7 +575,12 @@ class Standby:
         except (OSError, ValueError):
             cur = []
         have = {(x.get("host"), int(x.get("port") or 8765)) for x in cur if isinstance(x, dict)}
+        uids = set()
         for n in self.nodes:
+            if n.get("uid") and n["uid"] in uids:
+                continue                                      # la misma máquina con otra tarjeta de red: una sola entrada
+            if n.get("uid"):
+                uids.add(n["uid"])
             try:
                 host, port = n["host"], int(n["port"])
             except (KeyError, TypeError, ValueError):

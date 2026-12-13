@@ -349,6 +349,8 @@ class Registry:
                 m = self.add(host, port)
                 m.uid = uid
                 return
+            if up and a is not None and a == b:
+                return                                  # el mismo proceso responde por las DOS direcciones (equipo con dos tarjetas de red): se queda la que ya estaba
             if up and self.busy(n):
                 return                                  # sirviendo un modelo por la dirección actual: no se toca en caliente
             self.rehome(n, host, port)
@@ -426,6 +428,32 @@ class Registry:
         except Exception as e:
             n.last_error = str(e)[:200]
 
+    def dedupe(self):
+        """Un equipo con dos tarjetas de red (o añadido a mano por las dos IP) no puede contar dos veces: si dos entradas responden con el mismo `uid`
+        y el mismo proceso, se queda la primera y la otra se olvida (así su GPU no se reparte dos veces)."""
+        seen, drop = {}, []
+        with self.lock:
+            for nid, n in list(self.nodes.items()):
+                uid, started = n.uid, (n.info or {}).get("started")
+                if not uid or started is None or time.time() - n.last_seen > 15:
+                    continue
+                key = (uid, started)
+                if key in seen:
+                    drop.append(n)
+                else:
+                    seen[key] = n
+            for n in drop:
+                self.nodes.pop(n.id, None)
+        for n in drop:
+            keep = seen[(n.uid, n.info.get("started"))]
+            log(f"nodo {n.name}: {n.host}:{n.http_port} es el mismo equipo que {keep.host}:{keep.http_port} (dos tarjetas de red): se cuenta una sola vez")
+            hook = getattr(self, "on_duplicate", None)
+            if hook:
+                try:
+                    hook(n)
+                except Exception:
+                    pass
+
     def probe_loop(self):
         while True:
             ths = [threading.Thread(target=self.probe, args=(n,), daemon=True) for n in self.all()]
@@ -433,6 +461,7 @@ class Registry:
                 t.start()
             for t in ths:
                 t.join(timeout=4)
+            self.dedupe()
             with self.lock:  # olvida nodos descubiertos por beacon que llevan 10 min mudos
                 for nid in [k for k, n in self.nodes.items()
                             if not n.static and time.time() - n.last_seen > 600 and n.last_seen]:

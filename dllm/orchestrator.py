@@ -225,6 +225,7 @@ def run(cfg):
         h, _, p = n.partition(":")
         reg.add(h, int(p or 8765), static=True)
     cl = Cluster(cfg, reg)
+    reg.on_duplicate = lambda n: cl.remember_node(n.host, n.http_port, add=False)   # una entrada duplicada (misma máquina, otra tarjeta) no se vuelve a añadir al arrancar
     cl.ha = ha.HAActive(cl, reg, secret) if role == "active" else None
     from . import ha_admin
     cl.ha_pending = ha_admin.Pending(cl, secret) if role == "off" and ha.conf().get("pending") else None   # clúster creado a la espera del 2.º orquestador
