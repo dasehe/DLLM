@@ -339,6 +339,19 @@ def make_handler(cfg, cl):
                 return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador"})
             if not ha.verify_peer(cl.reg.secret, self.command, self.path, self.headers, body):
                 return self._send(401, {"error": "firma inválida"})
+            sp, _, qs = self.path.partition("?")
+            if sp in ("/api/ha/peer/models", "/api/ha/peer/model"):
+                if ctx is not getattr(cl, "ha", None):
+                    return self._send(409, {"error": "este orquestador no es el activo"})
+                from . import ha_models
+                q = {k: v[0] for k, v in parse_qs(qs).items()}
+                if sp.endswith("models"):
+                    mode = q.get("mode") or "loaded"
+                    return self._send(200, {"files": ha_models.manifest(cl, mode if mode in ha_models.MODES else "loaded")})
+                try:
+                    return self._serve_model(cl.models.serve_path(q.get("name")))
+                except models.ModelError as e:
+                    return self._send(404, {"error": str(e)})
             if ctx is not getattr(cl, "ha", None) and not self.path.split("?")[0].endswith("/joined"):
                 return self._send(409, {"error": "el clúster aún no está activo: falta que se una el segundo orquestador"})
             code, out = ha.peer_route(ctx, self.command, self.path, body)
@@ -416,6 +429,16 @@ def make_handler(cfg, cl):
                     to = str(req.get("to") or "") or None
                     cl.event("traspaso de control a " + (to or "el siguiente en espera"), kind="system")
                     return self._send(*act.stepdown(to))
+                if path == "/api/ha/settings":
+                    mode = str(req.get("sync_models") or "")
+                    from . import ha_models
+                    if mode not in ha_models.MODES:
+                        return self._send(400, {"error": "sync_models debe ser loaded, all u off"})
+                    hc = ha.conf()
+                    hc["sync_models"] = mode
+                    ha.save_conf(hc)
+                    act.c = hc
+                    return self._send(200, {"ok": True, "sync_models": mode})
                 if path == "/api/ha/priority":
                     return self._send(200, {"group": act.set_priority(str(req.get("id")), req.get("priority"))})
                 if path == "/api/ha/remove":
@@ -446,6 +469,13 @@ def make_handler(cfg, cl):
 
         def _route(self):
             path = urlparse(self.path).path
+            fwd = self.headers.get("X-DLLM-Fwd")
+            if fwd:                         # petición reenviada por una reserva: la IP real del cliente va firmada con el secreto del clúster
+                from . import ha, ha_proxy
+                hc = ha.conf()
+                real = ha_proxy.verify_forward(cl.reg.secret, fwd, self.client_address[0], {m["host"] for m in ha.group(hc)}) if hc["enabled"] else None
+                if real:
+                    self.client_address = (real, self.client_address[1])
             try:
                 if path == "/":
                     html, gz, etag = _ui_page()

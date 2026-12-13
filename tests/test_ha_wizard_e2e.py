@@ -190,7 +190,7 @@ class HAwizard(unittest.TestCase):
 
     def test_4_la_pagina_del_en_espera_se_ve_en_un_navegador(self):
         c = http.client.HTTPConnection(LAN, self.Y["port"], timeout=5)
-        c.request("GET", "/", headers={"Accept": "text/html"})
+        c.request("GET", "/ha-status", headers={"Accept": "text/html"})
         r = c.getresponse()
         body = r.read().decode()
         self.assertEqual(r.status, 200)
