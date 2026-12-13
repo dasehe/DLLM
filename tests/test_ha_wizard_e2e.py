@@ -64,7 +64,7 @@ class HAwizard(unittest.TestCase):
 
     @classmethod
     def _spawn(cls, name, env, args):
-        e = dict(os.environ, DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_LANG="es", **env)
+        e = dict(os.environ, DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_VIP_DRYRUN="1", DLLM_LANG="es", **env)
         log = open(cls.tmp / f"{name}.log", "w")
         cls.procs[name] = subprocess.Popen([sys.executable, str(cls.pyz)] + args, cwd=str(cls.tmp), env=e, stdout=log, stderr=subprocess.STDOUT,
                                            start_new_session=True)
@@ -177,7 +177,7 @@ class HAwizard(unittest.TestCase):
         self.wait(lambda: all(self.info(i)["ha_gen"] == st["gen"] and self.info(i)["cluster_id"] == self.cid for i in (0, 1)), 40,
                   "los nodos conocen generación e ID del clúster")
         self.assertEqual(self.info(0)["cluster_name"], "Casa")
-        self.assertEqual(self.ok(self.X, "GET", "/api/ha/status")["pending_nodes"], [])
+        self.wait(lambda: self.ok(self.X, "GET", "/api/ha/status")["pending_nodes"] == [], 30, "el panel ya no avisa de nodos pendientes")   # (el sondeo del activo va un ciclo por detrás)
         # una lista más antigua no vale (se envía como titular del arrendamiento, para que sea la antigüedad lo que se rechaza)
         prev, orch_base.HOLDER = orch_base.HOLDER, st["id"]
         try:

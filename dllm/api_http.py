@@ -383,7 +383,7 @@ def make_handler(cfg, cl):
                     if act or pend or c["enabled"]:
                         return self._send(409, {"error": "este orquestador ya tiene un clúster de alta disponibilidad (o uno pendiente)"})
                     ha_admin.create(str(req.get("cluster_name") or ""), str(req.get("name") or "").strip()[:40] or None,
-                                    str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
+                                    str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port, req.get("vip") or None)
                     cl.ha_pending = ha_admin.Pending(cl, cl.reg.secret)
                     cl.event(f"clúster «{req.get('cluster_name')}» creado: falta un segundo orquestador para activar la alta disponibilidad", kind="system")
                     return self._send(200, dict(cl.ha_pending.status(), invite=cl.ha_pending.invite()))
@@ -443,6 +443,10 @@ def make_handler(cfg, cl):
                     return self._send(200, {"group": act.set_priority(str(req.get("id")), req.get("priority"))})
                 if path == "/api/ha/remove":
                     return self._send(200, {"group": act.remove_member(str(req.get("id")))})
+                if path == "/api/ha/vip":
+                    new = act.set_vip(req.get("ip"))
+                    cl.event(f"IP fija del clúster: {new['ip'] or 'ninguna'}", kind="system")
+                    return self._send(200, {"vip": new, "state": dict(act.vip_state)})
                 if path == "/api/ha/maintenance":
                     mid = str(req.get("id") or c["id"])
                     out = act.set_maintenance(mid, req.get("on", True))

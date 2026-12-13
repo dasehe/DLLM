@@ -30,13 +30,16 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, auth, backup, config, discovery, orch_base, selfupdate
+from . import vip as vipmod
 from .orch_base import LOOP, AgentError, Node, call_agent
 
 DEFAULTS = {"enabled": False, "id": "", "name": "", "priority": 1, "url": "", "host": "", "port": 8080, "beacon_port": 50999,
             "peers": [], "failover_s": 12.0, "lease_ttl": 15.0, "sync_s": 10.0, "tick_s": 3.0,
             # 0.49.x: clúster con ID, lista de miembros versionada (gen) y creación pendiente hasta que se une el segundo orquestador
             "cluster_name": "", "gen": 0, "pending": False, "tombstone": None,
-            "maintenance": False, "sync_models": "loaded"}   # en mantenimiento: sigue copiando la configuración pero NUNCA toma el control (ni al arrancar)
+            "maintenance": False, "sync_models": "loaded",
+            # IP flotante del clúster: la pone en su tarjeta el orquestador que manda. ip vacía = sin IP fija; off = el usuario la quitó a propósito
+            "vip": {"ip": "", "off": False}}   # en mantenimiento: sigue copiando la configuración pero NUNCA toma el control (ni al arrancar)
 PRIORITY_DELAY = 5.0        # cada puesto más abajo en la lista espera 5 s más antes de intentar el relevo
 ENV_ROLE = "DLLM_HA_ROLE"   # «active» / «standby»: fuerza el rol una sola vez tras un reinicio decidido por el propio DLLM
 
@@ -62,7 +65,8 @@ def cluster_id(secret):
 
 
 def cluster_meta(c, secret):
-    return {"cluster_id": cluster_id(secret), "cluster_name": c.get("cluster_name") or "", "gen": int(c.get("gen") or 0)}
+    return {"cluster_id": cluster_id(secret), "cluster_name": c.get("cluster_name") or "", "gen": int(c.get("gen") or 0),
+            "vip": dict(c.get("vip") or {"ip": "", "off": False})}
 
 
 def bump_gen(c):
@@ -176,6 +180,8 @@ class HAActive:
         self.stopping = False
         self.invites = {}             # id de invitación → (secreto de un solo uso, caducidad)
         self.join_fails = []          # instantes de los intentos fallidos de unirse (límite contra adivinar el código)
+        self.blind_ticks = 0          # ciclos seguidos sin alcanzar ningún nodo que no sea de un miembro del clúster
+        self.vip_state = {"ip": "", "present": False, "ok": True, "detail": "", "waiting": False}
         orch_base.HOLDER = self.id
 
     # -- trabajo periódico
@@ -241,13 +247,56 @@ class HAActive:
                 self.fenced()
         else:
             self.lost_ticks = 0
+        members = {m["host"] for m in grp}
+        ext = [n for n in self.reg.all() if not is_local(n.host) and n.host not in members]
+        self.blind_ticks = self.blind_ticks + 1 if ext and not [h for h in held_hosts if h not in members] else 0
+        self.ensure_vip()
         if not self.ready.is_set() and time.time() - self.t0 >= min(8.0, self.c["tick_s"] * 3):
             self.ready.set()                            # primer reparto de arrendamientos hecho: ya se pueden restaurar modelos
+
+    def degraded(self):
+        """El activo no alcanza ningún nodo de fuera del clúster (sin red hacia ellos): sigue contestando, pero no sirve; otra reserva lo relevará."""
+        return self.blind_ticks >= 2
+
+    def ensure_vip(self):
+        """Pone la IP flotante en este equipo si manda (y no está ciego); la quita si no. Un fallo al ponerla nunca tumba al activo."""
+        want = (self.c.get("vip") or {}).get("ip") or ""
+        st = self.vip_state
+        try:
+            if want and not self.stopping and not self.degraded() and not self.c.get("maintenance"):
+                if not vipmod.present(want):
+                    if vipmod.in_use(want):
+                        st.update(ip=want, present=False, ok=False, waiting=True, detail="otra máquina responde a la IP fija: se espera a que la suelte")
+                        return
+                    ok, detail = vipmod.up(want)
+                    st.update(ip=want, present=ok and vipmod.present(want), ok=ok, waiting=False, detail=detail)
+                    if ok:
+                        log(f"HA: IP fija del clúster {want} puesta en este equipo (manda este orquestador)")
+                    else:
+                        log(f"HA: no se pudo poner la IP fija {want}: {detail}")
+                else:
+                    ok, detail = vipmod.up(want)               # renueva la caducidad: si este proceso muere, la IP desaparece sola en unos segundos
+                    st.update(ip=want, present=True, ok=ok, waiting=False, detail="" if ok else detail)
+            else:
+                self.release_vip(old=want)
+        except Exception as e:
+            st.update(ok=False, detail=str(e)[:160])
+
+    def release_vip(self, old=None):
+        for ip in {old or "", self.vip_state.get("ip") or ""} - {""}:
+            try:
+                if vipmod.present(ip):
+                    ok, detail = vipmod.down(ip)
+                    log(f"HA: IP fija del clúster {ip} quitada de este equipo" if ok else f"HA: no se pudo quitar la IP fija {ip}: {detail}")
+            except Exception as e:
+                log(f"HA: no se pudo quitar la IP fija {ip}: {e}")
+        self.vip_state.update(present=False, waiting=False)
 
     def fenced(self):
         """Otro orquestador tiene ya todos nuestros nodos: dejamos de mandar y pasamos a esperar."""
         log("HA: otro orquestador tiene el control de los nodos: este pasa a modo en espera")
         self.stopping = True
+        self.release_vip()
         os.environ[ENV_ROLE] = "standby"
         try:
             self.cl.shutdown()
@@ -262,7 +311,7 @@ class HAActive:
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="active", priority=self.c["priority"], version=__version__,
                     t=time.time(), nodes=self.nodes_list(), group=group(self.c), held=len(self.held), lost=len(self.lost),
                     held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), up_s=int(time.time() - self.t0),
-                    sync_models=self.c.get("sync_models") or "loaded")
+                    sync_models=self.c.get("sync_models") or "loaded", degraded=self.degraded(), vip_state=dict(self.vip_state))
 
     def pending_nodes(self):
         """Nodos conectados que aún no conocen la lista de orquestadores vigente (generación o clúster distintos)."""
@@ -340,12 +389,13 @@ class HAActive:
     def hand_over(self, to=None, dissolve=False):
         """Libera los nodos y pide al siguiente orquestador (o al indicado) que asuma el control ya. Devuelve su nombre (o None)."""
         self.stopping = True
+        self.release_vip()
         self.release_all()
         best = self.best_standby(to)
         if best:
             try:
                 c = conf()                           # se le da la lista de miembros VIGENTE: la que tenía en reserva puede ir unos segundos por detrás
-                body = {"group": group(c), "gen": int(c.get("gen") or 0), "cluster_name": c.get("cluster_name") or ""}
+                body = {"group": group(c), "gen": int(c.get("gen") or 0), "cluster_name": c.get("cluster_name") or "", "vip": c.get("vip") or {}}
                 if dissolve:
                     body["dissolve"] = True
                 peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", body, timeout=3)
@@ -400,7 +450,7 @@ class Standby:
             return 409, {"error": "este orquestador está en mantenimiento: no toma el control"}
         self.requested = True
         if (opts or {}).get("group"):
-            self.merge_group(opts["group"], opts.get("gen"), opts.get("cluster_name"))
+            self.merge_group(opts["group"], opts.get("gen"), opts.get("cluster_name"), opts.get("vip"))
         if (opts or {}).get("dissolve"):
             self.then_dissolve = True            # el activo que se aparta quiere que quien le releve disuelva el clúster y se quede con los nodos
         return 200, {"ok": True, "message": "relevo pedido"}
@@ -458,7 +508,7 @@ class Standby:
                      if now - t < 10 and st.get("role") == "standby" and not st.get("maintenance") and st.get("priority", 99) < self.c["priority"])
         return better * PRIORITY_DELAY
 
-    def merge_group(self, grp, gen=None, cluster_name=None):
+    def merge_group(self, grp, gen=None, cluster_name=None, vip=None):
         """Adopta la lista del activo (miembros, nombres, URL y prioridades), incluida la prioridad propia."""
         peers = [m for m in grp if m["id"] != self.id]
         me = next((m for m in grp if m["id"] == self.id), None)
@@ -466,6 +516,10 @@ class Standby:
             self.c["gen"] = int(gen)
             self.c["cluster_name"] = cluster_name or self.c.get("cluster_name") or ""
             save_conf(self.c)
+        if isinstance(vip, dict) and vip != (self.c.get("vip") or {}):
+            self.c["vip"] = vip                      # la IP fija del clúster la conocen todos los miembros (la pone solo el que manda)
+            save_conf(self.c)
+            log(f"HA: IP fija del clúster: {vip.get('ip') or 'ninguna'}")
         if me is not None and bool(me.get("maintenance")) != bool(self.c.get("maintenance")):
             self.c["maintenance"] = bool(me.get("maintenance"))
             save_conf(self.c)
@@ -502,7 +556,8 @@ class Standby:
         if found:
             peer, st = found
             self.active, self.last_active, self.nodes = st, now, st.get("nodes") or []
-            self.merge_group(st.get("group") or [], st.get("gen"), st.get("cluster_name"))
+            self.merge_group(st.get("group") or [], st.get("gen"), st.get("cluster_name"), st.get("vip"))
+            self.drop_stale_vip(now)
             if self.watch_blind(st, now):
                 return
             if now - self.snap_t >= self.c["sync_s"]:
@@ -514,6 +569,19 @@ class Standby:
             return
         if self.requested or now - self.last_active >= self.c["failover_s"] + self.rank_delay():
             self.try_takeover()
+
+    def drop_stale_vip(self, now):
+        """Una reserva no puede tener la IP fija (p. ej. si venía de ser activo y el proceso cayó sin soltarla): se comprueba de vez en cuando."""
+        if now - getattr(self, "_vip_check", 0) < 15:
+            return
+        self._vip_check = now
+        ip = (self.c.get("vip") or {}).get("ip")
+        try:
+            if ip and vipmod.present(ip):
+                ok, detail = vipmod.down(ip)
+                log(f"HA: IP fija {ip} quitada de esta reserva" if ok else f"HA: no se pudo quitar la IP fija {ip}: {detail}")
+        except Exception as e:
+            log(f"HA: no se pudo comprobar la IP fija: {e}")
 
     def watch_blind(self, st, now):
         """Un activo que contesta pero no tiene arrendado NINGUNO de sus nodos (se quedó sin red hacia ellos, p. ej.) no sirve de nada: si esta reserva
@@ -830,6 +898,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     me["peers"] = [m for m in resp["group"] if m["id"] != me["id"]]
     me["priority"] = int(next((m["priority"] for m in resp["group"] if m["id"] == me["id"]), me["priority"]))
     me["cluster_name"], me["gen"] = meta.get("cluster_name") or "", int(meta.get("gen") or 0)
+    me["vip"] = meta.get("vip") or {"ip": "", "off": False}
     save_conf(dict(DEFAULTS, **me))
     try:                                                # ahora que todo está guardado, el activo ya puede darnos de alta
         peer_request((config.load() or {}).get("secret"), base, "POST", "/api/ha/peer/joined", {"id": me["id"]}, timeout=15)
@@ -1017,6 +1086,35 @@ def _set_maintenance(self, mid, on):
     return {"ok": True}
 
 
+def _set_vip(self, value):
+    """Cambia la IP flotante del clúster: «auto» (una libre designada por DLLM), «off» (sin IP fija) o una IP concreta de la red. La conocen todos los miembros."""
+    from . import ha_admin
+    c = conf()
+    taken = {m["host"] for m in group(c)} | {n.host for n in self.reg.all()}
+    old = (c.get("vip") or {}).get("ip") or ""
+    v = str(value or "").strip().lower()
+    if v == "off":
+        new = {"ip": "", "off": True}
+    elif v in ("", "auto"):
+        new = ha_admin.designate_vip(None, None, taken - {old})
+        if not new["ip"]:
+            raise ValueError("no se ha encontrado una IP libre en la red: indica una a mano")
+    else:
+        new = {"ip": vipmod.validate(v, None, None, taken - {old}), "off": False}
+        if new["ip"] != old and not vipmod.present(new["ip"]) and vipmod.in_use(new["ip"]):
+            raise ValueError("esa IP ya responde en la red: elige otra")
+    if new["ip"] != old and old:
+        self.release_vip(old=old)
+    c["vip"] = new
+    bump_gen(c)
+    save_conf(c)
+    self.c = c
+    self.vip_state.update(ip=new["ip"])
+    self.ensure_vip()
+    return new
+
+
+HAActive.set_vip = _set_vip
 HAActive.set_maintenance = _set_maintenance
 HAActive.join_accept = _join_accept
 HAActive.confirm_join = _confirm_join

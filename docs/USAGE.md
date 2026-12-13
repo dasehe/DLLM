@@ -801,6 +801,22 @@ The same from a terminal: `dllm ha init --cluster NAME` (prints the code), `dllm
 a list with an equal or newer generation (an old copy of an orchestrator cannot take members back) and, when they wake up, find their orchestrator among the members. The panel
 warns about nodes that do not know the current generation yet (typically switched-off ones: they get it when they return).
 
+### Fixed address for clients (floating IP)
+
+The orchestrator in charge changes (failure, maintenance, hand-over), but your applications need **one address that never changes**. The cluster has a **fixed IP**
+that only the orchestrator in charge puts on its network card, and that every member knows:
+
+- When you **create the cluster**, DLLM picks a **free IP of your network** for you (from the end of the subnet: `.254`, `.253`…) unless you type one. You can change it any time
+  in *System → High availability → Fixed cluster address* (type another one, *Pick a free one* or *Remove*), or with `dllm ha vip [IP|auto|off]`.
+- The active orchestrator adds it, announces it to the network (gratuitous ARP) and **renews it every cycle**: the IP expires by itself a few seconds after the active process dies (even if the machine is alive); a standby never has it. It is released on a hand-over, maintenance, stop (`systemctl stop`),
+  when the orchestrator loses its nodes (it steps aside) or when the cluster is dissolved. If it dies, the IP disappears with it and the next one in charge adds it (a few seconds).
+- Use `http://FIXED_IP:PORT/` in AnythingLLM, scripts and apps (the panel shows it with a *Copy* button). Use the **same port on every orchestrator**.
+- It must be free, on **the same subnet** as the orchestrators (they must be real or virtual machines; an unprivileged container cannot add IPs) and outside your router's DHCP
+  pool (a reservation or a range you do not hand out). DLLM checks that nothing answers on it before adding it.
+- **Permission.** *Windows*: nothing to do (the DLLM task is already administrator). *Linux*: DLLM adds the IP through a small helper that only accepts this operation; the installer sets it up
+  when it can, or run `dllm vip setup` once (asks for sudo). `dllm vip status` tells whether it can.
+- Without a fixed IP everything keeps working: every orchestrator forwards to the active one, so any member's address is valid; you just have to choose one.
+
 ### Dissolve, tombstone and reset
 
 - **Dissolve the cluster** (*Advanced and dangerous options*): you choose **which live orchestrator keeps the nodes** (by default the one in charge now) and type the cluster
@@ -863,6 +879,11 @@ Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a con
 | Panel, API and chat (also streaming) through a **standby's** address | answered by forwarding to the active one; unauthenticated calls are refused by the active one, not by the standby |
 | A Windows standby copies a 2 GB model it did not have; takes over; restores it on the CUDA GPU | file copied with the exact size; takes over in 20 s, restores the model in ~2.5 min and answers chat |
 | Chat streaming (SSE) through the Windows standby's address | first chunk after 1 s, 36 chunks, same as asking the active one |
+| Fixed cluster IP designated automatically, then held by the active Windows orchestrator | answered from a client on the LAN; only the active one has it; the network resolves it to its card (same MAC) |
+| Planned hand-over (Windows → Linux VM) | the fixed IP moves in ~5 s; a client polling it every 0.4 s saw no cut |
+| Active machine dies | the next one takes over in ~15 s and the fixed IP answers again 1 s later (14 s of cut for a client) |
+| Active **process** dies but the machine stays alive | the IP expires by itself on the old machine (12 s) and the new active adds it; the client sees ~25 s without service |
+| Change it by hand / pick a free one / remove / dissolve the cluster | the new one is set and the old one released at once; an address that already answers (the router) is refused; nothing keeps it after dissolving |
 | Remove a member / disable high availability | the member leaves with a new secret; nodes stop requiring leases within seconds |
 
 ## Several orchestrators
