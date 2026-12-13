@@ -36,7 +36,7 @@ DEFAULTS = {"enabled": False, "id": "", "name": "", "priority": 1, "url": "", "h
             "peers": [], "failover_s": 12.0, "lease_ttl": 15.0, "sync_s": 10.0, "tick_s": 3.0,
             # 0.49.x: clúster con ID, lista de miembros versionada (gen) y creación pendiente hasta que se une el segundo orquestador
             "cluster_name": "", "gen": 0, "pending": False, "tombstone": None,
-            "maintenance": False}   # en mantenimiento: sigue copiando la configuración pero NUNCA toma el control (ni al arrancar)
+            "maintenance": False, "sync_models": "loaded"}   # en mantenimiento: sigue copiando la configuración pero NUNCA toma el control (ni al arrancar)
 PRIORITY_DELAY = 5.0        # cada puesto más abajo en la lista espera 5 s más antes de intentar el relevo
 ENV_ROLE = "DLLM_HA_ROLE"   # «active» / «standby»: fuerza el rol una sola vez tras un reinicio decidido por el propio DLLM
 
@@ -261,7 +261,8 @@ class HAActive:
     def status(self):
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="active", priority=self.c["priority"], version=__version__,
                     t=time.time(), nodes=self.nodes_list(), group=group(self.c), held=len(self.held), lost=len(self.lost),
-                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), up_s=int(time.time() - self.t0))
+                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), up_s=int(time.time() - self.t0),
+                    sync_models=self.c.get("sync_models") or "loaded")
 
     def pending_nodes(self):
         """Nodos conectados que aún no conocen la lista de orquestadores vigente (generación o clúster distintos)."""
@@ -389,7 +390,7 @@ class Standby:
         a = self.active or {}
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="standby", priority=self.c["priority"], version=__version__,
                     t=time.time(), active=a.get("name"), active_id=a.get("id"), group=group(self.c), synced=bool(self.snap_blob), state=self.state,
-                    maintenance=bool(self.c.get("maintenance")))
+                    maintenance=bool(self.c.get("maintenance")), models=dict(getattr(self, "models_view", None) or {}))
 
     def snapshot(self):
         return 409, {"error": "este orquestador está en espera"}
@@ -613,11 +614,15 @@ class Standby:
 
 
 def standby_main(cfg):
-    """Proceso del orquestador en espera: servidor mínimo, copia continua y vigilancia del activo."""
+    """Proceso del orquestador en espera: servidor mínimo, copia continua, copia de modelos, vigilancia del activo y reenvío al activo."""
+    from . import ha_models, ha_proxy
     secret = cfg.secret
     st = Standby(secret)
     log(f"HA: orquestador «{st.c['name']}» en ESPERA (prioridad {st.c['priority']}); pares: "
         + (", ".join(m.get("name") or m["id"] for m in st.c["peers"]) or "ninguno"))
+    sync = ha_models.ModelSync(st, getattr(cfg, "models_dir", None) or (config.home() / "models"))
+    st.models_view = sync.view
+    sync.start()
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -626,35 +631,58 @@ def standby_main(cfg):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, obj=None, raw=None):
+        def _send(self, code, obj=None, raw=None, ctype=None):
             body = raw if raw is not None else json.dumps(obj).encode()
             self.send_response(code)
-            self.send_header("Content-Type", "application/octet-stream" if raw is not None else "application/json")
+            self.send_header("Content-Type", ctype or ("application/octet-stream" if raw is not None else "application/json"))
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
+        def active_url(self):
+            a = st.active or {}
+            if not a or time.time() - st.last_active > st.c["failover_s"]:
+                return None
+            return next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)
+
         def _handle(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(n) if n else b""
             path = urllib.parse.urlsplit(self.path).path
+            n = int(self.headers.get("Content-Length") or 0)
             if path == "/healthz":
                 return self._send(200, {"ok": True, "role": "standby"})
+            if path == "/api/ha/probe":
+                return self._send(200, {"dllm": True, "kind": "orchestrator", "version": __version__, "ha": True, "role": "standby"})
             if path.startswith("/api/ha/peer/"):
+                body = self.rfile.read(n) if n else b""
                 if not verify_peer(secret, self.command, self.path, self.headers, body):
                     return self._send(401, {"error": "firma inválida"})
                 code, out = peer_route(st, self.command, self.path, body)
                 return self._send(code, raw=out) if isinstance(out, bytes) else self._send(code, out)
-            if path == "/api/ha/probe":
-                return self._send(200, {"dllm": True, "kind": "orchestrator", "version": __version__, "ha": True, "role": "standby"})
-            if path == "/" and "text/html" in (self.headers.get("Accept") or ""):
-                return self._page()
-            if path in ("/", "/api/ha/active"):
+            if path == "/api/ha/active":
                 a = st.active or {}
                 return self._send(200, {"role": "standby", "name": st.c["name"], "state": st.state, "active": a.get("name"),
                                         "cluster_id": cluster_id(secret), "cluster_name": st.c.get("cluster_name") or "", "gen": int(st.c.get("gen") or 0),
+                                        "maintenance": bool(st.c.get("maintenance")), "models": dict(sync.view),
                                         "active_url": next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)})
-            return self._send(503, {"error": "este orquestador está en espera: usa el activo", "active": (st.active or {}).get("name")})
+            if path == "/ha-status":
+                return self._page()
+            # todo lo demás (panel, API, chat…) se reenvía al orquestador activo; una petición ya reenviada no se vuelve a reenviar (sin bucles)
+            url = None if self.headers.get(ha_proxy.HEADER) else self.active_url()
+            if url:
+                code, err = ha_proxy.forward(self, url, secret, self.client_address[0], n)
+                if err is None:
+                    return
+                return self._send(502, {"error": err, "active": (st.active or {}).get("name")})
+            if n:
+                self.rfile.read(n)
+            if path == "/" and "text/html" in (self.headers.get("Accept") or ""):
+                return self._page()
+            if path == "/":
+                a = st.active or {}
+                return self._send(200, {"role": "standby", "name": st.c["name"], "state": st.state, "active": a.get("name"),
+                                        "active_url": next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)})
+            return self._send(503, {"error": "este orquestador está en espera y no hay activo al que reenviar: vuelve a intentarlo en unos segundos",
+                                    "active": (st.active or {}).get("name")})
 
         def _page(self):
             import html as _h
@@ -673,7 +701,7 @@ def standby_main(cfg):
             self.end_headers()
             self.wfile.write(page)
 
-        do_GET = do_POST = _handle
+        do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = _handle
 
     srv = ThreadingHTTPServer((cfg.host, cfg.port), H)
     srv.daemon_threads = True
@@ -686,7 +714,7 @@ def standby_main(cfg):
                 log(f"HA: error en la vigilancia: {e}")
             time.sleep(st.c["tick_s"])
     except KeyboardInterrupt:
-        pass
+        sync.stop = True
 
 
 # ------------------------------------------------------------------ arranque
@@ -891,7 +919,7 @@ def _members(self):
         try:
             st = peer_request(self.secret, m["url"], "GET", "/api/ha/peer/status", timeout=2.5)
             out[m["id"]] = dict(m, role=st.get("role"), reachable=True, version=st.get("version"), synced=st.get("synced"),
-                                state=st.get("state"), self=False)
+                                state=st.get("state"), self=False, models=st.get("models") or {})
         except (AgentError, OSError):
             out[m["id"]] = dict(m, role="down", reachable=False, self=False)
     ts = [threading.Thread(target=ask, args=(m,)) for m in grp]

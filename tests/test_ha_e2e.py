@@ -150,8 +150,8 @@ class HAe2e(unittest.TestCase):
         self.wait(lambda: self.role(self.B) == "standby", 40, "B en espera")
         self.wait(lambda: self.status(self.B).get("synced"), 30, "B ha copiado la configuración del activo")
         code, body = self.api(self.B, "/api/state")
-        self.assertEqual(code, 503)                                                       # en espera no manda ni atiende el panel
-        self.assertIn("espera", body.get("error", ""))
+        self.assertEqual(code, 200)                                                       # en espera no manda, pero atiende reenviando al activo
+        self.assertTrue(body.get("nodes"))
         self.assertEqual(self.lease(0), self.A["id"])                                     # y los nodos siguen siendo de A
 
     def test_3_si_el_activo_muere_de_golpe_el_otro_asume_el_control(self):
