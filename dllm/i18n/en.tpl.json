@@ -151,6 +151,7 @@
  "local_gpu=on: no se puede ejecutar directo en la GPU local ({0}). Pon el modelo en 'auto' o fija un destino que sea la GPU de este equipo.": "local_gpu=on: it cannot run directly on the local GPU ({0}). Set the model to 'auto' or pick a target that is this computer's GPU.",
  "los nodos exponen {0} dispositivos y se esperaban {1} (uno por GPU o RAM del reparto): actualiza los agentes o fija el dispositivo de cada nodo con --device": "the nodes expose {0} devices and {1} were expected (one per GPU or RAM in the split): update the agents or set each node's device with --device",
  "lápida: el nodo {0} ya sabe que el clúster se {1}": "tombstone: node {0} now knows the cluster was {1}",
+ "mantenimiento {0} en un orquestador del clúster": "maintenance {0} on a cluster orchestrator",
  "media {0} tok/s": "average {0} tok/s",
  "media {0} · p95 {1}{2}": "average {0} · p95 {1}{2}",
  "modelo {0} · ctx {1} · necesita {2} (KV {3})": "model {0} · ctx {1} · needs {2} (KV {3})",

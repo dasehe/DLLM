@@ -35,7 +35,8 @@ from .orch_base import LOOP, AgentError, Node, call_agent
 DEFAULTS = {"enabled": False, "id": "", "name": "", "priority": 1, "url": "", "host": "", "port": 8080, "beacon_port": 50999,
             "peers": [], "failover_s": 12.0, "lease_ttl": 15.0, "sync_s": 10.0, "tick_s": 3.0,
             # 0.49.x: clúster con ID, lista de miembros versionada (gen) y creación pendiente hasta que se une el segundo orquestador
-            "cluster_name": "", "gen": 0, "pending": False, "tombstone": None}
+            "cluster_name": "", "gen": 0, "pending": False, "tombstone": None,
+            "maintenance": False}   # en mantenimiento: sigue copiando la configuración pero NUNCA toma el control (ni al arrancar)
 PRIORITY_DELAY = 5.0        # cada puesto más abajo en la lista espera 5 s más antes de intentar el relevo
 ENV_ROLE = "DLLM_HA_ROLE"   # «active» / «standby»: fuerza el rol una sola vez tras un reinicio decidido por el propio DLLM
 
@@ -72,7 +73,9 @@ def bump_gen(c):
 
 def member(c):
     """Este orquestador como miembro del grupo."""
-    return {k: c[k] for k in ("id", "name", "url", "host", "port", "beacon_port", "priority")}
+    m = {k: c[k] for k in ("id", "name", "url", "host", "port", "beacon_port", "priority")}
+    m["maintenance"] = bool(c.get("maintenance"))
+    return m
 
 
 def group(c):
@@ -278,6 +281,8 @@ class HAActive:
     def stepdown(self, to=None, dissolve=False):
         if to and not any(m["id"] == to for m in group(conf()) if m["id"] != self.id):
             raise ValueError("ese orquestador no está en el grupo")
+        if to and any(m["id"] == to and m.get("maintenance") for m in group(conf())):
+            raise ValueError("ese orquestador está en mantenimiento: sácalo de él antes de pasarle el control")
         threading.Thread(target=self.step_down, args=(to, dissolve), daemon=True).start()
         return 200, {"ok": True, "message": "se aparta: libera los nodos y avisa al siguiente"}
 
@@ -315,7 +320,7 @@ class HAActive:
     def best_standby(self, to=None):
         self.c = conf()                  # la lista de pares puede haber cambiado desde el último ciclo
         for m in group(self.c):
-            if m["id"] == self.id or (to and m["id"] != to):
+            if m["id"] == self.id or (to and m["id"] != to) or m.get("maintenance"):
                 continue
             try:
                 st = peer_request(self.secret, m["url"], "GET", "/api/ha/peer/status", timeout=2.5)
@@ -372,12 +377,15 @@ class Standby:
     def status(self):
         a = self.active or {}
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="standby", priority=self.c["priority"], version=__version__,
-                    t=time.time(), active=a.get("name"), active_id=a.get("id"), group=group(self.c), synced=bool(self.snap_blob), state=self.state)
+                    t=time.time(), active=a.get("name"), active_id=a.get("id"), group=group(self.c), synced=bool(self.snap_blob), state=self.state,
+                    maintenance=bool(self.c.get("maintenance")))
 
     def snapshot(self):
         return 409, {"error": "este orquestador está en espera"}
 
     def takeover(self, opts=None):
+        if conf().get("maintenance"):
+            return 409, {"error": "este orquestador está en mantenimiento: no toma el control"}
         self.requested = True
         if (opts or {}).get("dissolve"):
             self.then_dissolve = True            # el activo que se aparta quiere que quien le releve disuelva el clúster y se quede con los nodos
@@ -433,7 +441,7 @@ class Standby:
         """Espera extra por los orquestadores en espera de mayor prioridad (número menor) que siguen vivos."""
         now = time.time()
         better = sum(1 for _id, (st, t) in self.alive.items()
-                     if now - t < 10 and st.get("role") == "standby" and st.get("priority", 99) < self.c["priority"])
+                     if now - t < 10 and st.get("role") == "standby" and not st.get("maintenance") and st.get("priority", 99) < self.c["priority"])
         return better * PRIORITY_DELAY
 
     def merge_group(self, grp, gen=None, cluster_name=None):
@@ -444,6 +452,10 @@ class Standby:
             self.c["gen"] = int(gen)
             self.c["cluster_name"] = cluster_name or self.c.get("cluster_name") or ""
             save_conf(self.c)
+        if me is not None and bool(me.get("maintenance")) != bool(self.c.get("maintenance")):
+            self.c["maintenance"] = bool(me.get("maintenance"))
+            save_conf(self.c)
+            log(f"HA: {'este orquestador pasa a mantenimiento (no tomará el control)' if self.c['maintenance'] else 'este orquestador sale de mantenimiento'}")
         if me and me.get("priority") != self.c["priority"]:
             self.c["priority"] = int(me["priority"])
             peers = peers or self.c["peers"]
@@ -480,6 +492,9 @@ class Standby:
             if now - self.snap_t >= self.c["sync_s"]:
                 self.sync(peer)
             self.requested = False
+            return
+        if self.c.get("maintenance"):
+            self.state = "en mantenimiento: no toma el control"
             return
         if self.requested or now - self.last_active >= self.c["failover_s"] + self.rank_delay():
             self.try_takeover()
@@ -905,6 +920,34 @@ def _disable(self):
     save_conf(c)
 
 
+def _set_maintenance(self, mid, on):
+    """Pone (o saca) a un miembro en mantenimiento. Si es el activo, antes hace falta otra reserva disponible: se le pasa el control y este queda en mantenimiento."""
+    c = conf()
+    on = bool(on)
+    if mid == c["id"]:
+        if on:
+            self.c = c
+            if self.best_standby() is None:
+                raise ValueError("no hay otra reserva disponible a la que pasar el control: añade una o espera a que alguna esté conectada")
+            c["maintenance"] = True
+            bump_gen(c)
+            save_conf(c)
+            return {"handover": True}
+        c["maintenance"] = False
+        bump_gen(c)
+        save_conf(c)
+        return {"ok": True}
+    hit = [p for p in c["peers"] if p["id"] == mid]
+    if not hit:
+        raise ValueError("ese orquestador no está en el grupo")
+    hit[0]["maintenance"] = on
+    bump_gen(c)
+    save_conf(c)
+    self.c = c
+    return {"ok": True}
+
+
+HAActive.set_maintenance = _set_maintenance
 HAActive.join_accept = _join_accept
 HAActive.confirm_join = _confirm_join
 HAActive.invite = _invite
@@ -934,5 +977,5 @@ def decide_role(secret, sleep=time.sleep, now=time.time):
             if st.get("role") == "active":
                 return "standby"
         if now() >= deadline:
-            return "active"
+            return "standby" if c.get("maintenance") else "active"     # en mantenimiento no se asume el mando ni arrancando solo
         sleep(1.0)

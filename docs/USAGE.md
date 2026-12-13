@@ -788,6 +788,7 @@ A cluster needs **at least two orchestrators**: high availability with a single 
    - **Priority** (1 = preferred): who takes over first. Two members cannot share a priority.
    - **Hand it control** / **Hand over control (maintenance)**: planned switch-over to that member (or to the next one). The active one releases the nodes and
      restarts on standby; the new one is in charge within ~10 s.
+   - **Maintenance** (per member): *Maintenance* on a standby marks it so that it keeps copying the configuration but **never takes control** (not even if the active one dies or when it starts alone); *Put this one in maintenance* on the active one first hands control to the next available standby and then keeps this one out of the running. Take it out of maintenance from the active one when you are done. `dllm ha maintenance on|off [--id ID]`.
    - **Remove**: takes a member out (it gets its own new secret, so it cannot interfere with your nodes). If only one orchestrator is left, **the cluster dissolves by itself**.
    - **Add a standby orchestrator**: more invitations; each newcomer gets the next free priority.
    - A standby's own address shows a small status page (who is in charge, with a link) instead of the panel.

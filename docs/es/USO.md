@@ -786,6 +786,7 @@ Un clúster necesita **al menos dos orquestadores**: alta disponibilidad con uno
    - **Prioridad** (1 = preferido): quién toma el control primero. Dos miembros no pueden tener la misma.
    - **Pasarle el control** / **Traspasar el control (mantenimiento)**: relevo planificado a ese miembro (o al siguiente). El activo libera los nodos y se reinicia en
      espera; el nuevo manda en ~10 s.
+   - **Mantenimiento** (por miembro): *Mantenimiento* en una reserva hace que siga copiando la configuración pero **nunca tome el control** (ni aunque el activo muera, ni arrancando sola); *Poner este en mantenimiento* en el activo pasa primero el control a la siguiente reserva disponible y deja a este fuera de la carrera. Sácalo de mantenimiento desde el activo cuando termines. `dllm ha maintenance on|off [--id ID]`.
    - **Quitar**: saca a un miembro (se queda con un secreto propio nuevo, así que no puede interferir con tus nodos). Si solo queda un orquestador, **el clúster se disuelve solo**.
    - **Añadir orquestador de reserva**: más invitaciones; cada recién llegado recibe la siguiente prioridad libre.
    - La dirección propia de un orquestador en espera muestra una pequeña página de estado (quién manda, con enlace) en lugar del panel.
