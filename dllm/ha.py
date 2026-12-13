@@ -33,7 +33,9 @@ from . import __version__, auth, backup, config, discovery, orch_base, selfupdat
 from .orch_base import LOOP, AgentError, Node, call_agent
 
 DEFAULTS = {"enabled": False, "id": "", "name": "", "priority": 1, "url": "", "host": "", "port": 8080, "beacon_port": 50999,
-            "peers": [], "failover_s": 12.0, "lease_ttl": 15.0, "sync_s": 10.0, "tick_s": 3.0}
+            "peers": [], "failover_s": 12.0, "lease_ttl": 15.0, "sync_s": 10.0, "tick_s": 3.0,
+            # 0.49.x: clúster con ID, lista de miembros versionada (gen) y creación pendiente hasta que se une el segundo orquestador
+            "cluster_name": "", "gen": 0, "pending": False, "tombstone": None}
 PRIORITY_DELAY = 5.0        # cada puesto más abajo en la lista espera 5 s más antes de intentar el relevo
 ENV_ROLE = "DLLM_HA_ROLE"   # «active» / «standby»: fuerza el rol una sola vez tras un reinicio decidido por el propio DLLM
 
@@ -51,6 +53,21 @@ def save_conf(c):
     cfg = config.load() or {}
     cfg["ha"] = c
     config.save(cfg)
+
+
+def cluster_id(secret):
+    """ID público del clúster, derivado del secreto (no lo revela): todos los orquestadores que comparten el secreto lo comparten, y los nodos lo recuerdan."""
+    return hmac.new((secret or "").encode(), b"dllm-cluster-id", hashlib.sha256).hexdigest()[:16]
+
+
+def cluster_meta(c, secret):
+    return {"cluster_id": cluster_id(secret), "cluster_name": c.get("cluster_name") or "", "gen": int(c.get("gen") or 0)}
+
+
+def bump_gen(c):
+    """Cada cambio de la lista de miembros sube la generación: los nodos solo aceptan una lista más nueva que la que ya tienen."""
+    c["gen"] = int(c.get("gen") or 0) + 1
+    return c["gen"]
 
 
 def member(c):
@@ -115,7 +132,10 @@ def peer_route(ctx, method, path, body):
     if p == "/api/ha/peer/snapshot" and method == "GET":
         return ctx.snapshot()
     if p == "/api/ha/peer/takeover" and method == "POST":
-        return ctx.takeover()
+        try:
+            return ctx.takeover(json.loads(body or b"{}") or {})
+        except ValueError:
+            return ctx.takeover({})
     if p == "/api/ha/peer/stepdown" and method == "POST":
         try:
             return ctx.stepdown((json.loads(body or b"{}") or {}).get("to"))
@@ -123,6 +143,11 @@ def peer_route(ctx, method, path, body):
             return 400, {"error": str(e)}
     if p == "/api/ha/peer/leave" and method == "POST":
         return ctx.leave()
+    if p == "/api/ha/peer/joined" and method == "POST":
+        try:
+            return ctx.confirm_join((json.loads(body or b"{}") or {}).get("id"))
+        except (ValueError, TypeError) as e:
+            return 400, {"error": str(e)}
     if p in ("/api/ha/peer/register", "/api/ha/peer/unregister") and method == "POST":
         try:
             return ctx.register(json.loads(body or b"{}"), remove=p.endswith("unregister"))
@@ -170,8 +195,17 @@ class HAActive:
         self.c = conf()
         if not self.c["enabled"]:
             return
+        if self.c.get("dissolve_pending") and self.ready.is_set():
+            from . import ha_admin                              # el activo anterior me pidió que disuelva el clúster y me quede con los nodos
+            self.c["dissolve_pending"] = False
+            save_conf(self.c)
+            ha_admin.dissolve(self, None)
+            log("HA: clúster disuelto a petición del activo anterior (se reinicia sin HA)")
+            restart_soon_as("off", self.cl, delay=1.0)
+            return
         grp = group(self.c)
-        sig = json.dumps(nodes_payload(grp), sort_keys=True)
+        meta = cluster_meta(self.c, self.secret)
+        sig = json.dumps([nodes_payload(grp), meta], sort_keys=True)
         held, lost = set(), set()
         for n in self.remote_nodes():
             try:
@@ -185,9 +219,15 @@ class HAActive:
                 continue
             if self.pushed.get(n.id) != sig:
                 try:
-                    call_agent(self.secret, n, "POST", "/ha/peers", {"enabled": True, "peers": nodes_payload(grp)}, timeout=5)
+                    call_agent(self.secret, n, "POST", "/ha/peers", dict(meta, enabled=True, peers=nodes_payload(grp)), timeout=5)
                     self.pushed[n.id] = sig
-                except (AgentError, OSError) as e:
+                except AgentError as e:
+                    if e.status == 409:                          # el nodo ya tiene una lista más nueva que la de este orquestador
+                        self.pushed[n.id] = sig
+                        log(f"HA: el nodo {n.name} tiene una lista de orquestadores más reciente que la de este: {e}")
+                    else:
+                        log(f"HA: no se pudo dar a {n.name} la lista de orquestadores ({e})")
+                except OSError as e:
                     log(f"HA: no se pudo dar a {n.name} la lista de orquestadores ({e})")
         self.held, self.lost = held, lost
         if lost and not held:
@@ -214,20 +254,31 @@ class HAActive:
         return [{"host": n.host, "port": n.http_port} for n in self.reg.all() if not is_local(n.host)]
 
     def status(self):
-        return {"id": self.id, "name": self.c["name"], "role": "active", "priority": self.c["priority"], "version": __version__,
-                "t": time.time(), "nodes": self.nodes_list(), "group": group(self.c), "held": len(self.held), "lost": len(self.lost)}
+        return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="active", priority=self.c["priority"], version=__version__,
+                    t=time.time(), nodes=self.nodes_list(), group=group(self.c), held=len(self.held), lost=len(self.lost),
+                    pending_nodes=self.pending_nodes())
+
+    def pending_nodes(self):
+        """Nodos conectados que aún no conocen la lista de orquestadores vigente (generación o clúster distintos)."""
+        gen, cid = int(self.c.get("gen") or 0), cluster_id(self.secret)
+        out = []
+        for n in self.remote_nodes():
+            info = getattr(n, "info", None) or {}
+            if info and (info.get("ha_gen") != gen or info.get("cluster_id") != cid):
+                out.append(n.name or n.host)
+        return out
 
     def snapshot(self):
         blob = backup.build(config.home(), self.cl.inventory(), __version__, socket.gethostname(), False, None)
         return 200, blob
 
-    def takeover(self):
+    def takeover(self, opts=None):
         return 409, {"error": "este orquestador ya es el activo"}
 
-    def stepdown(self, to=None):
+    def stepdown(self, to=None, dissolve=False):
         if to and not any(m["id"] == to for m in group(conf()) if m["id"] != self.id):
             raise ValueError("ese orquestador no está en el grupo")
-        threading.Thread(target=self.step_down, args=(to,), daemon=True).start()
+        threading.Thread(target=self.step_down, args=(to, dissolve), daemon=True).start()
         return 200, {"ok": True, "message": "se aparta: libera los nodos y avisa al siguiente"}
 
     def leave(self):
@@ -249,6 +300,7 @@ class HAActive:
             peers.append({"id": mid, "name": str(m.get("name") or "")[:40], "url": url, "host": host, "port": int(m.get("port") or 8080),
                           "beacon_port": int(m.get("beacon_port") or 50999), "priority": int(m.get("priority") or 2)})
         c["peers"] = sorted(peers, key=lambda p: p["priority"])
+        bump_gen(c)
         save_conf(c)
         log(f"HA: {'se va' if remove else 'se une'} el orquestador {m.get('name') or mid}")
         return 200, {"ok": True, "group": group(c)}
@@ -273,23 +325,23 @@ class HAActive:
                 return m
         return None
 
-    def hand_over(self, to=None):
+    def hand_over(self, to=None, dissolve=False):
         """Libera los nodos y pide al siguiente orquestador (o al indicado) que asuma el control ya. Devuelve su nombre (o None)."""
         self.stopping = True
         self.release_all()
         best = self.best_standby(to)
         if best:
             try:
-                peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", {}, timeout=3)
+                peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", {"dissolve": True} if dissolve else {}, timeout=3)
             except (AgentError, OSError) as e:
                 log(f"HA: no se pudo avisar a {best.get('name')}: {e}")
         if best:
             log(f"HA: parada ordenada: el control pasa a {best['name']}")
         return best["name"] if best else None
 
-    def step_down(self, to=None):
+    def step_down(self, to=None, dissolve=False):
         """Apagado planificado: traspasa el control y este orquestador se reinicia en espera."""
-        nxt = self.hand_over(to)
+        nxt = self.hand_over(to, dissolve)
         log(f"HA: traspaso de control a {nxt or 'nadie (no hay ninguno en espera)'}")
         os.environ[ENV_ROLE] = "standby"
         try:
@@ -311,21 +363,24 @@ class Standby:
         self.snap_t = 0.0
         self.snap_blob = None
         self.requested = False
+        self.left = False             # el activo me ha quitado del grupo: la vigilancia no debe volver a guardar la configuración antigua
+        self.then_dissolve = False
         self.state = "esperando"
         self.lock = threading.Lock()
 
     # -- servidor de mensajes del grupo
     def status(self):
         a = self.active or {}
-        return {"id": self.id, "name": self.c["name"], "role": "standby", "priority": self.c["priority"], "version": __version__,
-                "t": time.time(), "active": a.get("name"), "active_id": a.get("id"), "group": group(self.c),
-                "synced": bool(self.snap_blob), "state": self.state}
+        return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="standby", priority=self.c["priority"], version=__version__,
+                    t=time.time(), active=a.get("name"), active_id=a.get("id"), group=group(self.c), synced=bool(self.snap_blob), state=self.state)
 
     def snapshot(self):
         return 409, {"error": "este orquestador está en espera"}
 
-    def takeover(self):
+    def takeover(self, opts=None):
         self.requested = True
+        if (opts or {}).get("dissolve"):
+            self.then_dissolve = True            # el activo que se aparta quiere que quien le releve disuelva el clúster y se quede con los nodos
         return 200, {"ok": True, "message": "relevo pedido"}
 
     def stepdown(self, to=None):
@@ -334,9 +389,13 @@ class Standby:
     def register(self, m, remove=False):
         return 409, {"error": "solo el orquestador activo gestiona el grupo"}
 
+    def confirm_join(self, mid):
+        return 409, {"error": "solo el orquestador activo gestiona el grupo"}
+
     def leave(self):
         """El activo lo ha quitado del grupo: desactiva la alta disponibilidad aquí y arranca como orquestador normal (sin mandar a los nodos
         del grupo hasta que alguien lo decida: si sus nodos exigen arrendamiento, no le obedecerán)."""
+        self.left = True
         c = conf()
         c.update(enabled=False, peers=[])
         save_conf(c)
@@ -345,6 +404,7 @@ class Standby:
         cfg = config.load() or {}
         fresh = auth.new_secret()
         cfg["secret"] = fresh
+        cfg["secret_override"] = True
         config.save(cfg)
         try:
             (config.home() / "cluster.json").write_text(json.dumps({"secret": fresh}))
@@ -376,10 +436,14 @@ class Standby:
                      if now - t < 10 and st.get("role") == "standby" and st.get("priority", 99) < self.c["priority"])
         return better * PRIORITY_DELAY
 
-    def merge_group(self, grp):
+    def merge_group(self, grp, gen=None, cluster_name=None):
         """Adopta la lista del activo (miembros, nombres, URL y prioridades), incluida la prioridad propia."""
         peers = [m for m in grp if m["id"] != self.id]
         me = next((m for m in grp if m["id"] == self.id), None)
+        if gen is not None and int(gen) > int(self.c.get("gen") or 0):
+            self.c["gen"] = int(gen)
+            self.c["cluster_name"] = cluster_name or self.c.get("cluster_name") or ""
+            save_conf(self.c)
         if me and me.get("priority") != self.c["priority"]:
             self.c["priority"] = int(me["priority"])
             peers = peers or self.c["peers"]
@@ -405,12 +469,14 @@ class Standby:
         self.state = "sincronizado"
 
     def tick(self):
+        if self.left:
+            return
         found = self.poll()
         now = time.time()
         if found:
             peer, st = found
             self.active, self.last_active, self.nodes = st, now, st.get("nodes") or []
-            self.merge_group(st.get("group") or [])
+            self.merge_group(st.get("group") or [], st.get("gen"), st.get("cluster_name"))
             if now - self.snap_t >= self.c["sync_s"]:
                 self.sync(peer)
             self.requested = False
@@ -480,6 +546,9 @@ class Standby:
                 log(f"HA: no se pudo aplicar la copia del activo ({e})")
         c = conf()
         c["peers"] = self.c["peers"]
+        c["gen"] = max(int(c.get("gen") or 0), int(self.c.get("gen") or 0))
+        if self.then_dissolve:
+            c["dissolve_pending"] = True
         save_conf(c)
         self.seed_nodes()
         os.environ[ENV_ROLE] = "active"
@@ -519,11 +588,14 @@ def standby_main(cfg):
                     return self._send(401, {"error": "firma inválida"})
                 code, out = peer_route(st, self.command, self.path, body)
                 return self._send(code, raw=out) if isinstance(out, bytes) else self._send(code, out)
+            if path == "/api/ha/probe":
+                return self._send(200, {"dllm": True, "kind": "orchestrator", "version": __version__, "ha": True, "role": "standby"})
             if path == "/" and "text/html" in (self.headers.get("Accept") or ""):
                 return self._page()
             if path in ("/", "/api/ha/active"):
                 a = st.active or {}
                 return self._send(200, {"role": "standby", "name": st.c["name"], "state": st.state, "active": a.get("name"),
+                                        "cluster_id": cluster_id(secret), "cluster_name": st.c.get("cluster_name") or "", "gen": int(st.c.get("gen") or 0),
                                         "active_url": next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)})
             return self._send(503, {"error": "este orquestador está en espera: usa el activo", "active": (st.active or {}).get("name")})
 
@@ -634,8 +706,8 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     guarda su identidad de orquestador en espera. Devuelve su identidad; quien llama debe reiniciar en espera (`restart_as("standby")`)."""
     base, token = decode_code(code)
     cur = conf()
-    if cur["enabled"] and cur["id"]:
-        raise ValueError("este orquestador ya forma parte de un grupo de alta disponibilidad (sal de él antes)")
+    if (cur["enabled"] and cur["id"]) or cur.get("pending"):
+        raise ValueError("este orquestador ya forma parte de un grupo de alta disponibilidad, o tiene uno pendiente (sal de él antes)")
     o = (config.load() or {}).get("orchestrator") or {}
     me = new_identity(name, priority or 2, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     nonce = secrets.token_hex(12)
@@ -664,9 +736,21 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     resp = json.loads(payload)
     man, files = backup.open_backup(base64.b64decode(resp["backup"]), _mac(token, "key", nonce))
     backup.restore(files, config.home(), safety=True, keep_local=True)
+    cfg = config.load() or {}
+    cfg["secret_override"] = True                       # el secreto de la configuración (el del grupo) manda sobre un --secret antiguo de la línea de órdenes
+    config.save(cfg)
+    meta = resp.get("meta") or {}
+    if meta.get("cluster_id") and meta["cluster_id"] != cluster_id((config.load() or {}).get("secret")):
+        raise ValueError("el ID del clúster no coincide con el de la copia recibida: unión cancelada")
     me["peers"] = [m for m in resp["group"] if m["id"] != me["id"]]
     me["priority"] = int(next((m["priority"] for m in resp["group"] if m["id"] == me["id"]), me["priority"]))
+    me["cluster_name"], me["gen"] = meta.get("cluster_name") or "", int(meta.get("gen") or 0)
     save_conf(dict(DEFAULTS, **me))
+    try:                                                # ahora que todo está guardado, el activo ya puede darnos de alta
+        peer_request((config.load() or {}).get("secret"), base, "POST", "/api/ha/peer/joined", {"id": me["id"]}, timeout=15)
+    except (AgentError, OSError) as e:
+        save_conf(dict(DEFAULTS))                       # sin confirmación no hay unión: no se queda a medias
+        raise ValueError(f"el orquestador activo no confirmó la unión ({e})")
     return me
 
 
@@ -686,14 +770,39 @@ def _join_accept(self, req):
     if not ok:
         self.join_fails.append(now)
         return 403, {"error": "invitación no válida, caducada o ya usada"}
+    try:
+        from . import ha_admin
+        ha_admin.probe_orchestrator(str(m.get("url") or ""))   # ¿es de verdad un orquestador DLLM, libre y alcanzable desde aquí?
+    except ValueError as e:
+        return 400, {"error": str(e)}
     del self.invites[str(req["tid"])]                     # de un solo uso
     try:
         prio = self.free_priority(int(m.get("priority") or 2))
-        self.register(dict(m, priority=prio))
+        newm = dict(m, priority=prio)
+        host = urllib.parse.urlsplit(str(newm.get("url") or "")).hostname
+        discovery.valid_host(host or "")
     except (ValueError, TypeError) as e:
         return 400, {"error": str(e)}
-    blob = backup.build(config.home(), self.cl.inventory(), __version__, socket.gethostname(), False, _mac(inv[0], "key", nonce))
-    return 200, {"backup": base64.b64encode(blob).decode(), "group": group(conf())}
+    # el miembro solo entra en el grupo cuando CONFIRMA que ha terminado de unirse (`/api/ha/peer/joined`): si falla a mitad no queda un fantasma
+    self.joining = {k: v for k, v in getattr(self, "joining", {}).items() if v[1] > now}
+    self.joining[str(newm["id"])] = (newm, now + 120)
+    blob = backup.build(config.home(), self.cl.inventory(), __version__, socket.gethostname(), False, _mac(inv[0], "key", nonce),
+                        config_extra={"secret": self.secret})
+    c = conf()
+    grp = sorted(group(c) + [newm], key=lambda x: (x.get("priority", 99), x.get("id", "")))
+    meta = dict(cluster_meta(c, self.secret), gen=int(c.get("gen") or 0) + 1)
+    return 200, {"backup": base64.b64encode(blob).decode(), "group": grp, "meta": meta, "version": __version__}
+
+
+def _confirm_join(self, mid):
+    """El miembro nuevo avisa (firmado con el secreto del clúster) de que ya tiene la copia y se ha guardado: ahora sí forma parte del grupo."""
+    ent = getattr(self, "joining", {}).pop(str(mid), None)
+    if not ent or ent[1] < time.time():
+        return 409, {"error": "no hay ninguna unión en curso con ese identificador (o caducó)"}
+    code, out = self.register(ent[0])
+    if hasattr(self, "on_joined"):
+        self.on_joined()                                   # clúster pendiente: con el segundo orquestador ya hay clúster y se activa la HA
+    return code, out
 
 
 def _invite(self):
@@ -749,6 +858,7 @@ def _set_priority(self, mid, prio):
             raise ValueError("ese orquestador no está en el grupo")
         hit[0]["priority"] = prio
         c["peers"] = sorted(c["peers"], key=lambda p: p["priority"])
+    bump_gen(c)
     save_conf(c)
     self.c = c
     return group(c)
@@ -764,7 +874,12 @@ def _remove_member(self, mid):
     except (AgentError, OSError):
         pass                                              # caído: se le quita igualmente de la lista
     self.register({"id": mid}, remove=True)
-    return group(conf())
+    left = group(conf())
+    if len(left) < 2:                           # un clúster de un solo orquestador no tiene sentido: se disuelve (los nodos se quedan con este)
+        from . import ha_admin
+        ha_admin.dissolve(self, keep=None)
+        restart_soon_as("off", self.cl, delay=1.0)
+    return left
 
 
 def _disable(self):
@@ -791,6 +906,7 @@ def _disable(self):
 
 
 HAActive.join_accept = _join_accept
+HAActive.confirm_join = _confirm_join
 HAActive.invite = _invite
 HAActive.free_priority = _free_priority
 HAActive.members = _members

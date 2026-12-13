@@ -100,13 +100,17 @@ def cmd_ha(a):
     from . import backup, ha
     act = a.action
     if act == "init":
-        c = ha.conf()
-        if c["enabled"] and c["id"]:
-            sys.exit(f"la alta disponibilidad ya está activa en este orquestador («{c['name']}», prioridad {c['priority']})")
-        o = (config.load() or {}).get("orchestrator") or {}
-        new = ha.enable(a.name, a.priority or 1, a.url, a.port or o.get("port") or 8080, o.get("beacon_port") or 50999)
-        print(f"✓ Alta disponibilidad activada: «{new['name']}» ({new['url']}), prioridad {new['priority']}. Reinicia DLLM para aplicarlo.")
-        print("  Para añadir un orquestador en espera: dllm ha invite (o en el panel: Sistema → Alta disponibilidad) y en el otro equipo dllm ha join CÓDIGO")
+        port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
+        r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/create",
+                 {"cluster_name": a.cluster or "DLLM", "name": a.name, "url": a.url})
+        print(f"✓ Clúster «{r['cluster_name']}» creado (ID {r['cluster_id']}). Un clúster necesita al menos 2 orquestadores: invita al segundo.")
+        print(f"\n  Código de invitación (15 min, un solo uso):\n\n  {r['invite']['code']}\n")
+        print("  En el otro equipo (DLLM instalado como orquestador): dllm ha join CÓDIGO  — o en su panel: Sistema → Alta disponibilidad.")
+        return
+    if act == "dissolve":
+        port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
+        r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/dissolve", {"confirm": a.confirm or "", "keep": a.keep or ""})
+        print("✓ Clúster " + ("en disolución: los nodos se quedan con " + str(r.get("keep")) if r.get("handover") else f"disuelto; {r.get('pending', 0)} nodos pendientes de reunir"))
         return
     if act == "invite":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
@@ -170,7 +174,7 @@ def cmd_ha(a):
         print("✓", r.get("message") or "hecho")
         return
     # status
-    print(f"Grupo de alta disponibilidad (prioridad 1 = preferido), este equipo: «{c['name']}»")
+    print(f"Clúster «{c.get('cluster_name') or '-'}» · ID {ha.cluster_id(secret)} · generación {c.get('gen', 0)} (prioridad 1 = preferido), este equipo: «{c['name']}»")
     for m in ha.group(c):
         try:
             st = ha.peer_request(secret, m["url"], "GET", "/api/ha/peer/status", timeout=3)
@@ -747,9 +751,12 @@ def build_parser():
             s.add_argument("--on-demand", action="store_true", help="no fijar el modelo: podrá expulsarse por LRU")
         s.set_defaults(fn=fn)
     s = sub.add_parser("ha", help="alta disponibilidad: varios orquestadores, uno manda y los demás esperan")
-    s.add_argument("action", choices=["init", "invite", "join", "status", "stepdown", "promote", "leave"])
+    s.add_argument("action", choices=["init", "invite", "join", "status", "stepdown", "promote", "leave", "dissolve"])
     s.add_argument("target", nargs="?", help="join: CÓDIGO de invitación (o URL del activo con --api-key) · stepdown/promote: URL del orquestador al que se le pide")
     s.add_argument("--api-key", help="join: clave de API de un administrador del activo")
+    s.add_argument("--cluster", help="init: nombre del clúster")
+    s.add_argument("--keep", help="dissolve: id del orquestador que se queda con los nodos (por defecto este)")
+    s.add_argument("--confirm", help="dissolve: nombre del clúster, para confirmar")
     s.add_argument("--name", help="nombre de este orquestador en el grupo")
     s.add_argument("--priority", type=int, default=0, help="1 = preferido; mayor número = espera más antes de asumir el control")
     s.add_argument("--url", help="URL con la que los demás alcanzan a este orquestador (por defecto http://su-IP:8080)")
