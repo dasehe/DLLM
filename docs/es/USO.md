@@ -822,7 +822,7 @@ y se gasta al usarlo. Aun así, trátalo como una contraseña: da acceso a la co
 | **Vallado** | Un activo que pierde los arrendamientos de todos sus nodos (se quedó congelado, aislado o alguien tomó el control) pasa solo a espera. |
 | **Parada planificada** | *Pasar el control* en el panel, `dllm ha stepdown` o parar el servicio en Linux (`systemctl stop`, `SIGTERM`); el apagado de Windows no tiene ese gancho y se comporta como una caída (usa *Pasar el control* antes de apagar a propósito): libera los nodos, avisa al siguiente para que asuma el control ya y se reinicia en espera. |
 
-**Requisitos y límites.** Todos los orquestadores y nodos deben ser 0.49.0 o posterior (un nodo anterior no conoce los arrendamientos: sigue obedeciendo a quien le mande, así que
+**Requisitos y límites.** Un equipo con **dos tarjetas de red** (cable y fibra) responde por las dos direcciones y cuenta como **un solo** nodo (se queda la primera; la otra se olvida). Un activo que pierde todos sus nodos pero sigue contestando a las reservas lo releva la primera reserva que los alcance (30–40 s); mientras tanto se sigue mostrando como activo. El reloj de todos los equipos debe coincidir con ±60 s (un 401 entre orquestadores lo indica). Todos los orquestadores y nodos deben ser 0.49.0 o posterior (un nodo anterior no conoce los arrendamientos: sigue obedeciendo a quien le mande, así que
 no está protegido frente a dos orquestadores). El que espera necesita los **ficheros de los modelos** con el mismo nombre para restaurar lo que había cargado (almacenamiento compartido
 para la carpeta de modelos, o cópialos con *Otro DLLM*; un equipo *ambos* necesita además su propio llama.cpp, que instala el instalador). En espera no hay panel ni TLS. Los clientes deben
 hablar con el orquestador activo: pon delante un nombre o una IP virtual (keepalived, DNS, tu router); uno en espera responde `503` y `/api/ha/active` dice quién manda.
@@ -852,6 +852,13 @@ Orquestador Windows 11 (vW, VM) ↔ orquestadores Linux (dos procesos en un cont
 | Disolver dejando los nodos al activo, con un nodo apagado | un orquestador se queda con todo en 7 s, los demás salen con secreto nuevo; la lápida se completa 48 s después de arrancar el nodo |
 | Disolver dejando los nodos a **otro** orquestador | le pasa el control y disuelve: orquestador normal con los 4 nodos en 16 s |
 | Eliminar el clúster y limpiar todo, con un nodo apagado | 2 nodos liberados al instante y el apagado al volver; conserva usuarios; contraseña errónea rechazada; los 4 nodos (con el de Windows) se **reclaman de nuevo** con códigos de verificación iguales |
+| Cuatro orquestadores (2 Windows, 2 Linux) y cuatro tipos de nodo (CPU, iGPU, CUDA, Vulkan) | todos comparten ID y generación; los usuarios y claves de API creados **después** de unirse los hereda el que releva |
+| Un cliente que prueba todas las URL de orquestador mientras cae el activo | servicio de vuelta en ~54 s: ~22 s de relevo más lo que tarda en recargarse el modelo (una URL caída cuesta al cliente su tiempo de espera: prueba antes las reservas con un tiempo corto) |
+| Corte de red **solo entre orquestadores** | la reserva no toma el mando: los nodos siguen obedeciendo al activo vivo (sin cerebro dividido) |
+| Activo aislado de **todos sus nodos** (pero no de las reservas) | la primera reserva que los alcanza toma el mando en 30–40 s; el aislado se aparta solo al volver la red (hasta entonces se sigue mostrando como activo) |
+| Una reserva en mantenimiento mientras muere el activo | releva la siguiente (no la que está en mantenimiento); salir de mantenimiento y pasar el control enseguida lleva la lista de miembros al día |
+| Modelo en la GPU CUDA a lo largo de tres relevos | cada nuevo activo lo recarga y responde al chat |
+| Un nodo antiguo (0.48.43) en el clúster | el panel avisa de que es anterior a la 0.49 (sin protección); al actualizarlo queda al día en 3 s |
 | Quitar un miembro / desactivar la alta disponibilidad | el miembro sale con un secreto nuevo; los nodos dejan de exigir arrendamiento en pocos segundos |
 
 ## Varios orquestadores

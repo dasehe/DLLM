@@ -162,6 +162,20 @@ class Invitacion(unittest.TestCase):
         self.assertFalse(ha.conf()["enabled"])
         self.assertEqual(ha.conf()["peers"], [])
 
+    def test_un_401_entre_orquestadores_sugiere_mirar_el_reloj(self):
+        class R:
+            status = 401
+
+            def read(s):
+                return b'{"error": "firma inv\\u00e1lida"}'
+
+        conn = mock.Mock()
+        conn.getresponse.return_value = R()
+        with mock.patch.object(ha.http.client, "HTTPConnection", return_value=conn):
+            with self.assertRaises(AgentError) as e:
+                ha.peer_request(SECRET, "http://10.0.0.1:8080", "GET", "/api/ha/peer/status")
+        self.assertIn("reloj", str(e.exception))
+
     def test_una_copia_no_clona_la_identidad_de_ha_en_un_equipo_sin_configuracion(self):
         from dllm import backup
         imported = {"secret": "s", "role": "orchestrator", "ha": {"enabled": True, "id": "del-activo", "peers": [{"id": "x"}]}}

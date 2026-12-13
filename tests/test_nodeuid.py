@@ -97,10 +97,18 @@ class NodeUid(unittest.TestCase):
         self.assertEqual(n.host, "192.168.1.198")
         self.assertEqual(sorted(x.host for x in r.all()), ["192.168.1.155", "192.168.1.198"])
 
-    def test_el_mismo_proceso_por_otra_direccion_si_se_mueve(self):
+    def test_el_mismo_proceso_por_dos_tarjetas_se_queda_donde_estaba(self):
+        """0.49.x: un equipo con cable y fibra (DSH) responde por las dos a la vez: no se mueve de una a otra cada minuto."""
         r, n = self.reg()
         n.info = {"started": 1000}
-        self.follow_now(r, "192.168.1.155", started=1000)          # mismo proceso alcanzable por cable y por Wi-Fi
+        self.follow_now(r, "192.168.1.155", started=1000)
+        self.assertEqual((n.host, len(r.all())), ("192.168.1.198", 1))
+
+    def test_el_mismo_proceso_pasa_a_la_otra_direccion_cuando_la_primera_cae(self):
+        r, n = self.reg()
+        n.info = {"started": 1000}
+        n.last_seen = time.time() - 60                              # la dirección anterior ya no responde
+        self.follow_now(r, "192.168.1.155", started=1000)
         self.assertEqual((n.host, len(r.all())), ("192.168.1.155", 1))
 
     def test_no_se_vuelve_a_mover_en_un_minuto(self):
@@ -127,6 +135,37 @@ class AgentUid(unittest.TestCase):
             self.assertEqual(config.node_uid(), a)
             if os.name != "nt":
                 self.assertEqual(oct(os.stat(os.path.join(d, "node_uid")).st_mode & 0o777), "0o600")
+
+class DosTarjetas(unittest.TestCase):
+    """Un equipo con dos tarjetas de red (DSH: cobre y fibra) no puede contar dos veces."""
+
+    def reg(self):
+        r = Registry("s")
+        a, b = r.add("10.0.0.1", 8765), r.add("10.0.0.2", 8765, static=True)
+        for n in (a, b):
+            n.uid, n.last_seen, n.info = "uid-x", time.time(), {"started": 111, "name": "DSH"}
+        return r, a, b
+
+    def test_el_mismo_proceso_por_dos_direcciones_se_cuenta_una_vez(self):
+        r, a, b = self.reg()
+        olvidados = []
+        r.on_duplicate = olvidados.append
+        r.dedupe()
+        self.assertEqual([n.id for n in r.all()], [a.id])
+        self.assertEqual([n.id for n in olvidados], [b.id])                         # y se avisa para que no vuelva a añadirse al arrancar
+
+    def test_dos_procesos_con_el_mismo_uid_clon_siguen_siendo_dos(self):
+        r, a, b = self.reg()
+        b.info = {"started": 222, "name": "DSH"}
+        r.dedupe()
+        self.assertEqual(len(r.all()), 2)
+
+    def test_una_entrada_caida_no_se_toca(self):
+        r, a, b = self.reg()
+        b.last_seen = time.time() - 120
+        r.dedupe()
+        self.assertEqual(len(r.all()), 2)
+
 
 
 if __name__ == "__main__":

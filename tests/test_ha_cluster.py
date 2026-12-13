@@ -308,6 +308,10 @@ class Clúster(unittest.TestCase):
         self.cl.reg.get("10.0.1.2:8765").info["ha_gen"] = 2                          # no ha recibido la última lista
         with mock.patch.object(act, "remote_nodes", return_value=self.cl.reg.all()):
             self.assertEqual(act.pending_nodes(), ["uid-2"])
+            self.assertEqual(act.legacy_nodes(), [])
+            del self.cl.reg.get("10.0.1.1:8765").info["ha_gen"]                     # un nodo antiguo ni siquiera informa de generación
+            self.assertEqual(act.legacy_nodes(), ["uid-1"])
+            self.assertEqual(act.pending_nodes(), ["uid-2"])                          # y no se confunde con «aún no ha recibido la lista»
 
 class Mantenimiento(unittest.TestCase):
     def setUp(self):
@@ -367,6 +371,19 @@ class Mantenimiento(unittest.TestCase):
         with mock.patch.object(ha, "peer_request", side_effect=AgentError(0, "caído")):
             self.assertEqual(ha.decide_role(SECRET, sleep=lambda s: None, now=iter([0, 100]).__next__), "standby")
 
+    def test_el_traspaso_lleva_la_lista_vigente_a_la_reserva_elegida(self):
+        c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
+        c["peers"] = [{"id": "a", "name": "A", "url": "http://10.0.0.1:8080", "host": "10.0.0.1", "port": 8080, "beacon_port": 50999, "priority": 1},
+                      {"id": "c", "name": "C", "url": "http://10.0.0.3:8080", "host": "10.0.0.3", "port": 8080, "beacon_port": 50999, "priority": 3, "maintenance": True}]
+        c["gen"] = 4
+        ha.save_conf(c)
+        st = ha.Standby(SECRET)                                                      # B conoce a C «en mantenimiento» (lista de hace unos segundos)
+        fresh = [dict(c["peers"][0]), dict(ha.member(c)), dict(c["peers"][1], maintenance=False)]                   # el activo acaba de sacar a C
+        self.assertEqual(st.takeover({"group": fresh, "gen": 5, "cluster_name": "Casa"})[0], 200)
+        self.assertFalse(next(p for p in ha.conf()["peers"] if p["id"] == "c").get("maintenance"))
+        self.assertEqual(ha.conf()["gen"], 5)
+        self.assertTrue(st.requested)
+
     def test_la_reserva_adopta_el_interruptor_que_pone_el_activo(self):
         c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
         ha.save_conf(c)
@@ -385,6 +402,82 @@ class Mantenimiento(unittest.TestCase):
         now = time.time()
         st.alive = {"b": ({"role": "standby", "priority": 2, "maintenance": True}, now), "x": ({"role": "standby", "priority": 1}, now)}
         self.assertEqual(st.rank_delay(), ha.PRIORITY_DELAY)                          # solo espera por X, no por B en mantenimiento
+
+class ActivoCiego(unittest.TestCase):
+    """El activo contesta pero no tiene arrendado ningún nodo (sin red hacia ellos): la reserva que sí los alcanza debe relevarlo."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        p = mock.patch.object(config, "home", return_value=self.home)
+        p.start()
+        self.addCleanup(p.stop)
+        config.save({"version": "x", "role": "orchestrator", "secret": SECRET})
+        c = dict(ha.DEFAULTS, **ha.new_identity("B", 2, "http://10.0.0.2:8080"))
+        c["peers"] = [{"id": "a", "name": "A", "url": "http://10.0.0.1:8080", "host": "10.0.0.1", "port": 8080, "beacon_port": 50999, "priority": 1}]
+        ha.save_conf(c)
+        self.st = ha.Standby(SECRET)
+        self.nodes = [{"host": "10.0.1.1", "port": 8765}]
+
+    def estado(self, held=0, up=100, nodes=True):
+        return {"role": "active", "id": "a", "name": "A", "nodes": self.nodes if nodes else [], "held": held, "up_s": up, "group": [], "gen": 0}
+
+    def test_espera_el_tiempo_y_toma_el_control_si_los_alcanza(self):
+        now = 1000.0
+        with mock.patch.object(self.st, "try_takeover", return_value=True) as tk:
+            self.assertFalse(self.st.watch_blind(self.estado(), now))                              # empieza a vigilar
+            self.assertFalse(self.st.watch_blind(self.estado(), now + 20))                           # aún no
+            tk.assert_not_called()
+            limit = self.st.c["failover_s"] + self.st.c["lease_ttl"]
+            self.assertTrue(self.st.watch_blind(self.estado(), now + limit + 1))                    # sí: ya han caducado los arrendamientos
+            tk.assert_called_once()
+
+    def test_un_activo_sano_o_recien_arrancado_o_sin_nodos_no_se_toca(self):
+        with mock.patch.object(self.st, "try_takeover") as tk:
+            for est in (self.estado(held=2), self.estado(up=5), self.estado(nodes=False)):
+                self.st.blind_since = None
+                self.assertFalse(self.st.watch_blind(est, 0.0))
+                self.assertFalse(self.st.watch_blind(est, 10000.0))
+            tk.assert_not_called()
+
+    def test_si_se_recupera_se_reinicia_la_espera(self):
+        with mock.patch.object(self.st, "try_takeover") as tk:
+            self.st.watch_blind(self.estado(), 0.0)
+            self.st.watch_blind(self.estado(held=1), 10.0)                                           # volvió a controlar un nodo
+            self.assertIsNone(self.st.blind_since)
+            self.st.watch_blind(self.estado(), 11.0)
+            self.assertFalse(self.st.watch_blind(self.estado(), 30.0))                              # la cuenta empezó de nuevo a los 11 s
+            tk.assert_not_called()
+
+    def test_los_agentes_de_los_propios_orquestadores_no_cuentan_como_nodos(self):
+        """vW y wlab11 son orquestador y nodo a la vez: que el activo siga alcanzando esos agentes no lo hace «vidente»."""
+        nodes = [{"host": "10.0.0.1", "port": 8765}, {"host": "10.0.0.2", "port": 8765}, {"host": "10.0.1.1", "port": 8765}]       # 2 de miembros + 1 nodo puro
+        ciego = dict(self.estado(), nodes=nodes, held=1, held_hosts=["10.0.0.1"])
+        with mock.patch.object(self.st, "try_takeover", return_value=True) as tk:
+            self.st.watch_blind(ciego, 0.0)
+            self.assertTrue(self.st.watch_blind(ciego, 100.0))                                                              # solo alcanza el agente de un miembro: ciego
+            vidente = dict(ciego, held=2, held_hosts=["10.0.0.1", "10.0.1.1"])
+            self.st.blind_since = None
+            tk.reset_mock()
+            self.st.watch_blind(vidente, 0.0)
+            self.assertFalse(self.st.watch_blind(vidente, 100.0))                                                           # alcanza el nodo puro: sano
+            tk.assert_not_called()
+        # un clúster formado solo por equipos «ambos» (sin nodos puros) nunca se considera ciego
+        solo = dict(self.estado(), nodes=nodes[:2], held=0, held_hosts=[])
+        with mock.patch.object(self.st, "try_takeover") as tk2:
+            self.st.blind_since = None
+            self.st.watch_blind(solo, 0.0)
+            self.assertFalse(self.st.watch_blind(solo, 1000.0))
+            tk2.assert_not_called()
+
+    def test_en_mantenimiento_no_releva(self):
+        c = ha.conf()
+        c["maintenance"] = True
+        ha.save_conf(c)
+        st = ha.Standby(SECRET)
+        with mock.patch.object(st, "try_takeover") as tk:
+            st.watch_blind(self.estado(), 0.0)
+            self.assertFalse(st.watch_blind(self.estado(), 10000.0))
+            tk.assert_not_called()
 
 
 
