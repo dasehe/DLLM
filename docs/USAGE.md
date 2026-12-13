@@ -824,7 +824,7 @@ expires after 15 minutes and is spent when used. Still, treat the code as a pass
 | **Fencing** | An active orchestrator that loses all its nodes' leases (it was frozen, partitioned, or someone else took over) steps down to standby by itself. |
 | **Planned stop** | *Hand over control* in the panel, `dllm ha stepdown` or stopping the service on Linux (`systemctl stop`, `SIGTERM`); a Windows shutdown has no such hook, so it behaves like a crash (use *Hand over control* before shutting down on purpose): it releases the nodes, tells the next one to take over at once and restarts as standby. |
 
-**Requirements and limits.** Every orchestrator and node must run 0.49.0 or later (an older node does not know leases: it keeps obeying whoever commands it, so it
+**Requirements and limits.** A computer with **two network cards** (cable and fibre) answers on both addresses and counts as **one** node (the first address stays; the other is forgotten). An active that loses all its nodes but still answers the standbys is relieved by the first standby that can reach them (30–40 s); in the meantime it still shows as active. The clock of all computers must agree within ±60 s (a 401 between orchestrators says so). Every orchestrator and node must run 0.49.0 or later (an older node does not know leases: it keeps obeying whoever commands it, so it
 is not protected against two orchestrators). A standby needs the **model files** to restore what was loaded, under the same name (shared storage for the models folder, or
 copy them with *Another DLLM*; a *both* machine also needs its own llama.cpp, which the installer provides). The standby has no panel and no TLS while waiting. Clients must
 talk to the active orchestrator: put a name or a virtual IP in front (keepalived, DNS, your router); a standby answers `503` and `/api/ha/active` tells who is in charge.
@@ -854,6 +854,13 @@ Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a con
 | Dissolve keeping the active one, with a node switched off | one orchestrator keeps everything in 7 s, the others leave with a new secret; the tombstone completes 48 s after the node boots |
 | Dissolve leaving the nodes to **another** orchestrator | control passes to it and it dissolves: normal orchestrator with all 4 nodes in 16 s |
 | Delete the cluster and clean everything, with one node off | 2 nodes released at once, the off one when it returns; users kept; wrong password refused; the 4 nodes (incl. Windows) are **claimed again** with matching verification codes |
+| Four orchestrators (2 Windows, 2 Linux) and four node types (CPU, iGPU, CUDA, Vulkan) | all share cluster ID and generation; users and API keys created **after** joining are inherited by the one that takes over |
+| A client that tries every orchestrator URL while the active one dies | service back in ~54 s: ~22 s of takeover plus the time to reload the model (a failing URL costs the client its timeout, so try the standbys first with a short timeout) |
+| Network cut **only between orchestrators** | the standby does not take over: the nodes still obey the live active one (no split brain) |
+| Active cut off from **all its nodes** (but not from the standbys) | a standby that reaches them takes over in 30–40 s; the isolated one steps down by itself when the network returns (until then it still shows as active) |
+| A standby in maintenance while the active dies | the next standby (not the one in maintenance) takes over; leaving maintenance and handing control over right after carries the up-to-date member list |
+| Model on the CUDA GPU through three hand-overs | each new active reloads it and answers chat |
+| An old (0.48.43) node in the cluster | the panel warns it is older than 0.49 (not protected); after updating it, it is up to date within 3 s |
 | Remove a member / disable high availability | the member leaves with a new secret; nodes stop requiring leases within seconds |
 
 ## Several orchestrators

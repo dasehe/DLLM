@@ -181,6 +181,7 @@
  "nodo {0} detectado ({1})": "node {0} detected ({1})",
  "nodo {0} renombrado a {1}": "node {0} renamed to {1}",
  "nodo {0}: cambió de dirección {1} → {2}:{3}": "node {0}: changed address {1} → {2}:{3}",
+ "nodo {0}: {1}:{2} es el mismo equipo que {3}:{4} (dos tarjetas de red): se cuenta una sola vez": "node {0}: {1}:{2} is the same computer as {3}:{4} (two network cards): counted only once",
  "nodo «{0}» liberado: queda sin emparejar": "node “{0}” released: it is now unpaired",
  "nombre del nodo: {0} → {1}": "node name: {0} → {1}",
  "optimizando el reparto: se recargan {0} modelo(s)": "optimizing the placement: reloading {0} model(s)",
