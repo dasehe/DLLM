@@ -36,6 +36,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Liberar nodo** (botón en Nodos, `POST /api/node/release`): el nodo queda sin emparejar y otro orquestador puede reclamarlo.
 - Nuevo módulo `dllm/ha_admin.py`; tests `tests/test_ha_cluster.py` (17) y el E2E del asistente ampliado (crear pendiente → unir → generación en los nodos → traspaso → quitar y disolución automática → disolver con un nodo apagado y lápida → reset).
 
+- **Modo mantenimiento por miembro**: una reserva en mantenimiento sigue copiando la configuración pero no toma el control (ni por caída del activo, ni por petición, ni arrancando sola) y no cuenta en el escalonado de prioridades; en el activo, «Poner este en mantenimiento» pasa antes el control a la siguiente reserva disponible. Interruptor en la tabla, `dllm ha maintenance on|off`, `POST /api/ha/maintenance`; la marca viaja en la lista de miembros versionada.
+
 ### Corregido (hallado al probarlo)
 - **La reserva que sale del grupo volvía a arrancar como activa**: su vigilancia guardaba la copia antigua de la configuración y deshacía la salida.
 - Una copia restaurada en un equipo **sin configuración propia clonaba la identidad de HA** (id, prioridad, miembros) del orquestador de origen; ahora nunca se hereda.

@@ -1026,7 +1026,7 @@ function sysLoad(){haLoad();whLoad();bsLoad();tlsLoad();upCheck(false)}
 /* ---------- alta disponibilidad ---------- */
 let HAB=false;
 function haMsg(t,k){const m=$('ha_msg');m.className=k||'mut';m.textContent=t||''}
-function haPill(r){return r==='active'?`<span class="pill g">${L('manda')}</span>`:r==='standby'?`<span class="pill">${L('en espera')}</span>`:`<span class="pill r">${L('sin respuesta')}</span>`}
+function haPill(r,m){if(m)return `<span class="pill w">${L('mantenimiento')}</span>`;return r==='active'?`<span class="pill g">${L('manda')}</span>`:r==='standby'?`<span class="pill">${L('en espera')}</span>`:`<span class="pill r">${L('sin respuesta')}</span>`}
 function haTomb(t){if(!t||!t.pending||!t.pending.length)return '';
   return `<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Quedan nodos por reunir')}: <b class="notr">${t.pending.map(x=>esc(x.name||x.host)).join(', ')}</b>. ${t.mode==='release'?L('Se les liberará'):L('Se les avisará de que el clúster se disolvió')} ${L('en cuanto vuelvan a estar encendidos.')}
     <button class="sec sm" style="margin-left:8px" onclick="haTombDel()">${L('Descartar aviso')}</button></div>`}
@@ -1073,10 +1073,10 @@ async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
   const bar=stand?`<div class="slowbox" style="margin:0 0 10px;background:rgba(22,163,74,.1);border-color:var(--ok)">✅ ${L('Protegido')}: ${stand} ${L('en reserva')}. ${L('Si este orquestador cae, el siguiente toma el control en unos')} ${Math.round((r.failover_s||12))} s.</div>`
     :`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Sin reserva todavía: añade otro orquestador para estar protegido.')}</div>`;
   let h=haTomb(r.tombstone)+head+bar+pn+`<table class="tbl"><tr><th>${L('Orquestador')}</th><th>${L('Estado')}</th><th>${L('Prioridad')}</th><th>${L('Dirección')}</th><th>${L('Versión')}</th><th></th></tr>`;
-  for(const m of ms){h+=`<tr><td><b class="notr">${esc(m.name||m.id)}</b>${m.self?' <span class="mut">('+L('este')+')</span>':''}</td><td>${haPill(m.role)}${m.role==='standby'&&m.synced===false?' <span class="mut">'+L('sin copia aún')+'</span>':''}</td>
+  for(const m of ms){h+=`<tr><td><b class="notr">${esc(m.name||m.id)}</b>${m.self?' <span class="mut">('+L('este')+')</span>':''}</td><td>${haPill(m.role,m.maintenance)}${m.role==='standby'&&!m.maintenance&&m.synced===false?' <span class="mut">'+L('sin copia aún')+'</span>':''}</td>
     <td><input type="number" min="1" max="99" value="${m.priority}" style="width:60px" onchange="haPrio('${esc(m.id)}',this.value)" title="${L('1 = preferido: es el primero en tomar el control')}"></td>
     <td class="notr">${esc(m.url)}</td><td class="notr">${esc(m.version||'')}</td>
-    <td><div class="row acts">${m.role==='standby'?`<button class="sec sm" onclick="haSwitch('${esc(m.id)}','${esc(m.name||m.id)}')">↪ ${L('Pasarle el control')}</button>`:''}${m.self?'':`<button class="sec sm" onclick="haRemove('${esc(m.id)}','${esc(m.name||m.id)}')">🗑️ ${L('Quitar')}</button>`}</div></td></tr>`}
+    <td><div class="row acts">${m.role==='standby'&&!m.maintenance?`<button class="sec sm" onclick="haSwitch('${esc(m.id)}','${esc(m.name||m.id)}')">↪ ${L('Pasarle el control')}</button>`:''}${m.self?`<button class="sec sm" onclick="haMaint('${esc(m.id)}',true,true)" title="${L('Pasa el control a la siguiente reserva y este orquestador no volverá a tomarlo hasta que lo saques de mantenimiento')}">🛠 ${L('Poner este en mantenimiento')}</button>`:`<button class="sec sm" onclick="haMaint('${esc(m.id)}',${m.maintenance?'false':'true'},false)">🛠 ${m.maintenance?L('Salir de mantenimiento'):L('Mantenimiento')}</button>`}${m.self?'':`<button class="sec sm" onclick="haRemove('${esc(m.id)}','${esc(m.name||m.id)}')">🗑️ ${L('Quitar')}</button>`}</div></td></tr>`}
   h+=`</table><div class="row" style="margin-top:12px"><button onclick="haInvite()">➕ ${L('Añadir orquestador de reserva')}</button><button class="sec" onclick="haSwitch('','')" ${stand?'':'disabled'}>↪ ${L('Traspasar el control (mantenimiento)')}</button></div><div id="ha_inv" style="margin-top:10px"></div>`+haAdvanced(r,true);
   b.innerHTML=h;$('ha_inv').innerHTML=keep;if(open&&b.querySelector('details'))b.querySelector('details').open=true}
 async function haWait(msg){HAB=true;haMsg(msg,'mut');const t0=Date.now();
@@ -1097,6 +1097,9 @@ async function haRemove(id,name){if(!confirm(L('¿Quitar este orquestador del cl
   try{await api('POST','/api/ha/remove',{id});haLoad()}catch(e){haMsg(e.message,'err')}}
 async function haSwitch(id,name){if(!confirm(id?L('¿Pasar el control a')+' '+name+'?\n'+L('Este orquestador queda en reserva y el panel se reinicia.'):L('¿Traspasar el control al siguiente en reserva?')+'\n'+L('Este orquestador queda en reserva y el panel se reinicia.')))return;
   try{await api('POST','/api/ha/stepdown',id?{to:id}:{});haWait(L('Traspasando el control… usa el panel del nuevo orquestador activo.'))}catch(e){haMsg(e.message,'err')}}
+async function haMaint(id,on,self){
+  if(self&&!confirm(L('¿Poner este orquestador en mantenimiento?')+'\n'+L('Pasa el control a la siguiente reserva y el panel se reinicia; este no volverá a tomar el mando hasta que lo saques de mantenimiento.')))return;
+  try{await api('POST','/api/ha/maintenance',{id,on});if(self)haWait(L('Pasando el control… usa el panel del nuevo orquestador activo.'));else{haMsg(on?L('En mantenimiento: no tomará el control.'):L('Fuera de mantenimiento.'),'ok');haLoad()}}catch(e){haMsg(e.message,'err')}}
 async function haDissolve(){const keep=$('ha_keep').value,name=$('ha_dname').value.trim();
   if(!name){haMsg(L('Escribe el nombre del clúster para confirmar.'),'warn');return}
   if(!confirm(L('¿Disolver el clúster?')+'\n'+L('Los demás orquestadores saldrán del clúster y los nodos se quedarán con uno solo.')))return;

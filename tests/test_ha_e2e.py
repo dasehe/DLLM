@@ -186,6 +186,40 @@ class HAe2e(unittest.TestCase):
         self.assertIn("parada ordenada", (self.tmp / "orchA.log").read_text(errors="replace"))
         self.wait(lambda: all(self.lease(i) == self.B["id"] for i in (0, 1)), 20, "los nodos son de B")
 
+    def post(self, m, path, body=None):
+        c = http.client.HTTPConnection(LAN, m["port"], timeout=10)
+        c.request("POST", path, body=json.dumps(body or {}), headers={"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, json.loads(data or b"{}")
+
+    def test_7_una_reserva_en_mantenimiento_no_toma_el_control_aunque_caiga_el_activo(self):
+        self._orch("A")                                                                      # A (preferido) vuelve y queda en espera tras la parada de test_6
+        self.wait(lambda: self.role(self.A) == "standby", 60, "A vuelve en espera")
+        self.wait(lambda: self.status(self.A).get("synced"), 30, "A tiene copia")
+        self.assertEqual(self.role(self.B), "active")
+        code, r = self.post(self.B, "/api/ha/maintenance", {"id": self.A["id"], "on": True})
+        self.assertEqual(code, 200, r)
+        self.wait(lambda: self.status(self.A).get("maintenance"), 30, "A adopta el modo mantenimiento")
+        _proc.killpg(self.procs["orchB"].pid, _proc.SIGKILL)                                  # el activo cae de golpe
+        self.wait(lambda: self.role(self.B) is None, 10, "B ha muerto")
+        time.sleep(14)                                                                        # más que failover_s (4) + caducidad del arrendamiento (5)
+        self.assertEqual(self.role(self.A), "standby")                                        # A no asume el mando
+        self.assertIn("mantenimiento", self.status(self.A)["state"])
+        self.assertEqual(self.post(self.A, "/api/ha/peer/takeover")[0], 401)                  # (sin firma no entra); la petición firmada se rechaza con 409:
+        with self.assertRaises(AgentError) as e:
+            ha.peer_request(SECRET, self.A["url"], "POST", "/api/ha/peer/takeover", {}, timeout=5)
+        self.assertEqual(e.exception.status, 409)
+        # B vuelve (arrancando, A en espera y en mantenimiento): manda B; al sacar a A de mantenimiento ya puede relevarlo
+        self._orch("B")
+        self.wait(lambda: self.role(self.B) == "active", 60, "B vuelve al mando")
+        code, r = self.post(self.B, "/api/ha/maintenance", {"id": self.A["id"], "on": False})
+        self.assertEqual(code, 200, r)
+        self.wait(lambda: not self.status(self.A).get("maintenance"), 30, "A sale de mantenimiento")
+        _proc.killpg(self.procs["orchB"].pid, _proc.SIGKILL)
+        self.wait(lambda: self.role(self.A) == "active", 60, "ahora sí, A toma el control")
+
 
 if __name__ == "__main__":
     unittest.main()
