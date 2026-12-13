@@ -773,23 +773,41 @@ comparten el secreto del clúster y firman con él sus mensajes.
 
 ### Puesta en marcha desde el panel (recomendada)
 
-1. **Orquestador principal** → *Sistema → Alta disponibilidad* → **Activar alta disponibilidad**. El panel se reinicia unos segundos.
-2. Misma tarjeta → **Añadir orquestador de reserva**. Muestra un **código de invitación** (`dllmha.…`): vale 15 minutos y **una sola vez**.
-3. **Segundo equipo** (instala allí DLLM como orquestador, nada más) → *Sistema → Alta disponibilidad* → **Unirme a un grupo existente** → pega el código, marca la
-   confirmación y pulsa **Unirme como reserva**. Copia la configuración del principal (la que tenía se guarda antes en `backups/`), conserva sus propios puertos y su
-   propio agente de nodo y se reinicia en espera. Tarda unos segundos.
-4. A partir de ahí lo gestionas todo desde el panel del orquestador **activo**: una tabla muestra cada miembro (manda / en espera / sin respuesta, prioridad, dirección,
-   versión, si ya tiene copia) y un aviso dice si estás protegido.
+Un clúster necesita **al menos dos orquestadores**: alta disponibilidad con uno solo no tiene sentido, así que solo empieza cuando se une el segundo.
+
+1. **Orquestador principal** → *Sistema → Alta disponibilidad* → **Crear clúster** (ponle un nombre). El clúster queda *pendiente* y muestra un **código de invitación**
+   (`dllmha.…`, vale 15 minutos y **una sola vez**). Todavía no se reinicia nada.
+2. **Segundo equipo** (instala allí DLLM como orquestador, nada más) → *Sistema → Alta disponibilidad* → **Unirme a un clúster existente** → pega el código, marca la
+   confirmación y pulsa **Unirme como reserva**. El principal comprueba antes que es un **orquestador DLLM alcanzable** y que no está en otro clúster; después el nuevo
+   copia la configuración del principal (la que tenía se guarda antes en `backups/`), conserva sus propios puertos y su propio agente de nodo, **confirma** la unión y se
+   reinicia en espera. Solo cuando confirma cobra vida el clúster (el principal se reinicia como *activo*); si algo falla a medias, no queda nada a medio hacer.
+3. A partir de ahí lo gestionas todo desde el panel del orquestador **activo**: **nombre, ID y generación** del clúster, una tabla con cada miembro (manda / en espera /
+   sin respuesta, prioridad, dirección, versión, si ya tiene copia) y un aviso que dice si estás protegido.
    - **Prioridad** (1 = preferido): quién toma el control primero. Dos miembros no pueden tener la misma.
    - **Pasarle el control** / **Traspasar el control (mantenimiento)**: relevo planificado a ese miembro (o al siguiente). El activo libera los nodos y se reinicia en
      espera; el nuevo manda en ~10 s.
-   - **Quitar**: saca a un miembro del grupo (se queda con un secreto propio nuevo, así que no puede interferir con tus nodos). **Desactivar alta disponibilidad** disuelve el grupo.
+   - **Quitar**: saca a un miembro (se queda con un secreto propio nuevo, así que no puede interferir con tus nodos). Si solo queda un orquestador, **el clúster se disuelve solo**.
+   - **Añadir orquestador de reserva**: más invitaciones; cada recién llegado recibe la siguiente prioridad libre.
    - La dirección propia de un orquestador en espera muestra una pequeña página de estado (quién manda, con enlace) en lugar del panel.
 
-Añade tantas reservas como quieras: repite los pasos 2–3 (cada una recibe la siguiente prioridad libre).
+Lo mismo desde una terminal: `dllm ha init --cluster NOMBRE` (imprime el código), `dllm ha invite`, `dllm ha join CÓDIGO --name B` (reinicia), `dllm ha status`, `dllm ha stepdown`,
+`dllm ha dissolve --confirm NOMBRE [--keep ID]`. La forma antigua `dllm ha join URL --api-key CLAVE` sigue funcionando.
 
-Lo mismo desde una terminal: `dllm ha init --name A` (reinicia), `dllm ha invite` (imprime el código), `dllm ha join CÓDIGO --name B` (reinicia), `dllm ha status`,
-`dllm ha stepdown` (relevo planificado). La forma antigua `dllm ha join URL --api-key CLAVE` sigue funcionando.
+**ID del clúster y lista versionada.** El clúster tiene un **ID** público derivado del secreto (no lo revela) que comparten todos los miembros y recuerda cada nodo, y una
+**lista de orquestadores miembros** (por orden de prioridad, con IP o nombre de equipo) con un número de **generación** que sube con cada cambio. Los nodos guardan la lista en
+disco, solo aceptan una con generación igual o más nueva (una copia vieja de un orquestador no puede devolver miembros ya quitados) y, al despertar, encuentran a su orquestador
+entre los miembros. El panel avisa de los nodos que aún no conocen la generación vigente (normalmente los apagados: la reciben al volver).
+
+### Disolver, lápida y reset
+
+- **Disolver el clúster** (*Opciones avanzadas y peligrosas*): eliges **qué orquestador vivo se queda con los nodos** (por defecto el que manda ahora) y escribes el nombre del
+  clúster. Los demás salen con un secreto propio nuevo; los nodos se quedan solo con la IP de ese orquestador (las de los otros miembros se olvidan, también en el cortafuegos del
+  nodo). Los nodos que estaban **apagados** quedan anotados en una **lápida** (la lista final, una generación más nueva): el orquestador que se quedó con los nodos se lo
+  comunica a cada uno en cuanto vuelve. El panel muestra *nodos por reunir* mientras quede alguno; un administrador puede **descartar** la lápida a mano.
+- **Eliminar el clúster y limpiar todo**: deja los nodos **sin emparejar** y el orquestador sin clúster, sin nodos y sin modelos cargados, listo para enlazar de nuevo. Conserva
+  usuarios, claves de API, modelos y ajustes, hace una copia de seguridad antes y pide doble confirmación: el nombre del clúster (o `ELIMINAR` si no hay) y la **contraseña del administrador**.
+  Los nodos apagados se liberan cuando vuelvan (el secreto viejo se conserva solo para eso y se borra al terminar o al descartar la lápida).
+- **Liberar nodo** (pestaña Nodos): un nodo olvida a este orquestador y queda sin emparejar, listo para que otro orquestador o clúster lo reclame.
 
 **Cómo se protege la invitación.** El código lleva la dirección del orquestador activo y un secreto de un solo uso que **nunca viaja**: quien se une demuestra conocerlo con un
 HMAC y la copia de la configuración se cifra con una clave derivada de él. Tras 5 intentos fallidos en 5 minutos el activo se niega durante un rato; el código caduca a los 15 minutos
@@ -827,6 +845,12 @@ Orquestador Windows 11 (vW, VM) ↔ orquestadores Linux (dos procesos en un cont
 | Modelo en un nodo CUDA (RTX 3060) junto a otro, activo muerto | el nuevo activo restaura los dos modelos (~2,5 min con uno de 2 GB, copiado por RPC) y ambos responden al chat |
 | `systemctl stop` / `SIGTERM` al activo | nodos liberados y la siguiente reserva manda en pocos segundos (traspaso planificado) |
 | Apagado real de Windows (ACPI) del activo | Windows mata el proceso sin avisar: la reserva preferida asume como en una caída (~26 s desde la orden de apagado) |
+| Crear un clúster en Windows (pendiente) y unir reservas Linux con invitaciones | pendiente hasta que se une el segundo (6 s); mismo ID de clúster en todos; los 4 nodos (CPU, CUDA, Vulkan, iGPU) conocen ID y generación en 2 s |
+| Un nodo está apagado mientras cambia la lista de miembros | sube la generación; el nodo la recibe 7 s después de volver; una lista más antigua se rechaza (`409`) |
+| Activo muerto con el clúster nuevo | asume la reserva **preferida** (prioridad 2) en ~20 s, nunca la de menor prioridad |
+| Disolver dejando los nodos al activo, con un nodo apagado | un orquestador se queda con todo en 7 s, los demás salen con secreto nuevo; la lápida se completa 48 s después de arrancar el nodo |
+| Disolver dejando los nodos a **otro** orquestador | le pasa el control y disuelve: orquestador normal con los 4 nodos en 16 s |
+| Eliminar el clúster y limpiar todo, con un nodo apagado | 2 nodos liberados al instante y el apagado al volver; conserva usuarios; contraseña errónea rechazada; los 4 nodos (con el de Windows) se **reclaman de nuevo** con códigos de verificación iguales |
 | Quitar un miembro / desactivar la alta disponibilidad | el miembro sale con un secreto nuevo; los nodos dejan de exigir arrendamiento en pocos segundos |
 
 ## Varios orquestadores

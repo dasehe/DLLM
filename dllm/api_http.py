@@ -333,46 +333,81 @@ def make_handler(cfg, cl):
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n) if n else b""
             if self.path.split("?")[0] == "/api/ha/peer/join" and self.command == "POST":
-                return self._send(*ha.join_route(getattr(cl, "ha", None), body))
-            if not getattr(cl, "ha", None):
+                return self._send(*ha.join_route(getattr(cl, "ha", None) or getattr(cl, "ha_pending", None), body))
+            ctx = getattr(cl, "ha", None) or getattr(cl, "ha_pending", None)
+            if not ctx:
                 return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador"})
             if not ha.verify_peer(cl.reg.secret, self.command, self.path, self.headers, body):
                 return self._send(401, {"error": "firma inválida"})
-            code, out = ha.peer_route(cl.ha, self.command, self.path, body)
+            if ctx is not getattr(cl, "ha", None) and not self.path.split("?")[0].endswith("/joined"):
+                return self._send(409, {"error": "el clúster aún no está activo: falta que se una el segundo orquestador"})
+            code, out = ha.peer_route(ctx, self.command, self.path, body)
             return self._send(code, raw=out, ctype="application/octet-stream") if isinstance(out, bytes) else self._send(code, out)
 
         def _ha_admin(self, path, req):
             """Asistente de alta disponibilidad del panel (permiso «system»)."""
-            from . import __version__, config, ha
+            from . import __version__, config, ha, ha_admin
             act = getattr(cl, "ha", None)
+            pend = getattr(cl, "ha_pending", None)
             c = ha.conf()
             get = self.command == "GET"
             try:
                 if path == "/api/ha/status" and get:
-                    if not act:
-                        import socket
-                        o = (config.load() or {}).get("orchestrator") or {}
-                        return self._send(200, {"enabled": bool(c["enabled"]), "role": "off", "version": __version__,
-                                                "suggest": {"name": socket.gethostname(), "url": f"http://{config.lan_ip()}:{cfg.port}"}})
-                    return self._send(200, dict(act.status(), enabled=True, url=c["url"], members=act.members(), failover_s=c["failover_s"]),
-                                      headers={"Cache-Control": "no-store"})
+                    tomb = ha_admin.tombstone_view()
+                    if act:
+                        return self._send(200, dict(act.status(), enabled=True, url=c["url"], members=act.members(), failover_s=c["failover_s"],
+                                                    tombstone=tomb), headers={"Cache-Control": "no-store"})
+                    if pend:
+                        return self._send(200, dict(pend.status(), enabled=False, tombstone=tomb), headers={"Cache-Control": "no-store"})
+                    import socket
+                    return self._send(200, {"enabled": bool(c["enabled"]), "role": "off", "version": __version__, "tombstone": tomb,
+                                            "suggest": {"name": socket.gethostname(), "url": f"http://{config.lan_ip()}:{cfg.port}"}})
+                if path == "/api/ha/tombstone" and get:
+                    return self._send(200, {"tombstone": ha_admin.tombstone_view()})
                 if self.command != "POST":
                     return self._send(404, {"error": "no encontrado"})
-                if path == "/api/ha/enable":
-                    if act:
-                        return self._send(409, {"error": "la alta disponibilidad ya está activa"})
-                    ha.enable(str(req.get("name") or "").strip()[:40] or None, 1, str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
-                    cl.event("alta disponibilidad activada: este orquestador será el preferido del grupo (se reinicia)", kind="system")
-                    ha.restart_soon_as("active", cl)
-                    return self._send(200, {"ok": True, "restarting": True})
+                if path == "/api/ha/create":
+                    if act or pend or c["enabled"]:
+                        return self._send(409, {"error": "este orquestador ya tiene un clúster de alta disponibilidad (o uno pendiente)"})
+                    ha_admin.create(str(req.get("cluster_name") or ""), str(req.get("name") or "").strip()[:40] or None,
+                                    str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
+                    cl.ha_pending = ha_admin.Pending(cl, cl.reg.secret)
+                    cl.event(f"clúster «{req.get('cluster_name')}» creado: falta un segundo orquestador para activar la alta disponibilidad", kind="system")
+                    return self._send(200, dict(cl.ha_pending.status(), invite=cl.ha_pending.invite()))
+                if path == "/api/ha/cancel":
+                    ha_admin.cancel_pending()
+                    cl.ha_pending = None
+                    cl.event("creación del clúster cancelada", kind="system")
+                    return self._send(200, {"ok": True})
                 if path == "/api/ha/accept":
-                    if act or c["enabled"]:
+                    if act or pend or c["enabled"]:
                         return self._send(409, {"error": "este orquestador ya está en un grupo de alta disponibilidad"})
                     me = ha.join_group(str(req.get("code") or ""), str(req.get("name") or "").strip()[:40] or None, req.get("priority"),
                                        str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
                     cl.event(f"unido al grupo de alta disponibilidad como «{me['name']}» (se reinicia en espera)", kind="system")
                     ha.restart_soon_as("standby", cl)
                     return self._send(200, {"ok": True, "restarting": True, "name": me["name"], "priority": me["priority"]})
+                if path == "/api/ha/tombstone/delete":
+                    ha_admin.tombstone_delete()
+                    cl.event("lápida del clúster descartada a mano", level="warn", kind="system")
+                    return self._send(200, {"ok": True})
+                if path == "/api/ha/reset":
+                    name = c.get("cluster_name") or "ELIMINAR"
+                    if str(req.get("confirm") or "") != name:
+                        return self._send(400, {"error": f"escribe «{name}» para confirmar"})
+                    user = getattr(self, "_actor", None)
+                    if not user or not UM.authenticate(user, str(req.get("password") or "")):
+                        if user:
+                            UM.login_failed(user, self.client_address[0])
+                        return self._send(403, {"error": "contraseña de administrador incorrecta"})
+                    cl.event("reset del clúster: nodos liberados y orquestador limpio (se reinicia)", level="warn", kind="system")
+                    out = ha_admin.reset_cluster(cl, act)
+                    ha.restart_soon_as("off", cl, delay=1.5)
+                    return self._send(200, dict(out, restarting=True))
+                if path == "/api/ha/invite" and pend:
+                    return self._send(200, pend.invite())
+                if path == "/api/ha/remove" and pend:
+                    return self._send(409, {"error": "el clúster aún no está activo: falta que se una el segundo orquestador"})
                 if not act:
                     return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador (o este está en espera)"})
                 if path == "/api/ha/invite":
@@ -385,11 +420,17 @@ def make_handler(cfg, cl):
                     return self._send(200, {"group": act.set_priority(str(req.get("id")), req.get("priority"))})
                 if path == "/api/ha/remove":
                     return self._send(200, {"group": act.remove_member(str(req.get("id")))})
-                if path == "/api/ha/disable":
-                    act.disable()
-                    cl.event("alta disponibilidad desactivada en todo el grupo (se reinicia)", kind="system")
-                    ha.restart_soon_as("off", cl)
-                    return self._send(200, {"ok": True, "restarting": True})
+                if path in ("/api/ha/dissolve", "/api/ha/disable"):
+                    if path.endswith("dissolve") and str(req.get("confirm") or "") != (c.get("cluster_name") or ""):
+                        return self._send(400, {"error": f"escribe «{c.get('cluster_name')}» para confirmar"})
+                    keep = str(req.get("keep") or "") or None
+                    out = ha_admin.dissolve(act, keep)
+                    if out.get("handover"):
+                        cl.event(f"clúster en disolución: los nodos se quedan con {out['keep']}", kind="system")
+                    else:
+                        cl.event("clúster disuelto: los nodos se quedan con este orquestador (se reinicia)", kind="system")
+                        ha.restart_soon_as("off", cl)
+                    return self._send(200, dict(out, restarting=True))
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "no encontrado"})
@@ -408,6 +449,11 @@ def make_handler(cfg, cl):
                                       headers={"ETag": etag, "Cache-Control": "no-cache"})
                 if path == "/healthz":
                     return self._send(200, {"ok": True})
+                if path == "/api/ha/probe":
+                    from . import __version__, ha
+                    hc = ha.conf()
+                    return self._send(200, {"dllm": True, "kind": "orchestrator", "version": __version__, "ha": bool(hc["enabled"] or hc.get("pending")),
+                                            "role": "active" if getattr(cl, "ha", None) else "single"})
                 if path.startswith("/api/ha/peer/"):
                     return self._ha_peer()
                 ip = self.client_address[0]
@@ -606,6 +652,9 @@ def make_handler(cfg, cl):
                     return self._ha_admin(path, req)
                 if path == "/api/nodes/handover" and self.command == "POST":
                     return self._send(200, cl.handover_nodes(req.get("orch_ip"), req.get("beacon_port"), bool(req.get("keep_old"))))
+                if path == "/api/node/release" and self.command == "POST":
+                    from . import ha_admin
+                    return self._send(200, ha_admin.release_node(cl, str(req.get("node") or "")))
                 if path == "/api/node/rename" and self.command == "POST":
                     return self._send(200, cl.rename_node(req.get("node"), req.get("name")))
                 if path == "/api/node/settings" and self.command == "POST":

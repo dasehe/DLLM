@@ -199,11 +199,11 @@ def run(cfg):
     if not secret:
         sys.exit("falta el secreto del clúster: ejecuta `dllm init` o usa --secret / DLLM_SECRET")
     from . import ha
-    if ha.conf()["enabled"]:       # al unirse a un grupo la configuración trae el secreto del clúster; un --secret antiguo de la línea de órdenes ya no vale
-        own = (config.load() or {}).get("secret")
-        if own and own != secret:
-            log("HA: se usa el secreto del grupo (el de la línea de órdenes es el anterior)")
-            secret = cfg.secret = own
+    cfgd = config.load() or {}
+    if (ha.conf()["enabled"] or cfgd.get("secret_override")) and cfgd.get("secret") and cfgd["secret"] != secret:
+        # al unirse a un grupo (o al salir de él / limpiar el clúster) el secreto de verdad es el de config.json; un --secret antiguo de la línea de órdenes ya no vale
+        log("HA: se usa el secreto de la configuración (el de la línea de órdenes es el anterior)")
+        secret = cfg.secret = cfgd["secret"]
     role = ha.decide_role(secret)     # alta disponibilidad: «off», «active» o «standby»
     if role == "standby":
         return ha.standby_main(cfg)
@@ -226,6 +226,9 @@ def run(cfg):
         reg.add(h, int(p or 8765), static=True)
     cl = Cluster(cfg, reg)
     cl.ha = ha.HAActive(cl, reg, secret) if role == "active" else None
+    from . import ha_admin
+    cl.ha_pending = ha_admin.Pending(cl, secret) if role == "off" and ha.conf().get("pending") else None   # clúster creado a la espera del 2.º orquestador
+    ha_admin.TombstoneWorker(cl).start()                      # avisa a los nodos que faltaban al disolver o liberar un clúster
     reg.busy = lambda n: any(n.id in (getattr(c, "used", None) or []) for c in list(cl.slots.values()) if c.state != IDLE)
     cl.users = users.Users(config.home() / "users.json")
     if cfg.api_key and not cl.users.key_user(cfg.api_key)[0]:  # la API key de siempre pasa a ser de admin

@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from dllm import backup, config, ha  # noqa: E402
+from dllm import backup, config, ha, ha_admin  # noqa: E402
 from dllm.orch_base import AgentError, Registry  # noqa: E402
 
 SECRET = "secreto-de-prueba-123456789012345"
@@ -30,6 +30,9 @@ class Invitacion(unittest.TestCase):
         ha.save_conf(dict(ha.DEFAULTS, **ha.new_identity("A", 1, "http://10.0.0.1:8080")))
         self.cl = types.SimpleNamespace(shutdown=mock.Mock(), inventory=lambda: [])
         self.act = ha.HAActive(self.cl, Registry(SECRET), SECRET)
+        p2 = mock.patch.object(ha_admin, "probe_orchestrator", return_value={"dllm": True})   # el segundo orquestador «existe» y está libre
+        self.probe = p2.start()
+        self.addCleanup(p2.stop)
 
     def request(self, token, member, nonce="n0nce", bad=False):
         req = {"tid": ha._tid(token), "nonce": nonce, "member": member}
@@ -52,6 +55,10 @@ class Invitacion(unittest.TestCase):
         code, r = self.act.join_accept(self.request(token, m))
         self.assertEqual(code, 200)
         self.assertEqual([x["name"] for x in r["group"]], ["A", "B"])
+        self.assertEqual(ha.conf()["peers"], [])                                 # aún no es miembro: falta que confirme que terminó
+        self.assertEqual(self.act.confirm_join(m["id"])[0], 200)
+        self.assertEqual([p["name"] for p in ha.conf()["peers"]], ["B"])
+        self.assertEqual(self.act.confirm_join(m["id"])[0], 409)                 # y solo una vez
         _man, files = backup.open_backup(base64.b64decode(r["backup"]), ha._mac(token, "key", "n0nce"))
         self.assertIn(SECRET, files["config.json"].decode())
         code, r = self.act.join_accept(self.request(token, self.member("C", 3), nonce="otra"))   # la misma invitación no vale dos veces
@@ -70,7 +77,9 @@ class Invitacion(unittest.TestCase):
 
     def test_prioridad_ocupada_se_desplaza_al_siguiente_hueco(self):
         t = ha.decode_code(self.act.invite()["code"])[1]
-        self.act.join_accept(self.request(t, self.member("B", 2)))
+        mb = self.member("B", 2)
+        self.act.join_accept(self.request(t, mb))
+        self.act.confirm_join(mb["id"])
         t = ha.decode_code(self.act.invite()["code"])[1]
         code, r = self.act.join_accept(self.request(t, self.member("C", 2), nonce="c"))
         self.assertEqual({m["name"]: m["priority"] for m in r["group"]}, {"A": 1, "B": 2, "C": 3})
@@ -91,7 +100,10 @@ class Invitacion(unittest.TestCase):
             def request(s, method, path, body=None, headers=None):
                 mine, outer.cur = outer.cur, outer.home                       # el activo lee SU carpeta
                 try:
-                    s.out = ha.join_route(outer.act, body)
+                    if path.endswith("/joined"):
+                        s.out = ha.peer_route(outer.act, "POST", path, body)      # (la firma ya la verifica la API)
+                    else:
+                        s.out = ha.join_route(outer.act, body)
                 finally:
                     outer.cur = mine
 
@@ -113,6 +125,50 @@ class Invitacion(unittest.TestCase):
         self.assertTrue(list((home_b / "backups").glob("*")), "se guardó una copia de lo anterior")
         with self.assertRaises(ValueError):                                     # ya está en un grupo
             ha.join_group(code, "B", 2)
+
+    def test_la_copia_lleva_el_secreto_en_uso_aunque_no_este_en_config_json(self):
+        (self.home / "config.json").write_text(json.dumps({"version": "x", "role": "orchestrator"}))      # el activo corre con --secret
+        blob = backup.build(self.home, [], "x", "h", False, "clave-de-la-copia", config_extra={"secret": SECRET})
+        _m, files = backup.open_backup(blob, "clave-de-la-copia")
+        self.assertEqual(json.loads(files["config.json"])["secret"], SECRET)
+
+    def test_si_el_activo_no_confirma_la_union_el_nuevo_no_se_queda_a_medias(self):
+        home_b = Path(tempfile.mkdtemp())
+        code = self.act.invite()["code"]
+        outer = self
+
+        class Conn:
+            def __init__(s, *a, **k):
+                pass
+
+            def request(s, method, path, body=None, headers=None):
+                mine, outer.cur = outer.cur, outer.home
+                try:
+                    s.out = (409, {"error": "caducó"}) if path.endswith("/joined") else ha.join_route(outer.act, body)
+                finally:
+                    outer.cur = mine
+
+            def getresponse(s):
+                return types.SimpleNamespace(status=s.out[0], read=lambda: json.dumps(s.out[1]).encode())
+
+            def close(s):
+                pass
+        self.cur = home_b
+        config.save({"version": "x", "role": "orchestrator", "secret": "otro-secreto-antiguo-123456789"})
+        with mock.patch.object(ha.http.client, "HTTPConnection", Conn):
+            with self.assertRaises(ValueError) as e:
+                ha.join_group(code, "B", 2, "http://10.0.0.2:8080", 8080)
+        self.assertIn("no confirmó", str(e.exception))
+        self.assertFalse(ha.conf()["enabled"])
+        self.assertEqual(ha.conf()["peers"], [])
+
+    def test_una_copia_no_clona_la_identidad_de_ha_en_un_equipo_sin_configuracion(self):
+        from dllm import backup
+        imported = {"secret": "s", "role": "orchestrator", "ha": {"enabled": True, "id": "del-activo", "peers": [{"id": "x"}]}}
+        self.assertNotIn("ha", backup.merge_config(imported, None))
+        self.assertNotIn("ha", backup.merge_config(imported, {}))
+        local = {"secret": "o", "ha": {"enabled": True, "id": "mio"}}
+        self.assertEqual(backup.merge_config(imported, local)["ha"]["id"], "mio")                 # y la propia se conserva
 
     def test_conexion_rechazada_da_mensaje_claro(self):
         self.cur = Path(tempfile.mkdtemp())                                       # un orquestador sin grupo
@@ -164,10 +220,13 @@ class Gestion(unittest.TestCase):
             if "10.0.0.3" in url:
                 raise AgentError(0, "caído")
             return {}
-        with mock.patch.object(ha, "peer_request", fake):
+        with mock.patch.object(ha, "peer_request", fake), mock.patch.object(ha_admin, "dissolve") as dis, mock.patch.object(ha, "restart_soon_as") as rs:
             self.act.remove_member("b")
+            self.assertFalse(dis.called)                                         # aún quedan dos
             g = self.act.remove_member("c")
         self.assertEqual([m["name"] for m in g], ["A"])
+        self.assertTrue(dis.called)                                              # con uno solo el clúster se disuelve
+        rs.assert_called_once()
         self.assertEqual(len(calls), 2)
         with self.assertRaises(ValueError):
             self.act.remove_member(ha.conf()["id"])                              # el activo no se quita a sí mismo
@@ -222,6 +281,8 @@ class Gestion(unittest.TestCase):
             time.sleep(1.5)
         self.assertFalse(ha.conf()["enabled"])
         r.assert_called_once_with("off")
+        st.tick()                                                                # la vigilancia ya no reescribe la configuración antigua
+        self.assertFalse(ha.conf()["enabled"])
         self.assertNotEqual(config.load()["secret"], SECRET)                     # ya no comparte el secreto del grupo
         self.assertEqual(json.loads((self.home / "cluster.json").read_text())["secret"], config.load()["secret"])
 

@@ -28,6 +28,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - La reserva que asume el control **recuerda los nodos del activo** como añadidos por IP (un relevo justo tras unirse no los encontraba porque ninguna baliza llegaba aún a ella).
 - Pruebas: 13 tests unitarios nuevos (`tests/test_ha_join.py`), un E2E del asistente con procesos reales (`tests/test_ha_wizard_e2e.py`) y la batería real del laboratorio (Windows ↔ Linux, 1 a 3 orquestadores; resultados en USO/USAGE).
 
+### Añadido (ID de clúster, lista versionada, disolver y reset)
+- **El clúster necesita al menos 2 orquestadores desde su creación**: «Crear clúster» (panel y `dllm ha init --cluster`) lo deja *pendiente* con un código de invitación; la HA solo empieza cuando el segundo se une. El principal comprueba antes que el segundo es un **orquestador DLLM alcanzable y libre** (`GET /api/ha/probe`, pública), y el nuevo orquestador **confirma** la unión al terminar (`/api/ha/peer/joined`): si falla a medias no queda ningún miembro fantasma.
+- **ID de clúster** (`HMAC(secreto)` truncado, público) y **lista de miembros versionada** (generación): los nodos la guardan, solo aceptan una generación igual o más nueva (`409` si es más antigua), la ven en `/info` (`cluster_id`, `ha_gen`) y el panel avisa de los que aún no la conocen. La lista admite **nombres de equipo** (se resuelven y se refrescan) además de IP.
+- **Disolver el clúster** con elección del orquestador que se queda con los nodos (si es otro, se le pasa el control y disuelve al asumirlo), confirmación escribiendo el nombre, y **lápida** para los nodos apagados (se les avisa al volver; descartable a mano por un administrador, con aviso mientras queden pendientes). Al quedar un solo orquestador, el clúster se disuelve solo.
+- **Eliminar el clúster y limpiar todo**: nodos sin emparejar (`POST /release`) y orquestador sin clúster, nodos ni modelos cargados, con secreto propio nuevo; conserva usuarios, claves, modelos y ajustes; copia de seguridad previa y doble confirmación (nombre + contraseña de administrador); nodos apagados pendientes con el secreto viejo solo para liberarlos.
+- **Liberar nodo** (botón en Nodos, `POST /api/node/release`): el nodo queda sin emparejar y otro orquestador puede reclamarlo.
+- Nuevo módulo `dllm/ha_admin.py`; tests `tests/test_ha_cluster.py` (17) y el E2E del asistente ampliado (crear pendiente → unir → generación en los nodos → traspaso → quitar y disolución automática → disolver con un nodo apagado y lápida → reset).
+
+### Corregido (hallado al probarlo)
+- **La reserva que sale del grupo volvía a arrancar como activa**: su vigilancia guardaba la copia antigua de la configuración y deshacía la salida.
+- Una copia restaurada en un equipo **sin configuración propia clonaba la identidad de HA** (id, prioridad, miembros) del orquestador de origen; ahora nunca se hereda.
+- **Las copias de seguridad ya no fallan por estado auxiliar corrupto**: tras apagar una VM de golpe `loaded.json` y `nodes_added.json` aparecieron rellenos de ceros (NTFS) y la unión de un miembro fallaba con «no es JSON válido»; ahora se normalizan (BOM/UTF-16) o se omiten, y `loaded.json`/`nodes_added.json` se escriben con `fsync`.
+- La copia que recibe el nuevo miembro lleva siempre el **secreto en uso** (antes faltaba si el activo se había arrancado con `--secret` sin tenerlo en `config.json`), y un `--secret` antiguo ya no manda sobre el de la configuración tras unirse, salir o limpiar.
+
 ## [0.48.43] - 2026-12-12
 
 ### Documentación

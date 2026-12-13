@@ -775,23 +775,41 @@ members share the cluster secret and sign their messages with it.
 
 ### Set it up from the panel (recommended)
 
-1. **Main orchestrator** → *System → High availability* → **Enable high availability**. The panel restarts for a few seconds.
-2. Same card → **Add a standby orchestrator**. It shows an **invitation code** (`dllmha.…`): valid 15 minutes and **single use**.
-3. **Second computer** (install DLLM as an orchestrator there, nothing else) → *System → High availability* → **Join an existing group** → paste the code, tick the
-   confirmation and press **Join as standby**. It copies the main one's configuration (the one it had is saved first in `backups/`), keeps its own ports and
-   its own node agent, and restarts on standby. It takes a few seconds.
-4. From then on you manage everything in the **active** orchestrator's panel: a table shows every member (in charge / on standby / no response, priority, address,
-   version, whether it already has a copy) and a banner says whether you are protected.
+A cluster needs **at least two orchestrators**: high availability with a single one makes no sense, so it only starts when the second one joins.
+
+1. **Main orchestrator** → *System → High availability* → **Create cluster** (give it a name). The cluster stays *pending* and shows an **invitation code**
+   (`dllmha.…`, valid 15 minutes, **single use**). Nothing restarts yet.
+2. **Second computer** (install DLLM as an orchestrator there, nothing else) → *System → High availability* → **Join an existing cluster** → paste the code, tick the
+   confirmation and press **Join as standby**. The main one first checks that it is a **reachable DLLM orchestrator** that is not in another cluster; then the new one
+   copies the main one's configuration (the one it had is saved first in `backups/`), keeps its own ports and its own node agent, **confirms** the join and restarts on
+   standby. Only when it confirms does the cluster come alive (the main one restarts as *active*); if anything fails halfway, nothing is left half done.
+3. From then on you manage everything in the **active** orchestrator's panel: the cluster **name, ID and generation**, a table with every member (in charge / on standby /
+   no response, priority, address, version, whether it already has a copy) and a banner that says whether you are protected.
    - **Priority** (1 = preferred): who takes over first. Two members cannot share a priority.
    - **Hand it control** / **Hand over control (maintenance)**: planned switch-over to that member (or to the next one). The active one releases the nodes and
      restarts on standby; the new one is in charge within ~10 s.
-   - **Remove**: takes a member out of the group (it gets its own new secret, so it cannot interfere with your nodes). **Disable high availability** dissolves the group.
+   - **Remove**: takes a member out (it gets its own new secret, so it cannot interfere with your nodes). If only one orchestrator is left, **the cluster dissolves by itself**.
+   - **Add a standby orchestrator**: more invitations; each newcomer gets the next free priority.
    - A standby's own address shows a small status page (who is in charge, with a link) instead of the panel.
 
-Add as many standbys as you want: repeat steps 2–3 (each one gets the next free priority).
+The same from a terminal: `dllm ha init --cluster NAME` (prints the code), `dllm ha invite`, `dllm ha join CODE --name B` (restart), `dllm ha status`, `dllm ha stepdown`,
+`dllm ha dissolve --confirm NAME [--keep ID]`. The old form `dllm ha join URL --api-key KEY` still works.
 
-The same from a terminal: `dllm ha init --name A` (restart), `dllm ha invite` (prints the code), `dllm ha join CODE --name B` (restart), `dllm ha status`,
-`dllm ha stepdown` (planned switch-over). The old form `dllm ha join URL --api-key KEY` still works.
+**Cluster ID and versioned list.** The cluster has a public **ID** derived from the secret (it does not reveal it) that every member shares and every node remembers, and a
+**list of member orchestrators** (in priority order, by IP or host name) with a **generation** number that grows with every change. Nodes keep the list on disk, accept only
+a list with an equal or newer generation (an old copy of an orchestrator cannot take members back) and, when they wake up, find their orchestrator among the members. The panel
+warns about nodes that do not know the current generation yet (typically switched-off ones: they get it when they return).
+
+### Dissolve, tombstone and reset
+
+- **Dissolve the cluster** (*Advanced and dangerous options*): you choose **which live orchestrator keeps the nodes** (by default the one in charge now) and type the cluster
+  name. The others leave with a new secret of their own; the nodes keep only that orchestrator's IP (the other members' IPs are forgotten, also in the node's firewall).
+  Nodes that were **switched off** are noted in a **tombstone** (the final list, one generation newer): the orchestrator that kept the nodes tells each of them as soon as it
+  returns. The panel shows *nodes still to be reunited* while any remains; an administrator can **dismiss** the tombstone by hand.
+- **Delete the cluster and clean everything**: leaves the nodes **unpaired** and the orchestrator without cluster, nodes or loaded models, ready to link again. It keeps users,
+  API keys, models and settings, makes a backup first and needs two confirmations: the cluster name (or `ELIMINAR` if there is none) and the **administrator's password**.
+  Nodes that were switched off are released when they return (the old secret is kept only for that, and deleted at the end or when you dismiss the tombstone).
+- **Release node** (Nodes tab): one node forgets this orchestrator and becomes unpaired, ready for another orchestrator or cluster to claim it.
 
 **How the invitation is protected.** The code carries the address of the active orchestrator and a one-time secret that **never travels**: the newcomer proves it knows it
 with an HMAC, and the configuration copy is encrypted with a key derived from it. After 5 wrong attempts in 5 minutes the active one refuses for a while; a code
@@ -829,6 +847,12 @@ Windows 11 orchestrator (vW, VM) ↔ Linux orchestrators (two processes on a con
 | Model on a CUDA node (RTX 3060) loaded next to another one, active killed | both models restored by the new active (~2.5 min for a 2 GB model, copied over RPC) and both answering chat |
 | `systemctl stop` / `SIGTERM` on the active | nodes released and the next standby in charge in a few seconds (planned hand-over) |
 | Real Windows shutdown (ACPI) of the active | Windows kills the process without warning: the preferred standby takes over like in a crash (~26 s from the shutdown order) |
+| Create a cluster on Windows (pending), join Linux standbys with invitations | pending until the second joins (6 s); same cluster ID everywhere; all 4 nodes (CPU, CUDA, Vulkan, iGPU) know ID and generation within 2 s |
+| A node is switched off while the member list changes | generation goes up; the node gets it 7 s after it comes back; an older list is refused (`409`) |
+| Active killed with the new cluster | the **preferred** standby (priority 2) takes over in ~20 s, never the lower-priority one |
+| Dissolve keeping the active one, with a node switched off | one orchestrator keeps everything in 7 s, the others leave with a new secret; the tombstone completes 48 s after the node boots |
+| Dissolve leaving the nodes to **another** orchestrator | control passes to it and it dissolves: normal orchestrator with all 4 nodes in 16 s |
+| Delete the cluster and clean everything, with one node off | 2 nodes released at once, the off one when it returns; users kept; wrong password refused; the 4 nodes (incl. Windows) are **claimed again** with matching verification codes |
 | Remove a member / disable high availability | the member leaves with a new secret; nodes stop requiring leases within seconds |
 
 ## Several orchestrators
