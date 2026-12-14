@@ -143,3 +143,28 @@ class Reenvio(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Estricto(unittest.TestCase):
+    def tearDown(self):
+        clock.set_strict(False)
+        clock.forget()
+
+    def test_estricto_no_compensa_ni_aprende(self):
+        k = "h:1"
+        clock._offsets[k] = 500.0
+        self.assertAlmostEqual(clock.now_for(k), clock.wall() + 500.0, delta=1)
+        clock.set_strict(True)
+        self.assertAlmostEqual(clock.now_for(k), clock.wall(), delta=1)
+        hdr = clock.server_stamp("s", "sig")
+        t = int(hdr.split("|")[0]) + 900
+        self.assertFalse(clock.learn("s", k, f"{t}|" + hdr.split("|")[1], "sig", 0, 0))
+        self.assertEqual(clock.offset(k), 0.0)
+
+    def test_estricto_exige_ventana_en_balizas(self):
+        import json, hmac, hashlib
+        p = json.dumps({"ts": time.time() - 900})
+        env = json.dumps({"p": p, "sig": hmac.new(b"s", p.encode(), hashlib.sha256).hexdigest()}).encode()
+        self.assertIsNotNone(auth.verify_beacon("s", env))
+        clock.set_strict(True)
+        self.assertIsNone(auth.verify_beacon("s", env))

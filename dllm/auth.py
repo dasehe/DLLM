@@ -182,6 +182,8 @@ def verify_beacon(secret, data: bytes, skew=None):
             return None
         d = json.loads(p)
         float(d["ts"])                                          # debe haber hora, pero no se compara con la nuestra (los relojes pueden no estar sincronizados):
+        if skew is None and clock.STRICT:
+            skew = 60.0
         if skew is not None and abs(clock.wall() - float(d["ts"])) > skew:   # un anuncio repetido solo hace que se vuelva a sondear al nodo, y eso exige su firma
             return None
         return d

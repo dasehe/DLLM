@@ -830,6 +830,10 @@ What is **not** fixed is the computer's own time: logs, file dates and HTTPS cer
 difference only as information. If you can, sync it with NTP (Windows `w32tm /resync`, Linux `timedatectl set-ntp true`; VMs usually follow their host; on a network without internet,
 point everything to one local NTP server, your router often has one). A `401` between orchestrators now points to a different secret, not to the clock.
 
+**Strict clock (optional, off by default).** *System → High availability → Strict clock*: DLLM stops compensating and requires every computer to be within ±60 s (needs an NTP service on
+the network or internet access). It is an extra security measure: a captured message can never be replayed outside that window. It is off by default because a LAN may have no NTP. It is stored in the
+orchestrator settings (and so reaches the standbys); `GET/POST /api/cluster/clock`.
+
 ### Dissolve, tombstone and reset
 
 - **Dissolve the cluster** (*Advanced and dangerous options*): you choose **which live orchestrator keeps the nodes** (by default the one in charge now) and type the cluster

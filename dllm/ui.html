@@ -498,6 +498,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="mut" style="line-height:1.6">Un segundo orquestador espera en reserva y, si el principal se cae (o lo apagas a propósito), <b>toma el control solo</b> en unos segundos, con la misma configuración, usuarios y modelos. Los nodos obedecen a uno solo a la vez, así que no hay conflictos. Puedes tener varios en reserva.</div>
     <div id="ha_body" style="margin-top:12px"><span class="mut">Consultando…</span></div>
     <div id="ha_msg" style="margin-top:8px"></div>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="clk_strict" onchange="clkStrict(this.checked)"> Reloj estricto (seguridad extra)</label>
+    <div class="mut" style="font-size:12.5px;margin-top:4px;line-height:1.5">Por defecto DLLM compensa solo los relojes desajustados y no necesita NTP. Si lo marcas, todos los equipos deben tener la hora correcta (±60 s): hace falta un servicio NTP en la red o acceso a internet; los mensajes capturados no se pueden reutilizar nunca más tarde.</div>
   </section>
   <section><h2>Recuperación ante desastres</h2>
     <div class="mut" style="line-height:1.7">1. En el equipo nuevo, instala DLLM con el <b>Instalador</b> y elige <b>Restaurar desde una copia</b> (o, con DLLM ya instalado, usa «Restaurar copia» aquí o <code>dllm backup import</code>).<br>
@@ -1021,10 +1023,12 @@ function renderSlots(){renderOpt();const sl=(S&&S.slots||[]).filter(x=>x.model||
 async function unload(){if(!confirm('¿Descargar este modelo y liberar su memoria? Las peticiones en curso se cortan.'))return;try{await api('POST','/api/unload');renderPlan(null);refresh()}catch(e){alert(e.message)}}
 
 /* ---------- sistema: copia de seguridad ---------- */
-function sysLoad(){haLoad();whLoad();bsLoad();tlsLoad();upCheck(false)}
+function sysLoad(){clkLoad();haLoad();whLoad();bsLoad();tlsLoad();upCheck(false)}
 
 /* ---------- alta disponibilidad ---------- */
 let HAB=false;
+async function clkStrict(on){try{await api('POST','/api/cluster/clock',{strict:on});}catch(e){alert(e.message||e);}}
+async function clkLoad(){try{const r=await api('GET','/api/cluster/clock');$('clk_strict').checked=!!r.strict;}catch(e){}}
 function haMsg(t,k){const m=$('ha_msg');m.className=k||'mut';m.textContent=t||''}
 function haModels(m){const x=m.models||{};if(m.role!=='standby'||!x.mode||x.mode==='off'||!x.want)return '';
   const cur=x.current?` · ${L('copiando')} <span class="notr">${esc(x.current)}</span>${x.bytes_total?' '+Math.min(99,Math.round(100*x.bytes_done/x.bytes_total))+'%':''}`:'';

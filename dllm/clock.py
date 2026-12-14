@@ -9,6 +9,8 @@ y lo suma al firmar. El receptor no cambia: sigue comprobando ±60 s contra su p
 - El desfase se aprende de la propia respuesta `401`: el receptor adjunta su hora con un MAC (HMAC con el secreto del clúster sobre la hora y la firma de la
   petición), de modo que nadie en medio puede falsearla; el que firma recalcula y reintenta UNA vez. Cuesta una petición extra la primera vez (y cuando el desfase
   cambia más de unos segundos); el resto del tiempo no hay sobrecoste.
+- **Reloj estricto** (opción del administrador, desactivada por defecto): no se compensa nada y se exige que todos los equipos tengan la hora a ±60 s (NTP o internet).
+  Es un plus de seguridad frente a mensajes capturados y reenviados.
 - No toca la hora del sistema: solo la de los mensajes de DLLM. Registros, certificados y demás siguen usando la del equipo (conviene igualmente un NTP).
 - `DLLM_TEST_CLOCK_SKEW` (segundos) desplaza el reloj que DLLM usa para firmar y verificar: solo para pruebas.
 Solo biblioteca estándar."""
@@ -26,6 +28,7 @@ MAX_OFFSET = 366 * 86400.0          # un desfase mayor de un año no se acepta (
 CHANGE = 2.0                        # el desfase aprendido solo se cambia (y se reintenta) si difiere más de esto
 HEADER = "X-DLLM-Time"
 
+STRICT = False                       # «reloj estricto»: no se compensa nada; todos los equipos deben tener la hora bien (NTP)
 _lock = threading.Lock()
 _offsets = {}                        # «host:puerto» → hora de esa máquina menos la nuestra (s)
 
@@ -46,7 +49,14 @@ def offset(k):
 
 def now_for(k):
     """Hora de la máquina `k` según lo aprendido (la nuestra si aún no se ha aprendido nada)."""
-    return wall() + (offset(k) if k else 0.0)
+    return wall() + (offset(k) if k and not STRICT else 0.0)
+
+
+def set_strict(on):
+    global STRICT
+    STRICT = bool(on)
+    if STRICT:
+        forget()
 
 
 def forget(k=None):
@@ -66,6 +76,8 @@ def server_stamp(secret, req_sig):
 
 def learn(secret, k, header, req_sig, t0, t1):
     """Aprende el desfase de la máquina `k` de su cabecera `X-DLLM-Time` (la verifica). Devuelve True si el desfase cambió y conviene reintentar."""
+    if STRICT:
+        return False
     try:
         ts, mac = (header or "").split("|")
         t = int(ts)
