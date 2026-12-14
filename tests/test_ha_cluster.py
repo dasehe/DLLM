@@ -301,6 +301,22 @@ class Clúster(unittest.TestCase):
         with self.assertRaises(ValueError):
             ha_admin.release_node(self.cl, loop.id)                                   # el agente propio del equipo no se libera
 
+    def test_aviso_de_reloj_desajustado_en_nodos_y_miembros(self):
+        act = self._grupo()
+        ahora = time.time()
+        n1, n2 = self.cl.reg.get("10.0.1.1:8765"), self.cl.reg.get("10.0.1.2:8765")
+        n1.last_seen = n2.last_seen = ahora
+        n1.info["telemetry"] = {"t": ahora + 3}                                      # 3 s: normal
+        n2.info["telemetry"] = {"t": ahora - 45}                                     # 45 s atrás: las firmas están a punto de fallar
+        with mock.patch.object(act, "remote_nodes", return_value=[n1, n2]):
+            self.assertEqual(act.clock_nodes(), {"uid-2": -45.0})
+        self.assertEqual(act.CLOCK_WARN, 20.0)
+        tiempo = {"t": ahora + 120}
+        with mock.patch.object(ha, "peer_request", lambda s, u, m, p, b=None, timeout=0, raw=False: dict({"role": "standby", "version": "x"}, **tiempo)):
+            rows = {m["name"]: m for m in act.members()}
+        self.assertGreater(rows["B"]["skew"], 100)                                   # el miembro «B» va 2 minutos adelantado
+        self.assertTrue(rows["A"].get("self"))
+
     def test_nodos_pendientes_de_conocer_la_lista(self):
         act = self._grupo()
         for n in self.cl.reg.all():

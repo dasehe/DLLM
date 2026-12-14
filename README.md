@@ -121,6 +121,7 @@ Panel, CLI, API, Prometheus/Zabbix metrics: **[docs/USAGE.md](docs/USAGE.md)**.
 | [Integrations](docs/INTEGRATIONS.md) | AnythingLLM, Open WebUI and tools (function calling) |
 | [Installation](docs/INSTALLATION.md) | Wizard, unattended install, offline, GPU, firewall, uninstall |
 | [Usage](docs/USAGE.md) | Web panel, CLI, OpenAI API, loading models, metrics, examples |
+| [High availability for a homelab](docs/HA-HOMELAB.md) | Two orchestrators, fixed IP, shared models, maintenance without outages |
 | [Architecture](docs/ARCHITECTURE.md) | Components, flow, scheduler, ports, limits |
 | [Reference measurements](docs/BENCHMARKS.md) | Real speeds by model and split, and accuracy of the estimate |
 | [Security](docs/SECURITY.md) | Threat model, authentication, deployment recommendations |

@@ -368,8 +368,10 @@ def make_handler(cfg, cl):
                 if path == "/api/ha/status" and get:
                     tomb = ha_admin.tombstone_view()
                     if act:
-                        return self._send(200, dict(act.status(), enabled=True, url=c["url"], members=act.members(), failover_s=c["failover_s"],
-                                                    tombstone=tomb), headers={"Cache-Control": "no-store"})
+                        mem = act.members()
+                        return self._send(200, dict(act.status(), enabled=True, url=c["url"], members=mem, failover_s=c["failover_s"], tombstone=tomb,
+                                                    clock_members={m["name"]: m["skew"] for m in mem if m.get("skew") is not None and abs(m["skew"]) > act.CLOCK_WARN}),
+                                          headers={"Cache-Control": "no-store"})
                     if pend:
                         return self._send(200, dict(pend.status(), enabled=False, tombstone=tomb), headers={"Cache-Control": "no-store"})
                     import socket
