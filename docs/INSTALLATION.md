@@ -40,7 +40,7 @@ an archive (no git needed) into `~/dllm-src` (`%USERPROFILE%\dllm-src` on Window
 wizard. On Linux over SSH the text wizard is used (`--tui`). Variables: `DLLM_SRC` (folder), `DLLM_REF` (branch or tag,
 e.g. `v0.8.0`), `DLLM_LANG` (`en`/`es`; if not given, the wizard **asks for the language first**, English by default),
 `GH_TOKEN` (only if the repository were private; sent in a header and never
-stored). To update, run the same command again. `scripts/instalar-ubuntu.sh` still works and redirects to `install.sh`.
+stored). To update, run the same command again. `scripts/install-ubuntu.sh` still works and redirects to `install.sh`.
 
 > Review the script before running it if you prefer: `curl -fsSL …/install.sh | less` or `irm …/install.ps1`.
 

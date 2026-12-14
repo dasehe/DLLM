@@ -17,7 +17,7 @@ nav{display:flex;gap:2px;max-width:1240px;margin:0 auto;padding:0 12px;overflow-
 nav button{background:none;color:var(--mut);border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 14px;font-weight:500}
 nav button.on{color:var(--fg);border-bottom-color:var(--ac)}
 main{max-width:1240px;margin:0 auto;padding:20px 16px;display:grid;gap:22px}
-/* más aire entre bloques: cada pestaña apila sus secciones with separación */
+/* more room between blocks: each tab stacks its sections with spacing */
 .tab{display:grid;gap:22px;align-content:start;min-width:0}.tab>*{min-width:0}
 section,.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px 20px}
 h2{font-size:12px;margin:0 0 14px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
@@ -110,7 +110,7 @@ nav button.on{font-weight:600}
 .advsw{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);cursor:pointer;user-select:none}.advsw input{padding:0;width:auto}
 footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-align:center}
 @media(max-width:600px){.m{grid-template-columns:80px 1fr auto}.msg{max-width:92%}}
-/* móvil y pantallas estrechas (0.40.0): menos relleno, una columna, tablas with desplazamiento lateral */
+/* mobile and narrow screens (0.40.0): less padding, one column, tables with horizontal scrolling */
 @media(max-width:700px){.top{padding:8px 10px;gap:8px}main{padding:12px 8px;gap:14px}.tab{gap:14px}section,.card{padding:12px}
   .grid{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.kpi .v{font-size:22px}nav button{padding:9px 10px}
   table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}.nrow .nm{min-width:0}.nrow .ms{justify-content:flex-start}
@@ -171,7 +171,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   <div class="mut" id="nomon" style="display:none">No nodes yet. Install the agent on other computers with the join code (<code>dllm join-code</code>).</div>
 </div>
 
-<!-- ============================== NODOS ============================== -->
+<!-- ============================== NODES ============================== -->
 <div id="t-nod" class="tab hide">
   <section><h2>Nodes</h2>
     <div class="tool">
@@ -185,11 +185,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <input id="add_port" type="number" value="8765" class="adv" style="width:90px" title="Agent port (default 8765)"><button onclick="addNode()">Add</button></div>
       <div class="mut" style="font-size:12px;margin-top:4px">If the node already uses this cluster’s secret it is added at once; if it is unpaired, pairing starts with a verification code.</div>
       <div id="add_msg" style="margin-top:6px"></div></div>
-    <div id="joinbox" class="hide drawer"><b>Join code</b> <span class="mut">— paste it in the node’s installer («Node» step). It carries the cluster secret: treat it like a password. It is only shown when the panel is opened on the orchestrator itself.</span>
+    <div id="joinbox" class="hide drawer"><b>Join code</b> <span class="mut">— paste it in the node’s installer (“Node” step). It carries the cluster secret: treat it like a password. It is only shown when the panel is opened on the orchestrator itself.</span>
       <div class="tool" style="margin-top:6px"><input id="join_code" type="password" readonly style="flex:1;min-width:260px;font-family:monospace">
         <button class="sec" onclick="const i=$('join_code');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'👁 Show':'🙈 Hide'">👁 Show</button>
         <button onclick="cp('join_code')">📋 Copy</button></div>
-      <div class="mut" style="font-size:12px;margin-top:4px">Orchestrator: <b id="join_orch"></b>. In a terminal: <code>dllm join-code</code> (or <code>python3 ~/.dllm/dllm.pyz join-code</code>; on Windows <code>py %USERPROFILE%\.dllm\dllm.pyz join-code</code>). You can also skip it: the node will appear in «Search the network» or «Add by IP».</div></div>
+      <div class="mut" style="font-size:12px;margin-top:4px">Orchestrator: <b id="join_orch"></b>. In a terminal: <code>dllm join-code</code> (or <code>python3 ~/.dllm/dllm.pyz join-code</code>; on Windows <code>py %USERPROFILE%\.dllm\dllm.pyz join-code</code>). You can also skip it: the node will appear in “Search the network” or “Add by IP”.</div></div>
     <div id="scanbox" class="hide drawer"></div>
     <div id="benchbox" class="hide drawer"></div>
     <details id="tierbox" class="drawer adm-sys" ontoggle="if(this.open)tierFill()"><summary><b>⚙ Network classification (T0–T3)</b> <span class="mut">· how each node’s link is rated when splitting (administrators only)</span></summary>
@@ -254,7 +254,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
 </div>
 
-<!-- ============================== MODELOS ============================== -->
+<!-- ============================== MODELS ============================== -->
 <div id="t-mod" class="tab hide">
   <section><h2>Cluster resources <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· what you have, what loaded models reserve and, when simulating, what would remain</span></h2>
     <div id="res_tot" class="kpis"></div>
@@ -275,11 +275,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <button class="sec sm" onclick="tpApply()">▶ Deploy</button><button class="sec sm" onclick="tpFill()">Fill in the form</button><button class="sec sm" onclick="tpSave()">💾 Save as template</button><button class="sec sm" onclick="tpDel()">🗑️</button><span id="tp_msg" class="mut"></span></div>
     <div id="plan"></div>
   </section>
-  <section id="slotsec"><h2>Models in memory <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· each row uses memory; the /v1 proxy picks one by the «model» field</span></h2>
+  <section id="slotsec"><h2>Models in memory <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· each row uses memory; the /v1 proxy picks one by the “model” field</span></h2>
     <label class="switch" style="margin:4px 0 8px" title="When faster memory becomes free (e.g. a GPU’s VRAM after unloading another model), models with an automatic split reload themselves with the faster split (requests wait in the queue). When off, it is only suggested"><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"> Redistribute automatically when faster memory becomes free</label>
     <div class="adv mut" style="margin:0 0 8px;font-size:13px"><span>Automatic redistribution is only applied if it gains at least</span> <input id="rb_gain" type="number" min="15" max="500" style="width:70px" onchange="setRbPolicy()"> % <span>and the model has had no activity for</span> <input id="rb_idle" type="number" min="0" max="1440" style="width:70px" onchange="setRbPolicy()"> <span>min (reloading interrupts the chat for a while)</span></div>
     <label class="switch" style="margin:0 0 8px" title="When DLLM restarts (update, reboot, power cut) the models that were loaded are reloaded on their own once the nodes they used are back. Whatever you unload by hand is not reloaded."><input type="checkbox" id="restoreon" onchange="setRestore(this.checked)"> Reload the models when DLLM restarts</label>
-    <label style="margin:0 0 8px" title="How the automatic split chooses nodes and devices. «Fastest» estimates the time per token of each combination (memory of each device and network hops) and picks the fastest: first the computer’s GPU; if it does not fit, whichever is faster between its RAM and another computer’s GPU; and so on with more computers. «Compact» fills all GPUs before any RAM and prefers fewer computers.">Automatic split strategy <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">fastest (recommended)</option><option value="compact">compact: all GPUs before RAM, fewer computers</option></select></label>
+    <label style="margin:0 0 8px" title="How the automatic split chooses nodes and devices. “Fastest” estimates the time per token of each combination (memory of each device and network hops) and picks the fastest: first the computer’s GPU; if it does not fit, whichever is faster between its RAM and another computer’s GPU; and so on with more computers. “Compact” fills all GPUs before any RAM and prefers fewer computers.">Automatic split strategy <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">fastest (recommended)</option><option value="compact">compact: all GPUs before RAM, fewer computers</option></select></label>
     <label class="switch" style="margin:0 0 4px" title="Compares the real speed of the loaded models with the estimated one and corrects the estimate of each node and device (GPU or RAM; dense and MoE models separately). That way the automatic split gets better with use."><input type="checkbox" id="autocal" onchange="setAutoCal(this.checked)"> Auto-calibrate the estimate with the real speed</label> <button class="sec sm" onclick="resetCal()">Reset calibration</button>
     <div id="calinfo" class="mut" style="font-size:12px;margin:0 0 8px"></div>
     <div id="optbox"></div>
@@ -300,11 +300,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="adv">Flash attention<select id="ms_flash_attn"><option value="">default (auto)</option><option>auto</option><option>on</option><option>off</option></select></label>
           <label class="adv">Logical batch (batch)<input id="ms_batch_size" type="number" min="32" step="32" placeholder="2048"></label>
           <label class="adv">Physical batch (ubatch)<input id="ms_ubatch_size" type="number" min="16" step="16" placeholder="512"></label>
-          <label>Device<select id="ms_device_policy"><option value="">automatic</option><option value="gpu_strict">GPU only (error if it does not fit)</option><option value="cpu_only">CPU only (orchestrator RAM)</option><option value="gpu_with_cpu_fallback">GPU and, if it does not fit, CPU</option></select><span class="help">«CPU only» uses no VRAM: useful for pinned helper models.</span></label>
+          <label>Device<select id="ms_device_policy"><option value="">automatic</option><option value="gpu_strict">GPU only (error if it does not fit)</option><option value="cpu_only">CPU only (orchestrator RAM)</option><option value="gpu_with_cpu_fallback">GPU and, if it does not fit, CPU</option></select><span class="help">“CPU only” uses no VRAM: useful for pinned helper models.</span></label>
           <label>Vision projector<select id="ms_mmproj_device"><option value="">automatic (GPU if there is room)</option><option value="cpu">orchestrator CPU</option></select><span class="help">On a GPU images are processed much faster; its memory is reserved (the orchestrator’s GPU first, otherwise a node’s).</span></label>
           <label>Strategy<select id="ms_plan_strategy"><option value="">the cluster’s</option><option value="speed">fastest</option><option value="compact">compact</option></select><span class="help">Only for this model’s automatic split.</span></label>
           <label>Split<select id="ms_placement"><option value="">automatic</option><option value="split">split across nodes</option><option value="node">on a single node</option></select><span class="help">Small models (embeddings, voice) perform better without crossing the network.</span></label>
-          <label>Direct local GPU<select id="ms_local_gpu"><option value="">automatic (per host)</option><option value="on">force (error if not possible)</option><option value="off">never (always use RPC)</option></select><span class="help">If the model fits in this computer’s GPU it runs without RPC. «Never» splits it over RPC even if it fits; the host can also forbid it in Nodes → Configure.</span></label>
+          <label>Direct local GPU<select id="ms_local_gpu"><option value="">automatic (per host)</option><option value="on">force (error if not possible)</option><option value="off">never (always use RPC)</option></select><span class="help">If the model fits in this computer’s GPU it runs without RPC. “Never” splits it over RPC even if it fits; the host can also forbid it in Nodes → Configure.</span></label>
           <label class="adv">Tools (function calling)<select id="ms_tools"><option value="">automatic (per template)</option><option value="on">forcing enabled</option><option value="off">disabled</option></select><span class="help">Active <code>--jinja</code> so the model accepts <code>tools</code> and returns <code>tool_calls</code>.</span></label>
           <label class="adv">Embeddings mode<select id="ms_embeddings"><option value="">no</option><option value="true">yes (serves /v1/embeddings)</option></select></label>
           <label class="adv">Reranking mode<select id="ms_reranking"><option value="">no</option><option value="true">yes (serves /v1/rerank; reranking model)</option></select></label>
@@ -334,7 +334,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="adv">Stop sequences<input id="ms_stop" type="text" placeholder="comma-separated"></label>
         </div>
         <label class="mut" style="display:block;margin-top:10px;font-size:12px">Date and time for the model<select id="ms_datetime"><option value="">default (date and time)</option><option value="datetime">server date and time</option><option value="date">date only</option><option value="off">do not provide it</option></select><span class="help">Models do not know what day it is: this server’s clock is given to them in every conversation.</span></label>
-        <label class="mut" style="display:block;margin-top:10px;font-size:12px">System prompt<textarea id="ms_system_prompt" rows="3" placeholder="Fixed instructions, e.g. «Answer briefly, in English»."></textarea></label>
+        <label class="mut" style="display:block;margin-top:10px;font-size:12px">System prompt<textarea id="ms_system_prompt" rows="3" placeholder="Fixed instructions, e.g. “Answer briefly, in English”."></textarea></label>
       </fieldset>
       <div class="row" style="margin-top:12px"><button onclick="saveSettings()">Save</button><button class="sec" id="ms_reload" onclick="saveSettings(false,true)" title="Saves and reloads the loaded model with the new settings; requests arriving meanwhile wait in a queue">Save and reload</button><button class="sec" onclick="saveSettings(true)">Reset</button><span id="ms_msg" class="mut"></span></div>
     </div>
@@ -376,7 +376,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
 </div>
 
-<!-- ============================== CONECTAR ============================== -->
+<!-- ============================== CONNECT ============================== -->
 <div id="t-with" class="tab hide">
   <section><h2>Connect your app to DLLM</h2>
     <div class="mut">DLLM speaks the OpenAI protocol at <code>/v1</code>: works with AnythingLLM, Open WebUI, Continue, LangChain, the OpenAI SDK… The <code>model</code> chooses the model; tools (<code>tools</code>) reach the model unchanged.</div>
@@ -388,8 +388,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section><h2>Available models and what they can do</h2>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Name (model field)</th><th>Status</th><th>Capabilities</th><th></th></tr></thead><tbody id="c_models"></tbody></table></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">All loaded models are offered at once with the same URL and the same key: the application picks one with the field <code>model</code> (list at <code>GET /v1/models</code>; in the Ollama API, <code>/api/tags</code>). In AnythingLLM with «Generic OpenAI», type the name in «Chat Model Name»; each workspace can use a different one.</div>
-    <div class="mut" style="font-size:12px;margin-top:6px">🛠 tools = the model can call functions (function calling). If a model does not support them, the front-end must use its own prompt-based «agent» mode. «Test» asks it to use a sample tool and really checks it.</div>
+    <div class="mut" style="font-size:12px;margin-top:6px">All loaded models are offered at once with the same URL and the same key: the application picks one with the field <code>model</code> (list at <code>GET /v1/models</code>; in the Ollama API, <code>/api/tags</code>). In AnythingLLM with “Generic OpenAI”, type the name in “Chat Model Name”; each workspace can use a different one.</div>
+    <div class="mut" style="font-size:12px;margin-top:6px">🛠 tools = the model can call functions (function calling). If a model does not support them, the front-end must use its own prompt-based “agent” mode. “Test” asks it to use a sample tool and really checks it.</div>
     <div id="c_tooltest" style="margin-top:8px"></div>
   </section>
   <section><h2>How to set it up</h2>
@@ -405,7 +405,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
 </div>
 
-<!-- ============================== SISTEMA ============================== -->
+<!-- ============================== SYSTEM ============================== -->
 <div id="t-usr" class="tab hide">
   <section><h2>Users</h2>
     <div class="mut">The <b>roles</b> group permissions, <b>groups</b> have roles and <b>users</b> belong to groups. <b>admin</b> cannot be deleted or lose the administrator role.</div>
@@ -479,7 +479,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div id="up_res" style="margin-top:8px"></div>
     <div class="row hide" id="up_go" style="margin-top:8px"><label class="switch"><input type="checkbox" id="up_nodes" checked> Also update the nodes afterwards</label><button onclick="upApply()">⬆ Update now</button></div>
     <div id="up_st" style="margin-top:6px"></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">Checks the GitHub repository. «Published versions» downloads the package of the latest version and checks its sha256; «main branch» builds the newest code here (to test before it is published). The new package is tested before anything is replaced, the previous one is kept and DLLM restarts (models are unloaded for a moment); if the new version does not start properly, it goes back to the previous one by itself. The orchestrator needs Internet access.</div>
+    <div class="mut" style="font-size:12px;margin-top:6px">Checks the GitHub repository. “Published versions” downloads the package of the latest version and checks its sha256; “main branch” builds the newest code here (to test before it is published). The new package is tested before anything is replaced, the previous one is kept and DLLM restarts (models are unloaded for a moment); if the new version does not start properly, it goes back to the previous one by itself. The orchestrator needs Internet access.</div>
   </section>
   <section><h2>HTTPS</h2><div id="tls_st"></div>
     <div class="mut" style="font-size:12px;margin-top:6px">Enable it on the orchestrator with <code>dllm tls enable</code> (self-signed certificate) or <code>dllm tls enable --cert cert.pem --key key.pem</code> and restarting DLLM. With HTTPS, only HTTPS is accepted from the network (HTTP redirects); from the computer itself HTTP keeps working for the terminal and local apps. With a self-signed certificate the browser warns the first time: check that the fingerprint matches before accepting it.</div>
@@ -502,13 +502,13 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="mut" style="font-size:12.5px;margin-top:4px;line-height:1.5">By default DLLM compensates mismatched clocks by itself and needs no NTP. If you tick this, every computer must have the correct time (±60 s): an NTP service on the network or internet access is required; captured messages can then never be replayed later.</div>
   </section>
   <section><h2>Disaster recovery</h2>
-    <div class="mut" style="line-height:1.7">1. On the new computer, install DLLM with the <b>Installer</b> and choose <b>Restore from a backup</b> (or, with DLLM already installed, use «Restore backup» here or <code>dllm backup import</code>).<br>
+    <div class="mut" style="line-height:1.7">1. On the new computer, install DLLM with the <b>Installer</b> and choose <b>Restore from a backup</b> (or, with DLLM already installed, use “Restore backup” here or <code>dllm backup import</code>).<br>
     2. Nodes keep working: the backup carries the cluster secret, so they reconnect on their own (if they were not on the same network, they stay listed because nodes added by IP are remembered).<br>
     3. Download again any missing models (button in the restore result).</div>
   </section>
 </div>
 
-<!-- ============================== EVENTOS ============================== -->
+<!-- ============================== EVENTS ============================== -->
 <div id="t-ev" class="tab hide">
   <section id="crashbox" class="hide"><h2>Last failure</h2><div id="crash"></div></section>
   <section><h2>Logs</h2>
@@ -519,7 +519,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <input id="ev_q" placeholder="search text" oninput="evLoad()" style="min-width:180px">
       <span class="mut" id="ev_c"></span></div>
     <div class="scroll" style="max-height:60vh;margin-top:8px"><table><thead><tr><th>Time</th><th>Level</th><th>Model</th><th>Node</th><th>What happened</th></tr></thead><tbody id="ev_t"></tbody></table></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">They are also saved in <code>events.jsonl</code> (configuration folder) and survive restarts. Those from a previous run are marked with «·».</div>
+    <div class="mut" style="font-size:12px;margin-top:6px">They are also saved in <code>events.jsonl</code> (configuration folder) and survive restarts. Those from a previous run are marked with “·”.</div>
   </section>
   <section id="auditbox" class="hide"><h2>Audit</h2>
     <div class="row">
@@ -548,8 +548,8 @@ const na='<span class="mut" title="Not available on this system">—</span>';
 const colors=['#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#db2777'];
 let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
 
-/* ---------- utilidades ---------- */
-// enlace «para otros equipos» (…/#key=…): guarda la clave en este navegador y la quita de la barra de direcciones
+/* ---------- utilities ---------- */
+// "for other computers" link (…/#key=…): stores the key in this browser and removes it from the address bar
 (function(){const m=location.hash.match(/key=([\w-]+)/);if(m){try{localStorage.setItem('dllm_key',m[1])}catch(e){}history.replaceState(null,'',location.pathname)}})();
 function key(){try{return localStorage.getItem('dllm_key')||''}catch(e){return ''}}
 window.I18N_AUTH=()=>{const h={};if(key())h['Authorization']='Bearer '+key();return {headers:h,q:''}};
@@ -568,14 +568,14 @@ function meter(label,pct,valtxt,cls){const p=pct==null?0:Math.max(0,Math.min(100
 const fmt=(x,d=0,u='')=>x==null?na:`${(+x).toFixed(d)}${u}`;
 const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+' KB/s');
 
-/* ---------- pestañas ---------- */
+/* ---------- tabs ---------- */
 function show(t){cur=t;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
   try{history.replaceState(null,'','#'+t)}catch(e){}
   if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')sysLoad();if(t==='usr')uLoad()}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 
-/* ---------- estado general ---------- */
+/* ---------- overall state ---------- */
 let OFF=0;
 function netState(ok){OFF=ok?0:OFF+1;let b=$('offbar');if(!b){b=document.createElement('div');b.id='offbar';b.className='slowbox';b.classList.add('hide');b.style.cssText='position:sticky;top:0;z-index:50;margin:0';document.body.prepend(b)}
   b.textContent=L('⚠️ No connection to the orchestrator: retrying… (if a model was being redistributed or loaded, it continues on the orchestrator; it will show here when the connection is back)');b.classList.toggle('hide',OFF<2)}
@@ -587,16 +587,16 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   $('autocal').checked=(s.cluster_opts||{}).auto_calibrate!==false;
   {const ce=s.calibration||[],gen=ce.filter(e=>!e.model),per=ce.length-gen.length;const sp=(s.calibration_splits||[]).filter(x=>!x.model),spt=sp.length?` · ${L('Cost of splitting across machines')}: `+sp.map(x=>`<span class="notr">${esc(x.node)} +${x.ms} ms</span>`).join(' · '):'';
   $('calinfo').innerHTML=(ce.length?L('Learned factors (1 = the estimate is right; 2 = it takes twice as long)')+': '+gen.map(e=>`<span class="notr">${esc(e.node)} ${e.device==='cpu'?'RAM':'GPU'}${e.kind==='moe'?' MoE':''} ×${e.k}</span> <span class="mut">(${e.samples})</span>`).join(' · ')+(per?` · <span title="${esc(ce.filter(e=>e.model).map(e=>e.model+' · '+e.node+' '+(e.device==='cpu'?'RAM':'GPU')+' ×'+e.k).join('\n'))}">${L('per-model adjustments')}: <span class="notr">${per}</span></span>`:''):L('No measurements yet: they are learned as the models are used.'))+spt}
-  // cabecera: TODOS los modelos cargados (el proxy /v1 sirve cada uno por su nombre), y el estado que más importa
+  // header: ALL loaded models (the /v1 proxy serves each one by its name), and the state that matters most
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
   $('state').textContent=top;$('state').className='badge '+top;$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`);
-  // with varios modelos: un botón «N modelos ▾» que abre la lista with el estado de cada uno (no cabe en la cabecera)
+  // with several models: an "N models ▾" button that opens the list with each one's state (it does not fit in the header)
   if(sl.length>1){const cnt={};sl.forEach(x=>cnt[x.state]=(cnt[x.state]||0)+1);
     $('model').innerHTML=`<button class="sec sm" onclick="slotPop(event)" title="State of each model">${sl.length} models${Object.entries(cnt).filter(([k])=>k!=='READY').map(([k,v])=>` · ${v} ${k}`).join('')} ▾</button>`}
   else{const pg=(sl[0]||{}).progress;$('model').textContent=(s.model||'')+(pg?' · '+L(pg.phase)+(pg.pct!=null?' '+pg.pct+' %':''):'')+(s.error?' — '+s.error:'')+(s.recoveries?` · recoveries: ${s.recoveries}`:'')}
   if(!$('slotpop').classList.contains('hide'))slotPopFill();
-  // chat: elegir el modelo cuando hay varios cargados
+  // chat: choose the model when several are loaded
   const rd=(s.slots||[]).filter(x=>x.model&&x.state==='READY'),cs=$('chat_model'),key=rd.map(x=>x.model).join('|');
   if(cs.dataset.k!==key){const v=cs.value;cs.innerHTML=rd.length?rd.map(x=>`<option value="${esc(x.model)}">${esc(shortName(x.model))}</option>`).join(''):`<option value="">${esc(L('(none loaded)'))}</option>`;
     if(rd.some(x=>x.model===v))cs.value=v;cs.dataset.k=key}
@@ -610,7 +610,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
 }catch(e){$('state').textContent='offline';$('state').className='badge ERROR'}}
 
 /* ---------- monitor ---------- */
-let TH={},TL=[],TT=null;  // historial de telemetría acumulado en el navegador: el servidor solo manda lo nuevo
+let TH={},TL=[],TT=null;  // telemetry history accumulated in the browser: the server only sends what is new
 function teleMerge(t){const cut=a=>a.length>150?a.slice(-150):a;
   if(!t.delta){TH={};TL=[]}
   t.nodes.forEach(n=>{n.hist=TH[n.id]=cut((TH[n.id]||[]).concat(n.hist))});
@@ -630,7 +630,7 @@ async function tele(){if(cur!=='mon'||document.hidden)return;try{const t=await a
   $('ncards').innerHTML=list?t.nodes.map((n,i)=>nrow(n,i)).join(''):t.nodes.map((n,i)=>ncard(n,i)).join('');
   t.nodes.forEach((n,i)=>{const h=n.hist;spark('sg'+i,h.map(x=>x[1]),100);spark('sp'+i,h.map(x=>x[3]),null,'var(--warn)');spark('sr'+i,h.map(x=>x[6]),null,'var(--ok)')});
 }catch(e){}}
-// View en lista: una fila resumen por nodo que se despliega with la tarjeta completa (para muchos nodos)
+// List view: one summary row per node that expands into the full card (for many nodes)
 let MONV='cards';const MOPEN=new Set();try{MONV=localStorage.getItem('dllm_monview')||'cards';JSON.parse(localStorage.getItem('dllm_monopen')||'[]').forEach(x=>MOPEN.add(x))}catch(e){}
 function setMonView(v){MONV=v;try{localStorage.setItem('dllm_monview',v)}catch(e){}tele()}
 function monToggle(id,el){if(el.open)MOPEN.add(id);else MOPEN.delete(id);try{localStorage.setItem('dllm_monopen',JSON.stringify([...MOPEN]))}catch(e){}}
@@ -640,8 +640,8 @@ function nrow(n,i){const t=n.now||{},g=t.gpu,down=!n.up,off=(n.settings||{}).ena
   const mini=(lb,v,txt)=>`<span class="mi"><span class="mut">${lb}</span> <span class="mbar"><i style="width:${Math.min(100,Math.max(0,v||0))}%"></i></span> <b>${txt}</b></span>`;
   const sum=down?'<span class="nst">Offline</span>':(g?mini('GPU',g.util,pct(g.util))+(n.igpu?'':mini('VRAM',vp,pct(vp))):'<span class="mi mut">No GPU</span>')+mini('CPU',t.cpu,pct(t.cpu))+mini('RAM',rp,pct(rp))+`<span class="mi mut">${nodeSlots(n).length?nodeSlots(n).length+' modelo(s)':'no models'}</span>`;
   return `<details class="nrow card" ${MOPEN.has(n.id)?'open':''} ontoggle="monToggle('${esc(n.id)}',this)"><summary><span class="nm"><span class="dot ${n.up?'up':''}"></span><b>${esc(n.name)}</b> <span class="mut">${esc(n.device_desc||'')}</span></span>${st}<span class="ms">${sum}</span></summary>${ncard(n,i)}</details>`}
-// Monitor: cada nodo with los mismos bloques, en el mismo orden y a la misma altura (GPU, consumo, CPU, RAM, network,
-// modelos). Si un dato falta se dice por qué: offline, no GPU, no está in use, no data o error.
+// Monitor: every node with the same blocks, in the same order and at the same height (GPU, power, CPU, RAM, network,
+// models). If a value is missing, it says why: offline, no GPU, not in use, no data or error.
 const ST={off:'<span class="nst">Offline</span>',nogpu:'<span class="nst">No GPU</span>',idle:'<span class="nst">Not in use</span>',
   nodata:'<span class="nst" title="The system does not provide this value">No data</span>',err:m=>`<span class="nst err" title="${esc(m||'')}">Error</span>`};
 const blk=(title,body,cls)=>`<div class="mblk ${cls||''}"><div class="bt">${title}</div>${body}</div>`;
@@ -653,7 +653,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   if(n.gpu_note&&!down)h+=`<div class="mut" style="font-size:12px;margin:4px 0">ℹ️ ${esc(n.gpu_note)}</div>`;
   const gl=down?[]:(t.gpus||[]);
   if(gl.length>1)h+=`<div class="mut hostgpus" style="font-size:12px;margin:4px 0"><b>${gl.length}</b> <span>GPUs in this machine</span> · ${gl.filter(x=>x.used).length>1?`<b>${gl.filter(x=>x.used).length}</b> <span>GPUs lent (spread as a single node); the others stay free</span>`:'<span>DLLM lends one; the others stay free</span>'}${(n.devices||[]).filter(d=>!/^cpu/i.test(d.name)).length<gl.length?` · <span>this llama.cpp only sees</span> <b>${(n.devices||[]).filter(d=>!/^cpu/i.test(d.name)).length}</b>`:''}:`+gl.map(x=>`<div>${x.used?'▶':'·'} <span class="notr">${esc(x.name||'GPU')}</span> ${x.vram_total?`<span class="mut">${x.igpu?L('Shared RAM'):'VRAM'}</span> `+gib(x.vram_used)+' / '+gib(x.vram_total):''}${x.util!=null?' · '+x.util.toFixed(0)+' %':''} <span class="badge ${x.used?'b-use':''}">${x.used?'<span>lent</span>':'<span>free</span>'}</span></div>`).join('')+`</div>`;
-  // GPU: uso y VRAM
+  // GPU: usage and VRAM
   let b;
   if(down)b=`<div class="nbody">${ST.off}</div>`;
   else if(!g&&!n.gpu)b=`<div class="nbody">${ST.nogpu}<div class="mut" style="font-size:12px">Lends CPU and RAM.</div></div>`;
@@ -663,7 +663,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
     if(lentg.length>1)b=lentg.map((x,k)=>`<div class="mut" style="font-size:12px"><span class="notr">GPU ${k+1}</span> ${esc(x.name||'')}</div>`+meter('Usage',x.util,val(x.util,fmt(x.util,0,' %')))+meter(x.igpu?'Shared RAM':'VRAM',x.vram_total?100*(x.vram_used||0)/x.vram_total:null,x.vram_used!=null&&x.vram_total?`${gib(x.vram_used)} / ${gib(x.vram_total)}`:ST.nodata)).join('')+`<svg class="spark" id="sg${i}" title="GPU usage"></svg>`;
     else b=meter('Usage',g.util,val(g.util,fmt(g.util,0,' %')))+(n.igpu?`<div class="mut sub">${L('The integrated GPU’s memory is the computer’s RAM (see RAM).')}</div>`:meter('VRAM',vp,g.vram_used!=null&&g.vram_total?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:ST.nodata))+`<svg class="spark" id="sg${i}" title="GPU usage"></svg>`}
   h+=blk('GPU',b,'b-gpu');
-  // consumo y temperatura
+  // power and temperature
   if(down)b=`<div class="nbody">${ST.off}</div>`;
   else if(!g)b=`<div class="nbody">${n.gpu?ST.nodata:ST.nogpu}</div>`;
   else{const pp=g.power!=null&&g.power_limit?100*g.power/g.power_limit:null;
@@ -675,15 +675,15 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   // RAM
   const rp=t.ram_total?100*(t.ram_used||0)/t.ram_total:null;
   h+=blk('RAM',down?`<div class="nbody">${ST.off}</div>`:meter('In use',rp,t.ram_total?`${gib(t.ram_used)} / ${gib(t.ram_total)}`:ST.nodata)+`<div class="mut sub">Contributes ${gib(n.cap_bytes)}${n.igpu?' (integrated GPU: it is the same RAM)':n.gpu?' of VRAM':''}</div>`,'b-ram');
-  // network (tráfico RPC hacia el orquestador)
+  // network (RPC traffic towards the orchestrator)
   const tr=(t.rpc_rx_bps||0)+(t.rpc_tx_bps||0);
   h+=blk('Network (RPC traffic)',down?`<div class="nbody">${ST.off}</div>`:`<div class="m"><span class="lb">Now</span><svg class="spark" id="sr${i}" style="height:22px"></svg><span class="val">${t.rpc_rx_bps==null&&t.rpc_tx_bps==null?ST.nodata:n.used||tr?mbps(tr):ST.idle}</span></div>`,'b-net');
-  // modelos
+  // models
   h+=blk('Models',`<div>${(n.models||[]).length?nodeChips(n):ST.idle}</div>`,'b-mod');
   h+=`<div class="facts mut" style="font-size:12px">${(n.settings||{}).layers?`<span>${n.settings.layers} fixed layers</span>`:''}<button class="sec sm" style="margin-left:auto" onclick="show('nod');editNode('${esc(n.id)}')">Configure</button></div></div>`;
   return h}
 
-/* ---------- nodos ---------- */
+/* ---------- nodes ---------- */
 function devcell(n){const u=n.update||{};let h=n.device_desc?`${esc(n.device_desc)}<br><span class="mut">${esc(n.device)}</span>`:esc(n.backend==='cpu'?'CPU':(n.backend||'-'));
   if(u.state==='downloading')h+=`<br><span class="warn">updating llama.cpp ${esc(u.tag)} · ${u.progress||0} %</span>`;
   else if(u.state==='error')h+=`<br><span class="err">update failed: ${esc(u.error)}</span>`;return h}
@@ -692,7 +692,7 @@ function contrib(n){if(n.cap_bytes==null)return '-';const tot=n.gpu?n.gpu.total:
 function repcell(n){const s=n.settings||{};if(s.enabled===false)return '<span class="badge b-off">disabled</span>';
   return `${s.layers?s.layers+' fixed layers':'automatic'}<br><span class="mut">~${s.bw_gbps||n.bw_gbps||'?'} GB/s${s.bw_gbps?' (fixed)':''}</span>`}
 function shortName(m){return String(m||'').replace(/\.gguf$/i,'')}
-// un modelo repartido entre la GPU y la RAM del mismo nodo llega como dos entradas: es UN modelo (un chip, una cuenta)
+// a model split between the GPU and the RAM of the same node arrives as two entries: it is ONE model (one chip, one count)
 function nodeSlots(n){const g=new Map();for(const x of n.models||[]){const k=x.slot+'|'+x.model;if(!g.has(k))g.set(k,{slot:x.slot,model:x.model,state:x.state,parts:[]});g.get(k).parts.push(x)}return [...g.values()]}
 function gname(a,all){return esc(a.name)+(a.device==='gpu'&&(all||[]).filter(x=>x.name===a.name&&x.device==='gpu').length>1?` <span class="notr">GPU ${(a.gidx||0)+1}</span>`:'')}
 function nodeChips(n){const m=nodeSlots(n);
@@ -714,13 +714,13 @@ function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(
   if(nu)h+=`<div class="slowbox">⏳ Updating DLLM to <b class="notr">${esc(nu.to)}</b>… the agent restarts (${Math.round((Date.now()-nu.t0)/1000)} s)</div>`;
   else if(S.nodes_update&&n.version!==S.nodes_update.to)h+=`<div class="slowbox">⏳ Queued: it will be updated to DLLM <b class="notr">${esc(S.nodes_update.to)}</b> as soon as it reconnects to the orchestrator</div>`;
   else if(NDONE[n.name]&&Date.now()-NDONE[n.name]<60000)h+=`<div class="okbox">✅ DLLM updated to <b class="notr">${esc(n.version)}</b></div>`;
-  else if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'its version is older than 0.19 and cannot be updated from the orchestrator; update it once with the installer (option «Update», keeps the configuration)':!n.pyz?'it runs DLLM from source code':n.dllm_update===false?'the node does not allow it (--no-dllm-update)':st.dllm_update===false?'disabled in Configure':'';
+  else if(n.up&&n.version&&n.version!==S.version){const why=n.pyz==null?'its version is older than 0.19 and cannot be updated from the orchestrator; update it once with the installer (option “Update”, keeps the configuration)':!n.pyz?'it runs DLLM from source code':n.dllm_update===false?'the node does not allow it (--no-dllm-update)':st.dllm_update===false?'disabled in Configure':'';
     h+=`<div class="slowbox">⬆ This node has DLLM <b class="notr">${esc(n.version)}</b> and the orchestrator <b class="notr">${esc(S.version)}</b>. ${why?'<span class="mut">It cannot be updated from here: '+why+'.</span>':`<button class="sm" onclick="updDllm('${esc(n.id)}')">Update DLLM</button>`}</div>`}
   const dl=n.dllm_last;if(dl&&dl.ok===false)h+=`<div class="err" style="font-size:12px">Last DLLM update failed: ${esc(dl.error||'')}</div>`;
   h+=`<div class="adv mut" style="font-size:12px;margin-top:6px">${devcell(n)}<br>${contrib(n)}<br>${repcell(n)} · DLLM <span class="notr">${esc(n.version||'?')}${n.channel&&n.channel!=='release'?` (${L('Dev')})`:''}</span> · llama.cpp ${n.rpc_bin?esc(n.rpc_build||'?'):'no rpc-server'}${n.static?' · added manually':''}</div>`;
   h+=`<div class="row acts"><button class="sec sm" onclick="editNode('${esc(n.id)}')">⚙️ Configure</button><button class="sec sm" onclick="benchNet('${esc(n.id)}')" ${n.up?'':'disabled'}>📶 Measure network</button>${n.up&&n.dllm_backup?`<button class="sec sm adv" onclick="rollDllm('${esc(n.id)}')" title="Goes back to the DLLM version it had before the last update">↩ Previous DLLM</button>`:''}<button class="sec sm" style="margin-left:auto" onclick="releaseNode('${esc(n.id)}')" title="Stops obeying this orchestrator and becomes unpaired" ${n.up&&n.host!=='127.0.0.1'?'':'disabled'}>🔓 Release</button><button class="sec sm" onclick="forgetNode('${esc(n.id)}')" title="Remove from the list">🗑️ Delete</button></div></div>`;
   return h}
-// la medición de network cerrada se queda cerrada (también al recargar) hasta que se pida otra with el botón
+// a closed network measurement stays closed (also on reload) until another is requested with the button
 let BHIDE='';try{BHIDE=localStorage.getItem('dllm_benchhide')||''}catch(e){}
 function benchHide(){const bn=((S&&S.jobs)||{}).bench||{};BHIDE=String(bn.t);try{localStorage.setItem('dllm_benchhide',BHIDE)}catch(e){}$('benchbox').classList.add('hide')}
 function tierFill(){const t=(S&&S.tiers)||{},d=t.defaults||{};$('tr_t1m').value=t.t1_mbps;$('tr_t1r').value=t.t1_rtt_ms;$('tr_t3r').value=t.t3_rtt_ms;$('tr_min').value=t.min_mbps;
@@ -739,7 +739,7 @@ function renderJobs(){const j=S.jobs||{},bn=j.bench||{},sc=j.scan||{};
       (bn.items||[]).map(i=>{const x=jt[i.node],nd=S.nodes.find(n=>n.id===i.id)||{},forced=(nd.settings||{}).allow_slow;
         const v=i.error?`<span class="pill r">not measured</span> <span class="mut">${esc(i.error)}</span>`:i.slow?(forced?'<span class="pill w">slow · forced mode</span>':`<span class="pill w">below the minimum (${bn.min_mbps})</span> <button class="sm" onclick="allowSlow('${esc(i.id)}',true)">Use anyway</button>`):'<span class="pill g">correct</span>';
         return `<tr><td>${esc(i.node)}</td><td>${i.mbps!=null?i.mbps+' Mbps · '+i.rtt_ms+' ms'+(i.local?' (local)':''):'—'}</td><td>${x?x.joint+' Mbps'+(x.ratio<0.6?` <span class="pill w">−${Math.round((1-x.ratio)*100)} %</span>`:''):'—'}</td><td>${v}</td></tr>`}).join('')+`</tbody></table>`+
-      (bn.joint?`<div class="mut" style="font-size:12px;margin-top:6px">Combined: ${bn.joint.total_mbps} Mbps combined with all nodes at once. If it drops a lot compared to «Alone», the orchestrator’s link is shared among the nodes.</div>`:'<div class="mut" style="font-size:12px;margin-top:6px">The combined test needs at least two remote nodes.</div>')}}
+      (bn.joint?`<div class="mut" style="font-size:12px;margin-top:6px">Combined: ${bn.joint.total_mbps} Mbps combined with all nodes at once. If it drops a lot compared to “Alone”, the orchestrator’s link is shared among the nodes.</div>`:'<div class="mut" style="font-size:12px;margin-top:6px">The combined test needs at least two remote nodes.</div>')}}
   document.querySelectorAll('#benchbtn').forEach(b=>b.disabled=bn.state==='running');
   const sb=$('scanbox');
   if(!sc.state)sb.classList.add('hide');else{sb.classList.remove('hide');
@@ -753,7 +753,7 @@ function scanRows(sc){return '<table><tbody>'+(sc.found||[]).map(f=>{const hp=`'
    in_cluster:['<span class="pill">already in this cluster</span>',''],
    other:['<span class="pill w">paired</span> <span class="mut">from your cluster?</span>',`<button class="sec sm" onclick="addNode(${hp})">Add</button>`]}[f.state]||['',''];
   return `<tr><td>${esc(f.host)}:${f.port}</td><td>${esc(f.name||'')}</td><td>${lab}</td><td style="text-align:right">${act}</td></tr>`}).join('')+'</tbody></table>'}
-// Nodes en vista de lista: una fila por nodo (estado, dirección, aporte, versión) que se despliega with su tarjeta
+// Nodes in list view: one row per node (state, address, contribution, version) that expands into its card
 let NODV='cards';const NOPEN=new Set();try{NODV=localStorage.getItem('dllm_nodview')||'cards';JSON.parse(localStorage.getItem('dllm_nodopen')||'[]').forEach(x=>NOPEN.add(x))}catch(e){}
 function setNodView(v){NODV=v;try{localStorage.setItem('dllm_nodview',v)}catch(e){}renderNodes()}
 function nodToggle(id,el){if(el.open)NOPEN.add(id);else NOPEN.delete(id);try{localStorage.setItem('dllm_nodopen',JSON.stringify([...NOPEN]))}catch(e){}}
@@ -823,11 +823,11 @@ async function updDllm(id){if(!confirm(id==='all'?'Send this DLLM version to all
     if(!r.results.length)toast('No nodes with another version.');
     r.results.forEach(x=>{if(x.ok){NUPD[x.node]={to:r.version,t0:Date.now()};toast(`⏳ ${x.node}: updating DLLM to ${r.version}…`)}else toast(`❌ ${x.node}: ${x.error}`,'err')});
     nupdSave();refresh()}catch(e){toast(e.message,'err')}}
-// seguimiento de las actualizaciones de DLLM en los nodos: «actualizando…» hasta que el nodo vuelve with la versión nueva
+// tracking of DLLM updates on the nodes: "updating…" until the node comes back with the new version
 let NUPD={},NDONE={};try{NUPD=JSON.parse(sessionStorage.getItem('dllm_nupd')||'{}')}catch(e){}
 function nupdSave(){try{sessionStorage.setItem('dllm_nupd',JSON.stringify(NUPD))}catch(e){}}
 function nupdCheck(nodes){let ch=false;const nu=S.nodes_update;
-  if(nu)for(const name of Object.keys(nu.sent||{})){const n=nodes.find(x=>x.name===name);  // enviadas por el orquestador tras actualizarse
+  if(nu)for(const name of Object.keys(nu.sent||{})){const n=nodes.find(x=>x.name===name);  // sent by the orchestrator after it updated itself
     if(!NUPD[name]&&!NDONE[name]&&n&&n.version!==nu.to){NUPD[name]={to:nu.to,t0:Date.now()};toast(`⏳ ${name}: updating DLLM to ${nu.to}…`);ch=true}}
   for(const [name,u] of Object.entries(NUPD)){const n=nodes.find(x=>x.name===name);
     if(n&&n.up&&n.version===u.to){toast(`✅ ${name}: DLLM updated to ${u.to}`,'ok');NDONE[name]=Date.now();delete NUPD[name];ch=true}
@@ -876,10 +876,10 @@ async function saveLimits(reset){if(!editing)return;const n=S.nodes.find(x=>x.id
   try{const r=await api('POST','/api/node/limits',b);$('ne_msg2').className='ok';$('ne_msg2').textContent=`Saved: ${gib(r.cap_bytes)} y ${r.threads} hilos`+(r.in_use?' · applied when the model is reloaded':'');refresh()}
   catch(e){$('ne_msg2').className='err';$('ne_msg2').textContent=e.message}}
 
-/* ---------- reparto y carga ---------- */
+/* ---------- distribution and loading ---------- */
 const dev=d=>d==='cpu'?'CPU':d==='gpu'?'GPU':'';
-// sin simulación a la vista: el reparto from the model elegido en el selector, si está loaded en algún hueco (no siempre el
-// del principal)
+// no simulation in view: the distribution of the model chosen in the selector, if it is loaded in some slot (not always the
+// main one)
 function planOfSelected(s){s=s||S;if(!s)return;const m=$('models').value,sl=(s.slots||[]).find(x=>x.model===m&&x.plan&&x.state!=='IDLE');
   renderPlan(sl?sl.plan:null)}
 function renderPlan(p){if(!p){$('plan').innerHTML='';return}
@@ -898,7 +898,7 @@ function renderPlan(p){if(!p){$('plan').innerHTML='';return}
 let SUG=null;
 function useSug(){if(!SUG)return;WSEL={};SUG.targets.forEach(g=>{WSEL[g.node]={device:g.device||'gpu',vram:g.vram_gb!=null?g.vram_gb*GB:null,ram:g.ram_gb!=null?g.ram_gb*GB:null,prio:g.priority??null}});
   $('wh').value='manual';whChange(true);PROJ=null;renderRes();plan()}
-/* ---------- recursos del clúster y dónde ejecutar ---------- */
+/* ---------- cluster resources and where to run ---------- */
 let R=null,PROJ=null,WSEL={};
 async function loadRes(){try{R=await api('GET','/api/resources');renderRes();renderWhere()}catch(e){}}
 function rbar(res,after,total){const p=x=>total?Math.min(100,x/total*100):0;return `<div class="rb"><div class="rr" style="width:${p(res)}%"></div><div class="ra" style="left:${p(res)}%;width:${Math.max(0,p(after)-p(res))}%"></div></div>`}
@@ -913,17 +913,17 @@ function renderRes(){if(!R)return;const X=PROJ||R,t=X.totals,K=R.totals;
     <td>${rcell(n.ram_reserved,n.ram_after,o.ram_cap||o.ram_total)}</td><td>${o.cores||'—'}${o.threads?` <span class="mut">(${o.threads} contributed)</span>`:''}</td>
     <td class="mut">${o.net&&o.net.mbps!=null?o.net.mbps+' Mbps · '+o.net.rtt_ms+' ms':'—'}</td></tr>`}).join('');
   const h=X.host;$('res_nodes').innerHTML=rows+(R.host.shared_with_node?'':`<tr><td><b>Orchestrator</b><br><span class="mut">Local RAM (CPU-only models)</span></td><td><span class="mut">—</span></td><td>${rcell(h.ram_reserved,h.ram_after,R.host.ram_total)}</td><td>${R.host.cores}</td><td class="mut">local</td></tr>`);
-  $('res_note').textContent=PROJ?'Simulation: the orange bars show what the model would add. Press «Load» to apply it.':''}
+  $('res_note').textContent=PROJ?'Simulation: the orange bars show what the model would add. Press “Load” to apply it.':''}
 function whChange(){$('wh_box').classList.toggle('hide',$('wh').value!=='manual');renderWhere(true)}
 const GB=2**30;
 function wslider(key,kind,max){const w=WSEL[key]||{},v=w[kind]==null?max:Math.min(w[kind],max);const lbl=kind==='vram'?'VRAM':'RAM';
   return `<label class="mut wsl">${lbl} <input type="range" min="0" max="${(max/GB).toFixed(1)}" step="0.5" value="${(v/GB).toFixed(1)}" oninput="wset('${esc(key)}','${kind}',this.value*${GB});this.nextElementSibling.textContent=gib(this.value*${GB})+' / '+gib(${max})"><span>${gib(v)} / ${gib(max)}</span></label>`}
 function wset(k,kind,v){const w=WSEL[k];if(!w)return;w[kind]=v===null?null:+v;PROJ=null;renderRes()}
-// al redistribuir, la memoria que ya ocupa ese modelo también está available para su nuevo reparto
+// when redistributing, the memory that model already occupies is also available for its new distribution
 function rdOwn(n){if(!n)return {vram:0,ram:0};const x=RD!=null&&n?((S&&S.slots)||[]).find(y=>y.slot===RD):null,r=(x&&x.reserved)||{};
   return {vram:((r.vram||{})[n.id])||0,ram:((r.ram||{})[n.id])||0}}
 function renderWhere(force){if($('wh').value!=='manual'||!R)return;
-  // no se redibuja mientras se usa (un desplegable abierto o un deslizante se cerraban with el refresco cada 2 s)
+  // not redrawn while in use (an open dropdown or a slider used to close with the refresh every 2 s)
   if(!force&&$('wh_box').contains(document.activeElement))return;
   const row=(key,label,info,opts,n)=>{const on=key in WSEL,w=WSEL[key]||{},d=w.device||opts[0][0];
     const own=rdOwn(n),fv=n?Math.max(0,n.vram_cap-n.vram_reserved+own.vram):0,fr=n?Math.max(0,(n.ram_cap||n.ram_total)-n.ram_reserved+own.ram):0;
@@ -938,7 +938,7 @@ function renderWhere(force){if($('wh').value!=='manual'||!R)return;
 function wsel(k,on,d){if(on){if(k==='@host')WSEL={'@host':{device:'cpu'}};else{delete WSEL['@host'];WSEL[k]={device:d}}}else delete WSEL[k];PROJ=null;renderWhere(true);renderRes()}
 function targets(){if($('wh').value!=='manual')return [];const t=Object.entries(WSEL).map(([node,w])=>{const o={node,device:w.device};
     if(w.vram!=null&&(w.device==='gpu'||w.device==='both'))o.vram_gb=Math.round(w.vram/GB*10)/10;if(w.ram!=null&&(w.device==='cpu'||w.device==='both'))o.ram_gb=Math.round(w.ram/GB*10)/10;if(w.prio!=null)o.priority=+w.prio;return o});
-  if(!t.length)throw new Error('Tick at least one node (or choose «Automatic»).');return t}
+  if(!t.length)throw new Error('Tick at least one node (or choose “Automatic”).');return t}
 async function plan(){$('plan').dataset.manual='1';try{const tg=targets(),sl=$('slotsel').value;$('plan').innerHTML='<div class="mut">measuring the network and calculating…</div>';
   const p=await api('POST','/api/plan',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':+sl,targets:tg});PROJ=p.ok?p.resources:null;renderPlan(p);renderRes()}catch(e){PROJ=null;$('plan').innerHTML='<div class="err">'+esc(e.message)+'</div>'}}
 let TP={};
@@ -952,8 +952,8 @@ function tpFill(){const t=TP[$('tp_sel').value];if(!t)return;$('models').value=t
   $('wh').value=(t.targets||[]).length?'manual':'auto';whChange();PROJ=null;renderRes();tpMsg('Form filled in: press Simulate or Load.')}
 async function tpApply(){const n=$('tp_sel').value;if(!n||!TP[n])return;try{const r=await api('POST','/api/templates/apply',{name:n});tpMsg(`Deploying ${n} (slot ${r.slot}).`,'ok');refresh();loadRes()}catch(e){tpMsg(e.message,'err')}}
 async function tpDel(){const n=$('tp_sel').value;if(!n||!TP[n]||!confirm('Delete the template '+n+'?'))return;try{await api('POST','/api/templates/delete',{name:n});await tpLoad();tpMsg('')}catch(e){tpMsg(e.message,'err')}}
-// redistribuir un modelo loaded: el formulario de carga pasa a editar el reparto de ese hueco (Simulate para ver el
-// resultado; Apply lo recarga en caliente with el reparto nuevo, with las peticiones queued)
+// redistribute a loaded model: the load form switches to editing that slot's distribution (Simulate to see the
+// result; Apply reloads it hot with the new distribution, with requests queued)
 let RD=null;
 function redist(slot,auto){const x=((S&&S.slots)||[]).find(y=>y.slot===slot);if(!x||!x.model)return;RD=slot;
   let o=[...$('slotsel').options].find(o=>o.dataset.rd);if(!o){o=document.createElement('option');o.dataset.rd='1';$('slotsel').appendChild(o)}
@@ -980,17 +980,17 @@ async function setPlanStrat(v){try{await api('POST','/api/cluster/settings',{pla
 async function setAutoRb(on){if(on&&!confirm(L('Enable automatic redistribution? When faster memory becomes free, models with an automatic split will reload themselves (requests wait in the queue meanwhile).'))){$('autorb').checked=false;return}
   try{await api('POST','/api/cluster/settings',{auto_rebalance:on});refresh()}catch(e){alert(e.message);$('autorb').checked=!on}}
 async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}
-    // primero se comprueba que cabe (y, si no, se propone cómo completarlo) sin tocar el modelo
+    // first check that it fits (and, if not, suggest how to complete it) without touching the model
     try{const x=((S&&S.slots)||[]).find(y=>y.slot===RD)||{};$('plan').dataset.manual='1';
       const p=await api('POST','/api/plan',{model:x.model,ctx:+$('ctx').value,slot:RD,targets:tg});PROJ=p.ok?p.resources:null;renderPlan(p);renderRes();
       if(!p.ok){$('plan').scrollIntoView({behavior:'smooth',block:'center'});return}}catch(e){return alert(e.message)}
     return redistApply(RD,tg)}
   delete $('plan').dataset.manual;PROJ=null;try{const tg=targets(),sl=$('slotsel').value;await api('POST','/api/load',{model:$('models').value,ctx:+$('ctx').value,slot:sl==='new'?'new':+sl,pinned:$('pinned').checked,targets:tg});refresh();loadRes()}catch(e){alert(e.message)}}
 
-/* ---------- modelos en memoria ---------- */
+/* ---------- models in memory ---------- */
 async function dropSlot(n,txt){if(txt&&!confirm(txt))return;try{await api('POST','/api/unload',{slot:n});refresh();loadRes()}catch(e){alert(e.message)}}
 const where=(x,nm)=>x.assignments&&x.assignments.length?x.assignments.map(a=>`${gname(a,x.assignments)} <span class="badge ${a.device==='cpu'?'b-off':'b-use'}">${dev(a.device)||esc(a.backend||'')}</span> ${gib(a.bytes)}${x.direct?' <span class="pill g" title="No RPC: llama-server uses this computer’s GPU directly">direct</span>':''}`).join('<br>'):(x.policy==='cpu_only'?'orchestrator <span class="badge b-off">CPU</span>':'<span class="mut">—</span>');
-// progreso de la carga: fase, barra with el % de los pesos (llama.cpp lo informa) y tiempo estimado
+// load progress: phase, bar with the % of the weights (llama.cpp reports it) and estimated time
 function progHtml(p){if(!p)return'';const fmt=v=>v>=60?Math.floor(v/60)+' min '+(v%60)+' s':v+' s';
   return `<div class="lprog"><div class="mut" style="font-size:12px"><span>${esc(p.phase)}</span>${p.pct!=null?` <b class="notr">${p.pct} %</b>`:''} · <span class="notr">${fmt(p.elapsed||0)}</span>${p.eta!=null?` · <span>remaining</span> <span class="notr">≈ ${fmt(p.eta)}</span>`:''}</div>`+
     (p.pct!=null?`<div class="lbar"><div style="width:${p.pct}%"></div></div>`:'<div class="lbar ind"><div></div></div>')+'</div>'}
@@ -1018,15 +1018,15 @@ function renderSlots(){renderOpt();const sl=(S&&S.slots||[]).filter(x=>x.model||
     const meas=x.measured&&x.state==='READY'?`<br><span class="mut" title="Measured generation speed (single stream) versus the split’s estimate">measured generation <b class="notr">${x.measured.tok_s} tok/s</b> · estimated <span class="notr">${x.measured.est_tok_s}</span></span>`:'';
     return `<tr><td>${x.slot}${x.pinned?' 📌':''}</td><td>${x.model?esc(x.model):'<span class="mut">(empty)</span>'}<br><span class="mut">ctx ${x.ctx||'—'} · ${esc(x.policy||'auto')}${x.llama_port?' · port '+x.llama_port:''}</span></td>
     <td><span class="badge ${esc(x.state)}">${esc(x.state)}</span>${progHtml(x.progress)}${x.rebalance&&x.state==='READY'?`<div class="okbox" style="margin-top:4px;font-size:12px">⚡ <span>Can run faster with the free memory</span>: <b class="notr">≈ ${x.rebalance.est_tok_s} tok/s</b> (<span>now</span> <span class="notr">≈ ${x.rebalance.current}</span> · <span class="notr">+${x.rebalance.gain_pct} %</span>)${x.rebalance.pause_s?` · <span>pause while reloading</span> <span class="notr">≈ ${x.rebalance.pause_s} s</span>`:''} <button class="sec sm" onclick="redist(${x.slot},true)">Simulate</button> <button class="sm" onclick="redistApply(${x.slot},[])">Apply</button>${x.rebalance.waiting==='gain'?`<div class="mut"><span>Not applied automatically: it gains less than the configured minimum</span> (<span class="notr">${x.rebalance.min_gain_pct} %</span>)</div>`:x.rebalance.waiting==='idle'?`<div class="mut"><span>It will be applied automatically after no activity for</span> <span class="notr">${Math.round(x.rebalance.idle_s/60)} min</span></div>`:''}</div>`:''}${x.reloading?' <span class="mut" data-es="recargando (peticiones en cola)">reloading (requests queued)</span>':''}${x.recoveries?` <span class="mut">recovered ${x.recoveries}×</span>`:''}${x.error?`<br><span class="err">${esc(x.error)}</span><br><a href="#ev" onclick="evFocus(${x.slot});return false">View log</a>`:''}</td>
-    <td>${where(x)}</td><td>${x.activity==='BUSY'?`busy (${x.active_requests})`:'free'}</td><td>${perf}${meas}</td><td>${act}</td></tr>`}).join(''):'<tr><td colspan="7" class="mut">No model in memory. Pick one above and press «Load».</td></tr>';
+    <td>${where(x)}</td><td>${x.activity==='BUSY'?`busy (${x.active_requests})`:'free'}</td><td>${perf}${meas}</td><td>${act}</td></tr>`}).join(''):'<tr><td colspan="7" class="mut">No model in memory. Pick one above and press “Load”.</td></tr>';
   const L=S.ledger||{};const parts=Object.entries(L).map(([id,v])=>{const r=Object.values(v.reserved||{}).reduce((a,b)=>a+b,0),q=Object.values(v.ram_reserved||{}).reduce((a,b)=>a+b,0);return r||q?`${esc(id==='@host'?'orquestador':nm(id))}: ${r?'VRAM '+gib(r)+' de '+gib(v.cap):''}${r&&q?' · ':''}${q?'RAM '+gib(q):''}`:''}).filter(Boolean);
   $('ledgernote').innerHTML=parts.length?'Reserved memory · '+parts.join(' · '):''}
 async function unload(){if(!confirm('Unload this model and free its memory? Requests in progress are cut off.'))return;try{await api('POST','/api/unload');renderPlan(null);refresh()}catch(e){alert(e.message)}}
 
-/* ---------- sistema: copia de seguridad ---------- */
+/* ---------- system: backup ---------- */
 function sysLoad(){clkLoad();haLoad();whLoad();bsLoad();tlsLoad();upCheck(false)}
 
-/* ---------- alta disponibilidad ---------- */
+/* ---------- high availability ---------- */
 let HAB=false;
 async function clkStrict(on){try{await api('POST','/api/cluster/clock',{strict:on});}catch(e){alert(e.message||e);}}
 async function clkLoad(){try{const r=await api('GET','/api/cluster/clock');$('clk_strict').checked=!!r.strict;}catch(e){}}
@@ -1057,7 +1057,7 @@ async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
   const open=b.querySelector('details')&&b.querySelector('details').open;const keep=$('ha_inv')?$('ha_inv').innerHTML:'';
   if(r.role==='pending'){
     const inv=keep||'';
-    b.innerHTML=`<div class="slowbox" style="margin:0 0 10px">⏳ ${L('Cluster')} «<b class="notr">${esc(r.cluster_name)}</b>» ${L('created. A cluster needs at least 2 orchestrators: the second one is missing.')} <span class="mut">ID <span class="notr">${esc(r.cluster_id)}</span></span></div>
+    b.innerHTML=`<div class="slowbox" style="margin:0 0 10px">⏳ ${L('Cluster')} “<b class="notr">${esc(r.cluster_name)}</b>” ${L('created. A cluster needs at least 2 orchestrators: the second one is missing.')} <span class="mut">ID <span class="notr">${esc(r.cluster_id)}</span></span></div>
       <div class="mut" style="line-height:1.6">${L('On the other machine: install DLLM as an orchestrator, open its panel → System → High availability → “Join an existing cluster” and paste the code. I will check it is a reachable DLLM orchestrator before accepting it.')}</div>
       <div id="ha_inv" style="margin-top:10px">${inv}</div>
       <div class="row" style="margin-top:12px"><button onclick="haInvite()">${L('Generate invitation code')}</button><button class="sec" onclick="haCancel()">${L('Cancel creation')}</button></div>`;
@@ -1077,7 +1077,7 @@ async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
       <div class="row" style="margin-top:10px"><button onclick="haJoin()">${L('Join as standby')}</button></div></div></div>`+haAdvanced(r,false);return}
   if(r.role!=='active'){b.innerHTML=`<span class="mut">${L('This orchestrator is on standby.')}</span>`;return}
   const ms=r.members||[],stand=ms.filter(m=>m.role==='standby').length;
-  const head=`<div class="mut" style="margin:0 0 8px">${L('Cluster')} «<b class="notr">${esc(r.cluster_name||'')}</b>” · ID <span class="notr">${esc(r.cluster_id||'')}</span> · ${L('generation')} <span class="notr">${r.gen||0}</span></div>`;
+  const head=`<div class="mut" style="margin:0 0 8px">${L('Cluster')} “<b class="notr">${esc(r.cluster_name||'')}</b>” · ID <span class="notr">${esc(r.cluster_id||'')}</span> · ${L('generation')} <span class="notr">${r.gen||0}</span></div>`;
   const pn=(r.pending_nodes||[]).length?`<div class="slowbox" style="margin:0 0 10px">⚠️ ${L('Nodes that do not know the list of orchestrators yet')}: <b class="notr">${r.pending_nodes.map(esc).join(', ')}</b> ${L('(if they were switched off, they will get it when they return)')}</div>`:'';
   const vip=r.vip||{},vs=r.vip_state||{};let vport='';try{vport=new URL(r.url).port}catch(e){}
   const vurl=vip.ip?`http://${vip.ip}${vport&&vport!=='80'?':'+vport:''}/`:'';
@@ -1210,10 +1210,10 @@ async function bkImport(){if(!$('bk_ok').checked){alert('Tick the confirmation b
 async function bkRedl(){try{const r=await api('POST','/api/backup/redownload',{models:BKM});
   $('bk_redl').innerHTML=`${r.started.length?'⬇️ Downloading '+r.started.length+' (see Models → Downloads). ':''}${r.manual.length?'<br>Must be added manually (Ollama or local): '+r.manual.map(esc).join(', '):''}${r.failed.length?'<br><span class="err">Failed: '+r.failed.map(f=>esc(f.name+' — '+f.error)).join('; ')+'</span>':''}`}catch(e){$('bk_redl').innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
 
-/* ---------- conectar ---------- */
+/* ---------- connect ---------- */
 let CON=null,conTab='anything',OLP=0,OLN='';
-// Copy al portapapeles. navigator.clipboard solo existe en páginas seguras (HTTPS o localhost): with el panel abierto
-// por http://IP no hay y los botones no copiaban nada. Alternativa: un textarea oculto y execCommand('copy').
+// Copy to the clipboard. navigator.clipboard only exists on secure pages (HTTPS or localhost): with the panel open
+// over http://IP it is missing and the buttons copied nothing. Alternative: a hidden textarea and execCommand('copy').
 async function copyText(t,btn){let ok=false;
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);ok=true}}catch(e){}
   if(!ok){const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');
@@ -1249,16 +1249,16 @@ function slotPopFill(){const sl=((S&&S.slots)||[]).filter(x=>x.model||x.state!==
   $('slotpop').innerHTML=`<div class="mut" style="font-size:12px;margin-bottom:6px">Models in memory (all are served by <code>/v1</code> choosing with <code>model</code>)</div>`+sl.map(x=>`<div class="popr"><span class="badge ${esc(x.state)}">${esc(x.state)}</span> <b class="notr">${esc(shortName(x.model||'—'))}</b> <span class="mut">slot ${x.slot}${x.ctx?' · ctx '+x.ctx:''}${x.reloading?' · reloading':''}</span>${progHtml(x.progress)}${x.error?`<div class="err" style="font-size:12px">${esc(x.error)}</div>`:''}</div>`).join('')+`<div style="margin-top:8px"><button class="sec sm" onclick="show('mod');$('slotpop').classList.add('hide')">See in Models</button></div>`}
 function slotPop(e){e.stopPropagation();const p=$('slotpop');slotPopFill();p.classList.toggle('hide')}
 document.addEventListener('click',e=>{const p=$('slotpop');if(p&&!p.classList.contains('hide')&&!p.contains(e.target))p.classList.add('hide')});
-// aviso que no bloquea la página (en lugar de alert): se cierra solo o with un clic
+// notice that does not block the page (instead of alert): it closes by itself or with a click
 function toast(msg,kind){let b=$('toasts');if(!b){b=document.createElement('div');b.id='toasts';document.body.appendChild(b)}
   const d=document.createElement('div');d.className='toast '+(kind||'');d.textContent=L(msg);d.title='Close';d.onclick=()=>d.remove();b.appendChild(d);setTimeout(()=>d.remove(),12000)}
 async function testTools(slot,btn){const o=btn.textContent;btn.disabled=true;btn.textContent='testing…';
   try{const r=await api('POST','/api/tools/test',{slot});
-    const html=`<div class="card"><b>${r.ok?'✅':'⚠️'} ${esc(r.model)}</b> · ${esc(r.detail)} <span class="mut">(${r.seconds} s${r.arguments?' · arguments '+esc(JSON.stringify(r.arguments)):''})</span>${r.sample?`<div class="mut" style="font-size:12px;margin-top:4px">«${esc(r.sample)}»</div>`:''}</div>`;
+    const html=`<div class="card"><b>${r.ok?'✅':'⚠️'} ${esc(r.model)}</b> · ${esc(r.detail)} <span class="mut">(${r.seconds} s${r.arguments?' · arguments '+esc(JSON.stringify(r.arguments)):''})</span>${r.sample?`<div class="mut" style="font-size:12px;margin-top:4px">“${esc(r.sample)}”</div>`:''}</div>`;
     ['c_tooltest'].forEach(id=>{const e=$(id);if(e)e.innerHTML=html});if(cur!=='with')toast((r.ok?'✅ ':'⚠️ ')+r.model+': '+r.detail,r.ok?'ok':'warn')}
   catch(e){alert(e.message)}finally{btn.disabled=false;btn.textContent=o}}
 function conSnip(){const base=conBase(),k=key()||'YOUR_API_KEY',m=((CON||[]).find(x=>!(x.dllm?.capabilities||[]).includes('embeddings'))||{}).id||'MODEL_NAME';
-  const T={anything:['AnythingLLM',`Settings → LLM provider → <b>Generic OpenAI</b>\n\n  Base URL:        ${base}\n  API Key:         ${k}\n  Chat Model Name: ${m}\n  Token context window: the context you loaded the model with\n  Max tokens:      e.g. 4096\n\nFor embeddings (RAG): Settings → Embedder → Generic OpenAI with the same URL and a model loaded in “embeddings mode”.\nAgents/tools: use a model marked 🛠; AnythingLLM will give it its @agent skills.${OLP?`\n\nOr with the <b>Ollama</b> provider: Ollama Base URL ${location.protocol}//${location.hostname}:${OLP} and the API key in «Authentication Token».`:''}\n\nOllama Keep Alive has no effect: DLLM decides which models stay in memory (unload them in Models; pinned ones 📌 are not touched).`],
+  const T={anything:['AnythingLLM',`Settings → LLM provider → <b>Generic OpenAI</b>\n\n  Base URL:        ${base}\n  API Key:         ${k}\n  Chat Model Name: ${m}\n  Token context window: the context you loaded the model with\n  Max tokens:      e.g. 4096\n\nFor embeddings (RAG): Settings → Embedder → Generic OpenAI with the same URL and a model loaded in “embeddings mode”.\nAgents/tools: use a model marked 🛠; AnythingLLM will give it its @agent skills.${OLP?`\n\nOr with the <b>Ollama</b> provider: Ollama Base URL ${location.protocol}//${location.hostname}:${OLP} and the API key in “Authentication Token”.`:''}\n\nOllama Keep Alive has no effect: DLLM decides which models stay in memory (unload them in Models; pinned ones 📌 are not touched).`],
    owui:['Open WebUI',`Admin settings → Connections → <b>OpenAI API</b> → ＋\n\n  URL:  ${base}\n  Key: ${k}\n\nModels show up by themselves. Tools: in the chat, the model’s advanced settings → “Function Calling” = <b>Native</b>\n(works better than “Default” with 🛠 models).`],
    ollama:['Ollama',OLP?`${OLN?'⚠️ '+L(OLN)+'\n\n':''}Ollama-compatible API (for clients that only speak Ollama):\n\n  URL:  ${location.protocol}//${location.hostname}:${OLP}\n\nOpen WebUI → Connections → <b>Ollama</b> → that URL · Ollama CLI: OLLAMA_HOST=${location.hostname}:${OLP} ollama run ${m}\nOutside this computer the API key is required (Authorization: Bearer ${k}).\nkeep_alive has no effect: DLLM decides which models stay in memory.\n\ncurl ${location.protocol}//${location.hostname}:${OLP}/api/chat \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"Hello"}]}'`:(OLN?L(OLN):`Ollama-compatible API disabled (--ollama-port 0) or port busy: see Logs.`)],
    curl:['curl',`curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${k}" -H "Content-Type: application/json" \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"Hello"}]}'`],
@@ -1268,7 +1268,7 @@ function conSnip(){const base=conBase(),k=key()||'YOUR_API_KEY',m=((CON||[]).fin
   $('c_snip').innerHTML=`<pre id="c_code" style="max-height:none;background:var(--track);padding:12px;border-radius:9px">${(window.L||String)(T[conTab][1]).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/&lt;b>/g,'<b>').replace(/&lt;\/b>/g,'</b>')}</pre><div class="row" style="margin-top:6px"><button class="sec sm" onclick="cpSnip()">Copy</button></div>`}
 function cpSnip(){copyText($('c_code').innerText)}
 
-/* ---------- registros ---------- */
+/* ---------- logs ---------- */
 let evSlot='';
 function evFocus(slot){evSlot=String(slot);show('ev')}
 async function evLoad(){if(cur!=='ev')return;
@@ -1290,7 +1290,7 @@ async function auLoad(){const ok=ME&&ME.perms.includes('audit');$('auditbox').cl
   try{const r=await api('GET','/api/audit?'+q);$('au_c').textContent=`${r.entries.length} entries`;
     $('au_t').innerHTML=r.entries.map(e=>`<tr title="${esc(e.params?JSON.stringify(e.params):'')}"><td class="mut" style="white-space:nowrap">${new Date(e.t*1000).toLocaleString()}</td><td>${esc(e.user||'—')}</td><td class="mut notr">${esc(e.via||'—')}</td><td class="notr">${esc(e.ip||'')}</td><td class="notr"><code>${esc(e.action)}</code></td><td><span class="badge lv-${e.ok?'info':'error'}">${e.status==null?'—':e.status}</span></td></tr>`).join('')||'<tr><td colspan="6" class="mut">No entries match that filter.</td></tr>'}catch(e){}}
 
-/* ---------- modelos ---------- */
+/* ---------- models ---------- */
 async function models(){try{M=await api('GET','/api/models');const c=$('models').value;
   $('models').innerHTML=M.length?M.map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${gib(x.size)})</option>`).join(''):'<option value="">(no models: add one below)</option>';
   if(c&&M.some(x=>x.name===c))$('models').value=c;else pickModel();
@@ -1346,17 +1346,17 @@ async function joinBox(){const b=$('joinbox');if(!b.classList.toggle('hide')){tr
 async function clearDl(id){try{await api('POST','/api/downloads/clear',id?{id}:{});dl()}catch(e){alert(e.message)}}
 async function initTok(){try{const r=await api('GET','/api/hf/token');$('hftok').textContent=r.set?'(configured)':''}catch(e){}}
 
-/* ---------- chat (conversación with historial) ---------- */
-// Test chat with pestañas: cada pestaña tiene su modelo, su conversación y sus estadísticas, y pueden responder a
-// la vez (para comparar modelos). Debajo de cada respuesta: tokens/s, tiempo hasta el primer token, tokens del prompt y
-// de la respuesta, duración y, si los nodos lo informan, la energía de GPU aproximada.
+/* ---------- chat (conversation with history) ---------- */
+// Test chat with tabs: each tab has its own model, conversation and statistics, and they can answer at
+// the same time (to compare models). Below each answer: tokens/s, time to first token, prompt tokens and
+// response tokens, duration and, if the nodes report it, the approximate GPU energy.
 let CH=[],CA=0,CHN=0;
 function chatNew(model){const el=document.createElement('div');el.className='chat notr';el.innerHTML='<div class="mut">Available when the state is READY. The model’s parameters are applied.</div>';
   $('chatwrap').appendChild(el);CH.push({id:++CHN,model:model||$('chat_model').value||'',hist:[],el,busy:false,stats:[],det:false,live:null});chatShow(CH.length-1)}
 function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c){$('chat_detck').checked=c.det;$('chat_nothink').checked=!!c.nothink}thinkVis();chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
 function chatClose(i,e){e.stopPropagation();if(CH.length<2)return newChat();CH[i].el.remove();CH.splice(i,1);chatShow(Math.min(CA>i?CA-1:CA,CH.length-1))}
 function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs();thinkVis()}
-// «No reasoning» solo si la plantilla from the model de esta pestaña lo admite
+// "No reasoning" only if the model's template for this tab supports it
 function thinkVis(){const c=CH[CA],sl=c&&((S&&S.slots)||[]).find(x=>x.model===c.model),ok=!!(sl&&sl.thinking_toggle);
   $('nothink_l').classList.toggle('hide',!ok);if(!ok&&c)c.nothink=false}
 function chatTabs(){$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Close tab">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Open another chat tab (e.g. to test another model at the same time)">＋</button>';
@@ -1366,12 +1366,12 @@ function chatTabs(){$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab 
     tps.length?L(`media ${(tps.reduce((a,b)=>a+b,0)/tps.length).toFixed(1)} tok/s`):null,wh?L(`≈ ${wh.toFixed(2)} Wh of GPU`):null].filter(Boolean).join(' · ')}
 function newChat(){const c=CH[CA];if(!c)return chatNew();c.hist=[];c.stats=[];c.el.innerHTML='<div class="mut">New conversation.</div>';chatTabs()}
 function bubble(role,text,el){el=el||CH[CA].el;const d=document.createElement('div');d.className='msg '+(role==='user'?'u':'a');d.textContent=text;el.appendChild(d);el.scrollTop=1e9;return d}
-// energía: mientras responde, cada muestra de telemetría suma la potencia de las GPU de los nodos de ese modelo
+// energy: while answering, each telemetry sample adds up the power of the GPUs of that model's nodes
 const GEN=new Set();
 function genSample(t){for(const g of GEN){const sl=((S&&S.slots)||[]).find(x=>x.model===g.model);const ids=new Set((sl&&sl.nodes)||[]);
   let p=0,any=false;t.nodes.forEach(n=>{const w=((n.now||{}).gpu||{}).power;if(ids.has(n.id)&&w!=null){p+=w;any=true}});if(any)g.p.push(p)}}
-// detalles por pestaña: razonamiento y, en directo, dónde se ejecuta el modelo y cuánto consume. Mientras se genera (or
-// with Details enabled en el chat) se pide la telemetría cada 2 s, en any pestaña del panel.
+// per-tab details: reasoning and, live, where the model runs and how much it consumes. While generating (or
+// with Details enabled in the chat) telemetry is requested every 2 s, on any tab of the panel.
 let CT=null;
 function chatDet(on){const c=CH[CA];if(!c)return;c.det=on;c.el.classList.toggle('det',on);chatDetRender();if(on)chatPoll()}
 async function chatPoll(){if(document.hidden||!(GEN.size||(cur==='chat'&&CH.some(c=>c.det))))return;
@@ -1393,8 +1393,8 @@ function chatDetRender(){const box=$('chat_det'),c=CH[CA];if(!c||!c.det){box.cla
     h+=`<div style="margin-top:4px">⏳ <span>${lv.phase==='reasoning'?'reasoning':'generating'}</span> · <span class="notr">${lv.out} tok${lv.reason?' + '+lv.reason+' tok':''}</span>`+
       (gt>0.5?` · <span class="notr">${(lv.out/gt).toFixed(1)} tok/s</span>`:'')+` · <span class="notr">${el.toFixed(1)} s</span></div>`}
   else if(mt.tok_s)h+=`<div style="margin-top:4px"><span>llama.cpp now</span>: <span class="notr">${mt.tok_s.toFixed(1)} tok/s</span></div>`;
-  // en cada fila solo lo que pinta según dónde se ejecuta: GPU → uso, VRAM, reloj, temperatura y potencia de la GPU;
-  // RAM/CPU → uso de CPU, RAM, frecuencia y potencia de la CPU (si el equipo la informa)
+  // in each row only what matters according to where it runs: GPU → usage, VRAM, clock, temperature and GPU power;
+  // RAM/CPU → CPU usage, RAM, frequency and CPU power (if the computer reports it)
   const mx=(lab,v)=>v==null?'':`<span class="dm"><span>${lab}</span> <b class="notr">${v}</b></span>`;
   h+=`<table style="margin-top:6px"><thead><tr><th>Node</th><th>Where</th><th>Layers</th><th>Memory</th><th>Live</th></tr></thead><tbody>`+
     rows.map(r=>{const nw=(r.n||{}).now||{},g=nw.gpu&&!nw.gpu.unused?nw.gpu:{};
@@ -1454,7 +1454,7 @@ function chatStats(tim,usage,dur,ttft,nchunks,g,model,rchunks){
     pw!=null?`GPU ≈ ${pw.toFixed(0)} W`:null,wh!=null?`${wh.toFixed(3)} Wh`:null].filter(Boolean);
   return {text:parts.map(x=>L(x)).join(' · '),tps,out,inp,wh}}
 
-/* ---------- arranque ---------- */
+/* ---------- startup ---------- */
 let ME=null,BOOTED=false;
 function applyMe(m){ME=m;$('userbtn').textContent='👤 '+m.user;$('pwwarn').classList.toggle('hide',!m.default_pw);
   $('nav_usr').classList.toggle('hide',!m.perms.includes('users'));
@@ -1476,7 +1476,7 @@ async function myKeys(){try{const k=await api('GET','/api/me/keys');const e=Obje
 async function newKey(){try{const r=await api('POST','/api/me/keys',{name:$('ac_kname').value});$('ac_kname').value='';
   $('ac_newkey').innerHTML=`<div class="slowbox">🔑 Copy it now, it will not be shown again: <code id="nk" class="notr" data-v="${esc(r.key)}">${esc(r.key)}</code> <button class="sm" onclick="cp('nk')">📋 Copy</button></div>`;myKeys()}catch(e){alert(e.message)}}
 async function delMyKey(id){if(!confirm('Revoke this key? Apps using it will stop working.'))return;try{await api('POST','/api/me/keys',{delete:id});myKeys()}catch(e){alert(e.message)}}
-/* ---------- users, groups y roles ---------- */
+/* ---------- users, groups and roles ---------- */
 let U=null;
 async function uLoad(){try{U=await api('GET','/api/users')}catch(e){$('u_msg').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
   const G=Object.keys(U.groups),R=Object.keys(U.roles);
@@ -1521,9 +1521,9 @@ function boot(){if(BOOTED)return;BOOTED=true;
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
   chatNew();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
-// pestaña oculta: no se consulta nada; al volver, se actualiza al momento
+// hidden tab: nothing is polled; on return, it refreshes immediately
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();tele();dl()}});
-// presencia: `dllm open` sabe así si el panel sigue abierto (y ofrece reabrirlo si se cierra)
+// presence: this is how `dllm open` knows whether the panel is still open (and offers to reopen it if closed)
 const CID=Math.random().toString(36).slice(2,12);
 const ping=()=>fetch('/api/ui/ping?id='+CID,{method:'POST',headers:key()?{Authorization:'Bearer '+key()}:{}}).catch(()=>{});
 ping();setInterval(ping,10000);addEventListener('pagehide',()=>{try{navigator.sendBeacon('/api/ui/bye?id='+CID)}catch(e){}});

@@ -97,9 +97,11 @@ Then open the panel (`http://127.0.0.1:8080` on the orchestrator), check that yo
 
 ## Language
 
-The interface is shown **in English by default**; switch to **Español (España)** with the selector in the header of the
-panel, the installer or the uninstaller (remembered by the browser). In the terminal: `dllm --lang es …` or
-`DLLM_LANG=es`. The documentation is in English only.
+DLLM is written in English and shown **in English by default**. The Spanish translation is a single file that DLLM
+**downloads from this repository on request** (it asks first): pick **Español (España)** in the selector of the panel,
+the installer or the uninstaller (remembered by the browser), or in the terminal `dllm lang es` / `dllm --lang es …` /
+`DLLM_LANG=es`. No Internet? `dllm lang es --import translations/es.json`. Anything without a translation is shown in
+English. The documentation is in English only.
 
 ## Quick use
 
@@ -126,7 +128,7 @@ Panel, CLI, API, Prometheus/Zabbix metrics: **[docs/USAGE.md](docs/USAGE.md)**.
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common errors and how to diagnose them |
 | [Development](docs/DEVELOPMENT.md) | Code layout, tests, building the package, releasing |
 | [Roadmap](docs/ROADMAP.md) | Multimodal vision and pending work |
-| [CHANGELOG](CHANGELOG.md) | Changes per version (in Spanish) |
+| [CHANGELOG](CHANGELOG.md) | Changes per version |
 | [CONTRIBUTING](CONTRIBUTING.md) · [NOTICE](NOTICE) · [AUTHORS](AUTHORS.md) | How to contribute, license and authorship |
 
 ## What to expect performance-wise
@@ -163,7 +165,7 @@ In practice:
 - **The name is not lent**: a modified version cannot present itself as the original DLLM or as endorsed by its author
   (it may truthfully say it is "based on DLLM").
 
-Details in [`NOTICE`](NOTICE) (Spanish and English) and [`LICENSE`](LICENSE) (official text).
+Details in [`NOTICE`](NOTICE) and [`LICENSE`](LICENSE) (official text).
 
 Contributions are welcome with a DCO sign-off, without copyright assignment: see [CONTRIBUTING.md](CONTRIBUTING.md)
 and [AUTHORS.md](AUTHORS.md).

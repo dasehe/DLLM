@@ -126,7 +126,7 @@ DLLM <span id="ver"></span> · free software under <a href="https://www.gnu.org/
 Free software under the GNU AGPL-3.0-or-later with additional attribution terms (NOTICE file). Without any warranty.</div></details>
 </footer>
 <script>
-// navigator.clipboard solo existe en páginas seguras (HTTPS o localhost); por http://IP se copia con un textarea oculto
+// navigator.clipboard only exists on secure pages (HTTPS or localhost); over http://IP it is copied with a hidden textarea
 async function copyText(t,b){let ok=false;
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);ok=true}}catch(e){}
   if(!ok){const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');
@@ -158,7 +158,7 @@ async function freeSpace(){try{const r=await api('GET','/api/browse?path='+encod
 async function pickDir(){$('mfree').textContent='Opening the folder picker…';
   try{const r=await api('POST','/api/pickdir',{initial:$('idir').value});
     if(r.native){if(r.path){$('idir').value=r.path}freeSpace();return}}catch(e){}
-  $('mfree').textContent='';fbGo($('idir').value)}  // sin diálogo del sistema: explorador dentro de la página
+  $('mfree').textContent='';fbGo($('idir').value)}  // no system dialog: file browser inside the page
 async function fbGo(p){$('fb_err').textContent='';try{FB=await api('GET','/api/browse?path='+encodeURIComponent(p||''));$('fb').classList.remove('hide');
   $('fb_path').textContent=FB.path+'  ·  '+gb(FB.free);$('fb_up').disabled=!FB.parent;
   const ea=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -177,7 +177,7 @@ async function init(){
   if(D.vcredist_warning)$('hwbox').innerHTML+=`<div class="mut" style="margin-top:8px">ℹ️ ${(window.L||(x=>x))(D.vcredist_warning)}</div>`;
   if(D.existing){$('exist').classList.remove('hide');$('exist_info').textContent=`(rol ${D.existing.role}${D.existing.install_dir?' · '+D.existing.install_dir:''})`;
     if(D.existing.install_dir)D.default_install_dir=D.existing.install_dir;
-    else if(D.existing.role!=='node'&&D.existing.models_dir)D.default_install_dir=D.keep_models=D.existing.models_dir}  // de ≤0.3.5: misma carpeta, los modelos se quedan donde están
+    else if(D.existing.role!=='node'&&D.existing.models_dir)D.default_install_dir=D.keep_models=D.existing.models_dir}  // from <=0.3.5: same folder, the models stay where they are
   $('idir').value=D.default_install_dir;$('name').value=D.hostname;freeSpace();
   $('recv').textContent=`(recommended now: ~${D.recommended.mem_gb} GiB and ${D.recommended.threads} of ${p.cores} threads)`;calc();
   $('backend').innerHTML=['auto'].concat(D.backends).map(b=>`<option value="${b}" ${b==='auto'?'selected':''}>${b==='auto'?'auto: '+D.suggested_backend+' (recommended; if it fails try the next one)':b+' — '+((D.backend_notes||{})[b]||'')}</option>`).join('');
@@ -222,7 +222,7 @@ let PAIR=null;
 async function pairTick(){const el=$('pairing');if(!el)return;let v;try{v=await api('GET','/api/pairing')}catch(e){return}
   if(v.state==='completed'){el.innerHTML='✅ <b>Computer joined to the cluster.</b> It already appears in the orchestrator’s panel; you can close the wizard.';return}
   if(v.state==='pending'){if(PAIR===v.id)return;PAIR=v.id;
-    el.innerHTML=`<b>The orchestrator «${esc(v.orch)}» (${esc(v.ip)}) wants to use this computer.</b><div class="mut">Check that its panel shows the same verification code:</div><div style="font-size:30px;letter-spacing:4px;margin:10px 0"><b>${esc(v.sas)}</b></div><div class="row"><button class="sec" onclick="pairDecide(false)">Does not match · Reject</button><button onclick="pairDecide(true)">Matches · Accept</button></div>`;return}
+    el.innerHTML=`<b>The orchestrator “${esc(v.orch)}” (${esc(v.ip)}) wants to use this computer.</b><div class="mut">Check that its panel shows the same verification code:</div><div style="font-size:30px;letter-spacing:4px;margin:10px 0"><b>${esc(v.sas)}</b></div><div class="row"><button class="sec" onclick="pairDecide(false)">Does not match · Reject</button><button onclick="pairDecide(true)">Matches · Accept</button></div>`;return}
   if(v.state==='accepted'){el.innerHTML='Accepted: finishing joining…';return}
   if(['rejected','expired'].includes(v.state)||v.state==='waiting'){if(PAIR!==null&&v.state!=='waiting')el.innerHTML=`<b>Request ${esc(v.state)}.</b> <span class="mut">Waiting for another…</span>`;PAIR=v.state==='waiting'?null:PAIR}}
 async function pairDecide(ok){try{await api('POST','/api/pairing',{id:PAIR,accept:ok})}catch(e){alert(e.message)}pairTick()}
@@ -238,7 +238,7 @@ async function restLoad(){const f=$('rfile').files[0],el=$('rinfo');REST=null;if
   catch(e){el.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
 async function quit(){try{await api('POST','/api/quit')}catch(e){}document.body.innerHTML='<main><h1>Wizard closed</h1><p class="mut">You can close this tab now. The DLLM panel keeps running.</p></main>'}
 init();
-const CID=Math.random().toString(36).slice(2,12);  // presencia: si cierras la pestaña sin terminar, la consola reaparece
+const CID=Math.random().toString(36).slice(2,12);  // presence: if you close the tab without finishing, the console reappears
 const ping=()=>fetch('/api/ui/ping?id='+CID+'&t='+T,{method:'POST',headers:{'X-Setup-Token':T}}).catch(()=>{});
 ping();setInterval(ping,10000);addEventListener('pagehide',()=>{try{navigator.sendBeacon('/api/ui/bye?id='+CID+'&t='+T)}catch(e){}});
 </script>

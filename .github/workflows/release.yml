@@ -1,8 +1,8 @@
 name: release
 
-# Publica una release de GitHub con el paquete distribuible. Dos formas:
-#   - Botón "Run workflow" en Actions → release (sobre main): toma la versión de dllm/__init__.py y crea vX.Y.Z.
-#   - Subir una etiqueta vX.Y.Z (debe coincidir con dllm/__init__.py).
+# Publishes a GitHub release with the distributable package. Two ways:
+#   - "Run workflow" button in Actions → release (on main): takes the version from dllm/__init__.py and creates vX.Y.Z.
+#   - Push a vX.Y.Z tag (it must match dllm/__init__.py).
 on:
   workflow_dispatch:
   push:
@@ -19,34 +19,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Versión y etiqueta
+      - name: Version and tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(python -c "import dllm; print(dllm.__version__)")
           TAG="v$V"
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
-            echo "la etiqueta $GITHUB_REF_NAME no coincide con la versión $V"; exit 1
+            echo "tag $GITHUB_REF_NAME does not match version $V"; exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "la release $TAG ya existe: sube la versión en dllm/__init__.py y pyproject.toml"; exit 1
+            echo "release $TAG already exists: bump the version in dllm/__init__.py and pyproject.toml"; exit 1
           fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "V=$V" >> "$GITHUB_ENV"
       - name: Tests
         run: python -m unittest discover -s tests
-      - name: Construir paquete
+      - name: Build package
         env:
-          DLLM_RELEASE: "1"   # solo el paquete de la release se identifica como release; main y lo demás son «en desarrollo»
+          DLLM_RELEASE: "1"   # only the release package identifies itself as a release; main and everything else are "in development"
         run: python scripts/build_package.py --out dist
-      - name: Notas de la versión (CHANGELOG desde la última release publicada hasta esta)
+      - name: Release notes (CHANGELOG from the last published release up to this one)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           PREV=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""' || true)
-          echo "última release publicada: ${PREV:-ninguna}"
+          echo "last published release: ${PREV:-none}"
           python scripts/release_notes.py "$V" "$PREV" > notes.md
-      - name: Crear release
+      - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

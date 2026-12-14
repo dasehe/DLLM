@@ -14,7 +14,7 @@ alias dllm='python3 ~/.dllm/dllm.pyz'
 function dllm { py -3 "$env:USERPROFILE\.dllm\dllm.pyz" @args }
 ```
 
-From source: `python -m dllm …`. Terminal language: English by default; `dllm --lang es …` or `DLLM_LANG=es` for Spanish.
+From source: `python -m dllm …`. Terminal language: English by default; `dllm lang es` (downloads the Spanish translation, after asking), `dllm --lang es …` or `DLLM_LANG=es` for Spanish.
 
 ## Web panel
 
@@ -38,7 +38,7 @@ model, live tokens/s, the **Advanced mode** switch and the **language selector**
 
 ### Models tab
 
-![Models tab (real cluster): resources, the plan for a vision model split across two GPUs, and the models in memory](img/ejemplo-real-modelos.png)
+![Models tab (real cluster): resources, the plan for a vision model split across two GPUs, and the models in memory](img/real-example-models.png)
 
 From top to bottom:
 
@@ -331,7 +331,7 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 
 ### Configuring each node
 
-![Nodes in advanced mode (real cluster; IP addresses replaced with examples)](img/nodos.png)
+![Nodes in advanced mode (real cluster; IP addresses replaced with examples)](img/nodes.png)
 
 **Nodes → Configure**:
 
@@ -396,7 +396,7 @@ engine cannot be loaded by llama.cpp. In that case, use the GGUF version from Hu
 
 ### Per-model parameters
 
-![Model parameters (advanced mode, simulated data)](img/modelo-parametros.png)
+![Model parameters (advanced mode, simulated data)](img/model-settings.png)
 
 **Parameters** button (with ● if it has any saved). Empty = llama.cpp default.
 
@@ -542,7 +542,7 @@ for chunk in r:
 ```
 
 If no model is ready the API answers `503` with the current state. API error messages come in English by default;
-`?lang=es` or the `X-DLLM-Lang: es` header returns them in Spanish.
+`?lang=es` or the `X-DLLM-Lang: es` header returns them in Spanish (if the translation is installed).
 
 ### Concurrency, queue and priorities
 
@@ -755,11 +755,11 @@ real function call to check it. DLLM starts `llama-server` with `--jinja` if the
 setting: `auto`/`on`/`off`), so OpenAI-protocol `tools`/`tool_calls` work as is; **it does not run the tools**: the
 front-end does. See [INTEGRATIONS](INTEGRATIONS.md).
 
-![Connect tab (real; address and key replaced with examples)](img/ejemplo-real-conectar.png)
+![Connect tab (real; address and key replaced with examples)](img/real-example-connect.png)
 
 The **Chat** tab is a quick test against any loaded model, with the speed of each reply:
 
-![Test chat (real): Qwen3-VL-30B-A3B split across two GPUs, about 60 tok/s](img/ejemplo-real-chat.png)
+![Test chat (real): Qwen3-VL-30B-A3B split across two GPUs, about 60 tok/s](img/real-example-chat.png)
 
 ## High availability (several orchestrators, only one in charge)
 

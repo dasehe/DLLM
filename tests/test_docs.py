@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 dasehe y colaboradores de DLLM
+# Copyright (C) 2026 dasehe and DLLM contributors
 """Documentation (English only): relative links point to files that exist and no Spanish documentation tree remains."""
 import os
 import re
