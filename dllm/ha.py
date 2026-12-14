@@ -310,8 +310,19 @@ class HAActive:
     def status(self):
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="active", priority=self.c["priority"], version=__version__,
                     t=time.time(), nodes=self.nodes_list(), group=group(self.c), held=len(self.held), lost=len(self.lost),
-                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), up_s=int(time.time() - self.t0),
+                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), clock_nodes=self.clock_nodes(), up_s=int(time.time() - self.t0),
                     sync_models=self.c.get("sync_models") or "loaded", degraded=self.degraded(), vip_state=dict(self.vip_state))
+
+    CLOCK_WARN = 20.0              # s de desfase a partir de los que se avisa (las firmas dejan de valer a los 60 s)
+
+    def clock_nodes(self):
+        """Nodos conectados cuyo reloj difiere más de CLOCK_WARN s del de este orquestador: {nombre: desfase en s}."""
+        out = {}
+        for n in self.remote_nodes():
+            t = ((getattr(n, "info", None) or {}).get("telemetry") or {}).get("t")
+            if t and n.last_seen and abs(t - n.last_seen) > self.CLOCK_WARN:
+                out[n.name or n.host] = round(t - n.last_seen, 1)
+        return out
 
     def pending_nodes(self):
         """Nodos conectados que aún no conocen la lista de orquestadores vigente (generación o clúster distintos)."""
@@ -986,9 +997,12 @@ def _members(self):
             out[m["id"]] = dict(m, role="active", reachable=True, version=st["version"], self=True, held=st["held"])
             return
         try:
+            t0 = time.time()
             st = peer_request(self.secret, m["url"], "GET", "/api/ha/peer/status", timeout=2.5)
+            t1 = time.time()
+            skew = round(float(st["t"]) - (t0 + t1) / 2, 1) if st.get("t") else None         # desfase de reloj respecto a este, descontando el viaje
             out[m["id"]] = dict(m, role=st.get("role"), reachable=True, version=st.get("version"), synced=st.get("synced"),
-                                state=st.get("state"), self=False, models=st.get("models") or {})
+                                state=st.get("state"), self=False, models=st.get("models") or {}, skew=skew)
         except (AgentError, OSError):
             out[m["id"]] = dict(m, role="down", reachable=False, self=False)
     ts = [threading.Thread(target=ask, args=(m,)) for m in grp]

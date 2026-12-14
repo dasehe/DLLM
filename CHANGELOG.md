@@ -52,6 +52,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - La IP **caduca sola** (12 s) y el activo la renueva en cada ciclo: si su proceso muere con la máquina viva, desaparece sin ayuda (Linux `ip addr … valid_lft`, Windows `-ValidLifetime`). Corregido en la prueba real: el ayudante de Linux calculaba mal el prefijo al quitarla.
 - Pruebas: `tests/test_vip.py` (14) y el E2E de modelos ampliado (la IP la pone solo el activo en cada relevo, `DLLM_VIP_DRYRUN`).
 
+### Añadido (comprobador de reloj y guía de homelab)
+- **Comprobador de reloj**: el panel avisa cuando el reloj de un miembro o de un nodo difiere más de 20 s del del activo (las firmas dejan de valer a los 60 s); la tabla de miembros lleva el desfase (`skew`) descontando el viaje.
+- **Coste de una reserva medido**: ~33 MiB de RAM y 0,02 % de CPU (el activo ~60 MiB y 0,2 %); la copia de configuración es de unos KiB cada 10 s.
+- **Guía «Alta disponibilidad en un homelab»** (`docs/HA-HOMELAB.md` y `docs/es/HA-HOMELAB.md`): cuántos orquestadores, carpeta de modelos compartida frente a copiar, IP fija, puesta en marcha en cinco pasos, mantenimiento sin cortes, qué esperar ante un fallo y lista de comprobación.
+
 ### Corregido en la batería de exploración con todos los equipos
 - **Un activo que pierde todos sus nodos pero sigue contestando no era relevado** (las reservas solo miraban si el activo respondía): ahora la reserva que sí alcanza los nodos lo releva a los 30–40 s. No cuentan como nodos los agentes de los propios orquestadores (equipos «ambos»), y un clúster formado solo por equipos «ambos» nunca se considera ciego.
 - **Un equipo con dos tarjetas de red (DSH: cobre y fibra) se contaba dos veces** (su GPU se repartía doble) y se movía de una dirección a otra cada minuto: ahora una sola entrada, y se queda la dirección que ya estaba mientras responda; la copia de nodos de una reserva tampoco duplica.
