@@ -828,6 +828,10 @@ Lo que **no** se arregla es la hora del propio equipo: los registros, las fechas
 difiere…*) desde **20 s** de diferencia, solo como información. Si puedes, sincronízala con NTP (Windows `w32tm /resync`, Linux `timedatectl set-ntp true`; las máquinas virtuales suelen
 seguir a su anfitrión; sin internet, apunta todo a un servidor NTP local, tu router suele tener uno). Un `401` entre orquestadores ahora apunta a un secreto distinto, no al reloj.
 
+**Reloj estricto (opcional, desactivado por defecto).** *Sistema → Alta disponibilidad → Reloj estricto*: DLLM deja de compensar y exige que todos los equipos estén a ±60 s (hace falta un
+servicio NTP en la red o acceso a internet). Es un plus de seguridad: un mensaje capturado no puede reutilizarse nunca fuera de esa ventana. Viene desactivado porque una LAN puede no tener NTP.
+Se guarda en los ajustes del orquestador (y llega a las reservas); `GET/POST /api/cluster/clock`.
+
 ### Disolver, lápida y reset
 
 - **Disolver el clúster** (*Opciones avanzadas y peligrosas*): eliges **qué orquestador vivo se queda con los nodos** (por defecto el que manda ahora) y escribes el nombre del
