@@ -25,7 +25,7 @@ REPO = "acme/Tiny-GGUF"
 TOKEN = "hf_" + "a" * 30
 
 
-def wait_job(mgr, jid, timeout=20, until=("completada", "error", "cancelada")):
+def wait_job(mgr, jid, timeout=20, until=("completed", "error", "cancelled")):
     end = time.time() + timeout
     while time.time() < end:
         j = next(x for x in mgr.views() if x["id"] == jid)
@@ -110,7 +110,7 @@ class TestModels(unittest.TestCase):
         self.mgr.set_hf_token(TOKEN)
         self.hub.auth_seen = {"api": [], "cdn": []}
         j = wait_job(self.mgr, self.mgr.add_hf(REPO, "tiny-Q4_K_M.gguf")["id"])
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         d = self.root / "hf" / "acme__Tiny-GGUF"
         self.assertEqual((d / "tiny-Q4_K_M.gguf").read_bytes(), self.q4)
         self.assertTrue((d / "mmproj-tiny-F16.gguf").exists())          # proyector preferido: F16
@@ -126,7 +126,7 @@ class TestModels(unittest.TestCase):
 
     def test_split_model(self):
         j = wait_job(self.mgr, self.mgr.add_hf("acme/Big-GGUF", "big-Q4_K_M-00001-of-00002.gguf")["id"])
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         lst = self.mgr.list()
         self.assertEqual(len(lst), 1)
         self.assertEqual((lst[0]["parts"], lst[0]["size"]), (2, 350_000))
@@ -146,23 +146,23 @@ class TestModels(unittest.TestCase):
         (d / "tiny-Q8_0.gguf.part").write_bytes(self.hub.files[(REPO, "tiny-Q8_0.gguf")][:200_000])
         self.hub.served.pop("tiny-Q8_0.gguf", None)
         j = wait_job(self.mgr, self.mgr.add_hf(REPO, "tiny-Q8_0.gguf")["id"])
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         self.assertEqual((d / "tiny-Q8_0.gguf").read_bytes(), self.hub.files[(REPO, "tiny-Q8_0.gguf")])
         self.assertEqual(self.hub.served["tiny-Q8_0.gguf"], 300_000)  # solo lo que faltaba
 
     def test_cancel_keeps_part_for_resume(self):
         jid = self.mgr.add_hf("acme/Slow-GGUF", "slow-Q4_0.gguf")["id"]
-        wait_job(self.mgr, jid, until=("descargando",))
+        wait_job(self.mgr, jid, until=("downloading",))
         time.sleep(0.3)
         self.mgr.cancel(jid)
         j = wait_job(self.mgr, jid)
-        self.assertEqual(j["status"], "cancelada")
+        self.assertEqual(j["status"], "cancelled")
         self.assertTrue(list(self.root.rglob("slow-Q4_0.gguf.part")))
         self.assertFalse(list(self.root.rglob("slow-Q4_0.gguf")))
 
     def test_clear_download_history(self):
         a = self.mgr.add_hf("acme/Slow-GGUF", "slow-Q4_0.gguf")["id"]
-        wait_job(self.mgr, a, until=("descargando",))
+        wait_job(self.mgr, a, until=("downloading",))
         with self.assertRaises(models.ModelError):
             self.mgr.clear(a)                      # activa: no se puede borrar
         self.mgr.cancel(a)
@@ -175,11 +175,11 @@ class TestModels(unittest.TestCase):
 
     def test_clear_all_keeps_active(self):
         a = self.mgr.add_hf("acme/Slow-GGUF", "slow-Q4_0.gguf")["id"]
-        wait_job(self.mgr, a, until=("descargando",))
+        wait_job(self.mgr, a, until=("downloading",))
         self.mgr.jobs.append(models.Job("vieja", "hf", [], self.root))
         self.mgr.jobs[-1].status = "error"
         self.mgr.jobs.append(models.Job("hecha", "hf", [], self.root))
-        self.mgr.jobs[-1].status = "completada"
+        self.mgr.jobs[-1].status = "completed"
         self.assertEqual(self.mgr.clear(), 2)
         self.assertEqual([v["id"] for v in self.mgr.views()], [a])
         self.mgr.cancel(a)
@@ -195,7 +195,7 @@ class TestModels(unittest.TestCase):
     # ------------------------------------------------------------ Ollama
     def test_ollama_pull_with_projector_and_params(self):
         j = wait_job(self.mgr, self.mgr.add_ollama("gemma:e2b")["id"])
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         self.assertEqual((self.root / "ollama" / "gemma-e2b.gguf").read_bytes(), self.ollama_model)
         m = self.mgr.list()[0]
         self.assertEqual(m["name"], "ollama/gemma-e2b.gguf")
@@ -223,7 +223,7 @@ class TestModels(unittest.TestCase):
         with mock.patch.dict(os.environ, {"OLLAMA_MODELS": str(ol)}):
             self.assertEqual([m["name"] for m in models.ollama_local_list()], ["qwen2.5:7b"])
             j = wait_job(self.mgr, self.mgr.add_ollama_local("qwen2.5:7b")["id"])
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         m = self.mgr.list()[0]
         self.assertEqual((m["name"], m["settings"]["temperature"]), ("ollama/qwen2.5-7b.gguf", 0.6))
 
@@ -256,7 +256,7 @@ class TestModels(unittest.TestCase):
             {"role": "system", "content": "mío"}, {"role": "user", "content": "x"}]}, s)
         self.assertEqual((b["temperature"], len(b["messages"])), (1.0, 2))
         self.assertTrue(b["messages"][0]["content"].startswith("mío\n\nFecha actual"))
-        self.assertIn("(hora del servidor: ", b["messages"][1]["content"])
+        self.assertIn("(server time: ", b["messages"][1]["content"])
         self.assertTrue(b["cache_prompt"])
 
     def test_server_datetime(self):
@@ -269,7 +269,7 @@ class TestModels(unittest.TestCase):
         b = models.apply_settings("/v1/chat/completions", msg(), None, now=t)  # sin ajustes: activado por defecto
         self.assertIn("15 de noviembre de 2026", b["messages"][0]["content"])
         # la zona es la del equipo donde corre el test (UTC en CI; CET en un equipo en España…)
-        self.assertTrue(b["messages"][1]["content"].endswith(f"(hora del servidor: 10:32 ({models._tz(t)}))"))
+        self.assertTrue(b["messages"][1]["content"].endswith(f"(server time: 10:32 ({models._tz(t)}))"))
         # el prefijo (prompt de sistema) no cambia en todo el día: llama.cpp reutiliza la caché del prompt
         t2 = _t.struct_time((2026, 11, 15, 18, 5, 0, 6, 319, 0))
         b2 = models.apply_settings("/v1/chat/completions", msg(), None, now=t2)

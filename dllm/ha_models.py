@@ -95,7 +95,7 @@ class ModelSync(threading.Thread):
     def dest(self, rel):
         d = (self.root / rel).resolve()
         if not str(d).startswith(str(self.root) + os.sep) or d.suffix != ".gguf":
-            raise ValueError(f"ruta de modelo no válida: {rel}")
+            raise ValueError(f"invalid model path: {rel}")
         return d
 
     def active_url(self):
@@ -116,7 +116,7 @@ class ModelSync(threading.Thread):
             have = 0
         free = shutil.disk_usage(d.parent).free
         if free < (size - have) + MARGIN:
-            raise OSError(f"sin espacio para {f['name']}: hacen falta {(size - have) / 2**30:.1f} GiB y quedan {free / 2**30:.1f} GiB")
+            raise OSError(f"no space for {f['name']}: {(size - have) / 2**30:.1f} GiB needed and only {free / 2**30:.1f} GiB left")
         path = "/api/ha/peer/model?name=" + urllib.parse.quote(f["name"])
         u = urllib.parse.urlsplit(url)
         hdr = orch_base._headers(self.st.secret, "GET", path, b"", clock.key(u.hostname, u.port or 80))
@@ -173,10 +173,10 @@ class ModelSync(threading.Thread):
             try:
                 if self.fetch(url, f):
                     self.view["have"] += 1
-                    log(f"HA: modelo {f['name']} copiado desde el activo")
+                    log(f"HA: model {f['name']} copied from the active one")
             except (OSError, AgentError, ValueError, http.client.HTTPException) as e:
                 self.view["error"] = str(e)[:160]
-                log(f"HA: no se pudo copiar el modelo {f['name']}: {e}")
+                log(f"HA: could not copy model {f['name']}: {e}")
                 break
         self.view["current"] = None
 
@@ -186,5 +186,5 @@ class ModelSync(threading.Thread):
                 self.cycle()
             except Exception as e:
                 self.view["error"] = str(e)[:160]
-                log(f"HA: error en la copia de modelos: {e}")
+                log(f"HA: error copying models: {e}")
             time.sleep(self.period)

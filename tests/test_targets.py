@@ -140,7 +140,7 @@ class Targets(unittest.TestCase):
         self.assertEqual([(a["name"], a["device"]) for a in p["assignments"]], [("gpu1", "cpu")])
         self.assertEqual(p["reserve"]["vram"], {})
         self.assertTrue(p["reserve"]["ram"])
-        self.assertIn({"node": "cpu1", "reason": "no seleccionado"}, p["excluded"])
+        self.assertIn({"node": "cpu1", "reason": "not selected"}, p["excluded"])
         r = p["resources"]["nodes"]
         g = next(n for n in r if n["name"] == "gpu1")
         self.assertEqual(g["vram_after"], g["vram_reserved"])           # la GPU queda libre
@@ -205,12 +205,12 @@ class Targets(unittest.TestCase):
         # cancelar una carga en curso: responde enseguida y el slot desaparece
         st, r = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "slot": "new"})
         s = r["slot"]
-        self.wait(lambda: self.slots().get(s, {}).get("state") == "LOADING", 20, "cargando")
+        self.wait(lambda: self.slots().get(s, {}).get("state") == "LOADING", 20, "loading")
         t0 = time.time()
         st, _ = self.api("POST", "/api/unload", {"slot": s})
         self.assertEqual(st, 200)
         self.assertLess(time.time() - t0, 2.5)
-        self.wait(lambda: s not in self.slots(), 20, "carga cancelada")
+        self.wait(lambda: s not in self.slots(), 20, "load cancelled")
         ev = self.api("GET", "/api/events?q=cancelada")[1]["events"]
         self.assertTrue(ev and ev[-1]["kind"] == "unload")
 
@@ -399,7 +399,7 @@ class Targets(unittest.TestCase):
             time.sleep(0.1)
         self.assertEqual(self.slots()[s]["state"], "READY")
         self.assertIsNone(self.slots()[s]["progress"])        # listo: ya no hay progreso
-        self.assertIn("cargando pesos", phases)
+        self.assertIn("loading weights", phases)
         self.assertTrue(any(5 < x < 95 for x in seen), seen)  # se vio avanzar
         self.api("POST", "/api/unload", {"slot": s})
 

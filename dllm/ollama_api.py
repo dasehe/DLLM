@@ -57,7 +57,7 @@ def format_to_oai(fmt):
     if fmt == "json":
         return {"type": "json_object"}
     if isinstance(fmt, dict):
-        return {"type": "json_schema", "json_schema": {"name": "respuesta", "schema": fmt}}
+        return {"type": "json_schema", "json_schema": {"name": "response", "schema": fmt}}
     return None
 
 
@@ -68,11 +68,11 @@ def _image_url(b):
 
 def messages_to_oai(msgs):
     if not isinstance(msgs, list):
-        raise ApiError(400, "'messages' debe ser una lista")
+        raise ApiError(400, "'messages' must be a list")
     out = []
     for i, m in enumerate(msgs):
         if not isinstance(m, dict):
-            raise ApiError(400, "cada mensaje debe ser un objeto")
+            raise ApiError(400, "each message must be an object")
         role, content = m.get("role") or "user", m.get("content") or ""
         if m.get("images"):
             parts = [{"type": "text", "text": content}] if content else []
@@ -211,7 +211,7 @@ def make_handler(cfg, cl):
                 return False
             ok, wait = um.allow(kid)
             if not ok:
-                raise ApiError(429, f"límite de peticiones de esta API key superado: inténtalo dentro de {wait} s")
+                raise ApiError(429, f"request limit of this API key exceeded: try again in {wait} s")
             return True
 
         def _same_origin(self):
@@ -221,12 +221,12 @@ def make_handler(cfg, cl):
         def _body(self):
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_BODY:
-                raise ApiError(413, "petición demasiado grande")
+                raise ApiError(413, "request too large")
             raw = self.rfile.read(n) if n else b""
             try:
                 return json.loads(raw) if raw else {}
             except ValueError:
-                raise ApiError(400, "el cuerpo debe ser JSON")
+                raise ApiError(400, "the body must be JSON")
 
         # ------------------------------------------------------------ rutas
         def do_HEAD(self):
@@ -253,9 +253,9 @@ def make_handler(cfg, cl):
                     self.end_headers()
                     return self.wfile.write(body)
                 if self.command == "POST" and not self._same_origin():
-                    raise ApiError(403, "origen no permitido")
+                    raise ApiError(403, "origin not allowed")
                 if not self._authed():
-                    raise ApiError(401, "API key requerida (Authorization: Bearer ...)")
+                    raise ApiError(401, "API key required (Authorization: Bearer ...)")
                 if path == "/api/version":
                     return self._json(200, {"version": VERSION})
                 if path == "/api/tags":
@@ -265,7 +265,7 @@ def make_handler(cfg, cl):
                 if path.startswith("/v1/"):  # Ollama también ofrece la API OpenAI en su puerto (http://IP:11434/v1)
                     return self.openai(path)
                 if self.command not in ("POST", "DELETE"):
-                    raise ApiError(405, "método no permitido")
+                    raise ApiError(405, "method not allowed")
                 req = self._body()
                 if path == "/api/show":
                     return self._json(200, self.show(req))
@@ -280,9 +280,9 @@ def make_handler(cfg, cl):
                 if path == "/api/pull":
                     return self.pull(req)
                 if path in ("/api/create", "/api/copy", "/api/delete", "/api/push") or path.startswith("/api/blobs"):
-                    raise ApiError(501, "DLLM no admite esta operación de Ollama: gestiona los modelos desde el panel")
-                log(f"API Ollama: ruta no encontrada {self.command} {path} (desde {self.client_address[0]})")
-                raise ApiError(404, "ruta no encontrada")
+                    raise ApiError(501, "DLLM does not support this Ollama operation: manage models from the panel")
+                log(f"Ollama API: route not found {self.command} {path} (from {self.client_address[0]})")
+                raise ApiError(404, "route not found")
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
             except (BrokenPipeError, ConnectionResetError):
@@ -299,10 +299,10 @@ def make_handler(cfg, cl):
             """Pasa /v1/* tal cual al proxy OpenAI del orquestador (la petición ya está autorizada aquí) y devuelve la
             respuesta tal cual, también en streaming (SSE)."""
             if self.command not in ("GET", "POST"):
-                raise ApiError(405, "método no permitido")
+                raise ApiError(405, "method not allowed")
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_BODY:
-                raise ApiError(413, "petición demasiado grande")
+                raise ApiError(413, "request too large")
             raw = self.rfile.read(n) if n else b""
             q = urlparse(self.path).query
             c, r = upstream(path + (f"?{q}" if q else ""), raw, self.command)
@@ -353,7 +353,7 @@ def make_handler(cfg, cl):
         def show(self, req):
             name = resolve(req.get("model") or req.get("name"))
             if name not in known_models():
-                raise ApiError(404, f"modelo '{name}' no encontrado")
+                raise ApiError(404, f"model '{name}' not found")
             it, caps = model_info(name)
             sets = cl.models.settings(name)
             params = "\n".join(f"{k} {v}" for k, v in sets.items()
@@ -520,7 +520,7 @@ def make_handler(cfg, cl):
             name = resolve(req.get("model"))
             inp = req.get("prompt") if legacy else req.get("input")
             if inp is None or inp == "" or inp == []:
-                raise ApiError(400, "falta el texto a convertir ('input')")
+                raise ApiError(400, "the text to convert is missing ('input')")
             conn, r = upstream("/v1/embeddings", {"model": name, "input": inp})
             try:
                 raw = r.read()
@@ -541,7 +541,7 @@ def make_handler(cfg, cl):
         def pull(self, req):
             name = str(req.get("model") or req.get("name") or "").strip()
             if not name:
-                raise ApiError(400, "falta el nombre del modelo")
+                raise ApiError(400, "the model name is missing")
             try:
                 job = cl.models.add_ollama(name)
             except Exception as e:  # ModelError y errores de red: mensaje claro al cliente
@@ -556,15 +556,15 @@ def make_handler(cfg, cl):
                 v = next((x for x in cl.models.views() if x["id"] == jid), None)
                 if v is None:
                     break
-                if stream and v["status"] == "descargando" and v.get("done") != last:
+                if stream and v["status"] == "downloading" and v.get("done") != last:
                     last = v.get("done")
                     self._line({"status": "downloading", "digest": digest(name), "total": v.get("total") or 0,
                                 "completed": v.get("done") or 0})
-                if v["status"] not in ("en cola", "descargando"):
+                if v["status"] not in ("queued", "downloading"):
                     break
                 time.sleep(1)
-            ok = v is not None and v["status"] == "completada"
-            res = {"status": "success"} if ok else {"error": (v or {}).get("error") or "descarga cancelada"}
+            ok = v is not None and v["status"] == "completed"
+            res = {"status": "success"} if ok else {"error": (v or {}).get("error") or "download cancelled"}
             if stream:
                 return self._line(res)
             return self._json(200 if ok else 500, res)

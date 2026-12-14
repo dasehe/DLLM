@@ -40,7 +40,7 @@ def make_context(cert, key):
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(str(cert), str(key))
     except (OSError, ssl.SSLError, ValueError) as e:
-        raise TLSError(f"no se pudo cargar el certificado TLS ({cert}, {key}): {e}")
+        raise TLSError(f"could not load the TLS certificate ({cert}, {key}): {e}")
     return ctx
 
 
@@ -52,8 +52,8 @@ def self_signed(folder, hosts=(), days=825):
         return cert, key
     exe = shutil.which("openssl")
     if not exe:
-        raise TLSError("no se encuentra `openssl` para crear el certificado autofirmado: instálalo (en Windows viene con "
-                       "Git for Windows) o indica un certificado propio con --tls-cert y --tls-key")
+        raise TLSError("`openssl` not found to create the self-signed certificate: install it (on Windows it "
+                       "comes with Git for Windows) or give your own certificate with --tls-cert and --tls-key")
     folder.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(folder, 0o700)
@@ -80,7 +80,7 @@ def self_signed(folder, hosts=(), days=825):
     finally:
         os.umask(old)
     if r.returncode != 0 or not tmp_key.is_file():
-        raise TLSError("openssl no pudo crear el certificado: " + (r.stderr or r.stdout).strip()[-300:])
+        raise TLSError("openssl could not create the certificate: " + (r.stderr or r.stdout).strip()[-300:])
     os.replace(tmp_key, key)
     try:
         os.chmod(key, 0o600)
@@ -158,7 +158,7 @@ def setup(args, home, advertise=None):
         mode = "self-signed"
     elif cert or key:
         if not (cert and key):
-            raise TLSError("indica a la vez --tls-cert y --tls-key")
+            raise TLSError("give both --tls-cert and --tls-key")
         mode = "files"
     else:
         return None, None

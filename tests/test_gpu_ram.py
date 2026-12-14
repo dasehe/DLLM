@@ -214,12 +214,12 @@ class PropioUsoNoCuentaComoAjeno(unittest.TestCase):
         from dllm.ledger import Ledger
         cl.ledger = Ledger()
         cl.ledger.reserve(0, vram={"g": 10 * GiB})
-        n = SimpleNamespace(id="g", info={"backend": "cuda", "cap_bytes": 133 << 20, "mem_source": "recomendado",
+        n = SimpleNamespace(id="g", info={"backend": "cuda", "cap_bytes": 133 << 20, "mem_source": "recommended",
                                           "ceiling": 11 * GiB, "gpu": {"total": 12 * GiB}})
         self.assertAlmostEqual(cl.vram_cap(n) / GiB, 10.13, places=1)       # 133 MB + 10 GiB nuestros
-        n.info["mem_source"] = "fijo"
+        n.info["mem_source"] = "fixed"
         self.assertEqual(cl.vram_cap(n), 133 << 20)                         # un límite fijado no se toca
-        n.info.update(mem_source="recomendado", cap_bytes=8 * GiB)
+        n.info.update(mem_source="recommended", cap_bytes=8 * GiB)
         self.assertEqual(cl.vram_cap(n), 11 * GiB)                          # nunca más que el máximo del nodo
 
     def test_medida_limpia_se_usa_tal_cual(self):
@@ -231,7 +231,7 @@ class PropioUsoNoCuentaComoAjeno(unittest.TestCase):
         cl = orchestrator.Cluster.__new__(orchestrator.Cluster)
         cl.ledger = Ledger()
         cl.ledger.reserve(0, vram={"g": 8 * GiB})
-        n = SimpleNamespace(id="g", info={"backend": "gpu", "cap_bytes": int(10.6 * GiB), "mem_source": "recomendado",
+        n = SimpleNamespace(id="g", info={"backend": "gpu", "cap_bytes": int(10.6 * GiB), "mem_source": "recommended",
                                           "ceiling": 11 * GiB, "gpu": {"total": 12 * GiB, "clean": True}})
         self.assertEqual(cl.vram_cap(n), int(10.6 * GiB))
 

@@ -237,7 +237,7 @@ class MultiModel(unittest.TestCase):
         state = self.api("GET", "/api/state")[1]
         self.assertEqual(state["last_crash"]["code"], 134)
         self.assertTrue(any("GGML_ASSERT" in l for l in state["last_crash"]["lines"]))
-        self.assertTrue(any("(código 134)" in e["msg"] for e in state["events"]))
+        self.assertTrue(any("(code 134)" in e["msg"] for e in state["events"]))
         self.wait(lambda: self.slots().get("a.gguf", {}).get("state") == "READY", 60, "recuperado")
 
 

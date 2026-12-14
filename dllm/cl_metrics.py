@@ -22,7 +22,7 @@ class MetricsMixin:
                 try:
                     s = c.metrics_tick()
                 except Exception as e:  # un hueco con problemas no debe parar las métricas de los demás
-                    log("métricas:", e)
+                    log("metrics:", e)
                     s = None
                 if s:
                     tot["slots"] += 1
@@ -67,7 +67,7 @@ class MetricsMixin:
         try:
             self.calib_measure(anchor, cal)
         except Exception as e:  # la calibración nunca debe romper las métricas
-            log("calibración:", e)
+            log("calibration:", e)
         # se acumula entre lecturas hasta tener tokens suficientes (en CPU, 2 s son pocos tokens); se reinicia si
         # hay varias peticiones a la vez, si los contadores vuelven atrás o tras tomar una medida
         if calibration.window_done(anchor, cal):
@@ -191,7 +191,7 @@ class MetricsMixin:
 
 
     def metrics(self):
-        L = ["# HELP dllm_state Estado del orquestador (1 = estado actual)", "# TYPE dllm_state gauge"]
+        L = ["# HELP dllm_state Orchestrator state (1 = current state)", "# TYPE dllm_state gauge"]
         for s in (IDLE, LOADING, READY, RECOVERING, ERROR):
             L.append(f'dllm_state{{state="{s}"}} {int(self.state == s)}')
         L += ["# TYPE dllm_node_up gauge", "# TYPE dllm_node_cap_bytes gauge", "# TYPE dllm_node_net_mbps gauge"]

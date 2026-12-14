@@ -153,7 +153,7 @@ def remove_legacy_service(dry_run=False):
         if p.exists():
             try:
                 p.unlink()
-                done.append(f"quitado {p}")
+                done.append(f"removed {p}")
             except OSError:
                 pass
     return done

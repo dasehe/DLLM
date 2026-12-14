@@ -69,9 +69,9 @@ class TestDiscovery(unittest.TestCase):
             self.addCleanup(s.server_close)
             self.addCleanup(s.shutdown)
             return s.server_address[1]
-        self.assertEqual(discovery.probe("127.0.0.1", serve(200, b'{"state":"desconocida"}'))["state"], "libre")
+        self.assertEqual(discovery.probe("127.0.0.1", serve(200, b'{"state":"unknown"}'))["state"], "free")
         self.assertEqual(discovery.probe("127.0.0.1", serve(404, b'{"error":"este nodo ya est\xc3\xa1 emparejado"}'))
-                         ["state"], "emparejado")
+                         ["state"], "paired")
         self.assertIsNone(discovery.probe("127.0.0.1", serve(200, b"<html>")))   # otro servicio web
         self.assertIsNone(discovery.probe("127.0.0.1", free_port()))              # puerto cerrado
 
@@ -151,7 +151,7 @@ class TestBenchJoint(unittest.TestCase):
         self.assertEqual(self.nodes[0].net["joint_mbps"], 400)
         lv = [e for e in self.cl.elog.query(level="warn")]
         txt = " ".join(e["msg"] for e in lv)
-        self.assertIn("c: red de 200 Mbps", txt)
+        self.assertIn("c: network of 200 Mbps", txt)
         self.assertIn("se reparte entre ellos", txt)
 
     def test_no_warning_when_link_scales(self):
@@ -214,7 +214,7 @@ class NodesAdminE2E(unittest.TestCase):
                     "--announce-to", "127.0.0.1:9", "--beacon-interval", "5"])
         # agente sin secreto: espera a que lo reclamen
         cls._spawn("free", dict(base, DLLM_HOME=os.path.join(cls.tmp, "f")),
-                   ["agent", "--pairing", "--name", "libre", "--port", str(cls.free_agent_port),
+                   ["agent", "--pairing", "--name", "free", "--port", str(cls.free_agent_port),
                     "--rpc-port", str(free_port()), "--bin-dir", mock_bin, "--backend", "cpu",
                     "--announce-to", "127.0.0.1:9", "--beacon-interval", "5"])
         cls._spawn("orch", dict(base, DLLM_HOME=os.path.join(cls.tmp, "o")),
@@ -275,16 +275,16 @@ class NodesAdminE2E(unittest.TestCase):
         self.assertEqual(st, 200, r)
         self.wait(lambda: self.api("GET", "/api/nodes/scan")[1].get("state") == "done", 20, "búsqueda")
         job = self.api("GET", "/api/nodes/scan")[1]
-        self.assertEqual([(f["host"], f["state"]) for f in job["found"]], [("127.0.0.1", "libre")])
+        self.assertEqual([(f["host"], f["state"]) for f in job["found"]], [("127.0.0.1", "free")])
         self.api("POST", "/api/nodes/scan", {"range": "127.0.0.1-127.0.0.1", "port": self.hidden_port})
         self.wait(lambda: self.api("GET", "/api/nodes/scan")[1].get("state") == "done", 20, "búsqueda 2")
-        self.assertEqual(self.api("GET", "/api/nodes/scan")[1]["found"][0]["state"], "otro")  # emparejado, aún no en la lista
+        self.assertEqual(self.api("GET", "/api/nodes/scan")[1]["found"][0]["state"], "other")  # emparejado, aún no en la lista
         self.assertEqual(self.api("POST", "/api/nodes/scan", {"range": "8.8.8.0/24"})[0], 400)
 
     def test_2_add_by_ip_and_forget(self):
         self.assertNotIn("hidden", self.names())
         st, r = self.api("POST", "/api/nodes/add", {"host": "127.0.0.1", "port": self.hidden_port})
-        self.assertEqual((st, r["state"]), (200, "añadido"), r)
+        self.assertEqual((st, r["state"]), (200, "added"), r)
         self.wait(lambda: self.names().get("hidden", {}).get("up"), 20, "nodo añadido en línea")
         self.assertEqual(self.api("POST", "/api/nodes/add", {"host": "127.0.0.1", "port": self.hidden_port})[0], 400)
         self.assertEqual(self.api("POST", "/api/nodes/add", {"host": "bad host!"})[0], 400)
@@ -299,10 +299,10 @@ class NodesAdminE2E(unittest.TestCase):
 
     def test_3_add_free_agent_starts_pairing(self):
         st, r = self.api("POST", "/api/nodes/add", {"host": "127.0.0.1", "port": self.free_agent_port})
-        self.assertEqual((st, r["state"]), (200, "reclamando"), r)
+        self.assertEqual((st, r["state"]), (200, "claiming"), r)
         self.assertRegex(r["sas"], r"^\d{3} \d{3}$")
         claims = self.api("GET", "/api/state")[1]["claims"]
-        self.assertTrue(any(c["host"] == "127.0.0.1" and c["state"].startswith("esperando") for c in claims))
+        self.assertTrue(any(c["host"] == "127.0.0.1" and c["state"].startswith("waiting") for c in claims))
 
     def test_4_bench_job_and_state(self):
         st, r = self.api("POST", "/api/nodes/bench", {})

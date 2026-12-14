@@ -24,12 +24,12 @@ class EngineMixin:
             self.model, self.ctx = name, ctx
             self._set(RECOVERING if recovering else LOADING)
             self.progress = None
-            self._phase("planificando")
+            self._phase("planning")
             self.last_nodeset = self._nodesig()
             try:
                 if not self.cfg.llama_bin:
-                    raise LoadError("llama-server no encontrado (--bin-dir / --llama-bin)")
-                self.event(f"{'recuperando' if recovering else 'cargando'} {name} (ctx {ctx})")
+                    raise LoadError("llama-server not found (--bin-dir / --llama-bin)")
+                self.event(f"{'recovering' if recovering else 'loading'} {name} (ctx {ctx})")
                 if recovering:
                     time.sleep(1.5)  # deja que los agentes liberen memoria antes de medir capacidad
                 with self.ledger.plan_lock:  # planificar y reservar de una vez: dos cargas no ven la misma memoria
@@ -43,12 +43,12 @@ class EngineMixin:
                             mm3, p3 = self.make_plan(path, ctx, targets=self.layout_nocaps(hint))
                             if p3.get("ok"):
                                 mm2, p2 = mm3, p3
-                                names += ", " + "sin ajustar la memoria"
+                                names += ", " + "without fitting the memory"
                         if p2.get("ok"):
                             mm_, plan = mm2, p2
-                            self.event(f"{name}: en su reparto anterior ({names})", kind="load")
+                            self.event(f"{name}: in its previous placement ({names})", kind="load")
                         else:
-                            self.event(f"{name}: no cabe como estaba ({names}); reparto automático", level="warn", kind="load")
+                            self.event(f"{name}: does not fit as it was ({names}); automatic placement", level="warn", kind="load")
                     self.mmeta = mm_
                     self._chk(gen)
                     self.plan = plan
@@ -62,20 +62,20 @@ class EngineMixin:
                 if self.direct:
                     if len(plan["assignments"]) > 1:  # GPU local + RAM local: -ngl con las capas de la GPU
                         plan["ngl"] = plan["assignments"][0]["layers"]
-                        self.event(f"GPU local ({self.direct['desc']}) + RAM de este equipo, sin RPC: "
-                                   f"{plan['ngl']} capas en GPU", kind="load")
+                        self.event(f"local GPU ({self.direct['desc']}) + this computer's "
+                                   f"RAM, without RPC: {plan['ngl']} layers on GPU", kind="load")
                     else:
-                        self.event(f"el modelo cabe en la GPU local ({self.direct['desc']}): se ejecuta directamente, "
-                                   "sin RPC", kind="load")
+                        self.event("the model fits in the local "
+                                   f"GPU ({self.direct['desc']}): runs directly, without RPC", kind="load")
                 else:
                     for n in used:
                         devs = {a.get("device") for a in plan["assignments"] if a["node_id"] == n.id}
                         dev = "gpu+cpu" if devs == {"gpu", "cpu"} else next(iter(devs), None)
                         gidx = sorted({a.get("gidx", 0) for a in plan["assignments"]
                                        if a["node_id"] == n.id and a.get("device") == "gpu"})
-                        self._phase("arrancando rpc-server")
-                        self.event(f"arrancando rpc-server en {n.name}" + (f" (slot {self.slot})" if self.slot else "")
-                                   + (" con GPU y RAM" if dev == "gpu+cpu" else "")
+                        self._phase("starting rpc-server")
+                        self.event(f"starting rpc-server on {n.name}" + (f" (slot {self.slot})" if self.slot else "")
+                                   + (" with GPU and RAM" if dev == "gpu+cpu" else "")
                                    + (f" ({len(gidx)} GPU)" if len(gidx) > 1 else ""))
                         body = {"slot": self.slot, "device": dev}
                         if gidx and gidx != [0]:   # servidor con varias GPU: cuáles expone este rpc-server
@@ -85,7 +85,7 @@ class EngineMixin:
                 self.used = [n.id for n in used]
                 self.tunnels = [] if self.direct else [Tunnel(n.host, n.rpc_port, self.reg.secret, self.slot).start()
                                                        for n in used]
-                self._phase("cargando pesos")
+                self._phase("loading weights")
                 self._launch_llama(path, ctx, plan)
                 threading.Thread(target=self._watch_progress, args=(gen, path, plan), daemon=True).start()
                 self._wait_ready(gen)
@@ -94,9 +94,9 @@ class EngineMixin:
                 self.models.touch(name)  # para saber qué modelos hace tiempo que no se cargan
                 self.load_seconds = round(time.time() - t_load0)  # para estimar la pausa de una recarga
                 (self.parent or self).persist_slots()  # ya se conocen los nodos que usa
-                self.event(f"{name} listo en {len(used)} nodo(s)"
-                           + (f" · ~{plan['est_tok_s']} tok/s estimados" if plan.get("est_tok_s") else
-                              " · en CPU del orquestador"))
+                self.event(f"{name} ready on {len(used)} node(s)"
+                           + (f" · ~{plan['est_tok_s']} tok/s estimated" if plan.get("est_tok_s") else
+                              " · on the orchestrator's CPU"))
             except Cancelled:
                 self._teardown()
             except Exception as e:
@@ -109,8 +109,8 @@ class EngineMixin:
                     # faltó VRAM: se aprende un margen mayor en esas GPU y se vuelve a planificar una vez
                     self._oom_retries = 1
                     got = (self.parent or self).bump_vram_margin(gpu_nodes)
-                    self.event("falta VRAM al cargar: margen de VRAM más amplio en " + ", ".join(
-                        f"{n} ({v >> 20} MiB)" for n, v in got.items()) + " y se reintenta", level="warn", kind="load")
+                    self.event("not enough VRAM while loading: wider VRAM margin on " + ", ".join(
+                        f"{n} ({v >> 20} MiB)" for n, v in got.items()) + " and retrying", level="warn", kind="load")
                     self._start_worker(self.desired, recovering)
                 else:
                     self._set(ERROR, str(e))
@@ -127,20 +127,20 @@ class EngineMixin:
         dev, why = self._direct_candidate(plan, used)
         if mode == "off":
             if dev:
-                self.event("ejecución directa en GPU local desactivada para este modelo (local_gpu=off): se usa RPC")
+                self.event("direct local GPU execution disabled for this model (local_gpu=off): using RPC")
             return None
         if mode == "on":
             if not dev:
-                raise LoadError(f"local_gpu=on: no se puede ejecutar directo en la GPU local ({why}). "
-                                "Pon el modelo en 'auto' o fija un destino que sea la GPU de este equipo.")
+                raise LoadError(f"local_gpu=on: it cannot run directly on the local GPU ({why}). Set the "
+                                "model to 'auto' or pick a target that is this computer's GPU.")
             return dev
         if dev:
             n = used[0]
             if getattr(self.cfg, "no_direct_local", False):
-                self.event("ejecución directa desactivada (--no-direct-local): se usa RPC")
+                self.event("direct execution disabled (--no-direct-local): using RPC")
                 return None
             if self.node_settings(n.name).get("direct_local") is False:
-                self.event(f"ejecución directa desactivada en el nodo {n.name} (ajuste del nodo): se usa RPC")
+                self.event(f"direct execution disabled on node {n.name} (node setting): using RPC")
                 return None
         return dev
 
@@ -148,24 +148,24 @@ class EngineMixin:
     def _direct_candidate(self, plan, used):
         """(dispositivo, motivo): ¿puede este plan ejecutarse directo en la GPU local? Sin mirar las preferencias."""
         if len(used) != 1 or not used[0]:
-            return None, "el reparto usa más de un nodo"
+            return None, "the split uses more than one node"
         n, a = used[0], plan["assignments"][0]
         if a.get("device") == "cpu" or a.get("backend") == "cpu":  # (la GPU va primero si también usa su RAM)
-            return None, "el reparto es en CPU"
+            return None, "the split is on CPU"
         if sum(1 for x in plan["assignments"] if x.get("device") == "gpu") > 1:
-            return None, "el reparto usa varias GPU del equipo (se hace por RPC)"
+            return None, "the split uses several GPUs of this machine (done over RPC)"
         if not is_local_host(n.host):
-            return None, f"el nodo {n.name} no es este equipo"
+            return None, f"the node {n.name} is not this computer"
         try:
             if self._local_devs is None:
                 self._local_devs = devices.probe_llama_server(self.cfg.llama_bin)
         except RuntimeError as e:
-            return None, f"no se pudo listar las GPU de llama-server ({e})"
+            return None, f"could not list llama-server's GPUs ({e})"
         want = ((n.info or {}).get("device_desc") or "").lower(), ((n.info or {}).get("device") or "").lower()
         for d in self._local_devs:
             if not devices.is_cpu(d) and (d["desc"].lower() == want[0] and want[0] or d["name"].lower() == want[1] and want[1]):
                 return d, ""
-        return None, "llama-server local no ve la GPU de ese nodo"
+        return None, "the local llama-server does not see that node's GPU"
 
 
     def _launch_llama(self, path, ctx, plan):
@@ -178,7 +178,7 @@ class EngineMixin:
             try:
                 mp = self.models.mmproj_for(self.model)
             except (models.ModelError, OSError, ValueError) as e:  # un proyector roto no impide cargar el texto
-                self.event(f"proyector multimodal no disponible ({e}): se carga solo texto")
+                self.event(f"multimodal projector not available ({e}): loading text only")
         if mp:
             self.mmproj = os.path.basename(mp)
         info = self.models.list_one(self.model) if hasattr(self.models, "list_one") else {}
@@ -187,15 +187,15 @@ class EngineMixin:
         self.tool_template = bool(info.get("tool_template"))
         self.thinking = bool(info.get("thinking_toggle")) and self.tools  # (necesita --jinja)
         if self.tools and not self.tool_template:
-            self.event("aviso: la plantilla de este modelo no parece admitir herramientas (tool calling); se activa "
-                       "--jinja pero puede que no devuelva tool_calls", level="warn", kind="load")
+            self.event("warning: this model's template does not seem to support tools "
+                       "(tool calling); --jinja is enabled but it may not return tool_calls", level="warn", kind="load")
         draft = None
         if st.get("draft_model"):
             try:
                 draft = str(self.models.resolve(st["draft_model"]))
-                self.event(f"decodificación especulativa con {st['draft_model']} (en la CPU del orquestador)")
+                self.event(f"speculative decoding with {st['draft_model']} (on the orchestrator's CPU)")
             except (models.ModelError, OSError, ValueError) as e:
-                self.event(f"modelo borrador no disponible ({e}): se carga sin decodificación especulativa", level="warn")
+                self.event(f"draft model not available ({e}): loading without speculative decoding", level="warn")
         cmd = self.driver.build_command({
             "jinja": self.tools, "draft": draft, "bin": self.cfg.llama_bin, "model_path": path, "port": self.llama_port, "ctx": ctx,
             "rpc": [f"127.0.0.1:{t.port}" for t in self.tunnels],
@@ -207,10 +207,10 @@ class EngineMixin:
         if getattr(self, "safe_batch_for", None) == self.model and not (st.get("batch_size") or st.get("ubatch_size")) \
                 and "-ub" not in cmd:
             cmd += ["-ub", str(SAFE_UBATCH), "-b", str(SAFE_BATCH)]  # tras perder la GPU (ErrorDeviceLost): lotes que no pasen del TDR
-            self.event(f"lotes pequeños (-ub {SAFE_UBATCH} -b {SAFE_BATCH}) porque la GPU se perdió con los de siempre")
+            self.event(f"small batches (-ub {SAFE_UBATCH} -b {SAFE_BATCH}) because the GPU was lost with the usual ones")
         if CLOSING.is_set():  # el proceso se reinicia/apaga: no dejar un llama-server huérfano
-            raise RuntimeError("el orquestador se está reiniciando")
-        self.event("lanzando: " + " ".join(cmd))
+            raise RuntimeError("the orchestrator is restarting")
+        self.event("launching: " + " ".join(cmd))
         self.logbuf.clear()
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
         threading.Thread(target=self._read_log, args=(self.proc,), daemon=True).start()
@@ -250,7 +250,7 @@ class EngineMixin:
             size = 0
         remote = sum(a.get("bytes") or 0 for a in plan.get("assignments") or []) if self.tunnels else 0
         while gen == self.gen and self.state in (LOADING, RECOVERING) and \
-                (self.progress or {}).get("phase") == "cargando pesos":
+                (self.progress or {}).get("phase") == "loading weights":
             best = None
             if remote and self.tunnels:
                 best = 100 * sum(t.sent for t in self.tunnels) / remote
@@ -260,21 +260,21 @@ class EngineMixin:
             if best is not None and best >= 1:
                 cur = (self.progress or {}).get("pct") or 0
                 pct = int(min(99, best))
-                if pct > cur and (self.progress or {}).get("phase") == "cargando pesos":
-                    self._phase("cargando pesos", pct)
+                if pct > cur and (self.progress or {}).get("phase") == "loading weights":
+                    self._phase("loading weights", pct)
             time.sleep(0.5)
 
 
     def _progress_line(self, ln, done):
-        if self.state not in (LOADING, RECOVERING) or (self.progress or {}).get("phase") not in ("cargando pesos",):
+        if self.state not in (LOADING, RECOVERING) or (self.progress or {}).get("phase") not in ("loading weights",):
             return
         m = re.search(rb"(\.{2,})\s*$", ln)
         if m and (not ln[:m.start()].strip() or ln[:m.start()].rstrip().endswith(b":")):
             pct = min(100, len(m.group(1)))
             if done or pct >= 100:
-                self._phase("preparando el contexto")
+                self._phase("preparing the context")
             else:
-                self._phase("cargando pesos", pct)
+                self._phase("loading weights", pct)
 
 
     def _mmproj_device(self, plan):
@@ -284,7 +284,7 @@ class EngineMixin:
         name, where = None, None
         if m.get("device") == "gpu":
             if self.direct:
-                name, where = self.direct["name"], "GPU del orquestador"
+                name, where = self.direct["name"], "orchestrator GPU"
             elif m.get("local"):
                 try:
                     if self._local_devs is None:
@@ -293,19 +293,19 @@ class EngineMixin:
                 except RuntimeError:
                     loc = []
                 if loc:
-                    name, where = loc[0]["name"], f"GPU del orquestador ({loc[0]['desc']})"
+                    name, where = loc[0]["name"], f"orchestrator GPU ({loc[0]['desc']})"
             if not name:  # GPU de un nodo: su dispositivo RPC (en el orden de las entradas del reparto)
                 idx = [i for i, a in enumerate(plan.get("assignments") or []) if a.get("entry") == m.get("entry")]
                 rem = getattr(self, "_rem", None) or []
                 if idx and idx[0] < len(rem):
-                    name, where = rem[idx[0]]["name"], f"GPU de {m.get('node')}"
+                    name, where = rem[idx[0]]["name"], f"GPU of {m.get('node')}"
         if name:
-            self.event(f"multimodal: proyector {self.mmproj} en {where} ({name}); {m['bytes'] / hw.GiB:.1f} GiB "
-                       "reservados")
+            self.event(f"multimodal: projector {self.mmproj} on {where} ({name}); {m['bytes'] / hw.GiB:.1f} GiB "
+                       "reserved")
         else:
-            why = m.get("why") or ("no se encontró el dispositivo de esa GPU" if m.get("device") == "gpu"
-                                   else "ajuste del modelo")
-            self.event(f"multimodal: proyector {self.mmproj} en la CPU del orquestador ({why})")
+            why = m.get("why") or ("that GPU's device was not found" if m.get("device") == "gpu"
+                                   else "model setting")
+            self.event(f"multimodal: projector {self.mmproj} on the orchestrator CPU ({why})")
         return name
 
 
@@ -320,20 +320,20 @@ class EngineMixin:
                 self._local_devs = devices.probe_llama_server(self.cfg.llama_bin)
             rem = devices.remote(self._local_devs, devices.probe_llama_server(self.cfg.llama_bin, rpc))
         except RuntimeError as e:
-            self.event(f"aviso: no se pudieron listar los dispositivos ({e}); se lanza sin --device")
+            self.event(f"warning: devices could not be listed ({e}); launching without --device")
             return []
         if not rem:
-            self.event("aviso: esta versión de llama-server no lista los dispositivos remotos; se lanza sin --device")
+            self.event("warning: this llama-server version does not list remote devices; launching without --device")
             return []
         if len(rem) != len(plan["assignments"]):
-            raise LoadError(f"los nodos exponen {len(rem)} dispositivos y se esperaban {len(plan['assignments'])} "
-                            "(uno por GPU o RAM del reparto): actualiza los agentes o fija el dispositivo de cada nodo "
-                            "con --device")
+            raise LoadError(f"the nodes expose {len(rem)} devices and {len(plan['assignments'])} were expected "
+                            "(one per GPU or RAM in the split): update "
+                            "the agents or set each node's device with --device")
         for d, a in zip(rem, plan["assignments"]):
             if a["bytes"] > d["free"]:
-                self.event(f"aviso: a {a['name']} se le asignan {a['bytes'] / hw.GiB:.1f} GiB y su dispositivo "
-                           f"tiene {d['free'] / hw.GiB:.1f} GiB libres")
-        self.event("dispositivos: " + ", ".join(f"{a['name']} → {d['desc']} ({d['free'] / hw.GiB:.1f} GiB libres)"
+                self.event(f"warning: {a['name']} is assigned {a['bytes'] / hw.GiB:.1f} GiB "
+                           f"and its device has {d['free'] / hw.GiB:.1f} GiB free")
+        self.event("devices: " + ", ".join(f"{a['name']} → {d['desc']} ({d['free'] / hw.GiB:.1f} GiB free)"
                                                for d, a in zip(rem, plan["assignments"])))
         self._rem = rem
         return ["--device", ",".join(d["name"] for d in rem)]
@@ -344,11 +344,11 @@ class EngineMixin:
         while True:
             self._chk(gen)
             if self.proc.poll() is not None:
-                raise LoadError("llama-server terminó: " + " | ".join(list(self.logbuf)[-6:]))
+                raise LoadError("llama-server exited: " + " | ".join(list(self.logbuf)[-6:]))
             if self.driver.healthcheck(self.llama_port):
                 return
             if time.time() > deadline:
-                raise LoadError(f"llama-server no estuvo listo en {self.cfg.load_timeout:.0f} s")
+                raise LoadError(f"llama-server was not ready in {self.cfg.load_timeout:.0f} s")
             time.sleep(0.5)
 
 
@@ -389,16 +389,16 @@ class EngineMixin:
         for n in self.reg.all():
             i = n.info
             if (not self.reg.is_up(n) or not i.get("auto_update") or not i.get("rpc_build")
-                    or same_build(i["rpc_build"], self.llama_build) or (i.get("update") or {}).get("state") == "descargando"):
+                    or same_build(i["rpc_build"], self.llama_build) or (i.get("update") or {}).get("state") == "downloading"):
                 continue
             if time.time() - self._sync_tried.get(n.id, 0) < 900:  # como mucho un intento cada 15 min
                 continue
             self._sync_tried[n.id] = time.time()
             try:
                 call_agent(self.reg.secret, n, "POST", "/llama/install", {"tag": tag}, timeout=10)
-                self.event(f"{n.name}: tiene llama.cpp {i['rpc_build']}; se le pide instalar {tag}")
+                self.event(f"{n.name}: has llama.cpp {i['rpc_build']}; it is asked to install {tag}")
             except Exception as e:
-                self.event(f"{n.name}: no se pudo pedir la actualización de llama.cpp ({e})")
+                self.event(f"{n.name}: could not request the llama.cpp update ({e})")
 
 
     def _nodesig(self):
@@ -429,16 +429,16 @@ class EngineMixin:
                     for nid in self.used:
                         n = self.reg.get(nid)
                         if not n or not self.reg.is_up(n):
-                            why = f"nodo {n.name if n else nid} caído"
+                            why = f"node {n.name if n else nid} down"
                             break
                 if why:
                     # el estado cambia YA (no cuando arranque el worker): nadie debe ver READY con un nodo caído
                     self._set(RECOVERING)
                     self.recoveries += 1
-                    self.event(f"{why}: replanificando con los nodos disponibles")
+                    self.event(f"{why}: replanning with the available nodes")
                     self._start_worker(desired, True)
             elif st == ERROR and desired and self._nodesig() != self.last_nodeset:
-                self.event("cambió el conjunto de nodos: reintentando carga")
+                self.event("the set of nodes changed: retrying load")
                 self._start_worker(desired, False)
 
 
@@ -449,12 +449,12 @@ class EngineMixin:
             self._node_up[n.id] = up
             if prev is None:
                 if up:
-                    self.event(f"nodo {n.name} detectado ({n.host})", node=n.name, kind="node")
+                    self.event(f"node {n.name} detected ({n.host})", node=n.name, kind="node")
             elif prev and not up:
-                self.event(f"nodo {n.name} caído: {n.last_error or 'sin respuesta'}", level="warn", node=n.name,
+                self.event(f"node {n.name} down: {n.last_error or 'no response'}", level="warn", node=n.name,
                            kind="node")
             elif up and not prev:
-                self.event(f"nodo {n.name} de nuevo en línea", node=n.name, kind="node")
+                self.event(f"node {n.name} back online", node=n.name, kind="node")
 
 
     def _crash_report(self):
@@ -476,11 +476,11 @@ class EngineMixin:
                 continue
             ex = info.get("rpc_last_exit")
             if ex and time.time() - ex.get("t", 0) < 120:
-                self.event(f"  rpc-server de {n.name} terminó (código {ex.get('code')}){': ' + ex['why'] if ex.get('why') else ''}")
+                self.event(f"  rpc-server of {n.name} exited (code {ex.get('code')}){': ' + ex['why'] if ex.get('why') else ''}")
                 for l in ex.get("lines", []):
                     self.event(f"    rpc-server: {l}")
                 self.last_crash["rpc"].append({"node": n.name, **{k: ex.get(k) for k in ("code", "why", "lines")}})
-        return "llama-server terminó" + (f" (código {rc})" if rc is not None else "")
+        return "llama-server exited" + (f" (code {rc})" if rc is not None else "")
 
 
     def _start_worker(self, desired, recovering):

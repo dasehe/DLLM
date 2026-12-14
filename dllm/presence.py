@@ -76,36 +76,36 @@ def show_console():
     u.SetForegroundWindow(h)
 
 
-def watch(get_view, reopen, what="el panel", stop=None, poll=2.0, ask=input, out=print, running="DLLM"):
+def watch(get_view, reopen, what="the panel", stop=None, poll=2.0, ask=input, out=print, running="DLLM"):
     """Vigila las pestañas abiertas. Cuando se cierra la última (y el programa sigue vivo), muestra la consola y
     pregunta. get_view() → {"active", "seen"} o None si el programa ya no responde. reopen() abre el navegador.
-    stop() (opcional) para el programa. Devuelve el motivo de salida: "salir", "parado" o "terminado"."""
+    stop() (opcional) para el programa. Devuelve el motivo de salida: "quit", "stopped" o "finished"."""
     idle_since = None
     while True:
         v = get_view()
         if v is None:
-            return "terminado"
+            return "finished"
         if v["active"]:
             idle_since = None
         elif v["seen"]:
             idle_since = idle_since or time.time()
             if time.time() - idle_since >= BYE_GRACE:
                 show_console()
-                out(f"\nHas cerrado {what}, pero {running} sigue en marcha.")
-                opts = "[A] Abrir de nuevo" + ("   [P] Parar DLLM" if stop else "") + "   [Intro] Salir"
-                out(opts + (f"  ({running} seguirá funcionando)" if stop else ""))
+                out(f"\nYou closed {what}, but {running} is still running.")
+                opts = "[A] Open again" + ("   [P] Stop DLLM" if stop else "") + "   [Enter] Quit"
+                out(opts + (f"  ({running} will keep working)" if stop else ""))
                 try:
                     c = ask("> ").strip().lower()
                 except (EOFError, KeyboardInterrupt):
                     c = ""
-                if c in ("a", "abrir"):
+                if c in ("a", "open"):
                     reopen()
                     hide_console()
                     idle_since = None
                     time.sleep(max(poll, BYE_GRACE))  # tiempo para que la pestaña nueva avise
                     continue
-                if c in ("p", "parar") and stop:
+                if c in ("p", "stop") and stop:
                     stop()
-                    return "parado"
-                return "salir"
+                    return "stopped"
+                return "quit"
         time.sleep(poll)

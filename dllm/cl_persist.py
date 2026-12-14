@@ -35,7 +35,7 @@ class PersistMixin:
                 os.fsync(f.fileno())     # sin esto, un corte de luz o una VM apagada de golpe deja el fichero relleno de ceros (visto en NTFS)
             os.replace(tmp, p)
         except OSError as e:
-            log("no se pudo guardar los modelos cargados:", e)
+            log("could not save the loaded models:", e)
 
     @staticmethod
     def layout_of(plan, caps=False):
@@ -80,7 +80,7 @@ class PersistMixin:
         entries = self.saved_slots()
         if not entries:
             return
-        self.event(f"recuperando {len(entries)} modelo(s) que estaban cargados antes de reiniciar", kind="load")
+        self.event(f"recovering {len(entries)} model(s) that were loaded before the restart", kind="load")
         want = {n for e in entries for n in (e.get("nodes") or [])}
         end = time.time() + self.RESTORE_WAIT
         while time.time() < end and not self.dead:
@@ -90,7 +90,7 @@ class PersistMixin:
             time.sleep(2)
         missing = want - {n.name for n in self.reg.all() if self.reg.is_up(n)}
         if missing:
-            self.event("recargando sin esperar más a los nodos: " + ", ".join(sorted(missing)), level="warn", kind="load")
+            self.event("reloading without waiting any longer for the nodes: " + ", ".join(sorted(missing)), level="warn", kind="load")
         # primero los de más prioridad (ajuste del modelo, 1-10): eligen antes los mejores nodos; a igualdad, el orden de siempre
         # (y, a igualdad, en el orden en que se colocaron la última vez: «rank»; si no, el de siempre)
         entries.sort(key=lambda e: (-int(self.models.settings(e["model"]).get("priority") or 5),
@@ -107,7 +107,7 @@ class PersistMixin:
                 else:
                     slot = self.load_model(e["model"], e["ctx"], "new", True, e.get("targets"), lay, e.get("rank"))
             except Exception as ex:
-                self.event(f"no se pudo recargar {e['model']}: {ex}", level="warn", kind="load")
+                self.event(f"could not reload {e['model']}: {ex}", level="warn", kind="load")
                 continue
             c = self.slots.get(slot)
             end = time.time() + self.cfg.load_timeout + 60
@@ -117,4 +117,4 @@ class PersistMixin:
             try:
                 self.optimize_start("restore")
             except Exception as ex:
-                log("optimización tras restaurar:", ex)
+                log("optimization after restoring:", ex)

@@ -51,7 +51,7 @@ def _api(args, method, path, body=None):
     except urllib.error.HTTPError as e:
         sys.exit(f"error {e.code}: {e.read().decode()[:300]}")
     except urllib.error.URLError as e:
-        sys.exit(f"no se pudo contactar con {args.url}: {e.reason}")
+        sys.exit(f"could not contact {args.url}: {e.reason}")
 
 
 def gib(x):
@@ -59,17 +59,17 @@ def gib(x):
 
 
 def print_plan(p):
-    print(f"modelo {p['model']} · ctx {p['ctx']} · necesita {gib(p['need_bytes'])} "
-          f"(KV {gib(p['kv_bytes'])})")
+    print(f"model {p['model']} · ctx {p['ctx']} "
+          f"· needs {gib(p['need_bytes'])} (KV {gib(p['kv_bytes'])})")
     if not p["ok"]:
         print("  ✗", p["reason"])
     for a in p["assignments"]:
-        print(f"  → {a['name']:<18} {gib(a['bytes']):>9}  {a['share'] * 100:5.1f}%  "
-              f"{a['layers']} capas  [{a['backend']}, ~{a['bw_gbps']} GB/s, {a['mbps']} Mbps, {a['rtt_ms']} ms]")
+        print(f"  → {a['name']:<18} {gib(a['bytes']):>9}  {a['share'] * 100:5.1f}%  {a['layers']} "
+              f"layers  [{a['backend']}, ~{a['bw_gbps']} GB/s, {a['mbps']} Mbps, {a['rtt_ms']} ms]")
     for e in p["excluded"]:
         print(f"  ✗ {e['node']}: {e['reason']}")
     if p["est_tok_s"]:
-        print(f"  ≈ {p['est_tok_s']} tok/s (estimación gruesa)")
+        print(f"  ≈ {p['est_tok_s']} tok/s (rough estimate)")
     for w in p["warnings"]:
         print("  !", w)
 
@@ -80,18 +80,18 @@ def cmd_init(a):
     if s is None or a.force:
         s = auth.new_secret()
         f = auth.save_secret(s)
-        print(f"Secreto del clúster creado en {f}")
+        print(f"Cluster secret created in {f}")
     else:
-        print("Ya existía un secreto del clúster (usa --force para regenerarlo)")
-    print(f"\nEn cada nodo:   dllm agent --secret {s}")
-    print("En este equipo: dllm up --models-dir ~/models")
-    print("\n(Más fácil: `dllm setup` hace todo esto con un asistente.)")
+        print("A cluster secret already existed (use --force to regenerate it)")
+    print(f"\nOn each node:   dllm agent --secret {s}")
+    print("On this computer: dllm up --models-dir ~/models")
+    print("\n(Easier: `dllm setup` does all this with a wizard.)")
 
 
 def _ha_secret():
     cfg = config.load() or {}
     if not cfg.get("secret"):
-        sys.exit("este equipo no tiene el secreto del clúster: instala o restaura el orquestador primero")
+        sys.exit("this computer does not have the cluster secret: install or restore the orchestrator first")
     return cfg["secret"]
 
 
@@ -103,43 +103,43 @@ def cmd_ha(a):
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/create",
                  {"cluster_name": a.cluster or "DLLM", "name": a.name, "url": a.url})
-        print(f"✓ Clúster «{r['cluster_name']}» creado (ID {r['cluster_id']}). Un clúster necesita al menos 2 orquestadores: invita al segundo.")
-        print(f"\n  Código de invitación (15 min, un solo uso):\n\n  {r['invite']['code']}\n")
-        print("  En el otro equipo (DLLM instalado como orquestador): dllm ha join CÓDIGO  — o en su panel: Sistema → Alta disponibilidad.")
+        print(f"✓ Cluster “{r['cluster_name']}” created (ID {r['cluster_id']}). A cluster needs at least 2 orchestrators: invite the second one.")
+        print(f"\n  Invitation code (15 min, single use): {r['invite']['code']}\n")
+        print("  On the other machine (DLLM installed as an orchestrator): dllm ha join CODE  — or in its panel: System → High availability.")
         return
     if act == "maintenance":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         on = (a.target or "on").lower() != "off"
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/maintenance", {"id": a.id or "", "on": on})
-        print("✓ Mantenimiento " + ("activado" if on else "desactivado") + (": este orquestador pasa el control a la siguiente reserva" if r.get("handover") else ""))
+        print("✓ Maintenance " + ("enabled" if on else "disabled") + (": this orchestrator hands control to the next standby" if r.get("handover") else ""))
         return
     if act == "vip":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/vip", {"ip": a.target or "auto"})
-        print(f"✓ IP fija del clúster: {r['vip']['ip'] or '(desactivada)'}")
+        print(f"✓ Fixed cluster IP: {r['vip']['ip'] or '(disabled)'}")
         return
     if act == "dissolve":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/dissolve", {"confirm": a.confirm or "", "keep": a.keep or ""})
-        print("✓ Clúster " + ("en disolución: los nodos se quedan con " + str(r.get("keep")) if r.get("handover") else f"disuelto; {r.get('pending', 0)} nodos pendientes de reunir"))
+        print("✓ Cluster " + ("being dissolved: the nodes stay with " + str(r.get("keep")) if r.get("handover") else f"dissolved; {r.get('pending', 0)} nodes still to be reunited"))
         return
     if act == "invite":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/invite", {})
-        print(f"Código de invitación (vale {r['expires_in'] // 60} min y una sola vez):\n\n  {r['code']}\n")
-        print("En el otro equipo (con DLLM instalado como orquestador): dllm ha join CÓDIGO  — o en su panel: Sistema → Alta disponibilidad.")
+        print(f"Invitation code (valid {r['expires_in'] // 60} min, single use): {r['code']}\n")
+        print("On the other machine (with DLLM installed as an orchestrator): dllm ha join CODE — or in its panel: System → High availability.")
         return
     if act == "join" and a.target and a.target.startswith(ha.CODE_PREFIX):
         try:
             me = ha.join_group(a.target, a.name, a.priority or None, a.url, a.port)
         except ValueError as e:
             sys.exit(str(e))
-        print(f"✓ «{me['name']}» se ha unido al grupo (prioridad {me['priority']}); pares: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
-        print("  Su configuración es ahora copia de la del activo. Reinicia DLLM aquí: arrancará EN ESPERA y vigilará al activo.")
+        print(f"✓ «{me['name']}» has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
+        print("  Its configuration is now a copy of the active one's. Restart DLLM here: it will start on STANDBY and watch the active one.")
         return
     if act == "join":
         if not a.target or not a.api_key:
-            sys.exit("uso: dllm ha join URL_DEL_ACTIVO --api-key CLAVE [--name N] [--priority P] [--url MI_URL]")
+            sys.exit("usage: dllm ha join ACTIVE_URL --api-key KEY [--name N] [--priority P] [--url MY_URL]")
         base = a.target.rstrip("/")
         pw = auth.new_secret()[:24]
         req = urllib.request.Request(base + "/api/backup/export", method="POST", data=json.dumps({"passphrase": pw}).encode(),
@@ -148,9 +148,9 @@ def cmd_ha(a):
             with urllib.request.urlopen(req, timeout=60) as r:
                 blob = r.read()
         except urllib.error.HTTPError as e:
-            sys.exit(f"el orquestador activo rechazó la petición ({e.code}): ¿la clave de API es de un administrador?")
+            sys.exit(f"the active orchestrator rejected the request ({e.code}): is the API key an administrator's?")
         except OSError as e:
-            sys.exit(f"no se pudo conectar con {base}: {e}")
+            sys.exit(f"could not connect to {base}: {e}")
         man, files = backup.open_backup(blob, pw)
         backup.restore(files, config.home(), safety=True, keep_local=True)
         o = (config.load() or {}).get("orchestrator") or {}
@@ -159,40 +159,40 @@ def cmd_ha(a):
         try:
             r = ha.peer_request(secret, base, "POST", "/api/ha/peer/register", ha.member(dict(ha.DEFAULTS, **me)), timeout=15)
         except Exception as e:
-            sys.exit(f"copiada la configuración, pero no se pudo registrar este orquestador en el grupo: {e}\n(¿está activa en el otro la alta disponibilidad? dllm ha init)")
+            sys.exit(f"configuration copied, but this orchestrator could not be registered in the group: {e} (is high availability active on the other one? dllm ha init)")
         me["peers"] = [m for m in r["group"] if m["id"] != me["id"]]
         ha.save_conf(dict(ha.DEFAULTS, **me))
-        print(f"✓ «{me['name']}» se ha unido al grupo (prioridad {me['priority']}); pares: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
-        print("  Su configuración es ahora copia de la del activo. Reinicia DLLM aquí: arrancará EN ESPERA y vigilará al activo.")
+        print(f"✓ «{me['name']}» has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
+        print("  Its configuration is now a copy of the active one's. Restart DLLM here: it will start on STANDBY and watch the active one.")
         return
     if act == "leave":
         c = ha.conf()
         c["enabled"] = False
         ha.save_conf(c)
-        print("✓ Alta disponibilidad desactivada en este orquestador (reinicia DLLM). Los demás siguen contándolo en su lista hasta que lo quites del activo.")
+        print("✓ High availability disabled on this orchestrator (restart DLLM). The others keep it in their list until you remove it from the active one.")
         return
     c = ha.conf()
     if not c["enabled"]:
-        sys.exit("la alta disponibilidad no está activa en este orquestador (dllm ha init)")
+        sys.exit("high availability is not active on this orchestrator (dllm ha init)")
     secret = _ha_secret()
     target = a.target or c["url"]
     if act == "stepdown":
         r = ha.peer_request(secret, target, "POST", "/api/ha/peer/stepdown", {}, timeout=15)
-        print("✓", r.get("message") or "hecho")
+        print("✓", r.get("message") or "done")
         return
     if act == "promote":
         r = ha.peer_request(secret, target, "POST", "/api/ha/peer/takeover", {}, timeout=15)
-        print("✓", r.get("message") or "hecho")
+        print("✓", r.get("message") or "done")
         return
     # status
-    print(f"Clúster «{c.get('cluster_name') or '-'}» · ID {ha.cluster_id(secret)} · generación {c.get('gen', 0)} (prioridad 1 = preferido), este equipo: «{c['name']}»")
+    print(f"Cluster “{c.get('cluster_name') or '-'}” · ID {ha.cluster_id(secret)} · generation {c.get('gen', 0)} (priority 1 = preferred), this computer: “{c['name']}”")
     for m in ha.group(c):
         try:
             st = ha.peer_request(secret, m["url"], "GET", "/api/ha/peer/status", timeout=3)
-            extra = f" · nodos {st.get('held', 0)} arrendados" if st["role"] == "active" else f" · {st.get('state', '')}"
-            print(f"  {'★' if st['role'] == 'active' else '○'} {m['name'] or m['id']:<16} {st['role']:<8} prioridad {m['priority']}  {m['url']} · v{st.get('version')}{extra}")
+            extra = f" · {st.get('held', 0)} nodes leased" if st["role"] == "active" else f" · {st.get('state', '')}"
+            print(f"  {'★' if st['role'] == 'active' else '○'} {m['name'] or m['id']:<16} {st['role']:<8} priority {m['priority']}  {m['url']} · v{st.get('version')}{extra}")
         except Exception:
-            print(f"  ✗ {m['name'] or m['id']:<16} sin respuesta  prioridad {m['priority']}  {m['url']}")
+            print(f"  ✗ {m['name'] or m['id']:<16} no answer  priority {m['priority']}  {m['url']}")
 
 
 def cmd_vip(a):
@@ -200,17 +200,17 @@ def cmd_vip(a):
     from . import ha, vip
     if a.action == "setup":
         if platform.system().lower() != "linux":
-            print("En Windows no hace falta: la tarea de DLLM ya tiene permisos de administrador.")
+            print("Not needed on Windows: the DLLM task already has administrator rights.")
             return
         ok, d = vip.install_linux_helper(interactive=True)
         print(("✓ " if ok else "✗ ") + d)
         sys.exit(0 if ok else 1)
     c = ha.conf()["vip"]
     iface, prefix = vip.iface_of()
-    print(f"IP fija del clúster: {c.get('ip') or ('(desactivada)' if c.get('off') else '(sin asignar)')}")
-    print(f"Tarjeta de red de este equipo: {iface or '?'}/{prefix or '?'} · ¿puesta aquí ahora? {'sí' if c.get('ip') and vip.present(c['ip']) else 'no'}")
+    print(f"Fixed cluster IP: {c.get('ip') or ('(disabled)' if c.get('off') else '(unassigned)')}")
+    print(f"Network card of this computer: {iface or '?'}/{prefix or '?'} · set here now? {'sí' if c.get('ip') and vip.present(c['ip']) else 'no'}")
     if platform.system().lower() == "linux":
-        print(f"Permiso para ponerla: {'sí' if vip.helper_installed() or os.geteuid() == 0 else 'no (ejecuta «dllm vip setup»)'}")
+        print(f"Permission to set it: {'yes' if vip.helper_installed() or os.geteuid() == 0 else 'no (run “dllm vip setup”)'}")
 
 
 def cmd_handover(a):
@@ -219,18 +219,18 @@ def cmd_handover(a):
     for x in r["results"]:
         print(f"  {'✓' if x['ok'] else '✗'} {x['node']}" + ("" if x["ok"] else f": {x.get('error')}"))
     ok = sum(1 for x in r["results"] if x["ok"])
-    print(f"{ok} de {len(r['results'])} nodos obedecerán a {r['orch_ip']}")
+    print(f"{ok} of {len(r['results'])} nodes will obey {r['orch_ip']}")
 
 
 def cmd_status(a):
     st = _api(a, "GET", "/api/state")
-    print(f"estado: {st['state']}" + (f" · modelo: {st['model']}" if st["model"] else "")
-          + (f" · error: {st['error']}" if st["error"] else "") + f" · recuperaciones: {st['recoveries']}")
+    print(f"state: {st['state']}" + (f" · model: {st['model']}" if st["model"] else "")
+          + (f" · error: {st['error']}" if st["error"] else "") + f" · recoveries: {st['recoveries']}")
     for n in st["nodes"]:
         net = n["net"] or {}
         print(f"  {'●' if n['up'] else '○'} {n['name']:<18} {n['host']:<15} {n['backend'] or '-':<4} "
               f"{gib(n['cap_bytes']):>9}  ~{n['bw_gbps']} GB/s  {net.get('mbps', '?')} Mbps"
-              f"{'  [en uso]' if n['used'] else ''}")
+              f"{'  [in use]' if n['used'] else ''}")
     if st["plan"]:
         print_plan(st["plan"])
 
@@ -246,31 +246,31 @@ def cmd_load(a):
     if a.on_demand:
         body["pinned"] = False
     _api(a, "POST", "/api/load", body)
-    print("carga iniciada; sigue el progreso con `dllm status` o en la UI")
+    print("load started; follow progress with `dllm status` or in the UI")
 
 
 def cmd_template(a):
     if a.action == "list":
         t = _api(a, "GET", "/api/templates")["templates"]
         for name, x in t.items():
-            where = ", ".join(f"{g['node']}:{g.get('device', 'gpu')}" for g in x.get("targets") or []) or "automático"
-            print(f"{name}: {x['model']} · ctx {x.get('ctx') or 'del modelo'} · {where}")
+            where = ", ".join(f"{g['node']}:{g.get('device', 'gpu')}" for g in x.get("targets") or []) or "automatic"
+            print(f"{name}: {x['model']} · ctx {x.get('ctx') or 'from the model'} · {where}")
         if not t:
-            print("no hay plantillas (se guardan en el panel: Modelos → Plantillas)")
+            print("no templates (they are saved in the panel: Models → Templates)")
         return
     if not a.name:
-        sys.exit("indica el nombre de la plantilla")
+        sys.exit("give the template name")
     if a.action == "delete":
         _api(a, "POST", "/api/templates/delete", {"name": a.name})
-        print("plantilla borrada")
+        print("template deleted")
     else:
         r = _api(a, "POST", "/api/templates/apply", {"name": a.name})
-        print(f"carga iniciada (slot {r.get('slot')}); sigue el progreso con `dllm status` o en la UI")
+        print(f"load started (slot {r.get('slot')}); follow the progress with `dllm status` or in the UI")
 
 
 def cmd_unload(a):
     _api(a, "POST", "/api/unload")
-    print("modelo descargado")
+    print("model unloaded")
 
 
 def _agent(a):
@@ -286,7 +286,7 @@ def _up(a):
 
 def log_fw(r):
     if r.get("auto") and not r.get("ok"):
-        print("cortafuegos:", r.get("detail"), file=sys.stderr)
+        print("firewall:", r.get("detail"), file=sys.stderr)
 
 
 def cmd_firewall(a):
@@ -296,24 +296,24 @@ def cmd_firewall(a):
     osn = platform.system().lower()
     if a.action == "status":
         if osn == "linux":
-            print("ayudante:", firewall.HELPER if firewall.helper_installed() else "no instalado")
+            print("helper:", firewall.HELPER if firewall.helper_installed() else "not installed")
             if firewall.helper_installed():
                 ok, out = firewall._sudo([firewall.HELPER, "status"], False)
                 print(out)
             if cfg:
-                print("reglas esperadas:", " ".join(firewall.linux_specs(cfg)) or "ninguna")
+                print("expected rules:", " ".join(firewall.linux_specs(cfg)) or "none")
         elif osn == "windows":
-            print("regla DLLM:", "sí" if firewall.rule_exists(firewall.WIN_RULE) else "no")
+            print("DLLM rule:", "yes" if firewall.rule_exists(firewall.WIN_RULE) else "no")
         else:
-            print("sistema no soportado (solo Linux y Windows)")
+            print("unsupported system (Linux and Windows only)")
         return
     if a.action == "setup":
-        r = installer.open_firewall(cfg, interactive=True) if cfg else {"ok": False, "detail": "sin configuración"}
+        r = installer.open_firewall(cfg, interactive=True) if cfg else {"ok": False, "detail": "no configuration"}
     elif a.action == "sync":
         r = firewall.sync(cfg, interactive=True)
     else:
         installer.close_firewall(interactive=True)
-        r = {"ok": True, "detail": "reglas de DLLM eliminadas del cortafuegos"}
+        r = {"ok": True, "detail": "DLLM rules removed from the firewall"}
     print(("✓ " if r.get("ok") else "✗ ") + str(r.get("detail") or ""))
     if not r.get("ok"):
         sys.exit(1)
@@ -323,11 +323,11 @@ def cmd_run(a):
     """Arranca lo que diga config.json (lo usan los servicios de arranque automático)."""
     cfg = config.load()
     if not cfg or not (cfg.get("secret") or cfg.get("role") == "node"):  # un nodo sin secreto espera emparejarse
-        sys.exit("no hay configuración: ejecuta `dllm setup`")
+        sys.exit("there is no configuration: run `dllm setup`")
     from . import selfupdate
     from .util import kill_orphan_children, log
     for pid in kill_orphan_children(root=config.llama_dir(cfg)):  # restos de antes de reiniciar o de un cierre brusco
-        log(f"se termina el proceso huérfano {pid} (llama-server/rpc-server de antes de reiniciar)")
+        log(f"terminating orphan process {pid} (llama-server/rpc-server left over from before the restart)")
     selfupdate.startup_guard(config.home())  # ¿viene de una actualización? (vuelta atrás si no arranca bien)
     parser = build_parser()
     role = cfg["role"]
@@ -370,7 +370,7 @@ def cmd_open(a):
     from . import installer, presence
     cfg = config.load()
     if not cfg:
-        sys.exit("DLLM no está instalado en este equipo: ejecuta el asistente (Install-DLLM)")
+        sys.exit("DLLM is not installed on this computer: run the wizard (Install-DLLM)")
     if cfg["role"] == "node":
         if not cfg.get("secret"):  # aún sin clúster: confirmar aquí el emparejamiento
             from . import wizard
@@ -378,12 +378,12 @@ def cmd_open(a):
                 installer.start_service()
                 time.sleep(3)
             sys.exit(wizard.pair_console(cfg["agent"]["port"]))
-        print("Este equipo es un nodo: no tiene panel. Su estado se ve en el panel del orquestador.")
+        print("This computer is a node: it has no panel. Its status is shown in the orchestrator's panel.")
         return
     port = cfg["orchestrator"]["port"]
     child = None
     if _local_json(port, "/healthz") is None:
-        print("Arrancando DLLM…", flush=True)
+        print("Starting DLLM…", flush=True)
         ok, _ = installer.start_service()
         if not ok:  # sin servicio instalado: se arranca aquí mismo, en segundo plano
             import subprocess
@@ -395,11 +395,11 @@ def cmd_open(a):
                 break
             time.sleep(0.5)
         else:
-            sys.exit("DLLM no ha arrancado: prueba `dllm doctor`")
+            sys.exit("DLLM has not started: try `dllm doctor`")
     url = f"http://127.0.0.1:{port}/"
     open_ = lambda: webbrowser.open(url)
     open_()
-    print(f"Panel de DLLM: {url}", flush=True)
+    print(f"DLLM panel: {url}", flush=True)
     if a.no_watch:
         return
     if a.hide_console:
@@ -410,12 +410,12 @@ def cmd_open(a):
             child.terminate()
         else:
             installer.stop_service()
-        print("DLLM parado. Para volver a usarlo, abre el acceso directo DLLM.")
+        print("DLLM stopped. To use it again, open the DLLM shortcut.")
 
-    res = presence.watch(lambda: _local_json(port, "/api/ui/clients"), open_, "el panel", stop)
-    if res == "terminado":
+    res = presence.watch(lambda: _local_json(port, "/api/ui/clients"), open_, "the panel", stop)
+    if res == "finished":
         presence.show_console()
-        print("DLLM se ha detenido.")
+        print("DLLM has stopped.")
         time.sleep(3)
 
 
@@ -432,9 +432,9 @@ def cmd_pair(a):
     from . import wizard
     cfg = config.load()
     if not cfg or cfg["role"] != "node":
-        sys.exit("este equipo no es un nodo de DLLM")
+        sys.exit("this computer is not a DLLM node")
     if cfg.get("secret"):
-        print("Este nodo ya pertenece a un clúster. Para cambiarlo, reinstálalo con el asistente.")
+        print("This node already belongs to a cluster. To change it, reinstall it with the wizard.")
         return
     sys.exit(wizard.pair_console(cfg["agent"]["port"]))
 
@@ -448,7 +448,7 @@ def cmd_join_code(a):
     from . import wizard
     cfg = config.load()
     if not cfg or cfg["role"] == "node":
-        sys.exit("este equipo no es un orquestador: ejecuta el asistente y elige Orquestador")
+        sys.exit("this computer is not an orchestrator: run the wizard and choose Orchestrator")
     print(wizard.Setup.join_code(cfg, a.advertise_host or cfg.get("advertise_host")))
 
 
@@ -456,11 +456,11 @@ def cmd_tls(a):
     from . import tls
     cfg = config.load()
     if not cfg or cfg["role"] == "node":
-        sys.exit("este equipo no es un orquestador: ejecuta el asistente y elige Orquestador")
+        sys.exit("this computer is not an orchestrator: run the wizard and choose Orchestrator")
     o = cfg["orchestrator"]
     if a.action == "enable":
         if bool(a.cert) != bool(a.key):
-            sys.exit("indica a la vez --cert y --key (o ninguno para un certificado autofirmado)")
+            sys.exit("give both --cert and --key (or neither for a self-signed certificate)")
         if a.cert:
             cert, key = os.path.abspath(a.cert), os.path.abspath(a.key)
             tls.make_context(cert, key)  # comprueba que se pueden cargar
@@ -469,24 +469,24 @@ def cmd_tls(a):
             cert, _ = tls.self_signed(config.home() / "tls", hosts=[cfg.get("advertise_host"), config.lan_ip()])
             o["tls"] = {"mode": "self-signed"}
         config.save(cfg)
-        print(f"HTTPS activado. Huella SHA-256: {tls.fingerprint(cert)}")
-        print("Reinicia DLLM para aplicarlo (o reinicia el equipo).")
+        print(f"HTTPS enabled. SHA-256 fingerprint: {tls.fingerprint(cert)}")
+        print("Restart DLLM to apply it (or restart the computer).")
     elif a.action == "disable":
         o.pop("tls", None)
         config.save(cfg)
-        print("HTTPS desactivado. Reinicia DLLM para aplicarlo.")
+        print("HTTPS disabled. Restart DLLM to apply it.")
     else:
         t = o.get("tls")
         if not t:
-            print("HTTPS: desactivado (`dllm tls enable` para activarlo)")
+            print("HTTPS: disabled (`dllm tls enable` to enable it)")
             return
         cert = t.get("cert") or str(config.home() / "tls" / "dllm-cert.pem")
-        print(f"HTTPS: activado ({'autofirmado' if t.get('mode') == 'self-signed' else 'certificado propio'})")
-        print(f"Certificado: {cert}")
+        print(f"HTTPS: enabled ({'self-signed' if t.get('mode') == 'self-signed' else 'own certificate'})")
+        print(f"Certificate: {cert}")
         try:
-            print(f"Huella SHA-256: {tls.fingerprint(cert)}")
+            print(f"SHA-256 fingerprint: {tls.fingerprint(cert)}")
         except (OSError, ValueError) as e:
-            print(f"No se puede leer el certificado: {e}")
+            print(f"Cannot read the certificate: {e}")
 
 
 def _passphrase(a, confirm=False):
@@ -495,9 +495,9 @@ def _passphrase(a, confirm=False):
         return Path(a.passphrase_file).read_text(encoding="utf-8").strip()
     if os.environ.get("DLLM_BACKUP_PASSPHRASE"):
         return os.environ["DLLM_BACKUP_PASSPHRASE"]
-    p = getpass.getpass("Contraseña de la copia: ")
-    if confirm and p != getpass.getpass("Repite la contraseña: "):
-        sys.exit("las contraseñas no coinciden")
+    p = getpass.getpass("Backup password: ")
+    if confirm and p != getpass.getpass("Repeat the password: "):
+        sys.exit("the passwords do not match")
     return p
 
 
@@ -525,30 +525,30 @@ def cmd_backup(a):
             os.chmod(out, 0o600)
         except OSError:
             pass
-        print(f"Copia creada: {out} ({len(blob) // 1024} KiB){' · SIN CIFRAR: contiene el secreto del clúster' if a.plain else ' · cifrada'}")
+        print(f"Backup created: {out} ({len(blob) // 1024} KiB){' · UNENCRYPTED: contains the cluster secret' if a.plain else ' · encrypted'}")
         return
     try:
         blob = Path(a.file).read_bytes()
         man, files = backup.open_backup(blob, _passphrase(a) if backup.is_encrypted(blob) else None)
     except (OSError, backup.BackupError) as e:
-        sys.exit(f"no se pudo abrir la copia: {e}")
+        sys.exit(f"the backup could not be opened: {e}")
     s = backup.summary(man, files, home)
-    print(f"Copia de DLLM {s['version']} del {time.strftime('%d/%m/%Y %H:%M', time.localtime(s['created'] or 0))} · "
-          f"equipo {s['host']} · rol {s['role']}\n  ajustes de {s['model_settings']} modelo(s), {s['node_settings']} nodo(s), "
-          f"{s['nodes_added']} nodo(s) añadidos por IP · token de Hugging Face: {'sí' if s['hf_token'] else 'no'} · "
-          f"{len(s['models'])} modelo(s) en el inventario")
+    print(f"DLLM backup {s['version']} from {time.strftime('%Y-%m-%d %H:%M', time.localtime(s['created'] or 0))} · "
+          f"computer {s['host']} · role {s['role']}\n  settings of {s['model_settings']} model(s), {s['node_settings']} node(s), "
+          f"{s['nodes_added']} node(s) added by IP · Hugging Face token: {'yes' if s['hf_token'] else 'no'} · "
+          f"{len(s['models'])} model(s) in the inventory")
     if s["secret_changes"]:
-        print("  ATENCIÓN: el secreto del clúster es distinto del de este equipo; los nodos actuales dejarán de conectar "
-              "hasta que se reinstalen con el de la copia.")
+        print("  WARNING: the cluster secret differs from this computer's; current "
+              "nodes will stop connecting until they are reinstalled with the backup's.")
     if a.action == "inspect":
         return
-    if not a.yes and input("¿Restaurar y sustituir la configuración actual? [s/N] ").strip().lower() not in ("s", "si", "sí", "y"):
+    if not a.yes and input("Restore and replace the current configuration? [y/N] ").strip().lower() not in ("y", "yes"):
         return
     actions, safety = backup.restore(files, home)
-    print("Restaurado: " + "; ".join(actions))
+    print("Restored: " + "; ".join(actions))
     if safety:
-        print(f"La configuración anterior se guardó en {safety}")
-    print("Reinicia DLLM para aplicar el secreto y la configuración.")
+        print(f"The previous configuration was saved in {safety}")
+    print("Restart DLLM to apply the secret and configuration.")
 
 
 def cmd_doctor(a):
@@ -569,239 +569,266 @@ def cmd_uninstall(a):
     if a.interactive:
         cfg = config.load()
         if not cfg:
-            print("DLLM no está instalado en este equipo (no hay configuración).")
+            print("DLLM is not installed on this computer (no configuration).")
             return
-        print(f"DLLM instalado: rol {cfg['role']} · {cfg.get('install_dir') or config.home()}")
+        print(f"DLLM installed: role {cfg['role']} · {cfg.get('install_dir') or config.home()}")
 
         def yn(q, d):
             s = input(f"{q} [{'S/n' if d else 's/N'}] ").strip().lower()
-            return d if not s else s in ("s", "si", "sí", "y", "yes")
-        if not yn("¿Desinstalar DLLM de este equipo?", False):
+            return d if not s else s in ("y", "yes")
+        if not yn("Uninstall DLLM from this computer?", False):
             return
-        a.purge = yn("¿Borrar también llama.cpp y la configuración?", True)
-        a.models = a.purge and cfg["role"] != "node" and yn("¿Borrar también los modelos descargados?", False)
+        a.purge = yn("Also delete llama.cpp and the configuration?", True)
+        a.models = a.purge and cfg["role"] != "node" and yn("Also delete the downloaded models?", False)
     for line in installer.uninstall_all(purge=a.purge, models=a.models):
         print("·", line)
 
 
 # ---------------------------------------------------------------- parser
+def cmd_lang(a):
+    if a.import_file:
+        if not a.code or a.code == "en":
+            sys.exit("usage: dllm lang es --import FILE")
+        ok, msg = i18n.import_file(a.code, a.import_file)
+        print(("✓ " if ok else "✗ ") + msg)
+        sys.exit(0 if ok else 1)
+    if not a.code:
+        print(f"language: {i18n.lang()} ({', '.join(f'{k}: {v}' for k, v in i18n.LANGS.items())})")
+        return
+    if a.code != "en" and not i18n.available(a.code):
+        ok, msg = i18n.ensure(a.code, ask=lambda q: input(q + " [y/N]: ").strip().lower() in ("y", "yes", "s", "si", "sí"))
+        if not ok:
+            sys.exit(msg)
+    cfg = config.load()
+    if cfg is None:
+        print("(no configuration yet: use `DLLM_LANG=%s` or `dllm --lang %s …`)" % (a.code, a.code))
+        return
+    cfg["lang"] = a.code
+    config.save(cfg)
+    print(f"✓ language: {i18n.LANGS[a.code]}")
+
+
 def build_parser():
-    p = argparse.ArgumentParser(prog="dllm", description="Distributed LLM: inferencia distribuida sobre llama.cpp RPC",
+    p = argparse.ArgumentParser(prog="dllm", description="Distributed LLM: distributed inference over llama.cpp RPC",
                                 epilog=short_notice(), formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--version", action="version", version=f"dllm {version_label()}" + ("" if is_release() else
-                   "\n" + i18n.tr("Versión Dev (no es una release): puede tener fallos.")) + f"\n{short_notice()}")
+                   "\n" + i18n.tr("Dev version (not a release): it may have bugs.")) + f"\n{short_notice()}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("setup", help="asistente de instalación (navegador o terminal)")
+    s = sub.add_parser("setup", help="installation wizard (browser or terminal)")
     g = s.add_mutually_exclusive_group()
-    g.add_argument("--gui", action="store_true", help="asistente en el navegador (por defecto si hay escritorio)")
-    g.add_argument("--tui", action="store_true", help="asistente en esta terminal")
-    s.add_argument("--no-browser", action="store_true", help="no abrir el navegador, solo mostrar la URL")
+    g.add_argument("--gui", action="store_true", help="wizard in the browser (default if there is a desktop)")
+    g.add_argument("--tui", action="store_true", help="wizard in this terminal")
+    s.add_argument("--no-browser", action="store_true", help="do not open the browser, only show the URL")
     s.add_argument("--hide-console", action="store_true",
-                   help="Windows: esconde la consola mientras el asistente está abierto en el navegador")
-    s.add_argument("--port", type=int, default=0, help="puerto del asistente web (0 = aleatorio)")
+                   help="Windows: hides the console while the wizard is open in the browser")
+    s.add_argument("--port", type=int, default=0, help="web wizard port (0 = random)")
     s.add_argument("--role", choices=["orchestrator", "node", "both"])
-    s.add_argument("--join", help="código de unión del orquestador (rol nodo)")
-    s.add_argument("--install-dir", help="carpeta de DLLM: llama.cpp y modelos (por defecto ~/DLLM)")
-    s.add_argument("--models-dir", help="carpeta de modelos (por defecto <carpeta de DLLM>/models)")
+    s.add_argument("--join", help="orchestrator join code (node role)")
+    s.add_argument("--install-dir", help="DLLM folder: llama.cpp and models (default ~/DLLM)")
+    s.add_argument("--models-dir", help="models folder (default <DLLM folder>/models)")
     s.add_argument("--backend", choices=["auto", "cpu", "vulkan", "cuda", "rocm", "sycl"])
-    s.add_argument("--no-firewall", action="store_true", help="no abrir el cortafuegos de Windows automáticamente")
-    s.add_argument("--bin-dir", help="usar llama.cpp ya instalado en esta carpeta")
+    s.add_argument("--no-firewall", action="store_true", help="do not open the Windows firewall automatically")
+    s.add_argument("--bin-dir", help="use llama.cpp already installed in this folder")
     s.add_argument("--name")
-    s.add_argument("--expose", action="store_true", help="orquestador accesible desde la red (crea API key)")
-    s.add_argument("--orch-ip", help="(nodo sin código) IP[:puerto de descubrimiento] del orquestador ya activo; "
-                                     "el nodo se anuncia a esa IP en vez de por broadcast")
-    s.add_argument("--advertise-host", help="IP del orquestador que irá en el código de unión (p. ej. la de WireGuard)")
-    s.add_argument("--no-service", action="store_true", help="no instalar el arranque automático")
+    s.add_argument("--expose", action="store_true", help="orchestrator reachable from the network (creates an API key)")
+    s.add_argument("--orch-ip", help="(node without code) IP[:discovery port] of the running orchestrator; the "
+                                     "node announces itself to that IP instead of by broadcast")
+    s.add_argument("--advertise-host", help="Orchestrator IP to put in the join code (e.g. the WireGuard one)")
+    s.add_argument("--no-service", action="store_true", help="do not install autostart")
     s.add_argument("--no-restrict-ip", action="store_true",
-                   help="(nodo) aceptar conexiones de cualquier IP que conozca el secreto, no solo la del orquestador: un orquestador "
-                        "de sustitución con otra IP podrá controlarlo sin reconfigurarlo (menos seguro)")
+                   help="(node) accept connections from any IP that knows the secret, not only the orchestrator's: a "
+                        "replacement orchestrator with another IP will be able to control it without reconfiguring it (less strict)")
     s.add_argument("--no-power-tweaks", action="store_true",
-                   help="no evitar la suspensión del equipo ni el ahorro de energía de la red/USB mientras el nodo esté activo")
-    s.add_argument("--agent-port", type=int, help="puerto HTTP del agente (def. 8765)")
-    s.add_argument("--rpc-port", type=int, help="puerto del proxy RPC (def. 50051)")
-    s.add_argument("--api-port", type=int, help="puerto de la API/panel del orquestador (def. 8080)")
-    s.add_argument("--beacon-port", type=int, help="puerto UDP de descubrimiento (def. 50999)")
-    s.add_argument("--mem-gb", type=float, help="memoria a ofrecer en GiB (def. recomendado)")
-    s.add_argument("--share", type=float, help="porcentaje del equipo a compartir, 1-100 (def. recomendado)")
-    s.add_argument("--threads", type=int, help="hilos de CPU a compartir (def. recomendado)")
+                   help="do not keep the computer from suspending nor turn off network/USB power saving while the node is active")
+    s.add_argument("--agent-port", type=int, help="agent HTTP port (default 8765)")
+    s.add_argument("--rpc-port", type=int, help="RPC proxy port (default 50051)")
+    s.add_argument("--api-port", type=int, help="orchestrator API/panel port (default 8080)")
+    s.add_argument("--beacon-port", type=int, help="UDP discovery port (default 50999)")
+    s.add_argument("--mem-gb", type=float, help="memory to offer in GiB (default: recommended)")
+    s.add_argument("--share", type=float, help="share of the computer, 1-100 (default: recommended)")
+    s.add_argument("--threads", type=int, help="CPU threads to share (default: recommended)")
     s.add_argument("--limits-mode", choices=["auto", "manual"],
-                   help="auto: lo gestiona el orquestador (def.); manual: fijado en este nodo. "
-                        "Si das --share/--mem-gb/--threads sin este flag, se usa manual")
-    s.add_argument("--bw-gbps", type=float, help="ancho de banda de memoria a declarar (def. estimar)")
-    s.add_argument("--yes", action="store_true", help="sin preguntas: acepta los valores por defecto")
-    s.add_argument("--dry-run", action="store_true", help="simula: no descarga ni escribe nada")
+                   help="auto: managed by the orchestrator (default); manual: set on this "
+                        "node. If you pass --share/--mem-gb/--threads without this flag, manual is used")
+    s.add_argument("--bw-gbps", type=float, help="memory bandwidth to declare (default: estimate)")
+    s.add_argument("--yes", action="store_true", help="no questions: accept the defaults")
+    s.add_argument("--dry-run", action="store_true", help="simulate: downloads and writes nothing")
     s.set_defaults(fn=cmd_setup)
 
-    sub.add_parser("run", help="arranca según config.json (rol del equipo)").set_defaults(fn=cmd_run)
-    pw = sub.add_parser("power", help="ajustes de energía de este equipo (sin ahorro de red/USB); necesita administrador/root")
+    sub.add_parser("run", help="starts according to config.json (computer role)").set_defaults(fn=cmd_run)
+    pw = sub.add_parser("power", help="power settings of this computer (no network/USB power saving); needs administrator/root")
     pw.add_argument("action", choices=["on", "off", "status"])
     pw.set_defaults(fn=cmd_power)
-    s = sub.add_parser("tls", help="HTTPS del panel y la API: activar, desactivar o ver la huella")
+    s = sub.add_parser("tls", help="HTTPS for the panel and the API: enable, disable or show the fingerprint")
     s.add_argument("action", choices=["status", "enable", "disable"])
-    s.add_argument("--cert", help="enable: certificado PEM propio (si no, autofirmado)")
-    s.add_argument("--key", help="enable: clave privada PEM del certificado propio")
+    s.add_argument("--cert", help="enable: own PEM certificate (otherwise self-signed)")
+    s.add_argument("--key", help="enable: PEM private key of your own certificate")
     s.set_defaults(fn=cmd_tls)
-    s = sub.add_parser("join-code", help="muestra el código de unión para nodos")
-    s.add_argument("--advertise-host", help="IP a incluir en el código (por defecto la de la LAN)")
+    s = sub.add_parser("join-code", help="shows the join code for nodes")
+    s.add_argument("--advertise-host", help="IP to include in the code (default: the LAN one)")
     s.set_defaults(fn=cmd_join_code)
-    sub.add_parser("doctor", help="diagnóstico local").set_defaults(fn=cmd_doctor)
-    s = sub.add_parser("firewall", help="cortafuegos automático de DLLM: status | setup | sync | remove")
+    sub.add_parser("doctor", help="local diagnostics").set_defaults(fn=cmd_doctor)
+    s = sub.add_parser("lang", help="interface language: `dllm lang es` (downloads the translation), `dllm lang en`, `dllm lang --import FILE es`")
+    s.add_argument("code", nargs="?", choices=sorted(i18n.LANGS), help="language to use from now on (saved in config.json)")
+    s.add_argument("--import", dest="import_file", metavar="FILE", help="install a translation file from disk (no Internet)")
+    s.set_defaults(fn=cmd_lang)
+    s = sub.add_parser("firewall", help="DLLM automatic firewall: status | setup | sync | remove")
     s.add_argument("action", choices=["status", "setup", "sync", "remove"])
     s.set_defaults(fn=cmd_firewall)
-    s = sub.add_parser("backup", help="copia de seguridad y restauración de toda la configuración")
+    s = sub.add_parser("backup", help="backup and restore of the whole configuration")
     s.add_argument("action", choices=["export", "import", "inspect"])
-    s.add_argument("file", nargs="?", help="export: fichero de salida (def. dllm-<equipo>-<fecha>.dllmbak); "
-                                           "import/inspect: fichero de la copia")
-    s.add_argument("--passphrase-file", help="fichero con la contraseña (si no, se pide; o DLLM_BACKUP_PASSPHRASE)")
-    s.add_argument("--plain", action="store_true", help="export: SIN cifrar (contiene el secreto del clúster)")
-    s.add_argument("--logs", action="store_true", help="export: incluye también los registros (events.jsonl)")
-    s.add_argument("--yes", action="store_true", help="import: no preguntar")
+    s.add_argument("file", nargs="?", help="export: output file (default "
+                                           "dllm-<computer>-<date>.dllmbak); import/inspect: backup file")
+    s.add_argument("--passphrase-file", help="file with the password (otherwise it is asked; or DLLM_BACKUP_PASSPHRASE)")
+    s.add_argument("--plain", action="store_true", help="export: UNENCRYPTED (contains the cluster secret)")
+    s.add_argument("--logs", action="store_true", help="export: also includes the logs (events.jsonl)")
+    s.add_argument("--yes", action="store_true", help="import: do not ask")
     s.set_defaults(fn=cmd_backup)
-    s = sub.add_parser("pair", help="nodo sin código de unión: confirmar el orquestador que lo reclama")
+    s = sub.add_parser("pair", help="node without a join code: confirm the orchestrator claiming it")
     s.set_defaults(fn=cmd_pair)
 
-    s = sub.add_parser("open", help="abre el panel (arranca DLLM si está parado)")
+    s = sub.add_parser("open", help="opens the panel (starts DLLM if stopped)")
     s.add_argument("--hide-console", action="store_true",
-                   help="Windows: esconde esta consola; reaparece si cierras el navegador con DLLM en marcha")
-    s.add_argument("--no-watch", action="store_true", help="solo abrir el navegador y salir")
+                   help="Windows: hides this console; it reappears if you close the browser with DLLM running")
+    s.add_argument("--no-watch", action="store_true", help="only open the browser and exit")
     s.set_defaults(fn=cmd_open)
 
-    s = sub.add_parser("about", help="autoría, copyright, licencia y código fuente (avisos legales completos)")
-    s.set_defaults(fn=lambda a: print(f"dllm {__version__}\n{legal_notice()}\nTérminos adicionales y resumen: fichero NOTICE"))
+    s = sub.add_parser("about", help="authorship, copyright, license and source code (full legal notices)")
+    s.set_defaults(fn=lambda a: print(f"dllm {__version__} {legal_notice()} Additional terms and summary: NOTICE file"))
 
-    s = sub.add_parser("uninstall", help="desinstala DLLM de este equipo (agente y/o orquestador)")
-    s.add_argument("--purge", action="store_true", help="borra también configuración y llama.cpp descargado")
+    s = sub.add_parser("uninstall", help="uninstalls DLLM from this computer (agent and/or orchestrator)")
+    s.add_argument("--purge", action="store_true", help="also deletes configuration and downloaded llama.cpp")
     s.add_argument("--models", action="store_true",
-                   help="con --purge: borra también la carpeta de modelos si la creó DLLM")
-    s.add_argument("--interactive", action="store_true", help="pregunta qué borrar en esta terminal")
-    s.add_argument("--gui", action="store_true", help="desinstalador en el navegador (lo usan Uninstall-DLLM y uninstall.sh)")
-    s.add_argument("--no-browser", action="store_true", help="con --gui: no abrir el navegador, solo mostrar la URL")
-    s.add_argument("--hide-console", action="store_true", help="con --gui (Windows): esconde la consola")
-    s.add_argument("--port", type=int, default=0, help="con --gui: puerto (0 = aleatorio)")
-    s.add_argument("--dry-run", action="store_true", help="con --gui: simula sin borrar nada")
+                   help="with --purge: also deletes the models folder if DLLM created it")
+    s.add_argument("--interactive", action="store_true", help="asks what to delete in this terminal")
+    s.add_argument("--gui", action="store_true", help="uninstaller in the browser (used by Uninstall-DLLM and uninstall.sh)")
+    s.add_argument("--no-browser", action="store_true", help="with --gui: do not open the browser, only show the URL")
+    s.add_argument("--hide-console", action="store_true", help="with --gui (Windows): hides the console")
+    s.add_argument("--port", type=int, default=0, help="with --gui: port (0 = random)")
+    s.add_argument("--dry-run", action="store_true", help="with --gui: simulates without deleting anything")
     s.set_defaults(fn=cmd_uninstall)
 
-    s = sub.add_parser("init", help="crea el secreto del clúster (modo manual)")
+    s = sub.add_parser("init", help="creates the cluster secret (manual mode)")
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_init)
 
-    s = sub.add_parser("agent", help="arranca el agente de nodo")
+    s = sub.add_parser("agent", help="starts the node agent")
     s.add_argument("--secret", default=auth.load_secret())
     s.add_argument("--name")
-    s.add_argument("--port", type=int, default=8765, help="API HTTP del agente")
-    s.add_argument("--rpc-port", type=int, default=50051, help="proxy RPC autenticado")
-    s.add_argument("--bin-dir", help="carpeta con rpc-server")
+    s.add_argument("--port", type=int, default=8765, help="Agent HTTP API")
+    s.add_argument("--rpc-port", type=int, default=50051, help="authenticated RPC proxy")
+    s.add_argument("--bin-dir", help="folder with rpc-server")
     s.add_argument("--rpc-bin")
     s.add_argument("--backend", choices=["auto", "cpu", "gpu"], default="auto")
     s.add_argument("--gpu-index", type=int, default=0, help=argparse.SUPPRESS)  # obsoleto: usa --device
-    s.add_argument("--device", help="dispositivo a prestar (p. ej. CUDA0, Vulkan1 o parte de su nombre); "
-                                    "por defecto el acelerador con más memoria")
-    s.add_argument("--llama-backend", help="paquete de llama.cpp a usar al actualizar (cpu, cuda, vulkan, rocm); "
-                                           "por defecto el que se instaló")
-    s.add_argument("--install-dir", help="carpeta de DLLM (llama.cpp se actualiza en <carpeta>/llama.cpp)")
+    s.add_argument("--device", help="device to lend (e.g. CUDA0, Vulkan1 or part "
+                                    "of its name); default: the accelerator with most memory")
+    s.add_argument("--llama-backend", help="llama.cpp package to use when updating (cpu, "
+                                           "cuda, vulkan, rocm); by default the one installed")
+    s.add_argument("--install-dir", help="DLLM folder (llama.cpp is updated in <folder>/llama.cpp)")
     s.add_argument("--no-auto-update", action="store_true",
-                   help="no permitir que el orquestador actualice llama.cpp en este nodo")
+                   help="do not let the orchestrator update llama.cpp on this node")
     s.add_argument("--no-dllm-update", action="store_true",
-                   help="no permitir que el orquestador actualice DLLM en este nodo")
+                   help="do not allow the orchestrator to update DLLM on this node")
     s.add_argument("--cpu-cores", choices=["all", "perf", "eff"], default="all",
-                   help="CPU híbrida: usar todos los núcleos (por defecto), solo los potentes o solo los eficientes")
+                   help="hybrid CPU: use all cores (default), only the performance ones or only the efficient ones")
     s.add_argument("--no-power-tweaks", action="store_true",
-                   help="no evitar la suspensión del equipo ni el ahorro de energía de la red/USB mientras el nodo esté activo")
+                   help="do not keep the computer from suspending nor turn off network/USB power saving while the node is active")
     s.add_argument("--limits-mode", choices=["auto", "manual"], default="auto",
-                   help="auto: el orquestador puede ajustar lo que aporta este nodo; manual: solo aquí")
-    s.add_argument("--share", type=float, help="porcentaje del equipo a compartir (RAM/VRAM e hilos), 1-100")
-    s.add_argument("--mem-gb", type=float, help="memoria a ofrecer en GiB (tiene prioridad sobre --share)")
-    s.add_argument("--reserve-gb", type=float, default=1.0, help="memoria a dejar libre para el SO")
+                   help="auto: the orchestrator can adjust what this node contributes; manual: only here")
+    s.add_argument("--share", type=float, help="share of the computer (RAM/VRAM and threads), 1-100")
+    s.add_argument("--mem-gb", type=float, help="memory to offer in GiB (takes priority over --share)")
+    s.add_argument("--reserve-gb", type=float, default=1.0, help="memory to leave free for the OS")
     s.add_argument("--config-file", help=argparse.SUPPRESS)  # lo pasa `dllm run` para guardar cambios
-    s.add_argument("--bw-gbps", type=float, help="fuerza el ancho de banda de memoria estimado")
-    s.add_argument("--threads", type=int, help="hilos de CPU para rpc-server (tiene prioridad sobre --share)")
-    s.add_argument("--cache", action="store_true", help="rpc-server -c: caché local de tensores")
-    s.add_argument("--rpc-arg", action="append", help="argumento extra para rpc-server (repetible)")
-    s.add_argument("--allow-ip", action="append", help="solo aceptar conexiones de esta IP (repetible)")
-    s.add_argument("--announce-to", action="append", help="HOST[:PUERTO] del orquestador (si no, broadcast)")
+    s.add_argument("--bw-gbps", type=float, help="forces the estimated memory bandwidth")
+    s.add_argument("--threads", type=int, help="CPU threads for rpc-server (overrides --share)")
+    s.add_argument("--cache", action="store_true", help="rpc-server -c: local tensor cache")
+    s.add_argument("--rpc-arg", action="append", help="extra argument for rpc-server (repeatable)")
+    s.add_argument("--allow-ip", action="append", help="only accept connections from this IP (repeatable)")
+    s.add_argument("--announce-to", action="append", help="HOST[:PORT] of the orchestrator (otherwise, broadcast)")
     s.add_argument("--beacon-port", type=int, default=50999)
     s.add_argument("--beacon-interval", type=float, default=3.0)
     s.add_argument("--pairing", action="store_true",
-                   help="sin secreto: anunciarse para que un orquestador lo reclame (confirmar con `dllm pair`)")
+                   help="no secret: announce itself to be claimed by an orchestrator (confirm with `dllm pair`)")
     s.add_argument("--no-restrict-pair", dest="restrict_pair", action="store_false",
-                   help="tras emparejarse, aceptar conexiones de cualquier IP (por defecto solo del orquestador)")
+                   help="after pairing, accept connections from any IP (default: only from the orchestrator)")
     s.set_defaults(fn=_agent)
 
-    s = sub.add_parser("up", help="arranca el orquestador (API + UI)")
+    s = sub.add_parser("up", help="starts the orchestrator (API + UI)")
     s.add_argument("--secret", default=auth.load_secret())
     s.add_argument("--models-dir", default=os.path.expanduser("~/models"))
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8080)
-    s.add_argument("--api-key", help="obligatoria si --host no es loopback; 'auto' la genera")
-    s.add_argument("--advertise-host", help="IP de este equipo para los nodos (p. ej. la de WireGuard)")
-    s.add_argument("--node", action="append", help="HOST[:PUERTO] de un agente (repetible)")
-    s.add_argument("--bin-dir", help="carpeta con llama-server")
+    s.add_argument("--api-key", help="required if --host is not loopback; 'auto' generates it")
+    s.add_argument("--advertise-host", help="This computer's IP for the nodes (e.g. the WireGuard one)")
+    s.add_argument("--node", action="append", help="HOST[:PORT] of an agent (repeatable)")
+    s.add_argument("--bin-dir", help="folder with llama-server")
     s.add_argument("--llama-bin")
-    s.add_argument("--llama-arg", action="append", help="argumento extra para llama-server (repetible)")
+    s.add_argument("--llama-arg", action="append", help="extra argument for llama-server (repeatable)")
     s.add_argument("--ollama-port", type=int, default=11434,
-                   help="puerto de la API compatible con Ollama (def. 11434; 0 = desactivada)")
-    s.add_argument("--tls-cert", help="HTTPS: certificado PEM (con --tls-key)")
-    s.add_argument("--tls-key", help="HTTPS: clave privada PEM del certificado")
+                   help="Ollama-compatible API port (default 11434; 0 = disabled)")
+    s.add_argument("--tls-cert", help="HTTPS: PEM certificate (with --tls-key)")
+    s.add_argument("--tls-key", help="HTTPS: PEM private key of the certificate")
     s.add_argument("--tls-self-signed", action="store_true",
-                   help="HTTPS con un certificado autofirmado (se crea con openssl en ~/.dllm/tls/)")
+                   help="HTTPS with a self-signed certificate (created with openssl in ~/.dllm/tls/)")
     s.add_argument("--no-direct-local", action="store_true",
-                   help="no ejecutar sin RPC los modelos que caben en la GPU local (por defecto sí)")
-    s.add_argument("--min-mbps", type=float, default=800.0, help="red mínima orquestador↔nodo (def. 800)")
+                   help="do not run models that fit in the local GPU without RPC (default: yes)")
+    s.add_argument("--min-mbps", type=float, default=800.0, help="minimum orchestrator↔node network (default 800)")
     s.add_argument("--on-demand", action="store_true",
-                   help="cargar bajo demanda el modelo pedido en «model» si está en la carpeta de modelos "
-                        "(expulsa por LRU los modelos no fijados si falta memoria)")
+                   help="load on demand the model requested in «model» if it is in "
+                        "the models folder (evicts unpinned models by LRU if memory is short)")
     s.add_argument("--allow-ip", action="append", default=[],
-                   help="solo aceptar peticiones de esta IP además de loopback (repetible)")
+                   help="only accept requests from this IP besides loopback (repeatable)")
     s.add_argument("--vram-safety-mb", type=int, default=256,
-                   help="margen de VRAM por nodo cuando ya hay otro modelo en él (def. 256)")
+                   help="VRAM margin per node when another model is already on it (default 256)")
     s.add_argument("--ram-safety-mb", type=int, default=1024,
-                   help="margen de RAM que se deja libre al SO en cada equipo (def. 1024)")
+                   help="RAM margin left free for the OS on each computer (default 1024)")
     s.add_argument("--queue-timeout", type=float, default=30.0,
-                   help="s que espera una petición que necesita cargar un modelo si la memoria está ocupada (def. 30)")
+                   help="s a request waits when it needs to load a model and memory is busy (default 30)")
     s.add_argument("--beacon-port", type=int, default=50999)
     s.add_argument("--node-timeout", type=float, default=10.0)
     s.add_argument("--probe-interval", type=float, default=3.0)
     s.add_argument("--load-timeout", type=float, default=1800.0)
     s.add_argument("--no-auto-sync", action="store_true",
-                   help="no pedir a los nodos que instalen la misma versión de llama.cpp que el orquestador")
+                   help="do not ask nodes to install the same llama.cpp version as the orchestrator")
     s.set_defaults(fn=_up)
 
-    for name, fn, help_ in (("status", cmd_status, "estado y nodos"), ("plan", cmd_plan, "simula el reparto"),
-                            ("load", cmd_load, "carga un modelo"), ("unload", cmd_unload, "descarga el modelo")):
+    for name, fn, help_ in (("status", cmd_status, "status and nodes"), ("plan", cmd_plan, "simulates the split"),
+                            ("load", cmd_load, "loads a model"), ("unload", cmd_unload, "unloads the model")):
         s = sub.add_parser(name, help=help_)
         s.add_argument("--url", default="http://127.0.0.1:8080")
         s.add_argument("--api-key")
         if name in ("plan", "load"):
-            s.add_argument("model", help="nombre del .gguf relativo a --models-dir")
+            s.add_argument("model", help=".gguf name relative to --models-dir")
             s.add_argument("--ctx", type=int, default=4096)
         if name == "load":
-            s.add_argument("--slot", help="número de slot o «new» para cargarlo junto a los que ya hay")
-            s.add_argument("--on-demand", action="store_true", help="no fijar el modelo: podrá expulsarse por LRU")
+            s.add_argument("--slot", help="slot number or «new» to load it alongside the existing ones")
+            s.add_argument("--on-demand", action="store_true", help="do not pin the model: it may be evicted by LRU")
         s.set_defaults(fn=fn)
-    s = sub.add_parser("ha", help="alta disponibilidad: varios orquestadores, uno manda y los demás esperan")
+    s = sub.add_parser("ha", help="high availability: several orchestrators, one in charge and the others waiting")
     s.add_argument("action", choices=["init", "invite", "join", "status", "stepdown", "promote", "leave", "dissolve", "maintenance", "vip"])
-    s.add_argument("target", nargs="?", help="join: CÓDIGO de invitación (o URL del activo con --api-key) · stepdown/promote: URL del orquestador al que se le pide")
-    s.add_argument("--api-key", help="join: clave de API de un administrador del activo")
-    s.add_argument("--cluster", help="init: nombre del clúster")
-    s.add_argument("--id", help="maintenance: id del orquestador (por defecto este); `ha maintenance on|off`")
-    s.add_argument("--keep", help="dissolve: id del orquestador que se queda con los nodos (por defecto este)")
-    s.add_argument("--confirm", help="dissolve: nombre del clúster, para confirmar")
-    s.add_argument("--name", help="nombre de este orquestador en el grupo")
-    s.add_argument("--priority", type=int, default=0, help="1 = preferido; mayor número = espera más antes de asumir el control")
-    s.add_argument("--url", help="URL con la que los demás alcanzan a este orquestador (por defecto http://su-IP:8080)")
-    s.add_argument("--port", type=int, help="puerto del panel/API de este orquestador")
+    s.add_argument("target", nargs="?", help="join: invitation CODE (or the active one's URL with --api-key) · stepdown/promote: URL of the orchestrator being asked")
+    s.add_argument("--api-key", help="join: API key of an administrator of the active one")
+    s.add_argument("--cluster", help="init: cluster name")
+    s.add_argument("--id", help="maintenance: orchestrator id (this one by default); `ha maintenance on|off`")
+    s.add_argument("--keep", help="dissolve: id of the orchestrator that keeps the nodes (this one by default)")
+    s.add_argument("--confirm", help="dissolve: cluster name, to confirm")
+    s.add_argument("--name", help="name of this orchestrator in the group")
+    s.add_argument("--priority", type=int, default=0, help="1 = preferred; higher number = waits longer before taking over")
+    s.add_argument("--url", help="URL the others use to reach this orchestrator (default http://its-IP:8080)")
+    s.add_argument("--port", type=int, help="panel/API port of this orchestrator")
     s.set_defaults(fn=cmd_ha)
-    s = sub.add_parser("vip", help="IP flotante del clúster de alta disponibilidad (setup: da permiso en Linux una vez; status)")
+    s = sub.add_parser("vip", help="floating IP of the high-availability cluster (setup: grants permission on Linux once; status)")
     s.add_argument("action", choices=["setup", "status"])
     s.set_defaults(fn=cmd_vip)
-    s = sub.add_parser("handover", help="traspasa los nodos a otro orquestador (que haya restaurado la copia de seguridad de este)")
-    s.add_argument("new_ip", help="IP del orquestador nuevo")
-    s.add_argument("--keep-old", action="store_true", help="los nodos siguen aceptando también a este orquestador")
+    s = sub.add_parser("handover", help="hands the nodes over to another orchestrator (one that has restored this one's backup)")
+    s.add_argument("new_ip", help="IP of the new orchestrator")
+    s.add_argument("--keep-old", action="store_true", help="the nodes keep accepting this orchestrator too")
     s.add_argument("--url", default="http://127.0.0.1:8080")
     s.add_argument("--api-key")
     s.set_defaults(fn=cmd_handover)
-    s = sub.add_parser("template", help="plantillas de despliegue: listar, aplicar o borrar")
+    s = sub.add_parser("template", help="deployment templates: list, apply or delete")
     s.add_argument("action", choices=["list", "apply", "delete"])
     s.add_argument("name", nargs="?")
     s.add_argument("--url", default="http://127.0.0.1:8080")
@@ -826,11 +853,16 @@ def main():
     from . import i18n
     utf8_output()
     if sys.platform == "darwin":
-        sys.exit("DLLM funciona en Linux y Windows; macOS no está soportado por ahora")
+        sys.exit("DLLM runs on Linux and Windows; macOS is not supported for now")
     if "--lang" in sys.argv[1:-1]:  # opción global: dllm --lang es status
         i = sys.argv.index("--lang")
         os.environ["DLLM_LANG"] = sys.argv[i + 1]
         del sys.argv[i:i + 2]
+    if os.environ.get("DLLM_LANG", "")[:2] in i18n.LANGS and not i18n.available(os.environ["DLLM_LANG"][:2]):
+        ok, msg = i18n.ensure(os.environ["DLLM_LANG"][:2], ask=(lambda q: input(q + " [y/N]: ").strip().lower() in ("y", "yes", "s", "si", "sí")) if sys.stdin and sys.stdin.isatty() else None)
+        if not ok:
+            print(msg, file=sys.stderr)
+            os.environ["DLLM_LANG"] = "en"
     i18n.install_terminal(always=sys.argv[1:2] == ["setup"])  # el asistente pregunta el idioma al empezar
     a = build_parser().parse_args()
     hw.quiet_windows_errors()

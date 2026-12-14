@@ -21,18 +21,18 @@ def version_label():
 
 # Avisos legales apropiados (GNU AGPL v3, secciones 5.d, 7.b y 13). Ver NOTICE.
 # Quien distribuya una versión modificada debe conservar ATTRIBUTION y apuntar SOURCE_URL a su propio código.
-ATTRIBUTION = "DLLM — idea original y desarrollo inicial de David Serrano Hernando"
-COPYRIGHT = "Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM"
+ATTRIBUTION = "DLLM — original idea and initial development by David Serrano Hernando"
+COPYRIGHT = "Copyright (C) 2026 David Serrano Hernando and DLLM contributors"
 LICENSE_ID = "AGPL-3.0-or-later"
 SOURCE_URL = "https://github.com/dasehe/dllm"
 
 
 def legal_notice():
     """Avisos legales completos (autoría, copyright, licencia, código fuente): `dllm about` y «Acerca de» del panel."""
-    return (f"{ATTRIBUTION}\n{COPYRIGHT}\nSoftware libre bajo licencia GNU {LICENSE_ID}, SIN NINGUNA GARANTÍA.\n"
-            f"Código fuente: {SOURCE_URL}")
+    return (f"{ATTRIBUTION} {COPYRIGHT} Free software under the GNU "
+            f"{LICENSE_ID} license, WITHOUT ANY WARRANTY. Source code: {SOURCE_URL}")
 
 
 def short_notice():
     """Línea breve para la salida habitual (versión, arranque, asistente): remite a los avisos completos."""
-    return f"Software libre bajo licencia GNU {LICENSE_ID}, sin garantía · código fuente: {SOURCE_URL} · autoría: dllm about"
+    return f"Free software under the GNU {LICENSE_ID} license, without warranty · source code: {SOURCE_URL} · authorship: dllm about"

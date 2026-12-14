@@ -62,7 +62,7 @@ def make_handler(cfg, cl):
     UM = cl.users
     no_login = os.environ.get("DLLM_INSECURE_NO_LOGIN") == "1" and cfg.host in ("127.0.0.1", "localhost", "::1")
     if no_login:
-        log("AVISO: DLLM_INSECURE_NO_LOGIN=1: el panel no pide usuario (solo para pruebas; solo en loopback)")
+        log("WARNING: DLLM_INSECURE_NO_LOGIN=1: the panel does not ask for a user (testing only; loopback only)")
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -139,7 +139,7 @@ def make_handler(cfg, cl):
                     cl.audit.record(a["action"], a["user"], a["via"], self.client_address[0],
                                     getattr(self, "_code", None), a["params"])
                 except Exception as e:  # la auditoría nunca tumba una petición
-                    log("auditoría:", e)
+                    log("audit:", e)
 
         def _me(self, user):
             return {"user": user, "perms": sorted(UM.perms_of(user)), "default_pw": UM.is_default_password(user)}
@@ -149,35 +149,35 @@ def make_handler(cfg, cl):
             ip = self.client_address[0]
             n = int(self.headers.get("Content-Length") or 0)
             if n > 65536:
-                return self._send(413, {"error": "petición demasiado grande"})
+                return self._send(413, {"error": "request too large"})
             try:
                 req = json.loads(self.rfile.read(n)) if n else {}
             except ValueError:
-                return self._send(400, {"error": "el cuerpo debe ser JSON"})
+                return self._send(400, {"error": "the body must be JSON"})
             if not isinstance(req, dict):
-                return self._send(400, {"error": "el cuerpo debe ser JSON"})
+                return self._send(400, {"error": "the body must be JSON"})
             if path == "/api/login" and self.command == "POST":
                 self._via = "password"
                 self._audit("login", str(req.get("user") or "")[:64] or None)
                 user, pw = str(req.get("user") or ""), str(req.get("password") or "")
                 left = UM.login_blocked(user[:64], ip, local=ip in LOOP)
                 if left:
-                    return self._send(429, {"error": f"demasiados intentos fallidos: inténtalo dentro de {left} s"},
+                    return self._send(429, {"error": f"too many failed attempts: try again in {left} s"},
                                       headers={"Retry-After": str(left)})
                 if not UM.authenticate(user, pw):
                     UM.login_failed(user, ip)
-                    cl.event(f"inicio de sesión fallido de «{user[:64]}» desde {ip}", level="warn", kind="security")
+                    cl.event(f"failed login of «{user[:64]}» from {ip}", level="warn", kind="security")
                     if UM.login_blocked(user[:64], ip, local=ip in LOOP):
-                        cl.event(f"inicio de sesión bloqueado para {ip} / «{user[:64]}» por intentos fallidos",
+                        cl.event(f"sign-in blocked for {ip} / «{user[:64]}» due to failed attempts",
                                  level="warn", kind="security")
-                    return self._send(401, {"error": "usuario o contraseña incorrectos"})
+                    return self._send(401, {"error": "wrong user or password"})
                 UM.login_ok(user, ip)
                 tok = UM.new_session(user, ip)
                 if UM.is_default_password(user):
-                    cl.event(f"«{user}» ha iniciado sesión con la contraseña por defecto desde {ip}: cámbiala",
+                    cl.event(f"«{user}» has signed in with the default password from {ip}: change it",
                              level="warn", kind="security")
                 else:
-                    cl.event(f"«{user}» ha iniciado sesión desde {ip}", kind="security")
+                    cl.event(f"«{user}» has signed in from {ip}", kind="security")
                 sec = "; Secure" if isinstance(self.connection, ssl.SSLSocket) else ""
                 return self._send(200, self._me(user), headers={
                     "Set-Cookie": f"dllm_session={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={users.SESSION_TTL}{sec}"})
@@ -190,36 +190,36 @@ def make_handler(cfg, cl):
             if self.command == "POST":
                 self._audit(None, user, req)
             if not user:
-                return self._send(401, {"error": "inicia sesión o usa una API key", "login": True})
+                return self._send(401, {"error": "sign in or use an API key", "login": True})
             if path == "/api/me":
                 return self._send(200, self._me(user))
             try:
                 if path == "/api/me/password" and self.command == "POST":
                     if not UM.authenticate(user, str(req.get("old") or "")):
-                        return self._send(400, {"error": "la contraseña actual no es correcta"})
+                        return self._send(400, {"error": "the current password is not correct"})
                     UM.set_password(user, str(req.get("new") or ""))
-                    cl.event(f"«{user}» ha cambiado su contraseña", kind="security")
+                    cl.event(f"«{user}» has changed their password", kind="security")
                     return self._send(200, self._me(user))
                 if path == "/api/me/keys":
                     if self.command == "POST" and req.get("delete"):
                         UM.delete_key(str(req["delete"]), user=user)
-                        cl.event(f"«{user}» ha revocado una API key", kind="security")
+                        cl.event(f"«{user}» has revoked an API key", kind="security")
                     elif self.command == "POST":
                         kid, key = UM.create_key(user, req.get("name"))
-                        cl.event(f"«{user}» ha creado la API key «{UM.data['keys'][kid]['name']}»", kind="security")
+                        cl.event(f"«{user}» has created the API key «{UM.data['keys'][kid]['name']}»", kind="security")
                         return self._send(200, {"id": kid, "key": key})
                     v = UM.view()["keys"]
                     return self._send(200, {k: x for k, x in v.items() if x["user"] == user})
             except users.UserError as e:
                 return self._send(400, {"error": str(e)})
-            return self._send(404, {"error": "ruta no encontrada"})
+            return self._send(404, {"error": "route not found"})
 
         def _users_routes(self, path, req, actor):
             try:
                 if path == "/api/users" and self.command == "GET":
                     return self._send(200, dict(UM.view(), open_inference=cl.open_inference()))
                 if self.command != "POST":
-                    return self._send(405, {"error": "método no permitido"})
+                    return self._send(405, {"error": "method not allowed"})
                 name = str(req.get("name") or "")
                 if path == "/api/users/create":
                     UM.create_user(name, str(req.get("password") or ""), req.get("groups") or [])
@@ -242,7 +242,7 @@ def make_handler(cfg, cl):
                 elif path == "/api/keys/create":
                     kid, key = UM.create_key(str(req.get("user") or actor), req.get("label") or req.get("name"),
                                              rpm=req.get("rpm") or 0)
-                    cl.event(f"«{actor}» ha creado una API key para «{req.get('user') or actor}»", kind="security")
+                    cl.event(f"«{actor}» has created an API key for «{req.get('user') or actor}»", kind="security")
                     return self._send(200, {"id": kid, "key": key})
                 elif path == "/api/keys/delete":
                     UM.delete_key(str(req.get("id") or ""))
@@ -256,7 +256,7 @@ def make_handler(cfg, cl):
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
                 else:
-                    return self._send(404, {"error": "ruta no encontrada"})
+                    return self._send(404, {"error": "route not found"})
                 cl.event(f"«{actor}»: {path.rsplit('/api/', 1)[1]} {name}".strip(), kind="security")
                 return self._send(200, dict(UM.view(), open_inference=cl.open_inference()))
             except users.UserError as e:
@@ -268,10 +268,10 @@ def make_handler(cfg, cl):
                 if path == "/api/templates" and self.command == "GET":
                     return self._send(200, T.view())
                 if self.command != "POST":
-                    return self._send(405, {"error": "método no permitido"})
+                    return self._send(405, {"error": "method not allowed"})
                 if path == "/api/templates/save":
                     name, _ = T.save(req, cl.parse_targets)
-                    cl.event(f"plantilla de despliegue guardada: {name}")
+                    cl.event(f"deployment template saved: {name}")
                     return self._send(200, T.view())
                 if path == "/api/templates/delete":
                     T.delete(req.get("name"))
@@ -281,9 +281,9 @@ def make_handler(cfg, cl):
                     ctx = t.get("ctx") or cl.models.settings(t["model"]).get("ctx") or 4096
                     slot = cl.load_model(t["model"], int(ctx), t.get("slot", "new"), t.get("pinned", True),
                                          t.get("targets") or None)
-                    cl.event(f"plantilla de despliegue aplicada: {req.get('name')} → {t['model']}")
+                    cl.event(f"deployment template applied: {req.get('name')} → {t['model']}")
                     return self._send(202, {"accepted": True, "slot": slot, "template": t})
-                return self._send(404, {"error": "ruta no encontrada"})
+                return self._send(404, {"error": "route not found"})
             except templates.TemplateError as e:
                 return self._send(400, {"error": str(e)})
 
@@ -293,7 +293,7 @@ def make_handler(cfg, cl):
                 if path == "/api/webhooks" and self.command == "GET":
                     return self._send(200, W.view())
                 if self.command != "POST":
-                    return self._send(405, {"error": "método no permitido"})
+                    return self._send(405, {"error": "method not allowed"})
                 if path == "/api/webhooks/set":
                     hid, sec = W.set(req)
                     return self._send(200, {**W.view(), "id": hid, "secret": sec},
@@ -303,7 +303,7 @@ def make_handler(cfg, cl):
                     return self._send(200, W.view())
                 if path == "/api/webhooks/test":
                     return self._send(200, W.test(str(req.get("id") or "")))
-                return self._send(404, {"error": "ruta no encontrada"})
+                return self._send(404, {"error": "route not found"})
             except webhooks.WebhookError as e:
                 return self._send(400, {"error": str(e)})
 
@@ -336,14 +336,14 @@ def make_handler(cfg, cl):
                 return self._send(*ha.join_route(getattr(cl, "ha", None) or getattr(cl, "ha_pending", None), body))
             ctx = getattr(cl, "ha", None) or getattr(cl, "ha_pending", None)
             if not ctx:
-                return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador"})
+                return self._send(409, {"error": "high availability is not active on this orchestrator"})
             if not ha.verify_peer(cl.reg.secret, self.command, self.path, self.headers, body):
                 from . import clock
-                return self._send(401, {"error": "firma inválida"}, headers={clock.HEADER: clock.server_stamp(cl.reg.secret, self.headers.get("X-DLLM-Sig"))})
+                return self._send(401, {"error": "invalid signature"}, headers={clock.HEADER: clock.server_stamp(cl.reg.secret, self.headers.get("X-DLLM-Sig"))})
             sp, _, qs = self.path.partition("?")
             if sp in ("/api/ha/peer/models", "/api/ha/peer/model"):
                 if ctx is not getattr(cl, "ha", None):
-                    return self._send(409, {"error": "este orquestador no es el activo"})
+                    return self._send(409, {"error": "this orchestrator is not the active one"})
                 from . import ha_models
                 q = {k: v[0] for k, v in parse_qs(qs).items()}
                 if sp.endswith("models"):
@@ -354,7 +354,7 @@ def make_handler(cfg, cl):
                 except models.ModelError as e:
                     return self._send(404, {"error": str(e)})
             if ctx is not getattr(cl, "ha", None) and not self.path.split("?")[0].endswith("/joined"):
-                return self._send(409, {"error": "el clúster aún no está activo: falta que se una el segundo orquestador"})
+                return self._send(409, {"error": "the cluster is not active yet: the second orchestrator has not joined"})
             code, out = ha.peer_route(ctx, self.command, self.path, body)
             return self._send(code, raw=out, ctype="application/octet-stream") if isinstance(out, bytes) else self._send(code, out)
 
@@ -381,62 +381,62 @@ def make_handler(cfg, cl):
                 if path == "/api/ha/tombstone" and get:
                     return self._send(200, {"tombstone": ha_admin.tombstone_view()})
                 if self.command != "POST":
-                    return self._send(404, {"error": "no encontrado"})
+                    return self._send(404, {"error": "not found"})
                 if path == "/api/ha/create":
                     if act or pend or c["enabled"]:
-                        return self._send(409, {"error": "este orquestador ya tiene un clúster de alta disponibilidad (o uno pendiente)"})
+                        return self._send(409, {"error": "this orchestrator already has a high-availability cluster (or a pending one)"})
                     ha_admin.create(str(req.get("cluster_name") or ""), str(req.get("name") or "").strip()[:40] or None,
                                     str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port, req.get("vip") or None)
                     cl.ha_pending = ha_admin.Pending(cl, cl.reg.secret)
-                    cl.event(f"clúster «{req.get('cluster_name')}» creado: falta un segundo orquestador para activar la alta disponibilidad", kind="system")
+                    cl.event(f"cluster “{req.get('cluster_name')}” created: a second orchestrator is needed to enable high availability", kind="system")
                     return self._send(200, dict(cl.ha_pending.status(), invite=cl.ha_pending.invite()))
                 if path == "/api/ha/cancel":
                     ha_admin.cancel_pending()
                     cl.ha_pending = None
-                    cl.event("creación del clúster cancelada", kind="system")
+                    cl.event("cluster creation cancelled", kind="system")
                     return self._send(200, {"ok": True})
                 if path == "/api/ha/accept":
                     if act or pend or c["enabled"]:
-                        return self._send(409, {"error": "este orquestador ya está en un grupo de alta disponibilidad"})
+                        return self._send(409, {"error": "this orchestrator is already in a high-availability group"})
                     me = ha.join_group(str(req.get("code") or ""), str(req.get("name") or "").strip()[:40] or None, req.get("priority"),
                                        str(req.get("url") or "").strip() or None, cfg.port, cfg.beacon_port)
-                    cl.event(f"unido al grupo de alta disponibilidad como «{me['name']}» (se reinicia en espera)", kind="system")
+                    cl.event(f"joined the high-availability group as “{me['name']}” (restarting on standby)", kind="system")
                     ha.restart_soon_as("standby", cl)
                     return self._send(200, {"ok": True, "restarting": True, "name": me["name"], "priority": me["priority"]})
                 if path == "/api/ha/tombstone/delete":
                     ha_admin.tombstone_delete()
-                    cl.event("lápida del clúster descartada a mano", level="warn", kind="system")
+                    cl.event("cluster tombstone dismissed by hand", level="warn", kind="system")
                     return self._send(200, {"ok": True})
                 if path == "/api/ha/reset":
-                    name = c.get("cluster_name") or "ELIMINAR"
+                    name = c.get("cluster_name") or "DELETE"
                     if str(req.get("confirm") or "") != name:
-                        return self._send(400, {"error": f"escribe «{name}» para confirmar"})
+                        return self._send(400, {"error": f"type “{name}” to confirm"})
                     user = getattr(self, "_actor", None)
                     if not user or not UM.authenticate(user, str(req.get("password") or "")):
                         if user:
                             UM.login_failed(user, self.client_address[0])
-                        return self._send(403, {"error": "contraseña de administrador incorrecta"})
-                    cl.event("reset del clúster: nodos liberados y orquestador limpio (se reinicia)", level="warn", kind="system")
+                        return self._send(403, {"error": "wrong administrator password"})
+                    cl.event("cluster reset: nodes released and orchestrator cleaned (restarting)", level="warn", kind="system")
                     out = ha_admin.reset_cluster(cl, act)
                     ha.restart_soon_as("off", cl, delay=1.5)
                     return self._send(200, dict(out, restarting=True))
                 if path == "/api/ha/invite" and pend:
                     return self._send(200, pend.invite())
                 if path == "/api/ha/remove" and pend:
-                    return self._send(409, {"error": "el clúster aún no está activo: falta que se una el segundo orquestador"})
+                    return self._send(409, {"error": "the cluster is not active yet: the second orchestrator has not joined"})
                 if not act:
-                    return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador (o este está en espera)"})
+                    return self._send(409, {"error": "high availability is not active on this orchestrator (or this one is on standby)"})
                 if path == "/api/ha/invite":
                     return self._send(200, act.invite())
                 if path == "/api/ha/stepdown":
                     to = str(req.get("to") or "") or None
-                    cl.event("traspaso de control a " + (to or "el siguiente en espera"), kind="system")
+                    cl.event("handing control over to " + (to or "the next one on standby"), kind="system")
                     return self._send(*act.stepdown(to))
                 if path == "/api/ha/settings":
                     mode = str(req.get("sync_models") or "")
                     from . import ha_models
                     if mode not in ha_models.MODES:
-                        return self._send(400, {"error": "sync_models debe ser loaded, all u off"})
+                        return self._send(400, {"error": "sync_models must be loaded, all or off"})
                     hc = ha.conf()
                     hc["sync_models"] = mode
                     ha.save_conf(hc)
@@ -448,31 +448,31 @@ def make_handler(cfg, cl):
                     return self._send(200, {"group": act.remove_member(str(req.get("id")))})
                 if path == "/api/ha/vip":
                     new = act.set_vip(req.get("ip"))
-                    cl.event(f"IP fija del clúster: {new['ip'] or 'ninguna'}", kind="system")
+                    cl.event(f"Fixed cluster IP: {new['ip'] or 'none'}", kind="system")
                     return self._send(200, {"vip": new, "state": dict(act.vip_state)})
                 if path == "/api/ha/maintenance":
                     mid = str(req.get("id") or c["id"])
                     out = act.set_maintenance(mid, req.get("on", True))
                     if out.get("handover"):                     # el activo se pone en mantenimiento: pasa el control a la mejor reserva y se reinicia en espera
-                        cl.event("este orquestador entra en mantenimiento: pasa el control a la siguiente reserva", kind="system")
+                        cl.event("this orchestrator enters maintenance: control passes to the next standby", kind="system")
                         act.stepdown(None)
                     else:
-                        cl.event(f"mantenimiento {'activado' if req.get('on', True) else 'desactivado'} en un orquestador del clúster", kind="system")
+                        cl.event(f"maintenance {'enabled' if req.get('on', True) else 'disabled'} on a cluster orchestrator", kind="system")
                     return self._send(200, dict(out, group=ha.group(ha.conf())))
                 if path in ("/api/ha/dissolve", "/api/ha/disable"):
                     if path.endswith("dissolve") and str(req.get("confirm") or "") != (c.get("cluster_name") or ""):
-                        return self._send(400, {"error": f"escribe «{c.get('cluster_name')}» para confirmar"})
+                        return self._send(400, {"error": f"type “{c.get('cluster_name')}” to confirm"})
                     keep = str(req.get("keep") or "") or None
                     out = ha_admin.dissolve(act, keep)
                     if out.get("handover"):
-                        cl.event(f"clúster en disolución: los nodos se quedan con {out['keep']}", kind="system")
+                        cl.event(f"cluster being dissolved: the nodes stay with {out['keep']}", kind="system")
                     else:
-                        cl.event("clúster disuelto: los nodos se quedan con este orquestador (se reinicia)", kind="system")
+                        cl.event("cluster dissolved: the nodes stay with this orchestrator (restarting)", kind="system")
                         ha.restart_soon_as("off", cl)
                     return self._send(200, dict(out, restarting=True))
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
-            return self._send(404, {"error": "no encontrado"})
+            return self._send(404, {"error": "not found"})
 
         def _route(self):
             path = urlparse(self.path).path
@@ -505,9 +505,9 @@ def make_handler(cfg, cl):
                 ip = self.client_address[0]
                 if cfg.allow_ip and ip not in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and ip not in cfg.allow_ip:
                     self.close_connection = True
-                    return self._send(403, {"error": "IP no permitida"})
+                    return self._send(403, {"error": "IP not allowed"})
                 if self.command == "POST" and not self._same_origin():
-                    return self._send(403, {"error": "origen no permitido"})
+                    return self._send(403, {"error": "origin not allowed"})
                 if path in ("/api/ui/ping", "/api/ui/bye") and self.command == "POST":
                     cid = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
                     (cl.presence.touch if path.endswith("ping") else cl.presence.bye)(cid)
@@ -523,8 +523,8 @@ def make_handler(cfg, cl):
                     ok, wait = UM.allow(self._kid)
                     if not ok:
                         self.close_connection = True
-                        return self._send(429, {"error": f"límite de peticiones de esta API key superado: "
-                                                         f"inténtalo dentro de {wait} s"},
+                        return self._send(429, {"error": f"request limit of this API key exceeded: "
+                                                         f"try again in {wait} s"},
                                           headers={"Retry-After": str(wait)})
                 if path.startswith("/v1/") and actor is None and (ip in LOOP or cl.open_ok(ip)):
                     # aplicaciones de este mismo equipo (AnythingLLM local…) o, si el administrador lo permitió, de
@@ -533,18 +533,18 @@ def make_handler(cfg, cl):
                     origin = self.headers.get("Origin")
                     if ip not in LOOP and origin and urlparse(origin).netloc != self.headers.get("Host", ""):
                         self.close_connection = True
-                        return self._send(403, {"error": "origen no permitido"})
+                        return self._send(403, {"error": "origin not allowed"})
                 elif need not in perms:
                     self.close_connection = True
                     if actor is None:
-                        return self._send(401, {"error": "inicia sesión o usa una API key", "login": True})
-                    return self._send(403, {"error": f"tu usuario no tiene permiso para esto ({need})"})
+                        return self._send(401, {"error": "sign in or use an API key", "login": True})
+                    return self._send(403, {"error": f"your user is not allowed to do this ({need})"})
                 body = b""
                 if self.command == "POST":
                     n = int(self.headers.get("Content-Length") or 0)
                     if n > (24 << 20) and not path.startswith("/v1/"):
                         self.close_connection = True
-                        return self._send(413, {"error": "petición demasiado grande"})
+                        return self._send(413, {"error": "request too large"})
                     body = self.rfile.read(n) if n else b""
                 if path.startswith("/v1/"):
                     return self._proxy(body)
@@ -563,15 +563,15 @@ def make_handler(cfg, cl):
                 if path == "/api/join-code":
                     # lleva el secreto del clúster: la API key de los front-ends no basta, solo desde este equipo
                     if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
-                        return self._send(403, {"error": "el código de unión solo se muestra en el propio orquestador "
-                                                         "(abre el panel allí o usa `dllm join-code`)"})
-                    cl.event("código de unión consultado desde " + self.client_address[0], kind="security")
+                        return self._send(403, {"error": "the join code is only shown on the orchestrator "
+                                                         "itself (open the panel there or use `dllm join-code`)"})
+                    cl.event("join code viewed from " + self.client_address[0], kind="security")
                     return self._send(200, {"code": cl.join_code(), "orch": cl.cfg_advertise() or config.lan_ip(),
                                             "beacon": cfg.beacon_port}, headers={"Cache-Control": "no-store"})
                 if path.startswith("/api/update/"):
                     U = cl.updater
                     if U is None:
-                        return self._send(404, {"error": "no encontrado"})
+                        return self._send(404, {"error": "not found"})
                     try:
                         if path == "/api/update/check":
                             return self._send(200, U.public(U.check(q.get("channel") or "release",
@@ -580,12 +580,12 @@ def make_handler(cfg, cl):
                             return self._send(200, U.state)
                         if path == "/api/update/apply" and self.command == "POST":
                             st = U.apply(req.get("channel") or "release", bool(req.get("nodes")))
-                            cl.event(f"actualización de DLLM pedida desde el panel (canal {req.get('channel') or 'release'})",
+                            cl.event(f"DLLM update requested from the panel (channel {req.get('channel') or 'release'})",
                                      kind="security")
                             return self._send(202, st)
                     except updater.UpdateError as e:
                         return self._send(400, {"error": str(e)})
-                    return self._send(404, {"error": "ruta no encontrada"})
+                    return self._send(404, {"error": "route not found"})
                 if path.startswith("/api/templates"):
                     return self._template_routes(path, req)
                 if path.startswith("/api/webhooks"):
@@ -649,7 +649,7 @@ def make_handler(cfg, cl):
                                                               int(req.get("ctx", 4096)), req["targets"],
                                                               own=owner is not None)
                         except Exception as e:
-                            log("sugerencia de reparto:", e)
+                            log("split suggestion:", e)
                     return self._send(200, p)
                 if path == "/api/load" and self.command == "POST":
                     ctx = req.get("ctx") or mm.settings(req["model"]).get("ctx") or 4096
@@ -681,8 +681,8 @@ def make_handler(cfg, cl):
                         elif src == "verify":
                             job = mm.verify(req.get("name"))
                         else:
-                            raise ValueError("origen desconocido (hf, ollama, ollama-local, dllm o verify)")
-                        cl.event(f"descarga en cola: {job['label']}")
+                            raise ValueError("unknown source (hf, ollama, ollama-local, dllm or verify)")
+                        cl.event(f"download queued: {job['label']}")
                         return self._send(202, job)
                     return self._send(200, mm.views())
                 if path == "/api/downloads/cancel" and self.command == "POST":
@@ -701,6 +701,9 @@ def make_handler(cfg, cl):
                 if path == "/api/node/release" and self.command == "POST":
                     from . import ha_admin
                     return self._send(200, ha_admin.release_node(cl, str(req.get("node") or "")))
+                if path == "/api/i18n/download" and self.command == "POST":
+                    ok, msg = i18n.download(str(req.get("lang") or "es"))
+                    return self._send(200 if ok else 502, {"ok": True, "message": msg} if ok else {"ok": False, "error": msg})
                 if path == "/api/cluster/clock":
                     from . import clock, config as _cfgmod
                     if self.command == "POST":
@@ -709,7 +712,7 @@ def make_handler(cfg, cl):
                         cfgd.setdefault("orchestrator", {})["strict_clock"] = on
                         _cfgmod.save(cfgd)
                         clock.set_strict(on)
-                        cl.event("reloj estricto " + ("activado" if on else "desactivado"), kind="system")
+                        cl.event("strict clock " + ("enabled" if on else "disabled"), kind="system")
                     return self._send(200, {"strict": clock.STRICT})
                 if path == "/api/node/rename" and self.command == "POST":
                     return self._send(200, cl.rename_node(req.get("node"), req.get("name")))
@@ -720,11 +723,11 @@ def make_handler(cfg, cl):
                     try:
                         since = float(q) if q is not None else None
                     except ValueError:
-                        raise ValueError("'since' debe ser una marca de tiempo")
+                        raise ValueError("'since' must be a timestamp")
                     return self._send(200, cl.telemetry(since))
                 if path == "/api/backup/schedule":
                     if cl.bsched is None:
-                        return self._send(404, {"error": "no encontrado"})
+                        return self._send(404, {"error": "not found"})
                     try:
                         if self.command == "POST":
                             return self._send(200, cl.bsched.configure(req))
@@ -733,7 +736,7 @@ def make_handler(cfg, cl):
                         return self._send(400, {"error": str(e)})
                 if path == "/api/backup/schedule/run" and self.command == "POST":
                     if cl.bsched is None:
-                        return self._send(404, {"error": "no encontrado"})
+                        return self._send(404, {"error": "not found"})
                     try:
                         return self._send(200, {**cl.bsched.run_now(), "schedule": cl.bsched.view()})
                     except backup_schedule.ScheduleError as e:
@@ -775,7 +778,7 @@ def make_handler(cfg, cl):
                         return self._send(202, cl.optimize_apply())
                     if act == "dismiss":
                         return self._send(200, cl.optimize_dismiss())
-                    return self._send(400, {"error": "action debe ser plan, apply o dismiss"})
+                    return self._send(400, {"error": "action must be plan, apply or dismiss"})
                 if path == "/api/node/devbench" and self.command == "POST":
                     return self._send(200, cl.start_device_bench(req.get("node")))
                 if path == "/api/node/devbench" and self.command == "GET":
@@ -807,7 +810,7 @@ def make_handler(cfg, cl):
                     else:
                         cl.drop_slot(req["slot"])
                     return self._send(200, {"ok": True})
-                self._send(404, {"error": "no encontrado"})
+                self._send(404, {"error": "not found"})
             except Busy as e:
                 self._send(409, {"error": str(e)})
             except (ValueError, KeyError, models.ModelError) as e:
@@ -815,7 +818,7 @@ def make_handler(cfg, cl):
             except (BrokenPipeError, ConnectionResetError):
                 pass
             except Exception as e:
-                log("error en", self.path, e)
+                log("error in", self.path, e)
                 self._send(500, {"error": str(e)})
 
         def _proxy(self, body):
@@ -832,7 +835,7 @@ def make_handler(cfg, cl):
                     chat = oai_responses.to_chat(rq)
                 except (ValueError, oai_responses.ResponsesError) as e:
                     return self._send(400, oai_error(400, str(e) if isinstance(e, oai_responses.ResponsesError)
-                                                     else "el cuerpo debe ser JSON"))
+                                                     else "the body must be JSON"))
                 self._resp = {"req": rq, "conv": oai_responses.StreamConverter(rq) if chat["stream"] else None}
                 body = json.dumps(chat).encode()
             self._early = None if self._resp else self._wait_notice(path, body)
@@ -841,7 +844,7 @@ def make_handler(cfg, cl):
                              on_wait=self._early["tick"] if self._early else None)
             except RouteError as e:
                 cl.req_errors += 1
-                cl.event(f"petición rechazada ({e.status}): {e}", level="warn", kind="route")
+                cl.event(f"request rejected ({e.status}): {e}", level="warn", kind="route")
                 if self._early and self._early["started"]:
                     return self._sse_error(e.status, str(e))
                 return self._send(e.status, oai_error(e.status, str(e)),
@@ -856,16 +859,16 @@ def make_handler(cfg, cl):
 
             def waiting(waited, ahead):
                 if self._early:
-                    self._early["tick"](c, waited, i18n.tr(f"⏳ En cola: {ahead} petición(es) por delante "
-                                                           f"(prioridad {prio})…", lang))
+                    self._early["tick"](c, waited, i18n.tr(f"⏳ In queue: {ahead} "
+                                                           f"request(s) ahead (priority {prio})…", lang))
             try:
                 lane = c.gate.acquire(prio, timeout=cl.GATE_TIMEOUT, prefer=c.sessions.get(skey) if skey else None,
                                       on_wait=waiting)
             except gate.GateTimeout as e:
                 cl.req_errors += 1
-                cl.event(f"petición rechazada (429): {e.waited:.0f} s en cola ({e.ahead} por delante)", level="warn",
+                cl.event(f"request rejected (429): {e.waited:.0f} s in the queue ({e.ahead} ahead)", level="warn",
                          kind="route")
-                msg = f"el modelo está saturado: {e.waited:.0f} s en cola; vuelve a intentarlo en un momento"
+                msg = f"the model is saturated: {e.waited:.0f} s in the queue; try again in a moment"
                 if self._early and self._early["started"]:
                     return self._sse_error(429, msg)
                 return self._send(429, oai_error(429, msg), headers={"Retry-After": 10})
@@ -890,7 +893,7 @@ def make_handler(cfg, cl):
                 if status:
                     c.metrics_req.record(status, time.time() - t0, err)
                     if status >= 500:
-                        cl.event(f"petición {path} → {status}: {err or 'error del modelo'}", level="error",
+                        cl.event(f"request {path} → {status}: {err or 'model error'}", level="error",
                                  node=None, kind="request", detail={"slot": c.slot, "model": c.model, "path": path})
 
         def _serve_model(self, p):
@@ -906,7 +909,7 @@ def make_handler(cfg, cl):
                 else:
                     start = max(0, size - int(m.group(2)))
                 if start >= size or end < start:
-                    return self._send(416, {"error": "rango no válido"}, headers={"Content-Range": f"bytes */{size}"})
+                    return self._send(416, {"error": "invalid range"}, headers={"Content-Range": f"bytes */{size}"})
                 end = min(end, size - 1)
                 code = 206
             self._code = code
@@ -1003,10 +1006,10 @@ def make_handler(cfg, cl):
                         self.send_header("Cache-Control", "no-cache")
                         self.end_headers()
                         st["started"] = True
-                        msg = notice or i18n.tr("⏳ El modelo se está recargando (por ejemplo, una redistribución para ir más "
-                                                "rápido). Tu petición espera en cola y no se cancela…", lang)
+                        msg = notice or i18n.tr("⏳ The model is being reloaded (for example, redistributed to run faster). "
+                                                "Your request is waiting in the queue and will not be cancelled…", lang)
                     else:
-                        msg = "\n" + (notice or i18n.tr(f"⏳ Sigue esperando ({int(waited)} s)…", lang))
+                        msg = "\n" + (notice or i18n.tr(f"⏳ Still waiting ({int(waited)} s)…", lang))
                     self._sse({"id": "dllm-wait", "object": "chat.completion.chunk", "created": int(time.time()),
                                "model": st["model"], "choices": [{"index": 0, "finish_reason": None,
                                                                   "delta": {"role": "assistant",
@@ -1071,7 +1074,7 @@ def make_handler(cfg, cl):
                     # el llama-server cayó sin haber contestado nada: si el vigilante recupera el hueco, se reintenta
                     # una vez (el cliente no ha recibido ni un byte, así que no se nota)
                     if attempt == 0 and not isinstance(e, TimeoutError) and self._wait_recovery(c):
-                        cl.event(f"petición reintentada: {c.model} se recuperó mientras esperaba", kind="route")
+                        cl.event(f"request retried: {c.model} recovered while it was waiting", kind="route")
                         continue
                     cl.req_errors += 1
                     self._st = (502, f"llama-server no responde: {e}")
@@ -1081,7 +1084,7 @@ def make_handler(cfg, cl):
             early = bool(self._early and self._early["started"])
             try:
                 ctype = r.getheader("Content-Type", "application/json")
-                self._st = (r.status, "" if r.status < 500 else f"HTTP {r.status} de llama-server")
+                self._st = (r.status, "" if r.status < 500 else f"HTTP {r.status} of llama-server")
                 if r.getheader("Content-Length") is not None:
                     raw = r.read()
                     if r.status == 500 and not early and is_device_lost(raw):
@@ -1092,14 +1095,14 @@ def make_handler(cfg, cl):
                             except RouteError:
                                 c2 = None
                             if c2 is not None and c2.llama_port is not None:
-                                cl.event(f"petición reintentada: {c.model} se recargó tras perder la GPU", kind="route")
+                                cl.event(f"request retried: {c.model} reloaded after losing the GPU", kind="route")
                                 up.close()
                                 return self._forward(c2, path, body, _retry=True)
                         cl.req_errors += 1
-                        self._st = (503, "la GPU dejó de responder")
-                        return self._send(503, oai_error(503, "la GPU del nodo dejó de responder (ErrorDeviceLost) mientras procesaba "
-                                                              "la petición; el modelo se recarga con lotes pequeños: vuelve a intentarlo "
-                                                              "(si es un prompt muy largo en una GPU integrada o antigua, usa la CPU)"),
+                        self._st = (503, "the GPU stopped responding")
+                        return self._send(503, oai_error(503, "the node's GPU stopped responding (ErrorDeviceLost) while processing the request; the "
+                                                              "model is reloading with small batches: try again (if it is "
+                                                              "a very long prompt on an integrated or old GPU, use the CPU)"),
                                           headers={"Retry-After": "10"})
                     if early:  # la respuesta ya empezó en streaming: el error va como evento SSE
                         try:
@@ -1129,10 +1132,10 @@ def make_handler(cfg, cl):
                         # el llama-server murió a mitad de la respuesta: ya se envió parte, no se puede reintentar;
                         # se cierra bien (evento de error + [DONE]) en vez de dejar al cliente colgado o con un corte mudo
                         cl.req_errors += 1
-                        self._st = (502, f"llama-server se cayó durante la respuesta: {e}")
+                        self._st = (502, f"llama-server went down during the response: {e}")
                         if "event-stream" in ctype:
-                            return self._sse_error(502, "el modelo se cayó durante la respuesta; se está recuperando: "
-                                                        "vuelve a intentarlo en un momento")
+                            return self._sse_error(502, "the model went down during the response; "
+                                                        "it is recovering: try again in a moment")
                         self.close_connection = True
                         return
                     if not chunk:
@@ -1140,9 +1143,9 @@ def make_handler(cfg, cl):
                             # la conexión se cerró sin el [DONE] final: murió a mitad de la respuesta (un corte limpio de
                             # un proceso muerto es indistinguible de un final normal salvo por eso)
                             cl.req_errors += 1
-                            self._st = (502, "llama-server se cayó durante la respuesta")
-                            return self._sse_error(502, "el modelo se cayó durante la respuesta; se está recuperando: "
-                                                        "vuelve a intentarlo en un momento")
+                            self._st = (502, "llama-server went down during the response")
+                            return self._sse_error(502, "the model went down during the response; "
+                                                        "it is recovering: try again in a moment")
                         break
                     done = b"[DONE]" in (tail + chunk)
                     tail = chunk[-16:]

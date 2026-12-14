@@ -49,9 +49,9 @@ def _get(url, timeout=30, accept=None):
         with util.urlopen_roots(req, timeout=timeout) as r:
             data = r.read(MAX_DOWNLOAD + 1)
     except Exception as e:  # sin Internet, GitHub caído, límite de la API…
-        raise UpdateError(f"no se pudo consultar GitHub ({url.split('/')[2]}): {e}")
+        raise UpdateError(f"GitHub could not be reached ({url.split('/')[2]}): {e}")
     if len(data) > MAX_DOWNLOAD:
-        raise UpdateError("descarga demasiado grande")
+        raise UpdateError("download too large")
     return data
 
 
@@ -69,7 +69,7 @@ class Updater:
     # ------------------------------------------------------------------ comprobar
     def check(self, channel="release", force=False):
         if channel not in CHANNELS:
-            raise UpdateError("canal no válido: release o main")
+            raise UpdateError("invalid channel: release or main")
         hit = self.cache.get(channel)
         if hit and not force and time.time() - hit[0] < CHECK_TTL:
             return hit[1]
@@ -79,8 +79,8 @@ class Updater:
                                           accept="application/vnd.github+json"))
             except UpdateError as e:
                 if "404" in str(e):
-                    raise UpdateError("todavía no hay ninguna versión publicada en GitHub Releases: elige el canal "
-                                      "«Rama main» (o publica una versión con Actions → release)")
+                    raise UpdateError("there is no version published in GitHub Releases yet: choose the "
+                                      "«main branch» channel (or publish a version with Actions → release)")
                 raise
             latest = (rel.get("tag_name") or "").lstrip("v")
             assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets") or []}
@@ -91,7 +91,7 @@ class Updater:
             m = _VER.search(src)
             info = {"latest": m.group(1) if m else None, "url": f"https://github.com/{self.repo}/commits/main"}
         if not info.get("latest"):
-            raise UpdateError("no se encontró la versión en GitHub")
+            raise UpdateError("the version was not found on GitHub")
         res = {"channel": channel, "current": __version__, "latest": info["latest"],
                "newer": vtuple(info["latest"]) > vtuple(__version__), "url": info.get("url"),
                "published": info.get("published"), "checked": time.time(),
@@ -109,20 +109,20 @@ class Updater:
         info = res["_info"]
         if res["channel"] == "release":
             if not (info.get("zip") and info.get("sums")):
-                raise UpdateError("la versión publicada no tiene el paquete o SHA256SUMS")
+                raise UpdateError("the published version has no package or SHA256SUMS")
             sums = self.get(info["sums"]).decode("utf-8", "replace")
             want = next((ln.split()[0].lower() for ln in sums.splitlines()
                          if ln.strip().endswith(" dllm.pyz") or ln.strip().endswith("*dllm.pyz")), None)
             if not want or not re.fullmatch(r"[0-9a-f]{64}", want):
-                raise UpdateError("SHA256SUMS no incluye dllm.pyz")
+                raise UpdateError("SHA256SUMS does not include dllm.pyz")
             with zipfile.ZipFile(io.BytesIO(self.get(info["zip"], timeout=120))) as z:
                 name = next((n for n in z.namelist() if n.endswith("/dllm.pyz") or n == "dllm.pyz"), None)
                 if not name:
-                    raise UpdateError("el paquete no contiene dllm.pyz")
+                    raise UpdateError("the package does not contain dllm.pyz")
                 data = z.read(name)
             got = hashlib.sha256(data).hexdigest()
             if got != want:
-                raise UpdateError("el sha256 de dllm.pyz no coincide con SHA256SUMS: descartado")
+                raise UpdateError("the sha256 of dllm.pyz does not match SHA256SUMS: discarded")
             return data, got
         # rama main: archivo del código por HTTPS y construcción local
         raw = self.get(f"https://codeload.github.com/{self.repo}/tar.gz/main", timeout=120)
@@ -133,7 +133,7 @@ class Updater:
             installer.safe_extract(arc, out)  # sin rutas que se salgan de la carpeta ni enlaces peligrosos
             top = next((p for p in out.iterdir() if p.is_dir()), None)
             if not top or not (top / "dllm" / "cli.py").is_file():
-                raise UpdateError("la descarga no parece DLLM")
+                raise UpdateError("the download does not look like DLLM")
             stage = Path(tmp) / "stage"
             shutil.copytree(top / "dllm", stage / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             for f in ("LICENSE", "NOTICE", "AUTHORS.md"):
@@ -148,10 +148,10 @@ class Updater:
     def apply(self, channel="release", update_nodes=False, restart=True):
         with self.lock:
             if self.state.get("state") == "running":
-                raise UpdateError("ya hay una actualización en curso")
+                raise UpdateError("an update is already in progress")
             if selfupdate.current_pyz() is None:
-                raise UpdateError("este orquestador se ejecuta desde el código fuente: actualízalo con git")
-            self.state = {"state": "running", "step": "comprobando", "t": time.time()}
+                raise UpdateError("this orchestrator runs from source code: update it with git")
+            self.state = {"state": "running", "step": "checking", "t": time.time()}
         threading.Thread(target=self._run, args=(channel, update_nodes, restart), daemon=True).start()
         return self.state
 
@@ -159,11 +159,11 @@ class Updater:
         try:
             res = self.check(channel, force=True)
             if res["latest"] == __version__:
-                self.state = {"state": "done", "detail": "ya tienes la última versión", "version": __version__}
+                self.state = {"state": "done", "detail": "you already have the latest version", "version": __version__}
                 return
-            self.state.update(step="descargando", version=res["latest"])
+            self.state.update(step="downloading", version=res["latest"])
             data, sha = self.fetch_pyz(res)
-            self.state.update(step="verificando e instalando")
+            self.state.update(step="verifying and installing")
             selfupdate.install(data, sha, res["latest"], self._home(), __version__)
             if update_nodes:
                 (self._home() / "update_nodes_after.json").write_text(json.dumps({"version": res["latest"]}))

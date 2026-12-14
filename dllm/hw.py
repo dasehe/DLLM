@@ -266,7 +266,7 @@ class Probe:
         if backend == "auto":
             backend = "gpu" if gpus else "cpu"
         if backend == "gpu" and not gpus:
-            print("aviso: --backend gpu pero no hay nvidia-smi/GPU; usando cpu", file=sys.stderr)
+            print("warning: --backend gpu but there is no nvidia-smi/GPU; using cpu", file=sys.stderr)
             backend = "cpu"
         self.backend = backend
         self.auto_backend = auto

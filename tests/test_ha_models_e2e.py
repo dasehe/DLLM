@@ -126,13 +126,13 @@ class HAmodels(unittest.TestCase):
         self.wait(lambda: self.role("A") == "active", 40, "A activo")
         self.wait(lambda: sum(n["up"] for n in self.req("A", "GET", "/api/state")[1]["nodes"]) == 2, 30, "A ve sus nodos")
         self._orch("B")
-        self.wait(lambda: self.role("B") == "standby", 40, "B en espera")
+        self.wait(lambda: self.role("B") == "standby", 40, "B on standby")
         self.assertFalse((self.dirs["B"] / MODEL).exists())
         code, r, _ = self.req("A", "POST", "/api/load", {"model": MODEL, "slot": 0})
         self.assertEqual(code, 202, r)
         self.wait(lambda: any(s["state"] == "READY" for s in self.req("A", "GET", "/api/state")[1]["slots"]), 60, "modelo READY en A")
         self.wait(lambda: (self.dirs["B"] / MODEL).is_file() and (self.dirs["B"] / MODEL).stat().st_size == (self.dirs["A"] / MODEL).stat().st_size, 60,
-                  "B ha copiado el modelo cargado")
+                  "B ha copiado the model cargado")
         self.assertEqual((self.dirs["B"] / MODEL).read_bytes(), (self.dirs["A"] / MODEL).read_bytes())
         self.assertFalse(list(self.dirs["B"].glob("*.part")))                              # sin restos de descarga
         st = ha.peer_request(SECRET, self.m["B"]["url"], "GET", "/api/ha/peer/status")
@@ -148,7 +148,7 @@ class HAmodels(unittest.TestCase):
         code, r, _ = self.req("B", "GET", "/api/ha/active")                                # y lo propio de la reserva se contesta aquí
         self.assertEqual((code, r["role"]), (200, "standby"))
         code, raw, _ = self.req("B", "GET", "/ha-status", stream=True)                      # la página de estado de la reserva sigue disponible
-        self.assertIn("en espera".encode(), raw)
+        self.assertIn("on standby".encode(), raw)
         c = http.client.HTTPConnection(LAN, self.m["B"]["port"], timeout=10)              # sin clave: lo rechaza el activo, no la reserva
         c.request("GET", "/api/state")
         self.assertEqual(c.getresponse().status, 401)
@@ -196,7 +196,7 @@ class HAmodels(unittest.TestCase):
         _proc.killpg(self.procs["orchA"].pid, _proc.SIGKILL)
         self.wait(lambda: self.role("B") == "active", 60, "B asume el control")
         self.wait(lambda: any(s["state"] == "READY" and s["model"] == MODEL for s in self.req("B", "GET", "/api/state")[1]["slots"]), 120,
-                  "B restaura el modelo copiado")
+                  "B restaura the model copiado")
         code, r, _ = self.req("B", "POST", "/v1/chat/completions", {"model": MODEL, "messages": [{"role": "user", "content": "hola"}], "max_tokens": 8})
         self.assertEqual(code, 200, r)
         self.wait(lambda: self.vip_ip in self.dry_ips("B"), 30, "la IP fija la pone ahora el nuevo activo")

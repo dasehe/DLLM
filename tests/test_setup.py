@@ -166,11 +166,11 @@ class TestFolderPicker(unittest.TestCase):
     def test_browse_and_mkdir(self):
         tmp = Path(tempfile.mkdtemp())
         try:
-            (tmp / "Modelos").mkdir()
+            (tmp / "Models").mkdir()
             (tmp / ".oculta").mkdir()
             (tmp / "fichero.txt").write_text("x")
             r = wizard.browse_dir(str(tmp))
-            self.assertEqual(r["dirs"], ["Modelos"])          # solo carpetas, sin ocultas
+            self.assertEqual(r["dirs"], ["Models"])          # solo carpetas, sin ocultas
             self.assertIsNotNone(r["free"])
             self.assertEqual(wizard.browse_dir(str(tmp / "no" / "existe"))["path"], str(tmp.resolve()))
             r = wizard.make_dir(str(tmp), "dllm")
@@ -413,10 +413,10 @@ class TestPresence(unittest.TestCase):
         with mock.patch.object(presence, "BYE_GRACE", 0), mock.patch.object(presence.time, "sleep"):
             r = presence.watch(lambda: next(views), lambda: calls.append("open"), stop=lambda: calls.append("stop"),
                                ask=lambda _q, it=iter(["a", "p"]): next(it), out=out.append)
-        self.assertEqual((r, calls), ("parado", ["open", "stop"]))
+        self.assertEqual((r, calls), ("stopped", ["open", "stop"]))
         self.assertTrue(any("sigue en marcha" in x for x in out))
         r = presence.watch(lambda: None, lambda: None)
-        self.assertEqual(r, "terminado")
+        self.assertEqual(r, "finished")
 
 
 class TestSafety(unittest.TestCase):
@@ -678,7 +678,7 @@ class TestInstallE2E(unittest.TestCase):
                          "--beacon-port", str(p_beacon), "--agent-port", str(pa1), "--rpc-port", str(ra1),
                          "--mem-gb", "4", "--bw-gbps", "100", "--limits-mode", "auto")
         code = next(l for l in r.stdout.splitlines() if l.startswith("DLLM1-"))
-        self.assertIn("sha256 verificado", r.stdout)
+        self.assertIn("sha256 verified", r.stdout)
         cfgA = json.loads((Path(envA["DLLM_HOME"]) / "config.json").read_text())
         self.assertEqual(cfgA["role"], "both")
         self.assertEqual(oct((Path(envA["DLLM_HOME"]) / "config.json").stat().st_mode & 0o777), "0o600")
@@ -722,7 +722,7 @@ class TestInstallE2E(unittest.TestCase):
         # --- diagnóstico local
         d = self.run_pyz(envA, "doctor", check=False)
         self.assertEqual(d.returncode, 0, d.stdout)
-        self.assertIn("Programa en marcha", d.stdout)
+        self.assertIn("Program running", d.stdout)
         # ajuste desde el panel del nodo local (modo auto): se aplica y se guarda en su config.json
         st, r = self.http(p_api, "POST", "/api/node/limits", {"node": f"127.0.0.1:{pa1}", "share": 25})
         self.assertEqual(st, 200, r)

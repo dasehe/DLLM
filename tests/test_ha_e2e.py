@@ -147,7 +147,7 @@ class HAe2e(unittest.TestCase):
 
     def test_2_el_segundo_espera_y_copia_la_configuracion(self):
         self._orch("B")
-        self.wait(lambda: self.role(self.B) == "standby", 40, "B en espera")
+        self.wait(lambda: self.role(self.B) == "standby", 40, "B on standby")
         self.wait(lambda: self.status(self.B).get("synced"), 30, "B ha copiado la configuración del activo")
         code, body = self.api(self.B, "/api/state")
         self.assertEqual(code, 200)                                                       # en espera no manda, pero atiende reenviando al activo
@@ -174,7 +174,7 @@ class HAe2e(unittest.TestCase):
         self.wait(lambda: self.role(self.A) == "active", 40, "A asume el control tras el traspaso")
         self.assertLess(time.time() - t0, 40)
         self.wait(lambda: all(self.lease(i) == self.A["id"] for i in (0, 1)), 30, "los nodos vuelven a A")
-        self.wait(lambda: self.role(self.B) == "standby", 40, "B queda en espera")
+        self.wait(lambda: self.role(self.B) == "standby", 40, "B queda on standby")
 
     def test_6_parar_el_servicio_traspasa_el_control(self):
         """SIGTERM (lo que envía `systemctl stop`) al activo: libera los nodos y la reserva manda sin esperar a que caduque nada."""

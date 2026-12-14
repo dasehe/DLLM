@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <!--I18N-->
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Instalar DLLM</title>
+<title>Install DLLM</title>
 <style>
 :root{--bg:#fff;--fg:#1c1e21;--mut:#6b7280;--card:#f6f7f9;--bd:#e2e5ea;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626;--warn:#d97706}
 @media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8eb;--mut:#9aa1ab;--card:#1d2026;--bd:#2c313a;--ac:#60a5fa;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}}
@@ -29,101 +29,101 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--mut)}.dot{display:inl
 <body>
 <main>
 <div style="float:right"><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
-<h1>Instalar DLLM</h1>
-<div class="mut" id="sub">Detectando tu equipo…</div>
+<h1>Install DLLM</h1>
+<div class="mut" id="sub">Detecting your computer…</div>
 <div class="steps"><div id="s1" class="on"></div><div id="s2"></div><div id="s3"></div><div id="s4"></div></div>
-<div class="lbl"><span>Papel</span><span>Ajustes</span><span>Instalación</span><span>Listo</span></div>
+<div class="lbl"><span>Role</span><span>Settings</span><span>Installation</span><span>Done</span></div>
 
 <section id="p1">
-  <h3>1 · ¿Qué quieres hacer con este equipo?</h3>
+  <h3>1 · What do you want to do with this computer?</h3>
   <div class="cards">
-    <div class="card" data-role="orchestrator" onclick="pick('orchestrator')"><b><span class="ic">🧠</span> Orquestador</b><span class="mut">Reparte el modelo entre nodos y ofrece la API y el panel. Solo uno por clúster.</span></div>
-    <div class="card" data-role="node" onclick="pick('node')"><b><span class="ic">🖥️</span> Nodo</b><span class="mut">Presta su CPU/GPU a un orquestador. Necesitarás su código de unión.</span></div>
-    <div class="card" data-role="both" onclick="pick('both')"><b><span class="ic">⚙️</span> Ambos</b><span class="mut">Orquestador que además aporta su propia CPU/GPU.</span></div>
+    <div class="card" data-role="orchestrator" onclick="pick('orchestrator')"><b><span class="ic">🧠</span> Orchestrator</b><span class="mut">Splits the model across nodes and serves the API and the panel. Only one per cluster.</span></div>
+    <div class="card" data-role="node" onclick="pick('node')"><b><span class="ic">🖥️</span> Node</b><span class="mut">Lends its CPU/GPU to an orchestrator. You will need its join code.</span></div>
+    <div class="card" data-role="both" onclick="pick('both')"><b><span class="ic">⚙️</span> Both</b><span class="mut">Orchestrator that also contributes its own CPU/GPU.</span></div>
   </div>
-  <div id="exist" class="box hide"><b>DLLM ya está instalado en este equipo</b> <span class="mut" id="exist_info"></span>
-    <div class="mut">Elegir un papel y continuar <b>reinstala</b> (conserva el secreto del clúster). Para quitar DLLM usa el programa <b>Desinstalar DLLM</b>, que es independiente de este instalador.</div></div>
-  <details id="rest" class="box"><summary>🛟 ¿Recuperando un orquestador? Restaurar desde una copia</summary>
-    <div class="mut" style="margin:6px 0">Elige un papel con orquestador (Orquestador o Ambos) y carga aquí la copia exportada (<code>.dllmbak</code>): recuperará el secreto, los nodos, los modelos y los ajustes. Las rutas y el nombre serán los de este equipo.</div>
+  <div id="exist" class="box hide"><b>DLLM is already installed on this computer</b> <span class="mut" id="exist_info"></span>
+    <div class="mut">Choosing a role and continuing <b>reinstalls</b> (keeps the cluster secret). To remove DLLM use the <b>Uninstall DLLM</b>, which is separate from this installer.</div></div>
+  <details id="rest" class="box"><summary>🛟 Recovering an orchestrator? Restore from a backup</summary>
+    <div class="mut" style="margin:6px 0">Choose a role with orchestrator (Orchestrator or Both) and load the exported backup here (<code>.dllmbak</code>): it recovers the secret, nodes, models and settings. Paths and name will be those of this computer.</div>
     <input type="file" id="rfile" accept=".dllmbak,.zip" onchange="restLoad()">
-    <label>Contraseña <span class="mut">(solo si la copia está cifrada)</span></label><input type="password" id="rpass" autocomplete="off" onchange="restLoad()">
+    <label>Password <span class="mut">(only if the backup is encrypted)</span></label><input type="password" id="rpass" autocomplete="off" onchange="restLoad()">
     <div id="rinfo" class="mut" style="margin-top:6px"></div></details>
-  <div class="row"><span></span><button id="n1" disabled onclick="go(2)">Siguiente</button></div>
+  <div class="row"><span></span><button id="n1" disabled onclick="go(2)">Next</button></div>
 </section>
 
 <section id="p2" class="hide">
-  <h3>2 · Configuración</h3>
+  <h3>2 · Settings</h3>
   <div class="box" id="hwbox"></div>
-  <div id="f_node" class="hide"><label>Código de unión del orquestador <span class="mut">(opcional)</span></label>
-    <textarea id="join" placeholder="DLLM1-…   (vacío: el orquestador reclamará este equipo desde su panel)"></textarea><div class="mut">Lo muestra el orquestador al terminar su instalación (o con <code>dllm join-code</code>). Sin código, este equipo aparecerá en su panel (Nodos → Equipos esperando unirse) y aquí confirmarás un código de verificación.</div>
-    <label>IP del orquestador <span class="mut">(opcional, solo sin código)</span></label>
-    <input id="orchip" placeholder="192.168.1.10   (si el orquestador ya está activo y no os encontráis por la red)"><div class="mut">El nodo se anunciará directamente a esa IP en vez de por broadcast. Si aun así no aparece, en el orquestador: Nodos → <b>Añadir por IP</b> o <b>Buscar en la red</b>.</div></div>
-  <label>Carpeta de DLLM</label>
-    <div style="display:flex;gap:8px"><input id="idir" style="flex:1" onchange="freeSpace()"><button type="button" class="sec" onclick="pickDir()">Examinar…</button></div>
-    <div class="mut" style="font-size:13px;margin-top:4px">Aquí se instalan llama.cpp (<code>llama.cpp</code>) y, en el orquestador, los modelos (<code>models</code>). La configuración y el secreto del clúster se guardan aparte, protegidos, en tu carpeta de usuario (<code>.dllm</code>).</div>
+  <div id="f_node" class="hide"><label>Orchestrator join code <span class="mut">(optional)</span></label>
+    <textarea id="join" placeholder="DLLM1-…   (empty: the orchestrator will claim this computer from its panel)"></textarea><div class="mut">The orchestrator shows it at the end of its installation (or with <code>dllm join-code</code>). Without a code, this computer will appear in its panel (Nodes → Computers waiting to join) and you will confirm a verification code here.</div>
+    <label>Orchestrator IP <span class="mut">(optional, only without a code)</span></label>
+    <input id="orchip" placeholder="192.168.1.10   (if the orchestrator is already running and they cannot find each other on the network)"><div class="mut">The node will announce itself directly to that IP instead of by broadcast. If it still does not appear, on the orchestrator: Nodes → <b>Add by IP</b> o <b>Search the network</b>.</div></div>
+  <label>DLLM folder</label>
+    <div style="display:flex;gap:8px"><input id="idir" style="flex:1" onchange="freeSpace()"><button type="button" class="sec" onclick="pickDir()">Browse…</button></div>
+    <div class="mut" style="font-size:13px;margin-top:4px">llama.cpp is installed here (<code>llama.cpp</code>) and, on the orchestrator, the models (<code>models</code>). The configuration and the cluster secret are stored separately, protected, in your user folder (<code>.dllm</code>).</div>
     <div class="mut" id="mfree" style="font-size:13px;margin-top:4px"></div>
     <div id="fb" class="box hide">
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="sec" onclick="fbGo(FB.parent)" id="fb_up">↑ Subir</button>
-        <button type="button" class="sec" onclick="fbGo(FB.home)">Inicio</button><span id="fb_roots"></span></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="sec" onclick="fbGo(FB.parent)" id="fb_up">↑ Up</button>
+        <button type="button" class="sec" onclick="fbGo(FB.home)">Start</button><span id="fb_roots"></span></div>
       <div id="fb_path" style="font:12px monospace;margin:8px 0;word-break:break-all"></div>
       <div id="fb_list" style="max-height:240px;overflow:auto;border:1px solid var(--bd);border-radius:6px"></div>
-      <div style="display:flex;gap:6px;margin-top:8px"><input id="fb_new" placeholder="Nueva carpeta" style="flex:1"><button type="button" class="sec" onclick="fbMk()">Crear</button></div>
+      <div style="display:flex;gap:6px;margin-top:8px"><input id="fb_new" placeholder="New folder" style="flex:1"><button type="button" class="sec" onclick="fbMk()">Create</button></div>
       <div class="err" id="fb_err"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="sec" onclick="$('fb').classList.add('hide')">Cancelar</button><button type="button" onclick="fbPick()">Usar esta carpeta</button></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="sec" onclick="$('fb').classList.add('hide')">Cancel</button><button type="button" onclick="fbPick()">Use this folder</button></div>
     </div>
   <div id="f_orch" class="hide">
-    <label>Contraseña del administrador (usuario <b>admin</b>)<input id="admpw" type="password" autocomplete="new-password" placeholder="mín. 8 caracteres"></label>
-    <label>Repite la contraseña<input id="admpw2" type="password" autocomplete="new-password"></label>
-    <div class="mut" style="font-size:12px;margin-bottom:6px">Con ella entrarás al panel. Si la dejas vacía, el usuario será <b>admin</b> con contraseña <b>admin</b> y el panel te lo recordará en cada inicio de sesión hasta que la cambies. Al reinstalar, vacío = conservar la actual.</div>
-    <label><input type="checkbox" id="expose" style="width:auto"> Permitir usar la API desde otros equipos de la red (se creará una API key)</label></div>
-  <div id="f_share" class="hide"><label>¿Cuánto comparte este equipo?</label>
+    <label>Administrator password (user <b>admin</b>)<input id="admpw" type="password" autocomplete="new-password" placeholder="min. 8 characters"></label>
+    <label>Repeat the password<input id="admpw2" type="password" autocomplete="new-password"></label>
+    <div class="mut" style="font-size:12px;margin-bottom:6px">You will use it to enter the panel. If you leave it empty, the user will be <b>admin</b> with password <b>admin</b> and the panel will remind you at every login until you change it. When reinstalling, empty = keep the current one.</div>
+    <label><input type="checkbox" id="expose" style="width:auto"> Allow using the API from other computers on the network (an API key will be created)</label></div>
+  <div id="f_share" class="hide"><label>How much does this computer share?</label>
     <div class="box" style="margin-top:0">
       <label style="font-weight:400;margin:0"><input type="radio" name="lm" value="auto" checked style="width:auto" onchange="lmode()">
-        <b>Automático</b> — lo gestiona el orquestador y se puede cambiar desde su panel web <span class="mut" id="recv"></span></label>
+        <b>Automatic</b> — managed by the orchestrator and can be changed from its web panel <span class="mut" id="recv"></span></label>
       <label style="font-weight:400;margin:8px 0 0"><input type="radio" name="lm" value="manual" style="width:auto" onchange="lmode()">
-        <b>Limitar desde este equipo</b> — el orquestador no podrá cambiarlo</label>
+        <b>Limit from this computer</b> — the orchestrator will not be able to change it</label>
       <div id="f_manual" class="hide">
-        <label>Porcentaje a compartir: <b id="sharev">50</b> %</label>
+        <label>Share percentage: <b id="sharev">50</b> %</label>
         <input type="range" id="share" min="5" max="100" step="5" value="50" oninput="calc()">
         <div class="mut" id="sharecalc"></div>
-        <label>Memoria exacta en GiB (opcional, prioridad sobre el %)</label><input id="mem" type="number" step="0.5" min="0.25" oninput="calc()">
-        <label>Hilos de CPU exactos (opcional, prioridad sobre el %)</label><input id="threads" type="number" min="1" step="1" oninput="calc()">
+        <label>Exact memory in GiB (optional, overrides the %)</label><input id="mem" type="number" step="0.5" min="0.25" oninput="calc()">
+        <label>Exact CPU threads (optional, overrides the %)</label><input id="threads" type="number" min="1" step="1" oninput="calc()">
       </div>
     </div>
-    <div class="mut">Los hilos se aplican de verdad a <code>rpc-server</code>. La memoria la respeta el orquestador: nunca asigna a este equipo más de lo indicado. El uso de una GPU no se puede limitar en %, solo su memoria.</div>
+    <div class="mut">Threads are really applied to <code>rpc-server</code>. The orchestrator respects the memory: it never assigns more than this to the computer. GPU usage cannot be limited by %, only its memory.</div>
   </div>
-  <label><input type="checkbox" id="autostart" style="width:auto" checked> Arrancar automáticamente al iniciar sesión</label>
-  <label id="pw_row"><input type="checkbox" id="pw" style="width:auto" checked> Evitar que el equipo se suspenda y el ahorro de energía de la red y de USB mientras el nodo esté activo <span class="mut">(si es un portátil o usa un adaptador USB de red evita caídas del nodo; en Windows hace falta administrador para lo de la red; se puede desactivar luego en los ajustes del nodo desde el orquestador)</span></label>
-  <label><input type="checkbox" id="fw" style="width:auto" checked> Abrir en el cortafuegos solo los puertos necesarios, limitados a tu red <span class="mut">(Windows pedirá permiso de administrador una vez)</span></label>
-  <details><summary>Opciones avanzadas</summary>
-    <label>Nombre del equipo</label><input id="name">
-    <label>Backend de llama.cpp</label><select id="backend"></select>
-    <label>Usar llama.cpp ya instalado (carpeta con <code>llama-server</code>/<code>rpc-server</code>; vacío = descargar)</label><input id="bindir">
-    <div id="f_adv_orch" class="hide"><label>Dirección del orquestador para los nodos (vacío = IP de la LAN; usa la de WireGuard/VPN si la hay)</label><input id="adv" placeholder="p. ej. 10.8.0.1"></div>
-    <div id="f_adv_node" class="hide"><label><input type="checkbox" id="restrict" style="width:auto" checked> Aceptar conexiones solo del orquestador (recomendado)</label></div>
+  <label><input type="checkbox" id="autostart" style="width:auto" checked> Start automatically at login</label>
+  <label id="pw_row"><input type="checkbox" id="pw" style="width:auto" checked> Keep the computer from suspending, and turn off network and USB power saving, while the node is active <span class="mut">(if it is a laptop or uses a USB network adapter it avoids node drops; on Windows the network part needs administrator; it can be turned off later in the node settings from the orchestrator)</span></label>
+  <label><input type="checkbox" id="fw" style="width:auto" checked> Open only the required ports in the firewall, limited to your network <span class="mut">(Windows will ask for administrator permission once)</span></label>
+  <details><summary>Advanced options</summary>
+    <label>Computer name</label><input id="name">
+    <label>llama.cpp backend</label><select id="backend"></select>
+    <label>Use an already installed llama.cpp (folder with <code>llama-server</code>/<code>rpc-server</code>; empty = download)</label><input id="bindir">
+    <div id="f_adv_orch" class="hide"><label>Orchestrator address for the nodes (empty = LAN IP; use the WireGuard/VPN one if any)</label><input id="adv" placeholder="e.g. 10.8.0.1"></div>
+    <div id="f_adv_node" class="hide"><label><input type="checkbox" id="restrict" style="width:auto" checked> Accept connections only from the orchestrator (recommended)</label></div>
   </details>
   <div class="err" id="e2"></div>
-  <div class="row"><button class="sec" onclick="go(1)">Atrás</button><button onclick="install()">Instalar</button></div>
+  <div class="row"><button class="sec" onclick="go(1)">Back</button><button onclick="install()">Install</button></div>
 </section>
 
 <section id="p3" class="hide">
-  <h3>3 · Instalando</h3><div id="log"></div>
+  <h3>3 · Installing</h3><div id="log"></div>
   <div class="err" id="e3"></div>
-  <div class="row"><button class="sec hide" id="back3" onclick="go(2)">Volver y corregir</button><span></span></div>
+  <div class="row"><button class="sec hide" id="back3" onclick="go(2)">Go back and fix</button><span></span></div>
 </section>
 
 <section id="p4" class="hide">
-  <h3>4 · Listo</h3>
+  <h3>4 · Done</h3>
   <div id="done"></div>
-  <div class="row"><span></span><button class="sec" onclick="quit()">Cerrar asistente</button></div>
+  <div class="row"><span></span><button class="sec" onclick="quit()">Close wizard</button></div>
 </section>
 </main>
 <footer class="mut" style="max-width:1000px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-align:center">
-DLLM <span id="ver"></span> · software libre bajo <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0-or-later</a>, sin garantía ·
-<a href="https://github.com/dasehe/dllm" target="_blank" rel="noopener">código fuente</a> ·
-<details class="about" style="display:inline"><summary style="display:inline;cursor:pointer;text-decoration:underline">Acerca de</summary>
-<div style="margin-top:6px">DLLM — idea original y desarrollo inicial de David Serrano Hernando<br>© 2026 David Serrano Hernando y colaboradores de DLLM<br>
-Software libre bajo la GNU AGPL-3.0-or-later con términos adicionales de atribución (fichero NOTICE). Sin ninguna garantía.</div></details>
+DLLM <span id="ver"></span> · free software under <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0-or-later</a>, without warranty ·
+<a href="https://github.com/dasehe/dllm" target="_blank" rel="noopener">source code</a> ·
+<details class="about" style="display:inline"><summary style="display:inline;cursor:pointer;text-decoration:underline">About</summary>
+<div style="margin-top:6px">DLLM — original idea and initial development by David Serrano Hernando<br>© 2026 David Serrano Hernando and DLLM contributors<br>
+Free software under the GNU AGPL-3.0-or-later with additional attribution terms (NOTICE file). Without any warranty.</div></details>
 </footer>
 <script>
 // navigator.clipboard solo existe en páginas seguras (HTTPS o localhost); por http://IP se copia con un textarea oculto
@@ -132,12 +132,13 @@ async function copyText(t,b){let ok=false;
   if(!ok){const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');
     ta.style.cssText='position:fixed;top:-1000px;left:0;opacity:0';document.body.appendChild(ta);ta.focus();ta.select();
     try{ta.setSelectionRange(0,t.length);ok=document.execCommand('copy')}catch(e){ok=false}ta.remove()}
-  if(b){const o=b.innerHTML;b.innerHTML=ok?'✓ '+(window.L?L('Copiado'):'Copiado'):'✗ '+(window.L?L('Selecciónalo y copia con Ctrl+C'):'Selecciónalo y copia con Ctrl+C');
+  if(b){const o=b.innerHTML;b.innerHTML=ok?'✓ '+(window.L?L('Copied'):'Copied'):'✗ '+(window.L?L('Select it and copy with Ctrl+C'):'Select it and copy with Ctrl+C');
     setTimeout(()=>{b.innerHTML=o},1600)}
   return ok}
 const T='__TOKEN__';let D=null,role=null,since=0,poll=null;
 const $=id=>document.getElementById(id);
 const gib=b=>((b||0)/2**30).toFixed(1)+' GiB';
+window.I18N_AUTH=()=>({headers:{'X-Setup-Token':T},q:'?t='+T});
 async function api(m,p,b){const r=await fetch(p+(p.includes('?')?'&':'?')+'t='+T,{method:m,headers:{'Content-Type':'application/json','X-Setup-Token':T,'X-DLLM-Lang':window.DLLM_LANG||'en'},body:b?JSON.stringify(b):undefined});
   const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
 function go(n){['p1','p2','p3','p4'].forEach((p,i)=>$(p).classList.toggle('hide',i!==n-1));
@@ -148,13 +149,13 @@ function lm(){return document.querySelector('input[name=lm]:checked').value}
 function lmode(){$('f_manual').classList.toggle('hide',lm()!=='manual');calc()}
 function calc(){if(!D)return;const p=D.platform,sh=+$('share').value;$('sharev').textContent=sh;
   const mem=$('mem').value?(+$('mem').value)*2**30:p.ram_total*sh/100,thr=$('threads').value?+$('threads').value:Math.max(1,Math.round(p.cores*sh/100));
-  $('sharecalc').textContent=`Aportará ≈ ${gib(Math.min(mem,p.ram_total-2**30))} de ${gib(p.ram_total)} de RAM y ${Math.min(thr,p.cores)} de ${p.cores} hilos (con GPU NVIDIA, el % se aplica a su VRAM).`}
+  $('sharecalc').textContent=`It will contribute ≈ ${gib(Math.min(mem,p.ram_total-2**30))} de ${gib(p.ram_total)} of RAM and ${Math.min(thr,p.cores)} de ${p.cores} threads (with an NVIDIA GPU, the % applies to its VRAM).`}
 let FB={};
-const gb=b=>b==null?'':(b/2**30).toFixed(0)+' GB libres';
+const gb=b=>b==null?'':(b/2**30).toFixed(0)+' GB free';
 async function freeSpace(){try{const r=await api('GET','/api/browse?path='+encodeURIComponent($('idir').value));
   const same=r.path.replace(/[\\/]+$/,'')===$('idir').value.replace(/[\\/]+$/,'');
-  $('mfree').textContent=(same?'':'(se creará al instalar) · ')+'Disco: '+gb(r.free)+'. Un modelo de 7B ocupa ~5 GB, uno de 32B ~20 GB.'}catch(e){$('mfree').textContent=''}}
-async function pickDir(){$('mfree').textContent='Abriendo el selector de carpetas…';
+  $('mfree').textContent=(same?'':'(will be created on install) · ')+'Disk: '+gb(r.free)+'. A 7B model takes ~5 GB, a 32B one ~20 GB.'}catch(e){$('mfree').textContent=''}}
+async function pickDir(){$('mfree').textContent='Opening the folder picker…';
   try{const r=await api('POST','/api/pickdir',{initial:$('idir').value});
     if(r.native){if(r.path){$('idir').value=r.path}freeSpace();return}}catch(e){}
   $('mfree').textContent='';fbGo($('idir').value)}  // sin diálogo del sistema: explorador dentro de la página
@@ -163,32 +164,32 @@ async function fbGo(p){$('fb_err').textContent='';try{FB=await api('GET','/api/b
   const ea=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const sep=FB.path.includes('\\')?'\\':'/',base=/[\\/]$/.test(FB.path)?FB.path:FB.path+sep;
   $('fb_roots').innerHTML=FB.roots.map(r=>`<button type="button" class="sec" data-p="${ea(r)}" onclick="fbGo(this.dataset.p)">${ea(r)}</button>`).join(' ');
-  $('fb_list').innerHTML=FB.dirs.length?FB.dirs.map(d=>`<div data-p="${ea(base+d)}" onclick="fbGo(this.dataset.p)" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--bd)">📁 ${ea(d)}</div>`).join(''):'<div class="mut" style="padding:8px 10px">Sin subcarpetas.</div>';
+  $('fb_list').innerHTML=FB.dirs.length?FB.dirs.map(d=>`<div data-p="${ea(base+d)}" onclick="fbGo(this.dataset.p)" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--bd)">📁 ${ea(d)}</div>`).join(''):'<div class="mut" style="padding:8px 10px">No subfolders.</div>';
   if(FB.error)$('fb_err').textContent=FB.error}catch(e){$('fb_err').textContent=e.message}}
 async function fbMk(){try{FB=await api('POST','/api/mkdir',{path:FB.path,name:$('fb_new').value});$('fb_new').value='';fbGo(FB.path)}catch(e){$('fb_err').textContent=e.message}}
 function fbPick(){$('idir').value=FB.path;$('fb').classList.add('hide');freeSpace()}
 async function init(){
   try{D=await api('GET','/api/detect')}catch(e){$('sub').textContent='Error: '+e.message;return}
-  const p=D.platform,gpu=(p.nvidia.map(g=>g.name).concat(p.other_gpu)).join(', ')||'sin GPU detectada';
-  $('ver').textContent='v'+D.version;$('sub').textContent=`${D.hostname} · ${p.os}/${p.arch} · versión ${D.version}`;
-  $('hwbox').innerHTML=`<b>Tu equipo</b><br>${gib(p.ram_total)} de RAM · ${p.cores} núcleos · ${gpu}<br><span class="mut">Backend sugerido: <b>${D.suggested_backend}</b>${D.existing?` · <span class="warn">ya hay una configuración (${D.existing.role}); se sustituirá</span>`:''}</span>`;
+  const p=D.platform,gpu=(p.nvidia.map(g=>g.name).concat(p.other_gpu)).join(', ')||'no GPU detected';
+  $('ver').textContent='v'+D.version;$('sub').textContent=`${D.hostname} · ${p.os}/${p.arch} · version ${D.version}`;
+  $('hwbox').innerHTML=`<b>Your computer</b><br>${gib(p.ram_total)} of RAM · ${p.cores} cores · ${gpu}<br><span class="mut">Suggested backend: <b>${D.suggested_backend}</b>${D.existing?` · <span class="warn">there is already a configuration (${D.existing.role}); it will be replaced</span>`:''}</span>`;
   if(D.sac_warning)$('hwbox').innerHTML+=`<div class="err" style="margin-top:8px">⚠️ ${(window.L||(x=>x))(D.sac_warning)}</div>`;
   if(D.vcredist_warning)$('hwbox').innerHTML+=`<div class="mut" style="margin-top:8px">ℹ️ ${(window.L||(x=>x))(D.vcredist_warning)}</div>`;
   if(D.existing){$('exist').classList.remove('hide');$('exist_info').textContent=`(rol ${D.existing.role}${D.existing.install_dir?' · '+D.existing.install_dir:''})`;
     if(D.existing.install_dir)D.default_install_dir=D.existing.install_dir;
     else if(D.existing.role!=='node'&&D.existing.models_dir)D.default_install_dir=D.keep_models=D.existing.models_dir}  // de ≤0.3.5: misma carpeta, los modelos se quedan donde están
   $('idir').value=D.default_install_dir;$('name').value=D.hostname;freeSpace();
-  $('recv').textContent=`(recomendado ahora: ~${D.recommended.mem_gb} GiB y ${D.recommended.threads} de ${p.cores} hilos)`;calc();
-  $('backend').innerHTML=['auto'].concat(D.backends).map(b=>`<option value="${b}" ${b==='auto'?'selected':''}>${b==='auto'?'auto: '+D.suggested_backend+' (recomendado; si falla prueba el siguiente)':b+' — '+((D.backend_notes||{})[b]||'')}</option>`).join('');
+  $('recv').textContent=`(recommended now: ~${D.recommended.mem_gb} GiB and ${D.recommended.threads} of ${p.cores} threads)`;calc();
+  $('backend').innerHTML=['auto'].concat(D.backends).map(b=>`<option value="${b}" ${b==='auto'?'selected':''}>${b==='auto'?'auto: '+D.suggested_backend+' (recommended; if it fails try the next one)':b+' — '+((D.backend_notes||{})[b]||'')}</option>`).join('');
 }
 async function install(){
   $('e2').textContent='';
-  if(D.sac_warning&&!confirm((window.L||(x=>x))(D.sac_warning)+'\n\n'+(window.L||(x=>x))('¿Continuar igualmente con la instalación?')))return;
+  if(D.sac_warning&&!confirm((window.L||(x=>x))(D.sac_warning)+'\n\n'+(window.L||(x=>x))('Continue with the installation anyway?')))return;
   const o={role,name:$('name').value,backend:$('backend').value,autostart:$('autostart').checked,
     bin_dir:$('bindir').value||null,install_dir:$('idir').value,firewall:$('fw').checked,power_tweaks:$('pw').checked};
   if(D.keep_models&&$('idir').value===D.keep_models)o.models_dir=D.keep_models;
   if(role!=='orchestrator'){o.limits_mode=lm();if(lm()==='manual'){o.share=+$('share').value;o.mem_gb=$('mem').value||null;o.threads=$('threads').value||null}}
-  if(role==='node'){o.join_code=$('join').value;o.orch_ip=$('orchip').value.trim()||null;o.restrict_ip=$('restrict').checked}else{if($('admpw').value!==$('admpw2').value){alert('Las contraseñas no coinciden');return}if($('admpw').value&&$('admpw').value.length<8){alert('La contraseña debe tener al menos 8 caracteres');return}o.admin_password=$('admpw').value||null;o.expose=$('expose').checked;o.advertise_host=$('adv').value||null;if(REST)o.restore=REST}
+  if(role==='node'){o.join_code=$('join').value;o.orch_ip=$('orchip').value.trim()||null;o.restrict_ip=$('restrict').checked}else{if($('admpw').value!==$('admpw2').value){alert('Passwords do not match');return}if($('admpw').value&&$('admpw').value.length<8){alert('The password must be at least 8 characters');return}o.admin_password=$('admpw').value||null;o.expose=$('expose').checked;o.advertise_host=$('adv').value||null;if(REST)o.restore=REST}
   try{await api('POST','/api/install',o)}catch(e){$('e2').textContent=e.message;return}
   since=0;$('log').innerHTML='';$('e3').textContent='';$('back3').classList.add('hide');go(3);poll=setInterval(tick,700);tick()
 }
@@ -199,43 +200,43 @@ async function tick(){
     if(!el){el=document.createElement('div');el.className='st';el.id=id;el.innerHTML='<span></span><span></span>';$('log').appendChild(el)}
     el.children[0].textContent=icon[ev.status];el.children[1].innerHTML=`<b>${ev.label}</b> <span class="mut">${ev.detail||''}</span>`});
   if(r.done){clearInterval(poll);
-    if(r.error){$('e3').textContent='No se pudo completar: '+r.error;$('back3').classList.remove('hide')}
+    if(r.error){$('e3').textContent='Could not complete: '+r.error;$('back3').classList.remove('hide')}
     else finish(r.result)}
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function finish(r){
   let h='';
   if(r.role!=='node'){
-    h+=`<div class="box"><b>Panel y API</b><br><a href="${r.ui_url}" target="_blank">${r.ui_url}</a><div class="mut">API OpenAI-compatible en ${r.ui_url}/v1</div>${r.api_key?`<div>API key: <code>${esc(r.api_key)}</code></div><div class="mut">En este equipo el panel no pide clave. Desde otro equipo abre este enlace una vez y el navegador la recordará:</div><pre id="lanurl">${esc(r.lan_url||'')}</pre><button class="sec" onclick="copyText($('lanurl').textContent,this)">Copiar enlace</button>`:''}</div>`;
-    h+=`<div class="box"><b>Código de unión para los nodos</b><div class="warn">Es una contraseña del clúster: no lo compartas fuera de tu red.</div><pre id="code">${esc(r.join_code)}</pre><button class="sec" onclick="copyText($('code').textContent,this)">Copiar código</button></div>`;
-    h+=`<div class="box"><b>Nodos conectados</b><div id="nodes" class="mut">buscando…</div></div>`;
+    h+=`<div class="box"><b>Panel and API</b><br><a href="${r.ui_url}" target="_blank">${r.ui_url}</a><div class="mut">OpenAI-compatible API at ${r.ui_url}/v1</div>${r.api_key?`<div>API key: <code>${esc(r.api_key)}</code></div><div class="mut">On this computer the panel does not ask for a key. From another computer open this link once and the browser will remember it:</div><pre id="lanurl">${esc(r.lan_url||'')}</pre><button class="sec" onclick="copyText($('lanurl').textContent,this)">Copy link</button>`:''}</div>`;
+    h+=`<div class="box"><b>Join code for the nodes</b><div class="warn">It is a cluster password: do not share it outside your network.</div><pre id="code">${esc(r.join_code)}</pre><button class="sec" onclick="copyText($('code').textContent,this)">Copy code</button></div>`;
+    h+=`<div class="box"><b>Connected nodes</b><div id="nodes" class="mut">searching…</div></div>`;
     setInterval(nodes,2500);nodes()
-  }else if(r.pairing){h+=`<div class="box" id="pairing"><b>Esperando a que un orquestador reclame este equipo…</b><div class="mut">En su panel: Nodos → Equipos esperando unirse → Reclamar.</div></div>`;setInterval(pairTick,2000);pairTick()}
-  else h+=`<div class="box">✅ Este nodo se anunciará solo al orquestador. Debería aparecer en su panel en unos segundos.</div>`;
-  if(!r.autostart)h+=`<div class="box warn">Sin arranque automático. Para arrancar: <pre>${esc(r.manual_start)}</pre>${r.service_note?esc(r.service_note):''}</div>`;
-  if(r.shortcuts&&r.shortcuts.length)h+=`<div class="box">📌 Para volver al panel cuando quieras, usa el acceso directo <b>DLLM</b> (escritorio y menú Inicio): arranca DLLM si está parado.</div>`;
-  if(r.install_dir)h+=`<div class="box"><b>Carpeta de DLLM</b><br><code>${esc(r.install_dir)}</code>${r.models_dir?`<div class="mut">Modelos: <code>${esc(r.models_dir)}</code></div>`:''}</div>`;
-  if(r.firewall&&r.firewall.length)h+=`<div class="box"><b>Si tienes cortafuegos activo</b>, abre solo lo necesario:<pre>${r.firewall.map(esc).join('\n')}</pre></div>`;
+  }else if(r.pairing){h+=`<div class="box" id="pairing"><b>Waiting for an orchestrator to claim this computer…</b><div class="mut">In its panel: Nodes → Computers waiting to join → Claim.</div></div>`;setInterval(pairTick,2000);pairTick()}
+  else h+=`<div class="box">✅ This node will announce itself to the orchestrator. It should appear in its panel in a few seconds.</div>`;
+  if(!r.autostart)h+=`<div class="box warn">No autostart. To start: <pre>${esc(r.manual_start)}</pre>${r.service_note?esc(r.service_note):''}</div>`;
+  if(r.shortcuts&&r.shortcuts.length)h+=`<div class="box">📌 To return to the panel any time, use the shortcut <b>DLLM</b> (desktop and Start menu): it starts DLLM if it is stopped.</div>`;
+  if(r.install_dir)h+=`<div class="box"><b>DLLM folder</b><br><code>${esc(r.install_dir)}</code>${r.models_dir?`<div class="mut">Models: <code>${esc(r.models_dir)}</code></div>`:''}</div>`;
+  if(r.firewall&&r.firewall.length)h+=`<div class="box"><b>If you have a firewall enabled</b>, open only what is needed:<pre>${r.firewall.map(esc).join('\n')}</pre></div>`;
   $('done').innerHTML=h;go(4)}
 let PAIR=null;
 async function pairTick(){const el=$('pairing');if(!el)return;let v;try{v=await api('GET','/api/pairing')}catch(e){return}
-  if(v.state==='completada'){el.innerHTML='✅ <b>Equipo unido al clúster.</b> Ya aparece en el panel del orquestador; puedes cerrar el asistente.';return}
-  if(v.state==='pendiente'){if(PAIR===v.id)return;PAIR=v.id;
-    el.innerHTML=`<b>El orquestador «${esc(v.orch)}» (${esc(v.ip)}) quiere usar este equipo.</b><div class="mut">Comprueba que su panel muestra el mismo código de verificación:</div><div style="font-size:30px;letter-spacing:4px;margin:10px 0"><b>${esc(v.sas)}</b></div><div class="row"><button class="sec" onclick="pairDecide(false)">No coincide · Rechazar</button><button onclick="pairDecide(true)">Coincide · Aceptar</button></div>`;return}
-  if(v.state==='aceptada'){el.innerHTML='Aceptado: terminando de unir…';return}
-  if(['rechazada','caducada'].includes(v.state)||v.state==='esperando'){if(PAIR!==null&&v.state!=='esperando')el.innerHTML=`<b>Solicitud ${esc(v.state)}.</b> <span class="mut">Esperando otra…</span>`;PAIR=v.state==='esperando'?null:PAIR}}
+  if(v.state==='completed'){el.innerHTML='✅ <b>Computer joined to the cluster.</b> It already appears in the orchestrator’s panel; you can close the wizard.';return}
+  if(v.state==='pending'){if(PAIR===v.id)return;PAIR=v.id;
+    el.innerHTML=`<b>The orchestrator «${esc(v.orch)}» (${esc(v.ip)}) wants to use this computer.</b><div class="mut">Check that its panel shows the same verification code:</div><div style="font-size:30px;letter-spacing:4px;margin:10px 0"><b>${esc(v.sas)}</b></div><div class="row"><button class="sec" onclick="pairDecide(false)">Does not match · Reject</button><button onclick="pairDecide(true)">Matches · Accept</button></div>`;return}
+  if(v.state==='accepted'){el.innerHTML='Accepted: finishing joining…';return}
+  if(['rejected','expired'].includes(v.state)||v.state==='waiting'){if(PAIR!==null&&v.state!=='waiting')el.innerHTML=`<b>Request ${esc(v.state)}.</b> <span class="mut">Waiting for another…</span>`;PAIR=v.state==='waiting'?null:PAIR}}
 async function pairDecide(ok){try{await api('POST','/api/pairing',{id:PAIR,accept:ok})}catch(e){alert(e.message)}pairTick()}
 async function nodes(){try{const r=await api('GET','/api/nodes');const el=$('nodes');if(!el)return;
-  el.innerHTML=r.nodes.length?r.nodes.map(n=>`<div><span class="dot ${n.up?'up':''}"></span>${esc(n.name)} <span class="mut">${esc(n.host)} · ${n.backend||'-'} · ${gib(n.cap_bytes)}</span></div>`).join(''):(r.error?'El orquestador aún está arrancando…':'Todavía ninguno. Instala un nodo con el código de arriba.')}catch(e){}}
+  el.innerHTML=r.nodes.length?r.nodes.map(n=>`<div><span class="dot ${n.up?'up':''}"></span>${esc(n.name)} <span class="mut">${esc(n.host)} · ${n.backend||'-'} · ${gib(n.cap_bytes)}</span></div>`).join(''):(r.error?'The orchestrator is still starting…':'None yet. Install a node with the code above.')}catch(e){}}
 let REST=null;
 async function restLoad(){const f=$('rfile').files[0],el=$('rinfo');REST=null;if(!f)return;
-  if(f.size>16*2**20){el.innerHTML='<span class="err">Fichero demasiado grande para ser una copia</span>';return}
+  if(f.size>16*2**20){el.innerHTML='<span class="err">File too large to be a backup</span>';return}
   const buf=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+8192));
   const r={data:btoa(bin),pass:$('rpass').value||null};
   try{const v=await api('POST','/api/restore/preview',r);REST=r;
-    el.innerHTML=`<span class="ok">✅ Copia válida</span> · ${esc(v.host||'')} · ${esc(v.created||'')} · ${(v.models||[]).length} modelo(s) a re-descargar · ${v.model_settings} ajuste(s) de modelo · ${v.nodes_added+v.node_settings} dato(s) de nodos${v.encrypted?' · cifrada':''}`}
+    el.innerHTML=`<span class="ok">✅ Valid backup</span> · ${esc(v.host||'')} · ${esc(v.created||'')} · ${(v.models||[]).length} model(s) to re-download · ${v.model_settings} model setting(s) · ${v.nodes_added+v.node_settings} node data item(s)${v.encrypted?' · encrypted':''}`}
   catch(e){el.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
-async function quit(){try{await api('POST','/api/quit')}catch(e){}document.body.innerHTML='<main><h1>Asistente cerrado</h1><p class="mut">Ya puedes cerrar esta pestaña. El panel de DLLM sigue funcionando.</p></main>'}
+async function quit(){try{await api('POST','/api/quit')}catch(e){}document.body.innerHTML='<main><h1>Wizard closed</h1><p class="mut">You can close this tab now. The DLLM panel keeps running.</p></main>'}
 init();
 const CID=Math.random().toString(36).slice(2,12);  // presencia: si cierras la pestaña sin terminar, la consola reaparece
 const ping=()=>fetch('/api/ui/ping?id='+CID+'&t='+T,{method:'POST',headers:{'X-Setup-Token':T}}).catch(()=>{});
