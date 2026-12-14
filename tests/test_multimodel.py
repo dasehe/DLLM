@@ -155,7 +155,7 @@ class MultiModel(unittest.TestCase):
         # an embeddings model does not serve chat, and a chat model does not serve embeddings
         st, r = self.chat("emb.gguf")
         self.assertEqual(st, 400)
-        self.assertIn("no admite chat", r["error"]["message"])
+        self.assertIn("does not support chat", r["error"]["message"])
         st, r = self.api("POST", "/v1/embeddings", {"model": "a.gguf", "input": "x"})
         self.assertEqual(st, 400)
 
