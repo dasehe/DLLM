@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Asistente de instalación. Un núcleo (`Setup`) y dos frontends: terminal y navegador (clic).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Installation wizard. A core (`Setup`) and two frontends: terminal and browser (click).
 
-El frontend web es un servidor LOCAL (127.0.0.1) protegido con token aleatorio y comprobación de Host/Origin,
-porque puede instalar un servicio en el equipo: ninguna otra página o usuario debe poder manejarlo.
+The web frontend is a LOCAL server (127.0.0.1) protected with a random token and Host/Origin checks,
+because it can install a service on the computer: no other page or user must be able to drive it.
 """
 import base64
 import binascii
@@ -57,7 +57,7 @@ def _num(v, what):
 
 
 def _tty():
-    """¿Hay una terminal donde sudo pueda pedir la contraseña? (sin ella: sudo -n, y si no basta, se avisa)"""
+    """Is there a terminal where sudo can ask for the password? (without one: sudo -n, and if that is not enough, a warning is shown)"""
     try:
         return sys.stdin.isatty() and sys.stdout.isatty()
     except (AttributeError, ValueError):
@@ -70,7 +70,7 @@ class Setup:
         self.running = self.done = False
         self.error = self.result = None
 
-    # ------------------------------------------------------------ eventos
+    # ------------------------------------------------------------ events
     def emit(self, step, status, detail="", label=None):
         ev = {"step": step, "total": len(STEPS), "label": label or STEPS[step], "status": status,
               "detail": detail, "t": time.time()}
@@ -80,7 +80,7 @@ class Setup:
         if self.cb:
             self.cb(ev)
 
-    # ------------------------------------------------------------ detección
+    # ------------------------------------------------------------ detection
     def detect(self):
         info = installer.platform_info()
         sug, alts = installer.suggest_backends(info)
@@ -97,7 +97,7 @@ class Setup:
                 "pyz": installer.running_from_pyz(), "sac_warning": installer.sac_warning(),
                 "vcredist_warning": installer.vcredist_warning()}
 
-    # ------------------------------------------------------------ validación
+    # ------------------------------------------------------------ validation
     def normalize(self, o):
         role = o.get("role")
         if role not in ROLES:
@@ -106,7 +106,7 @@ class Setup:
         n["name"] = re.sub(r"[^\w.\-]", "-", (o.get("name") or socket.gethostname()).strip())[:40] or "node"
         if role == "node" and (o.get("join_code") or "").strip():
             n["join"] = config.decode_join(o.get("join_code"))
-        # nodo sin código: se instala igual y espera a que un orquestador lo reclame (pairing.py)
+        # node without a code: it is installed all the same and waits for an orchestrator to claim it (pairing.py)
         n["install_dir"] = os.path.abspath(os.path.expanduser(o.get("install_dir") or config.default_install_dir()))
         n["models_dir"] = os.path.abspath(os.path.expanduser(o.get("models_dir")
                                                              or os.path.join(n["install_dir"], "models")))
@@ -118,15 +118,15 @@ class Setup:
         n["backend"] = o.get("backend") or "auto"
         if n["backend"] not in BACKENDS:
             raise ValueError(f"unknown backend: {n['backend']}")
-        n["bin_dir"] = o.get("bin_dir") or None  # carpeta con llama.cpp ya instalado
+        n["bin_dir"] = o.get("bin_dir") or None  # folder with llama.cpp already installed
         n["expose"] = bool(o.get("expose"))
         n["autostart"] = bool(o.get("autostart", True))
-        n["power_tweaks"] = bool(o.get("power_tweaks", True))   # sin suspensión ni ahorro de energía de red/USB (0.49.0)
+        n["power_tweaks"] = bool(o.get("power_tweaks", True))   # no suspend nor network/USB power saving (0.49.0)
         n["restrict_ip"] = bool(o.get("restrict_ip", True))
         n["advertise"] = o.get("advertise_host") or None
         n["orch_ip"] = None
         if role == "node" and (o.get("orch_ip") or "").strip():
-            # IP del orquestador ya activo: el nodo se anuncia directamente a él (sin depender del broadcast)
+            # IP of the already active orchestrator: the node announces itself directly to it (without relying on broadcast)
             host, _, port = o["orch_ip"].strip().partition(":")
             n["orch_ip"] = f"{discovery.valid_host(host)}:{discovery.valid_port(port, n['beacon_port'])}"
         n["mem_gb"] = _num(o.get("mem_gb"), "the memory")
@@ -140,14 +140,14 @@ class Setup:
         mode = o.get("limits_mode")
         if mode not in (None, "", "auto", "manual"):
             raise ValueError("unknown contribution mode (auto or manual)")
-        # si se fija algún límite sin decir el modo, se entiende que se quiere controlar desde este equipo
+        # if any limit is set without stating the mode, it is understood that control from this computer is wanted
         n["limits_mode"] = mode or ("manual" if any(n[k] is not None for k in ("share", "mem_gb", "threads"))
                                     else "auto")
         n["bw_gbps"] = _num(o.get("bw_gbps"), "the bandwidth")
         n["reserve_gb"] = _num(o.get("reserve_gb"), "the reserve") or 1.0
         return n
 
-    # ------------------------------------------------------------ instalación
+    # ------------------------------------------------------------ installation
     def start(self, o):
         with self.lock:
             if self.running:
@@ -164,8 +164,8 @@ class Setup:
             self.done, self.running = True, False
 
     def update(self, o=None):
-        """Actualiza el programa conservando TODA la configuración (rol, secreto, usuarios, modelos, llama.cpp):
-        para DLLM, copia el dllm.pyz nuevo, rehace el arranque automático con los mismos datos y lo vuelve a arrancar."""
+        """Updates the program keeping ALL the configuration (role, secret, users, models, llama.cpp):
+        for DLLM, copies the new dllm.pyz, redoes the autostart with the same data and starts it again."""
         step = 0
         try:
             self.emit(0, "run")
@@ -229,11 +229,11 @@ class Setup:
             old = config.load()
             cfg = config.default(role)
             cfg["name"], cfg["models_dir"], cfg["install_dir"] = n["name"], n["models_dir"], n["install_dir"]
-            cfg["lang"] = o.get("lang") if o.get("lang") in i18n.LANGS else i18n.lang()  # idioma de terminal y servicio
+            cfg["lang"] = o.get("lang") if o.get("lang") in i18n.LANGS else i18n.lang()  # terminal and service language
             cfg["version"] = __version__
             if role == "node":
                 cfg["secret"] = n["join"]["secret"] if n["join"] else None
-            else:  # el orquestador conserva su secreto para no desemparejar nodos ya instalados
+            else:  # the orchestrator keeps its secret so as not to unpair nodes that are already installed
                 cfg["secret"] = (old or {}).get("secret") or auth.new_secret()
             o_, a_ = cfg["orchestrator"], cfg["agent"]
             if not n["power_tweaks"]:
@@ -255,12 +255,12 @@ class Setup:
                 a_["announce_to"] = [f"{j['orch']}:{j['beacon']}"]
                 if n["restrict_ip"]:
                     a_["allow_ip"] = [j["orch"], "127.0.0.1"]
-            elif role == "node":  # sin código: tras emparejarse solo aceptará al orquestador que lo reclame
+            elif role == "node":  # without a code: after pairing it will only accept the orchestrator that claims it
                 a_["restrict_ip"] = n["restrict_ip"]
-                if n["orch_ip"]:  # se anuncia solo a ese orquestador (unicast) en lugar de por broadcast
+                if n["orch_ip"]:  # announces itself only to that orchestrator (unicast) instead of by broadcast
                     a_["announce_to"] = [n["orch_ip"]]
             elif role == "both":
-                # el orquestador ya registra el agente local por 127.0.0.1; sin broadcast evitamos un nodo duplicado
+                # the orchestrator already registers the local agent through 127.0.0.1; without broadcast we avoid a duplicate node
                 a_["allow_ip"] = ["127.0.0.1"]
                 a_["announce_to"] = [f"127.0.0.1:{n['beacon_port']}"]
             if n["advertise"]:
@@ -277,26 +277,26 @@ class Setup:
             # 1 · llama.cpp
             step = 1
             self.emit(1, "run")
-            if os.name == "nt" and not self.dry:   # dependencias de llama.cpp que un Windows recién instalado no trae
+            if os.name == "nt" and not self.dry:   # llama.cpp dependencies that a freshly installed Windows does not have
                 try:
                     done = installer.ensure_vcredist(lambda pct, msg: self.emit(1, "run", f"{msg} · {pct}%"))
                     if done:
                         self.emit(1, "ok", done, label="Dependencies")
                 except installer.InstallError as e:
-                    self.emit(1, "warn", str(e), label="Dependencies")   # sigue: si de verdad hace falta, el error de después lo explica
+                    self.emit(1, "warn", str(e), label="Dependencies")   # carries on: if it is really needed, the later error will explain it
             gpu_pending = False
             if (os.name == "nt" or sys.platform.startswith("linux")) and not self.dry and not n["bin_dir"]:
-                # requisitos del sistema (Linux: red, disco, libgomp, Vulkan, permiso sobre la GPU; Windows: red, disco, vulkan-1.dll):
-                # se miden y se corrige lo que se pueda
+                # system requirements (Linux: network, disk, libgomp, Vulkan, GPU permission; Windows: network, disk, vulkan-1.dll):
+                # they are measured and whatever can be fixed is fixed
                 try:
                     for c in installer.preflight(info, backend, n["install_dir"]):
                         self.emit(1, "ok" if c["level"] in ("ok", "fixed") else "warn", c["msg"], label="Requirements")
                         gpu_pending = gpu_pending or (c["id"] == "gpu-access" and c["level"] == "fixed")
-                except Exception as e:   # el comprobador nunca debe impedir instalar
+                except Exception as e:   # the checker must never prevent installing
                     self.emit(1, "warn", f"could not check the system requirements ({e})", label="Requirements")
             if os.name == "nt" and not self.dry and role != "node":
-                # Windows recién instalado: pide ya las raíces de confianza de los servidores de modelos para que el servicio, que arranca
-                # después, las vea desde el primer momento (un proceso en marcha no ve las que Windows incorpora luego)
+                # Freshly installed Windows: ask now for the trust roots of the model servers so that the service, which starts
+                # later, sees them from the very first moment (a running process does not see the ones Windows adds afterwards)
                 for host in ("huggingface.co", "registry.ollama.ai"):
                     util.prime_windows_roots(f"https://{host}/")
             need = NEED[role]
@@ -309,7 +309,7 @@ class Setup:
                 self.emit(1, "ok", "simulated")
             else:
                 tag = (n["join"] or {}).get("tag") if role == "node" else None
-                # con «auto», si el mejor backend no arranca (driver, runtime…) se prueba el siguiente
+                # with "auto", if the best backend does not start (driver, runtime…) the next one is tried
                 tries = installer.fallback_backends(backend, info) if auto_backend else [backend]
                 for k, b in enumerate(tries):
                     try:
@@ -319,7 +319,7 @@ class Setup:
                         backend = b
                         break
                     except installer.InstallError as e:
-                        # bloqueo de Windows por directiva: los demás backends llevan las mismas DLL, no se prueban
+                        # Windows blocked by policy: the other backends carry the same DLLs, they are not tried
                         if k == len(tries) - 1 or isinstance(e, installer.PolicyBlocked):
                             raise
                         self.emit(1, "warn", f"{b} not available ({str(e)[:160]}); trying {tries[k + 1]}",
@@ -327,11 +327,11 @@ class Setup:
                 cfg["bin_dir"], cfg["llama_tag"] = res["bin_dir"], res["tag"]
                 v = "sha256 verified" if res["verified"] else "no published sha256"
                 self.emit(1, "ok", f"llama.cpp {res['tag']} ({backend}) · {v}")
-            cfg["llama_backend"] = backend  # el agente lo usa si el orquestador le pide otra versión
-            # backend del agente: 'gpu' solo para CUDA; el resto en auto (el dispositivo lo detecta llama.cpp)
+            cfg["llama_backend"] = backend  # the agent uses it if the orchestrator asks it for another version
+            # agent backend: 'gpu' only for CUDA; the rest on auto (llama.cpp detects the device)
             a_["backend"] = "gpu" if backend == "cuda" else ("cpu" if backend == "cpu" else "auto")
             if role != "orchestrator" and not self.dry:
-                # qué va a prestar este equipo, preguntando al propio llama.cpp (NVIDIA, AMD, Intel, Apple…)
+                # what this computer is going to lend, asking llama.cpp itself (NVIDIA, AMD, Intel, Apple…)
                 try:
                     devs = devices.probe_rpc_server(hw.find_bin("rpc-server", cfg["bin_dir"]))
                     d = devices.choose(devs)
@@ -341,7 +341,7 @@ class Setup:
                 except (RuntimeError, ValueError, TypeError) as e:
                     self.emit(1, "warn", f"could not detect the device ({e})", label="Device")
 
-            # 2 · configuración
+            # 2 · configuration
             step = 2
             self.emit(2, "run")
             if not self.dry:
@@ -351,12 +351,12 @@ class Setup:
                     except OSError as e:
                         raise RuntimeError(f"could not create the models folder {cfg['models_dir']}: {e}")
                 config.save(cfg)
-                if rest:  # recuperación: secreto, API key, modelos y nodos de la copia; rutas y nombre de esta máquina
+                if rest:  # recovery: secret, API key, models and nodes from the backup; paths and name of this machine
                     acts, _ = backup.restore(rest[1], config.home(), safety=False)
                     self.emit(2, "ok", "backup restored: " + ", ".join(acts), label="Restore")
                     cfg = config.load() or cfg
                     o_ = cfg["orchestrator"]
-                if role != "node":  # usuarios: contraseña de admin tras restaurar (vacía = admin/admin o la de la copia)
+                if role != "node":  # users: admin password after restoring (empty = admin/admin or the backup's)
                     um_path = config.home() / "users.json"
                     fresh = not um_path.exists()
                     um = users.Users(um_path)
@@ -366,17 +366,17 @@ class Setup:
                         um.init_admin(None)
             self.emit(2, "ok", str(config.path()))
 
-            # 3 · programa
+            # 3 · program
             step = 3
             self.emit(3, "run")
             pyz = None if self.dry else installer.install_program()
             self.emit(3, "ok", str(pyz) if pyz else "running from source")
 
-            # 4 · servicio
+            # 4 · service
             step = 4
             svc = None
             if n["power_tweaks"] and role in ("node", "both") and not self.dry:
-                # la parte que necesita administrador/root se aplica ahora (el agente no corre con esos permisos)
+                # the part that needs administrator/root is applied now (the agent does not run with those permissions)
                 try:
                     from . import power as _power
                     pw = _power.Power()
@@ -388,7 +388,7 @@ class Setup:
                     else:
                         self.emit(2, "warn", "to avoid drops caused by network/USB power saving run `dllm power "
                                   "on` as administrator/root; the agent already prevents the computer from suspending", label="Power")
-                except Exception as e:   # nunca impide instalar
+                except Exception as e:   # never prevents installing
                     self.emit(2, "warn", f"could not apply the power settings ({e})", label="Power")
             if n["autostart"]:
                 self.emit(4, "run")
@@ -402,14 +402,14 @@ class Setup:
                 self.emit(4, "ok", "skipped (start with `dllm run`)")
             shortcuts = []
             if role != "node" and pyz and not self.dry:
-                try:  # acceso directo «DLLM» que abre el panel (y arranca DLLM si estaba parado)
+                try:  # "DLLM" shortcut that opens the panel (and starts DLLM if it was stopped)
                     shortcuts = installer.install_shortcuts(pyz)
                 except Exception as e:
                     self.emit(4, "warn", f"could not create the shortcut ({e})", label="Shortcut")
                 if shortcuts:
                     self.emit(4, "ok", " · ".join(shortcuts), label="Shortcut")
 
-            # cortafuegos automático (Windows: una confirmación de administrador; Linux: ayudante con sudo una vez)
+            # automatic firewall (Windows: one administrator confirmation; Linux: helper with sudo once)
             fw = {"ok": False, "auto": False}
             if n["firewall"] and installer.firewall_plan(cfg):
                 fw = installer.open_firewall(cfg, dry_run=self.dry, interactive=_tty())
@@ -418,7 +418,7 @@ class Setup:
                               (fw["detail"] or "nothing needs to be opened") if fw["ok"] else f"{fw['detail']} · open it manually with the commands below",
                               label="Firewall")
 
-            # 5 · comprobación
+            # 5 · check
             step = 5
             self.emit(5, "run")
             if svc and svc["ok"] and not self.dry:
@@ -437,7 +437,7 @@ class Setup:
             if role != "node":
                 res["ui_url"] = f"http://127.0.0.1:{o_['port']}"
                 res["api_key"] = o_["api_key"]
-                if o_["api_key"]:  # para abrir el panel desde otro equipo sin escribir la clave (va en el #, no viaja)
+                if o_["api_key"]:  # to open the panel from another computer without typing the key (it goes after the #, it is not sent)
                     host = n["advertise"] or config.lan_ip()
                     res["lan_url"] = f"http://{host}:{o_['port']}/#key={o_['api_key']}"
                 res["join_code"] = self.join_code(cfg, n["advertise"])
@@ -448,11 +448,11 @@ class Setup:
 
     @staticmethod
     def open_restore(r):
-        """Abre una copia (base64 + contraseña opcional) y devuelve (manifiesto, ficheros). Lanza ValueError."""
+        """Opens a backup (base64 + optional password) and returns (manifest, files). Raises ValueError."""
         try:
             blob = base64.b64decode((r or {}).get("data") or "", validate=True)
             return backup.open_backup(blob, (r or {}).get("pass") or None)
-        except (binascii.Error, ValueError) as e:  # BackupError hereda de ValueError
+        except (binascii.Error, ValueError) as e:  # BackupError inherits from ValueError
             raise ValueError(str(e) or "the backup is not valid")
 
     def restore_preview(self, r):
@@ -466,16 +466,16 @@ class Setup:
                                    "name": cfg["name"]})
 
 
-# ================================================================ elegir carpeta
+# ================================================================ choose folder
 _TK_PICK = ("import sys,tkinter as t,tkinter.filedialog as f\n"
             "r=t.Tk();r.withdraw();r.attributes('-topmost',True);r.lift();r.focus_force();r.update()\n"
             "p=f.askdirectory(initialdir=sys.argv[1],title=sys.argv[2],mustexist=False)\n"
             "sys.stdout.write(p or '')")
 
 
-# Windows: el asistente no es la ventana activa (lo es el navegador), así que un diálogo normal se abre DETRÁS.
-# Se crea una ventana propietaria invisible y siempre encima, se muestra y se trae al frente (con la pulsación
-# virtual de Alt que permite a Windows cambiar la ventana activa) y el diálogo se abre sobre ella.
+# Windows: the wizard is not the active window (the browser is), so a normal dialog opens BEHIND.
+# An invisible, always-on-top owner window is created, shown and brought to the front (with the virtual
+# Alt keypress that lets Windows change the active window) and the dialog is opened on top of it.
 _WIN_PICK = ";".join([
     "Add-Type -AssemblyName System.Windows.Forms",
     "[System.Windows.Forms.Application]::EnableVisualStyles()",
@@ -495,8 +495,8 @@ _WIN_PICK = ";".join([
 
 
 def native_pick_dir(initial=None, title="DLLM models folder"):
-    """Abre el diálogo de carpetas del sistema (el asistente corre en este mismo equipo).
-    Devuelve {'native': True, 'path': ruta | None si se canceló} o {'native': False} si no hay diálogo disponible."""
+    """Opens the system folder dialog (the wizard runs on this same computer).
+    Returns {'native': True, 'path': path | None if cancelled} or {'native': False} if no dialog is available."""
     init = str(Path(initial).expanduser()) if initial else str(Path.home())
     if not Path(init).is_dir():
         init = str(Path.home())
@@ -509,8 +509,8 @@ def native_pick_dir(initial=None, title="DLLM models folder"):
         if shutil.which("kdialog"):
             cmds.append(["kdialog", "--getexistingdirectory", init, "--title", title])
     if has_display():
-        cmds.append([sys.executable, "-c", _TK_PICK, init, title])  # Tk: viene con Python en Windows
-    env = dict(os.environ, DLLM_PICK_INIT=init, DLLM_PICK_TITLE=title)  # rutas por entorno: sin problemas de comillas
+        cmds.append([sys.executable, "-c", _TK_PICK, init, title])  # Tk: ships with Python on Windows
+    env = dict(os.environ, DLLM_PICK_INIT=init, DLLM_PICK_TITLE=title)  # paths via the environment: no quoting problems
     for c in cmds:
         try:
             r = subprocess.run(c, capture_output=True, text=True, timeout=900, env=env)
@@ -519,15 +519,15 @@ def native_pick_dir(initial=None, title="DLLM models folder"):
         out, err = r.stdout.strip(), (r.stderr or "").lower()
         if r.returncode == 0:
             if out and len(out) > 3:
-                out = out.rstrip("/\\")  # sin barra final (pero «C:\\» o «/» se quedan como están)
+                out = out.rstrip("/\\")  # no trailing slash (but "C:\\" or "/" are left as they are)
             return {"native": True, "path": out or None}
         if r.returncode == 1 and c[0] != sys.executable and (not err.strip() or "cancel" in err):
-            return {"native": True, "path": None}  # el usuario canceló
+            return {"native": True, "path": None}  # the user cancelled
     return {"native": False}
 
 
 def browse_dir(path=None):
-    """Para el explorador de carpetas del propio asistente: subcarpetas, carpeta superior, unidades y espacio libre."""
+    """For the wizard's own folder browser: subfolders, parent folder, drives and free space."""
     p = Path(path).expanduser() if path else Path.home()
     while not p.is_dir() and p != p.parent:
         p = p.parent
@@ -570,7 +570,7 @@ def make_dir(path, name):
 # ================================================================ terminal
 def _ask(q, default=None, validate=None):
     while True:
-        # input() escribe la pregunta sin pasar por sys.stdout: se traduce aquí
+        # input() writes the question without going through sys.stdout: it is translated here
         s = input(i18n.tr(f"{q}{f' [{default}]' if default is not None else ''}: ")).strip()
         s = s or (default if default is not None else "")
         if validate:
@@ -589,7 +589,7 @@ def _yn(q, default=True):
 
 
 def _ask_lang(a):
-    """Lo primero: el idioma (por defecto inglés), salvo que ya venga indicado (DLLM_LANG o --lang)."""
+    """First thing: the language (English by default), unless it is already given (DLLM_LANG or --lang)."""
     if os.environ.get("DLLM_LANG", "").lower()[:2] in i18n.LANGS or getattr(a, "yes", False):
         return i18n.lang()
     print("\nLanguage / Idioma:\n  1) English\n  2) Español (España)")
@@ -607,7 +607,7 @@ def _ask_lang(a):
 
 
 def _existing_menu(d):
-    """Ya hay una instalación: actualizar conservando todo, reconfigurar, reinstalar de cero o desinstalar."""
+    """An installation already exists: update keeping everything, reconfigure, reinstall from scratch or uninstall."""
     e, old = d["existing"], d.get("existing_version") or "?"
     print(f"\nDLLM is already installed on this computer: version {old} · role {e['role']}"
           + (f" · name {e['name']}" if e.get("name") else "")
@@ -634,8 +634,8 @@ def _print_event(ev):
     if ev["status"] == "run" and not ev["detail"]:
         return
     mark = {"run": "…", "ok": "✓", "warn": "!", "err": "✗"}[ev["status"]]
-    # etiqueta y detalle se traducen por separado: la línea entera («[3/6] ✓ …: …») no está en el diccionario
-    out = getattr(sys.stdout, "_raw", sys.stdout)  # ya traducida: que la terminal no la vuelva a traducir
+    # label and detail are translated separately: the whole line ("[3/6] ✓ …: …") is not in the dictionary
+    out = getattr(sys.stdout, "_raw", sys.stdout)  # already translated: so the terminal does not translate it again
     out.write(f"  [{ev['step'] + 1}/{ev['total']}] {mark} {i18n.tr(ev['label'])}: {i18n.tr(ev['detail'])}".rstrip()
               + "\n")
     out.flush()
@@ -656,7 +656,7 @@ def _choose_role(existing=False):
 
 
 def local_pairing(agent_port, decide=None):
-    """Estado del emparejamiento del agente de este equipo (o decide {id, accept}). None si no responde."""
+    """Pairing state of this computer's agent (or decides {id, accept}). None if it does not respond."""
     import http.client
     try:
         c = http.client.HTTPConnection("127.0.0.1", agent_port, timeout=4)
@@ -675,7 +675,7 @@ def local_pairing(agent_port, decide=None):
 
 
 def pair_console(agent_port, ask=input, out=print, poll=2.0):
-    """`dllm pair`: espera la solicitud del orquestador, muestra el código de verificación y pide confirmarlo."""
+    """`dllm pair`: waits for the orchestrator's request, shows the verification code and asks for confirmation."""
     out("Waiting for the orchestrator to claim this computer (panel → Nodes → Computers waiting to join)…  Ctrl+C exits")
     shown = None
     try:
@@ -689,7 +689,7 @@ def pair_console(agent_port, ask=input, out=print, poll=2.0):
                 return 0
             if v["state"] == "pending" and v.get("id") != shown:
                 shown = v["id"]
-                out(f"\nThe orchestrator «{v['orch']}» ({v['ip']}) wants to use this computer.")
+                out(f"\nThe orchestrator “{v['orch']}” ({v['ip']}) wants to use this computer.")
                 out(f"Verification code:  {v['sas']}")
                 ok = ask("Is it the same code its panel shows? [y/N] ").strip().lower() in ("y", "yes")
                 local_pairing(agent_port, {"id": v["id"], "accept": ok})
@@ -724,7 +724,7 @@ def _print_result(r):
 
 
 def _fresh_reset(d):
-    """Reinstalar de cero: copia de seguridad sin cifrar (permisos 600) y borrado de la configuración."""
+    """Reinstall from scratch: unencrypted backup (permissions 600) and deletion of the configuration."""
     if not _yn("The configuration, users, keys and cluster secret will be "
                "deleted (the nodes will have to join again). Continue?", False):
         print("Cancelled.")
@@ -772,9 +772,9 @@ def run_tui(a):
     print(short_notice())
     gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "no GPU detected"
     print(f"Computer: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
-    if d.get("vcredist_warning"):  # lo arregla el propio instalador: solo se avisa de que va a hacerlo
+    if d.get("vcredist_warning"):  # the installer itself fixes it: the user is only warned that it will do so
         print("\nℹ️  " + i18n.tr(d["vcredist_warning"]))
-    if d.get("sac_warning"):  # no se puede arreglar sin tocar la seguridad del usuario: se avisa ANTES de descargar nada
+    if d.get("sac_warning"):  # it cannot be fixed without touching the user's security: a warning is shown BEFORE downloading anything
         print("\n⚠️  " + i18n.tr(d["sac_warning"]))
         if not a.yes and not _yn("Continue with the installation anyway?", False):
             return 1
@@ -821,7 +821,7 @@ def run_tui(a):
             print("·", line)
         return
     if o["role"] == "node":
-        if not o["join_code"] and not a.yes:   # --yes: sin preguntas (sin código el nodo espera a que el orquestador lo reclame)
+        if not o["join_code"] and not a.yes:   # --yes: no questions (without a code the node waits for the orchestrator to claim it)
             print("\nStep 2/4 · Paste the join code the orchestrator gave you (starts with "
                   "DLLM1-). Leave it empty so the orchestrator claims this computer from its panel.")
             o["join_code"] = _ask("Code (optional)", "",
@@ -834,7 +834,7 @@ def run_tui(a):
         print("\nDLLM folder: llama.cpp is stored here" + ("" if o["role"] == "node" else " and the models (models)"))
         o["install_dir"] = _ask("Folder", d["default_install_dir"])
     if o["role"] != "node":
-        if os.environ.get("DLLM_ADMIN_PASSWORD"):  # instalación desatendida
+        if os.environ.get("DLLM_ADMIN_PASSWORD"):  # unattended installation
             o["admin_password"] = os.environ["DLLM_ADMIN_PASSWORD"]
         elif not a.yes:
             import getpass
@@ -852,7 +852,7 @@ def run_tui(a):
             and all(o[k] is None for k in ("share", "mem_gb", "threads")):
         _ask_contribution(o, d)
     print(f"\nStep 3/4 · Summary rol: {o['role']} "
-          f"· llama.cpp: {o['backend']} · autostart: {'sí' if o['autostart'] else 'no'}")
+          f"· llama.cpp: {o['backend']} · autostart: {'yes' if o['autostart'] else 'no'}")
     if not a.yes:
         if _yn("Change advanced options (name, backend)?", False):
             o["name"] = _ask("Computer name", d["hostname"])
@@ -873,7 +873,7 @@ def run_tui(a):
     return 0
 
 
-# ================================================================ navegador
+# ================================================================ browser
 def _dir_size(p, cap=5000):
     t, n = 0, 0
     try:
@@ -891,7 +891,7 @@ def _dir_size(p, cap=5000):
 
 
 def uninstall_inspect(dry=False):
-    """Qué hay instalado y qué se borraría con cada opción (sin tocar nada)."""
+    """What is installed and what each option would delete (without touching anything)."""
     cfg = config.load()
     if not cfg:
         return {"installed": False}
@@ -909,7 +909,7 @@ def uninstall_inspect(dry=False):
 
 
 def uninstall_run(body, dry=False):
-    """Desinstala. `backup`: guarda antes una copia de la configuración (opcionalmente cifrada) en `backup_dir`."""
+    """Uninstalls. `backup`: first saves a copy of the configuration (optionally encrypted) in `backup_dir`."""
     cfg = config.load() or {}
     out = {"done": [], "backup": None}
     if body.get("backup"):
@@ -1012,7 +1012,7 @@ def _make_web_handler(st):
                 if path == "/api/detect":
                     return self._send(200, sp.detect())
                 if path == "/api/install" and self.command == "POST":
-                    sp.normalize(body)  # valida antes de arrancar para dar el error en el formulario
+                    sp.normalize(body)  # validates before starting so the error appears in the form
                     sp.start(body)
                     return self._send(202, {"started": True})
                 if path == "/api/progress":
@@ -1083,7 +1083,7 @@ def run_web(a, mode="install"):
         except Exception:
             pass
 
-    def idle_watch():  # se cierra solo tras 45 min sin uso
+    def idle_watch():  # closes by itself after 45 min without use
         while time.time() - st.last < 45 * 60:
             time.sleep(30)
         srv.shutdown()
@@ -1095,7 +1095,7 @@ def run_web(a, mode="install"):
         except KeyboardInterrupt:
             pass
         return 0
-    # consola escondida mientras el asistente está abierto; reaparece si se cierra el navegador sin terminar
+    # console hidden while the wizard is open; it reappears if the browser is closed without finishing
     def serve():
         try:
             srv.serve_forever()

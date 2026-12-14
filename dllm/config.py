@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Configuración persistente del equipo (config.json) y código de unión (join code)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Persistent machine configuration (config.json) and join code."""
 import base64
 import json
 import os
@@ -24,9 +24,9 @@ def path():
 
 
 def node_uid(port=None):
-    """Identificador propio y estable de este agente (0.48.32): el orquestador lo reconoce aunque cambie de IP (cable ↔ Wi-Fi, DHCP).
-    Se crea la primera vez y se guarda en home()/node_uid (600). Con otro puerto que el 8765, `node_uid_PUERTO`: dos agentes del mismo
-    equipo que comparten carpeta no deben compartir identidad (0.48.40)."""
+    """Own stable identifier of this agent (0.48.32): the orchestrator recognizes it even if the IP changes (cable <-> Wi-Fi, DHCP).
+    Created the first time and stored in home()/node_uid (600). With a port other than 8765, `node_uid_PORT`: two agents on the same
+    machine sharing a folder must not share identity (0.48.40)."""
     p = home() / ("node_uid" if port in (None, 0, 8765) else f"node_uid_{int(port)}")
     try:
         v = p.read_text().strip()
@@ -45,13 +45,13 @@ def node_uid(port=None):
 
 
 def default_install_dir():
-    """Carpeta por defecto para llama.cpp y los modelos (lo pesado). La configuración y el secreto se quedan en
-    home() (~/.dllm), con permisos restringidos."""
+    """Default folder for llama.cpp and the models (the heavy stuff). The configuration and the secret stay in
+    home() (~/.dllm), with restricted permissions."""
     return str(Path.home() / "DLLM")
 
 
 def llama_dir(cfg=None):
-    """Dónde se descarga llama.cpp: <carpeta de DLLM>/llama.cpp, o ~/.dllm/llama en instalaciones antiguas."""
+    """Where llama.cpp is downloaded: <DLLM folder>/llama.cpp, or ~/.dllm/llama on old installations."""
     d = (cfg or {}).get("install_dir")
     return Path(d) / "llama.cpp" if d else home() / "llama"
 
@@ -63,7 +63,7 @@ def default(role="node"):
         "orchestrator": {"host": "127.0.0.1", "port": 8080, "api_key": None, "min_mbps": 800,
                          "beacon_port": 50999},
         "agent": {"port": 8765, "rpc_port": 50051, "backend": "auto", "reserve_gb": 1.0,
-                  # contribución: 'auto' = la gestiona el orquestador; 'manual' = fijada en este equipo
+                  # contribution: 'auto' = managed by the orchestrator; 'manual' = fixed on this machine
                   "limits_mode": "auto", "share": None, "mem_gb": None, "threads": None,
                   "bw_gbps": None, "announce_to": [], "allow_ip": [], "cache": False,
                   "device": None, "auto_update": True},
@@ -83,7 +83,7 @@ def save(cfg):
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=2))
     try:
-        os.chmod(tmp, 0o600)  # contiene el secreto del clúster
+        os.chmod(tmp, 0o600)  # contains the cluster secret
     except OSError:
         pass
     os.replace(tmp, p)
@@ -91,7 +91,7 @@ def save(cfg):
 
 
 def redacted(cfg):
-    """Copia sin secretos, para mostrar en UI."""
+    """Copy without secrets, to show in the UI."""
     if not cfg:
         return None
     c = json.loads(json.dumps(cfg))
@@ -102,7 +102,7 @@ def redacted(cfg):
 
 
 def lan_ip():
-    """IP local por la que se sale a la red (no envía tráfico: UDP connect solo elige ruta)."""
+    """Local IP used to reach the network (sends no traffic: UDP connect only picks a route)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("192.0.2.1", 9))
@@ -113,10 +113,10 @@ def lan_ip():
         s.close()
 
 
-# ---------------------------------------------------------------- argv por rol
+# ---------------------------------------------------------------- argv per role
 def agent_argv(cfg):
     a = cfg["agent"]
-    # --secret=VALOR (y no «--secret VALOR»): un secreto que empiece por «-» (1 de cada 64) lo tomaría argparse por otra opción y el agente no arrancaría
+    # --secret=VALUE (and not "--secret VALUE"): a secret starting with "-" (1 in 64) would be taken by argparse as another option and the agent would not start
     argv = ["agent"] + ([f"--secret={cfg['secret']}"] if cfg.get("secret") else ["--pairing"])
     if a.get("restrict_ip") is False:
         argv += ["--no-restrict-pair"]
@@ -165,35 +165,35 @@ def up_argv(cfg):
         argv += ["--api-key", o["api_key"]]
     if o.get("auto_sync") is False:
         argv += ["--no-auto-sync"]
-    if o.get("ollama_port") is not None:  # API compatible con Ollama (0 = desactivada)
+    if o.get("ollama_port") is not None:  # Ollama-compatible API (0 = disabled)
         argv += ["--ollama-port", str(o["ollama_port"])]
     if cfg.get("advertise_host"):
         argv += ["--advertise-host", cfg["advertise_host"]]
     t = o.get("tls") or {}
-    if t.get("cert") and t.get("key"):  # HTTPS con certificado propio
+    if t.get("cert") and t.get("key"):  # HTTPS with own certificate
         argv += ["--tls-cert", t["cert"], "--tls-key", t["key"]]
     elif t.get("mode") == "self-signed":
         argv += ["--tls-self-signed"]
-    if cfg["role"] == "both":  # el agente local es un nodo más
+    if cfg["role"] == "both":  # the local agent is just another node
         argv += ["--node", f"127.0.0.1:{cfg['agent']['port']}"]
     return argv
 
 
-# ---------------------------------------------------------------- código de unión
+# ---------------------------------------------------------------- join code
 def _crc(raw):
     return format(zlib.crc32(raw.encode()) & 0xFFFFFFFF, "08x")
 
 
 def encode_join(d):
-    """Código corto que el nodo pega en su asistente: secreto + dirección del orquestador + versión de llama.cpp.
-    Es información sensible (lleva el secreto): tratarlo como una contraseña."""
+    """Short code the node pastes into its wizard: secret + orchestrator address + llama.cpp version.
+    It is sensitive information (it carries the secret): treat it like a password."""
     d = dict(d, v=1)
     raw = base64.urlsafe_b64encode(json.dumps(d, separators=(",", ":")).encode()).decode().rstrip("=")
     return f"{PREFIX}{raw}-{_crc(raw)}"
 
 
 def decode_join(code):
-    code = "".join((code or "").split())  # tolera espacios y saltos de línea al copiar
+    code = "".join((code or "").split())  # tolerates spaces and line breaks when copying
     if not code.startswith(PREFIX):
         raise ValueError(f"the join code must start with {PREFIX}")
     raw, _, crc = code[len(PREFIX):].rpartition("-")

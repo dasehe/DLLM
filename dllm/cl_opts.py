@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Opciones del clúster, API de Ollama, acceso sin clave, calibración, estrategia, redes y ajustes de nodos."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Cluster options, Ollama API, keyless access, calibration, strategy, networks and node settings."""
 from . import discovery
 from .orch_base import *  # noqa: F401,F403
 
 
 class OptsMixin:
 
-    # ---------------------------------------------------------- redistribución
+    # ---------------------------------------------------------- redistribution
     def _cluster_file(self):
-        return config.home() / "cluster_opts.json"  # (cluster.json es el del secreto: no se mezcla)
+        return config.home() / "cluster_opts.json"  # (cluster.json is the one holding the secret: it is not merged)
 
 
     def _save_cluster_opts(self, cur):
@@ -34,7 +34,7 @@ class OptsMixin:
     VRAM_MARGIN_MAX = 3 << 30
 
     def bump_vram_margin(self, names):
-        """Faltó VRAM al cargar: deja 512 MiB más de margen (hasta 3 GiB) en esos nodos. Se guarda en disco."""
+        """Out of VRAM on load: leave 512 MiB more margin (up to 3 GiB) on those nodes. Saved to disk."""
         cur = self.cluster_opts()
         m = dict(cur.get("vram_margin") or {})
         for n in names:
@@ -82,8 +82,8 @@ class OptsMixin:
 
 
     def start_ollama_api(self, oport, fallback=False):
-        """Abre (o cambia de puerto) la API compatible con Ollama sin reiniciar DLLM. `fallback`: si el puerto está
-        ocupado, prueba los 10 siguientes (al arrancar); si no, un puerto ocupado es un error. 0 = desactivada."""
+        """Open (or change the port of) the Ollama-compatible API without restarting DLLM. `fallback`: if the port is
+        busy, try the next 10 (at startup); otherwise a busy port is an error. 0 = disabled."""
         from . import ollama_api
         root = self.parent or self
         cfg, ssl_ctx, scheme = root._ollama_net
@@ -101,7 +101,7 @@ class OptsMixin:
                     err = err or e
             if not new and not fallback:
                 raise ValueError(f"cannot open the port {oport}: {err}")
-        if old:  # el servidor anterior se cierra solo cuando el nuevo ya está abierto
+        if old:  # the previous server closes itself once the new one is open
             old.shutdown()
             old.server_close()
             root._osrv = None
@@ -123,7 +123,7 @@ class OptsMixin:
 
 
     def set_ollama_port(self, req):
-        """Cambia el puerto de la API compatible con Ollama en caliente y lo guarda en config.json (0 = desactivada)."""
+        """Change the Ollama-compatible API port on the fly and save it to config.json (0 = disabled)."""
         port = req.get("port")
         if isinstance(port, bool) or not isinstance(port, int) or not (port == 0 or 1024 <= port <= 65535):
             raise ValueError("invalid port: 0 (disabled) or between 1024 and 65535")
@@ -138,11 +138,11 @@ class OptsMixin:
             c = config.load() or {}
             c.setdefault("orchestrator", {})["ollama_port"] = port
             config.save(c)
-        except Exception as e:  # sin config.json (arrancado a mano): vale hasta el próximo arranque
+        except Exception as e:  # without config.json (started by hand): valid until the next start
             log("could not save the Ollama port:", e)
         self.event(f"Ollama-compatible API {'on port ' + str(used) if used else 'disabled'}", kind="security")
         out = {"ollama_port": used, "ollama_note": root.ollama_note}
-        fw = self.firewall_sync()  # abre el puerto nuevo y cierra el viejo (Linux: ayudante; Windows: por programa)
+        fw = self.firewall_sync()  # open the new port and close the old one (Linux: helper; Windows: by program)
         out["firewall"] = fw
         if not fw.get("ok") and fw.get("detail"):
             out["note"] = fw["detail"]
@@ -150,7 +150,7 @@ class OptsMixin:
 
 
     def firewall_sync(self):
-        """Cortafuegos automático con los puertos REALES (p. ej. Ollama movido al 11435 porque 11434 estaba ocupado)."""
+        """Automatic firewall with the REAL ports (e.g. Ollama moved to 11435 because 11434 was busy)."""
         from . import firewall
         root = self.parent or self
         try:
@@ -166,8 +166,8 @@ class OptsMixin:
 
 
     def open_inference(self):
-        """Acceso a la inferencia (/v1 y API de Ollama) SIN API key: {"any": bool, "networks": [...]}. Por defecto nada
-        (solo desde este mismo equipo, como siempre). El panel y la administración siempre piden usuario o clave."""
+        """Access to inference (/v1 and Ollama API) WITHOUT an API key: {"any": bool, "networks": [...]}. By default nothing
+        (only from this very machine, as always). The panel and administration always require a user or key."""
         root = self.parent or self
         if getattr(root, "_open_inf", None) is None:
             o = root.cluster_opts().get("open_inference") or {}
@@ -200,13 +200,13 @@ class OptsMixin:
 
 
     def open_ok(self, ip):
-        """¿Puede esta IP usar la inferencia sin API key?"""
+        """Can this IP use inference without an API key?"""
         o = self.open_inference()
         return bool(o["any"] or (o["networks"] and ip_in_networks(ip, o["networks"])))
 
 
     def calib(self):
-        """Autocalibración compartida por todos los huecos (vive en el orquestador principal)."""
+        """Self-calibration shared by all slots (lives in the main orchestrator)."""
         root = self.parent or self
         if getattr(root, "_calib", None) is None:
             root._calib = calibration.Calibration(config.home() / "calibration.json")
@@ -219,7 +219,7 @@ class OptsMixin:
 
     @staticmethod
     def calib_model(m):
-        """Nombre con el que se calibra un modelo: su fichero (el general.name del GGUF se repite entre variantes)."""
+        """Name under which a model is calibrated: its file (the GGUF general.name repeats across variants)."""
         return os.path.basename((m or {}).get("path") or "") or None
 
 
@@ -230,7 +230,7 @@ class OptsMixin:
 
 
     def split_extra(self, node, m):
-        """Coste aprendido (s/token) de repartir entre equipos con este nodo para este modelo."""
+        """Learned cost (s/token) of splitting across machines with this node for this model."""
         if not self.calib_on():
             return 0.0
         return self.calib().split_s(node, self.calib_model(m))
@@ -259,11 +259,11 @@ class OptsMixin:
 
 
     def calib_measure(self, prev, cur):
-        """Una medida real de decodificación (de /metrics) corrige los factores de las entradas de este reparto."""
+        """A real decoding measurement (from /metrics) corrects the factors of this split's entries."""
         t = calibration.sample(prev, cur)
         if t is None or not self.calib_on() or not (self.plan or {}).get("ok") or self.reloading:
             return None
-        if self.direct:  # GPU local sin RPC: más rápida que la misma GPU por RPC; no se mezcla con los repartos
+        if self.direct:  # local GPU without RPC: faster than the same GPU over RPC; not mixed with the splits
             self.measured = {"tok_s": round(1 / t, 2), "est_tok_s": self.plan.get("est_tok_s"), "t": time.time()}
             return None
         mm = getattr(self, "mmeta", None) or {}
@@ -274,7 +274,7 @@ class OptsMixin:
 
 
     def plan_strategy(self, ms=None):
-        """Estrategia del reparto automático: la del modelo si la tiene; si no, la del clúster («speed» por defecto)."""
+        """Automatic split strategy: the model's own if it has one; otherwise the cluster's ("speed" by default)."""
         v = (ms or {}).get("plan_strategy")
         if v in scheduler.STRATEGIES:
             return v
@@ -282,7 +282,7 @@ class OptsMixin:
         return v if v in scheduler.STRATEGIES else "speed"
 
 
-    MIN_MBPS_DEFAULT = None  # el de la configuración/arranque (--min-mbps), para «valores por defecto»
+    MIN_MBPS_DEFAULT = None  # the one from configuration/startup (--min-mbps), for "default values"
 
 
     def tiers_view(self):
@@ -292,7 +292,7 @@ class OptsMixin:
 
 
     def apply_tiers(self, t):
-        """Aplica los umbrales guardados (al arrancar o al cambiarlos) y reclasifica las medidas ya hechas."""
+        """Apply the saved thresholds (at startup or when changed) and reclassify the measurements already made."""
         if type(self).MIN_MBPS_DEFAULT is None:
             type(self).MIN_MBPS_DEFAULT = self.cfg.min_mbps
         t = t or {}
@@ -304,7 +304,7 @@ class OptsMixin:
 
 
     def set_tiers(self, req):
-        """Tabla de clasificación de red (T0–T3) y velocidad mínima, editable por el administrador."""
+        """Network classification table (T0-T3) and minimum speed, editable by the administrator."""
         cur = self.cluster_opts()
         if req.get("reset"):
             cur.pop("tiers", None)
@@ -346,14 +346,14 @@ class OptsMixin:
 
 
     def handover_nodes(self, orch_ip, beacon_port=None, keep_old=False):
-        """Traspaso a otro orquestador (0.48.41): pide a cada nodo conectado (menos los de este mismo equipo) que obedezca y se anuncie al
-        orquestador de `orch_ip`, que debe haber restaurado la copia de seguridad de este (mismo secreto). Devuelve el resultado por nodo."""
+        """Hand over to another orchestrator (0.48.41): ask each connected node (except those on this very machine) to obey and announce itself to
+        the orchestrator at `orch_ip`, which must have restored this one's backup (same secret). Returns the result per node."""
         discovery.valid_host(str(orch_ip or ""))
         bp = beacon_port or getattr(self.cfg, "beacon_port", None)
         out = []
         for n in self.reg.all():
             if n.host in ("127.0.0.1", "localhost", "::1"):
-                continue                                   # los agentes de este equipo no se mueven con él
+                continue                                   # the agents on this machine do not move with it
             if not self.reg.is_up(n):
                 out.append({"node": n.name, "ok": False, "error": "offline: it could not be told"})
                 continue
@@ -369,8 +369,8 @@ class OptsMixin:
         return {"orch_ip": orch_ip, "results": out}
 
     def rename_node(self, node, name):
-        """Cambia el nombre (identificador) de un nodo desde el panel: se lo pide a su agente, que lo guarda en su
-        configuración, y aquí se trasladan sus ajustes, las plantillas y los repartos que lo nombran."""
+        """Rename (change the identifier of) a node from the panel: ask its agent, which saves it in its
+        configuration, and here its settings, templates and the splits that name it are carried over."""
         n = self.reg.get(node or "")
         if not n or not self.reg.is_up(n):
             raise ValueError("unknown or offline node")
@@ -393,7 +393,7 @@ class OptsMixin:
         if old in allns:
             allns[name] = allns.pop(old)
             self._node_file().write_text(json.dumps(allns, indent=2))
-        self.calib().rename(old, name)  # lo aprendido por la autocalibración sigue valiendo con el nombre nuevo
+        self.calib().rename(old, name)  # what self-calibration learned stays valid under the new name
         ren = lambda tg: [dict(t, node=name) if isinstance(t, dict) and t.get("node") == old else t for t in tg or []]
         for c in list(self.slots.values()):
             if c.targets:
@@ -416,42 +416,42 @@ class OptsMixin:
             if not isinstance(req["enabled"], bool):
                 raise ValueError("'enabled' must be true or false")
             cur["enabled"] = req["enabled"]
-        if "direct_local" in req:  # True = valor por defecto (se puede ejecutar directo en este equipo)
+        if "direct_local" in req:  # True = default value (it can run directly on this machine)
             if req["direct_local"] not in (True, False, None):
                 raise ValueError("'direct_local' must be true or false")
             if req["direct_local"] is False:
                 cur["direct_local"] = False
             else:
                 cur.pop("direct_local", None)
-        if "dllm_update" in req:  # permitir actualizar DLLM en este nodo desde el panel (por defecto sí)
+        if "dllm_update" in req:  # allow updating DLLM on this node from the panel (yes by default)
             if req["dllm_update"] not in (True, False, None):
                 raise ValueError("'dllm_update' must be true or false")
             if req["dllm_update"] is False:
                 cur["dllm_update"] = False
             else:
                 cur.pop("dllm_update", None)
-        if "use_ram" in req:  # nodo con GPU: usar también su RAM cuando el modelo no cabe en la VRAM (por defecto sí)
+        if "use_ram" in req:  # node with a GPU: also use its RAM when the model does not fit in VRAM (yes by default)
             if req["use_ram"] not in (True, False, None):
                 raise ValueError("'use_ram' must be true or false")
             if req["use_ram"] is False:
                 cur["use_ram"] = False
             else:
                 cur.pop("use_ram", None)
-        if "bench_ignore" in req:  # no volver a recomendar medir CPU y GPU en este nodo
+        if "bench_ignore" in req:  # do not recommend measuring CPU and GPU on this node again
             if req["bench_ignore"] not in (True, False, None):
                 raise ValueError("'bench_ignore' must be true or false")
             if req["bench_ignore"] is True:
                 cur["bench_ignore"] = True
             else:
                 cur.pop("bench_ignore", None)
-        if "igpu_mode" in req:  # nodo con GPU integrada: auto (según la medida), gpu o cpu
+        if "igpu_mode" in req:  # node with an integrated GPU: auto (by measurement), gpu or cpu
             if req["igpu_mode"] in (None, "", "auto"):
                 cur.pop("igpu_mode", None)
             elif req["igpu_mode"] in ("gpu", "cpu"):
                 cur["igpu_mode"] = req["igpu_mode"]
             else:
                 raise ValueError("'igpu_mode' must be auto, gpu or cpu")
-        if "cpu_cores" in req:  # CPU híbrida: all (por defecto), perf (potentes) o eff (eficientes)
+        if "cpu_cores" in req:  # hybrid CPU: all (default), perf (performance cores) or eff (efficiency cores)
             mode = req["cpu_cores"] or "all"
             if mode not in ("all", "perf", "eff"):
                 raise ValueError("'cpu_cores' must be all, perf or eff")
@@ -466,7 +466,7 @@ class OptsMixin:
                 cur.pop("cpu_cores", None)
             else:
                 cur["cpu_cores"] = mode
-        if "power_tweaks" in req:  # evitar suspensión y ahorro de energía de red/USB en el equipo del nodo (por defecto sí)
+        if "power_tweaks" in req:  # prevent suspend and network/USB power saving on the node's machine (yes by default)
             if req["power_tweaks"] not in (True, False, None):
                 raise ValueError("'power_tweaks' must be true or false")
             want = req["power_tweaks"] is not False
@@ -474,13 +474,13 @@ class OptsMixin:
                 try:
                     call_agent(self.reg.secret, n, "POST", "/power", {"enabled": want}, timeout=120)
                 except AgentError as e:
-                    if "404" not in str(e):   # un agente anterior a la 0.49 no lo conoce: solo se recuerda el ajuste
+                    if "404" not in str(e):   # an agent older than 0.49 does not know it: only the setting is remembered
                         raise ValueError(f"{n.name}: could not change the power settings ({e})")
             if want:
                 cur.pop("power_tweaks", None)
             else:
                 cur["power_tweaks"] = False
-        if "cpu_aware" in req:  # en automático, descontar de la CPU la carga que le ponen otros programas (por defecto no: manda la velocidad)
+        if "cpu_aware" in req:  # in automatic mode, discount from the CPU the load other programs put on it (no by default: speed rules)
             if req["cpu_aware"] not in (True, False, None):
                 raise ValueError("'cpu_aware' must be true or false")
             if req["cpu_aware"] is True:
@@ -518,7 +518,7 @@ class OptsMixin:
         return {"ok": True, "settings": cur, "in_use": n.id in self.used}
 
 
-    # ---------------------------------------------------------- límites de los nodos
+    # ---------------------------------------------------------- node limits
     def set_node_limits(self, req):
         n = self.reg.get(req.get("node") or "")
         if not n:
@@ -527,10 +527,10 @@ class OptsMixin:
         try:
             r = call_agent(self.reg.secret, n, "POST", "/limits", body, timeout=5)
         except AgentError as e:
-            if e.status in (400, 403):  # validación o nodo en modo manual: mensaje para el usuario
+            if e.status in (400, 403):  # validation or node in manual mode: message for the user
                 raise ValueError(str(e).split(f"HTTP {e.status} ", 1)[-1])
             raise
-        self.reg.probe(n)  # refresca el panel al momento
+        self.reg.probe(n)  # refresh the panel right away
         in_use = n.id in self.used
         self.event(f"limits of {n.name}: {r['cap_bytes'] / hw.GiB:.1f} GiB · {r['threads']} threads"
                    + (" (applied when the model is reloaded)" if in_use else ""))

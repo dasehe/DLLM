@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Terminar los procesos de prueba en cualquier sistema (Windows no tiene os.killpg ni SIGKILL)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Terminate test processes on any system (Windows has no os.killpg or SIGKILL)."""
 import os
 import signal
 import subprocess
@@ -9,7 +9,7 @@ SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 
 def killpg(pid, sig=signal.SIGTERM):
-    """Mata el grupo de procesos (Unix) o el árbol de procesos (Windows, taskkill /T)."""
+    """Kill the process group (Unix) or the process tree (Windows, taskkill /T)."""
     if os.name == "nt":
         r = subprocess.run(["taskkill", "/T"] + (["/F"] if sig == SIGKILL else []) + ["/PID", str(pid)],
                            capture_output=True)

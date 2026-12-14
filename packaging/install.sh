@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-# Instalador de DLLM para Linux. Ejecuta: ./install.sh   (añade --tui para el asistente en terminal)
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+# DLLM installer for Linux. Run: ./install.sh   (add --tui for the terminal wizard)
 set -e
 cd "$(dirname "$0")"
 
@@ -13,7 +13,7 @@ for c in python3 python; do
 done
 
 if [ -z "$PY" ]; then
-  echo "DLLM necesita Python 3.9 o superior y no se ha encontrado."
+  echo "DLLM needs Python 3.9 or newer and it was not found."
   CMD=""
   if   command -v apt-get >/dev/null 2>&1; then CMD="sudo apt-get install -y python3"
   elif command -v dnf     >/dev/null 2>&1; then CMD="sudo dnf install -y python3"
@@ -21,9 +21,9 @@ if [ -z "$PY" ]; then
   elif command -v zypper  >/dev/null 2>&1; then CMD="sudo zypper install -y python3"
   fi
   if [ -z "$CMD" ]; then
-    echo "Instálalo desde https://www.python.org/downloads/ y vuelve a ejecutar este script."; exit 1
+    echo "Install it from https://www.python.org/downloads/ and run this script again."; exit 1
   fi
-  printf "¿Instalar Python con '%s'? [S/n] " "$CMD"
+  printf "Install Python with '%s'? [Y/n] " "$CMD"
   read -r ans
   case "$ans" in n|N) exit 1 ;; esac
   sh -c "$CMD"

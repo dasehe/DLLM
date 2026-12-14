@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 import os
 import socket
 import sys
@@ -29,11 +29,11 @@ class TestGguf(unittest.TestCase):
             m = gguf.read_model(p)
         self.assertEqual((m["arch"], m["n_layers"], m["n_embd"], m["n_head_kv"]), ("llama", 32, 4096, 8))
         self.assertEqual(m["size"], 6 * GiB)
-        # el nombre es el del fichero; el de los metadatos (que pone quien empaqueta) queda aparte
+        # the name is the file's; the metadata one (set by whoever packages it) is kept apart
         self.assertEqual((m["name"], m["title"]), ("m", "mock-model"))
 
     def test_not_gguf(self):
-        with tempfile.TemporaryDirectory() as d:  # (Windows no permite reabrir un NamedTemporaryFile abierto)
+        with tempfile.TemporaryDirectory() as d:  # (Windows does not allow reopening an open NamedTemporaryFile)
             p = os.path.join(d, "x.gguf")
             with open(p, "wb") as f:
                 f.write(b"nope" * 10)
@@ -53,21 +53,21 @@ class TestScheduler(unittest.TestCase):
     def test_fastest_first_and_minimal_nodes(self):
         p = scheduler.plan(self.model, [node("slow", 8, 20), node("fast", 8, 100), node("mid", 8, 60)])
         self.assertTrue(p["ok"])
-        self.assertEqual([a["node_id"] for a in p["assignments"]], ["fast"])  # cabe en el más rápido
-        self.assertTrue(any("un solo nodo" in w for w in p["warnings"]))
+        self.assertEqual([a["node_id"] for a in p["assignments"]], ["fast"])  # fits in the fastest one
+        self.assertTrue(any("a single node" in w for w in p["warnings"]))
 
     def test_spreads_when_needed(self):
         p = scheduler.plan(self.model, [node("a", 4, 100), node("b", 4, 20), node("c", 3, 60)])
         self.assertTrue(p["ok"])
-        self.assertEqual([a["node_id"] for a in p["assignments"]], ["a", "c", "b"])  # orden por ancho de banda
+        self.assertEqual([a["node_id"] for a in p["assignments"]], ["a", "c", "b"])  # ordered by bandwidth
         self.assertEqual(sum(a["layers"] for a in p["assignments"]), 32)
         self.assertAlmostEqual(sum(p["tensor_split"]), 1.0, places=2)
 
     def test_not_enough_memory(self):
         p = scheduler.plan(self.model, [node("a", 2, 100), node("b", 2, 50)])
         self.assertFalse(p["ok"])
-        self.assertIn("no cabe", p["reason"])
-        self.assertIn("libre por nodo: a ", p["reason"])  # dice cuánto queda en cada nodo, no solo el total
+        self.assertIn("does not fit", p["reason"])
+        self.assertIn("free per node: a ", p["reason"])  # says how much is left on each node, not just the total
 
     def test_slow_network_excluded(self):
         p = scheduler.plan(self.model, [node("lan", 8, 50), node("wifi", 8, 100, mbps=150)])
@@ -84,7 +84,7 @@ class TestLimits(unittest.TestCase):
     hw = {"cores": 12, "ram_total": 16 * GiB, "ram_free": 12 * GiB, "gpu": None, "reserve": GiB}
 
     def test_share_one_third(self):
-        """Ejemplo: 16 GiB y 6C/12T compartiendo 1/3 → ~5,3 GiB y 4 hilos."""
+        """Example: 16 GiB and 6C/12T sharing 1/3 -> ~5.3 GiB and 4 threads."""
         r = limits.resolve({"share": 100 / 3}, self.hw)
         self.assertAlmostEqual(r["cap_bytes"] / GiB, 16 / 3, places=1)
         self.assertEqual(r["threads"], 4)
@@ -96,14 +96,14 @@ class TestLimits(unittest.TestCase):
     def test_recommended_and_ceilings(self):
         r = limits.resolve({}, self.hw)
         self.assertEqual(r["mem_source"], "recommended")
-        self.assertEqual(r["cap_bytes"], 11 * GiB)          # min(libre - reserva, 75 % del total)
-        self.assertEqual(r["threads"], 6)                  # ≈ núcleos físicos
+        self.assertEqual(r["cap_bytes"], 11 * GiB)          # min(free - reserve, 75 % of total)
+        self.assertEqual(r["threads"], 6)                  # ~ physical cores
         self.assertEqual(limits.resolve({"mem_gb": 64, "threads": 99}, self.hw)["cap_bytes"], 15 * GiB)
         self.assertEqual(limits.resolve({"threads": 99}, self.hw)["threads"], 12)
 
     def test_gpu_pool(self):
         h = dict(self.hw, gpu={"name": "x", "total": 8 * GiB, "free": 7 * GiB})
-        self.assertEqual(limits.resolve({"share": 50}, h)["cap_bytes"], 4 * GiB)  # el % se aplica a la VRAM
+        self.assertEqual(limits.resolve({"share": 50}, h)["cap_bytes"], 4 * GiB)  # the % applies to the VRAM
 
     def test_validate(self):
         self.assertEqual(limits.validate({"share": "25", "threads": "3"}, self.hw),
@@ -122,7 +122,7 @@ class TestMaxContext(unittest.TestCase):
         small, big = scheduler.max_context(self.m, 8 * GiB), scheduler.max_context(self.m, 9 * GiB)
         self.assertGreater(big, small)
         self.assertEqual(small % 256, 0)
-        self.assertEqual(scheduler.max_context(self.m, 100 * GiB), 32768)  # tope: contexto de entrenamiento
+        self.assertEqual(scheduler.max_context(self.m, 100 * GiB), 32768)  # cap: training context
         self.assertIsNone(scheduler.max_context(self.m, 6 * GiB))
 
     def test_plan_reports_max_ctx_and_warns_over_training(self):
@@ -131,15 +131,15 @@ class TestMaxContext(unittest.TestCase):
         self.assertTrue(p["ok"])
         self.assertGreater(p["max_ctx"], 4096)
         p = scheduler.plan(self.m, nodes, ctx=65536)
-        self.assertTrue(any("entrenamiento" in w for w in p["warnings"]))
+        self.assertTrue(any("training" in w for w in p["warnings"]))
         p = scheduler.plan(self.m, [node("a", 8, 50)], ctx=32768)
         self.assertFalse(p["ok"])
-        self.assertIn("contexto de hasta", p["reason"])
+        self.assertIn("a context of up to", p["reason"])
 
 
 class TestSlidingWindowKV(unittest.TestCase):
-    """Gemma 4 31B (config de Google): 60 capas, 50 SWA (ventana 1024, 16 cabezas KV de 256) y 10 globales
-    (4 cabezas KV de 512). Antes se estimaba como si todas guardaran todo el contexto."""
+    """Gemma 4 31B (Google's config): 60 layers, 50 SWA (window 1024, 16 KV heads of 256) and 10 global
+    (4 KV heads of 512). It used to be estimated as if all of them stored the whole context."""
 
     def gemma4(self):
         meta = {"gemma4.attention.head_count_kv": [16] * 5 * 10, "gemma4.attention.key_length": 512,
@@ -155,23 +155,23 @@ class TestSlidingWindowKV(unittest.TestCase):
         m = self.gemma4()
         self.assertEqual(sum(1 for x in m["kv_layers"] if x[3]), 50)
         kv = scheduler.kv_bytes(m, 65536)
-        glob = 10 * 4 * 512 * 2 * 2 * 65536          # capas globales: todo el contexto
-        swa = 50 * 16 * 256 * 2 * 2 * 1536            # capas SWA: ventana + lote
+        glob = 10 * 4 * 512 * 2 * 2 * 65536          # global layers: the whole context
+        swa = 50 * 16 * 256 * 2 * 2 * 1536            # SWA layers: window + batch
         self.assertEqual(kv, glob + swa)
-        self.assertLess(kv, 7 * GiB)                  # antes: ~78.8 GiB
-        # con 22.1 GiB de los dos nodos del usuario cabe mucho más que los 2816 tokens de antes
+        self.assertLess(kv, 7 * GiB)                  # before: ~78.8 GiB
+        # with the 22.1 GiB of the user's two nodes, far more than the previous 2816 tokens fits
         self.assertGreater(scheduler.max_context(m, int(22.1 * GiB)), 16384)
 
     def test_swa_cells_and_shared(self):
-        self.assertEqual(scheduler.swa_cells(512, 1024), 512)        # contexto menor que la ventana
+        self.assertEqual(scheduler.swa_cells(512, 1024), 512)        # context smaller than the window
         self.assertEqual(scheduler.swa_cells(65536, 1024), 1536)
         meta = {"x.attention.head_count_kv": 8, "x.attention.shared_kv_layers": 2}
         self.assertEqual(len(gguf.kv_layout(meta, "x", 10, 4096, 32)), 8)
-        # gemma3 sin patrón en el GGUF: 5 SWA y 1 global
+        # gemma3 without a pattern in the GGUF: 5 SWA and 1 global
         meta = {"gemma3.attention.head_count_kv": 8, "gemma3.attention.sliding_window": 1024}
         lay = gguf.kv_layout(meta, "gemma3", 12, 4096, 32)
         self.assertEqual([x[3] for x in lay], ([True] * 5 + [False]) * 2)
-        # modelo normal: igual que la fórmula clásica
+        # normal model: same as the classic formula
         m = {"size": GiB, "n_layers": 32, "n_embd": 4096, "n_head": 32, "n_head_kv": 8,
              "kv_layers": gguf.kv_layout({"llama.attention.head_count_kv": 8}, "llama", 32, 4096, 32)}
         self.assertEqual(scheduler.kv_bytes(m, 4096), 32 * 4096 * 8 * 128 * 4)
@@ -205,7 +205,7 @@ class TestAuth(unittest.TestCase):
         self.assertEqual(self._pair("s3cret", "s3cret"), {"srv": "ok", "cli": "ok"})
 
     def test_handshake_wrong_secret(self):
-        r = self._pair("s3cret", "otro")
+        r = self._pair("s3cret", "other")
         self.assertNotEqual(r["srv"], "ok")
         self.assertNotEqual(r["cli"], "ok")
 
@@ -213,7 +213,7 @@ class TestAuth(unittest.TestCase):
         bh = auth.body_hash(b"x")
         ts, sig = auth.sign_request("k", "POST", "/p", bh)
         self.assertTrue(auth.verify_request("k", "POST", "/p", bh, ts, sig))
-        self.assertFalse(auth.verify_request("k", "POST", "/otra", bh, ts, sig))
+        self.assertFalse(auth.verify_request("k", "POST", "/other", bh, ts, sig))
         self.assertFalse(auth.verify_request("k2", "POST", "/p", bh, ts, sig))
         old_ts, old_sig = auth.sign_request("k", "POST", "/p", bh, ts=int(ts) - 3600)
         self.assertFalse(auth.verify_request("k", "POST", "/p", bh, old_ts, old_sig))
@@ -221,23 +221,23 @@ class TestAuth(unittest.TestCase):
     def test_beacon(self):
         msg = auth.sign_beacon("k", {"name": "n", "http_port": 1, "ts": __import__("time").time()})
         self.assertEqual(auth.verify_beacon("k", msg)["name"], "n")
-        self.assertIsNone(auth.verify_beacon("otro", msg))
+        self.assertIsNone(auth.verify_beacon("other", msg))
 
 
 class TestHTTPServer(unittest.TestCase):
     def test_no_reverse_dns_on_bind(self):
-        """HTTPServer llama a socket.getfqdn al arrancar; en algunas redes tarda 30 s. FastHTTPServer no debe."""
+        """HTTPServer calls socket.getfqdn on startup; on some networks it takes 30 s. FastHTTPServer must not."""
         import http.server
         from unittest import mock
         from dllm.util import FastHTTPServer
-        with mock.patch("socket.getfqdn", side_effect=AssertionError("getfqdn no debe llamarse")):
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("getfqdn must not be called")):
             srv = FastHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
         self.assertEqual(srv.server_name, "127.0.0.1")
         srv.server_close()
 
 
-class TestServidorSilencioso(unittest.TestCase):
-    """0.37.3: un cliente que corta la conexión no deja una traza en el registro; otros errores sí."""
+class TestQuietServer(unittest.TestCase):
+    """0.37.3: a client that drops the connection leaves no trace in the log; other errors do."""
 
     def run_server(self, exc):
         import contextlib
@@ -255,7 +255,7 @@ class TestServidorSilencioso(unittest.TestCase):
                 pass
 
         srv = FastHTTPServer(("127.0.0.1", 0), H)
-        srv.daemon_threads = False  # para que server_close espere al hilo de la petición
+        srv.daemon_threads = False  # so that server_close waits for the request thread
         th = threading.Thread(target=srv.serve_forever, daemon=True)
         th.start()
         err = io.StringIO()
@@ -267,12 +267,12 @@ class TestServidorSilencioso(unittest.TestCase):
             srv.server_close()
         return err.getvalue()
 
-    def test_desconexion_del_cliente_sin_traza(self):
+    def test_client_disconnect_leaves_no_trace(self):
         self.assertEqual(self.run_server(ConnectionResetError(104, "Connection reset by peer")), "")
         self.assertEqual(self.run_server(BrokenPipeError(32, "Broken pipe")), "")
 
-    def test_otros_errores_con_traza(self):
-        self.assertIn("ValueError: fallo real", self.run_server(ValueError("fallo real")))
+    def test_other_errors_leave_a_trace(self):
+        self.assertIn("ValueError: real failure", self.run_server(ValueError("real failure")))
 
 
 if __name__ == "__main__":

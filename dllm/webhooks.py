@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Alertas por webhook: los eventos (nodo caído, fallo del modelo, seguridad…) se envían por HTTP POST a las URLs
-configuradas, firmados con HMAC-SHA256 para que el receptor compruebe que vienen de este orquestador.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Webhook alerts: events (node down, model failure, security...) are sent by HTTP POST to the configured URLs,
+signed with HMAC-SHA256 so the receiver can check they come from this orchestrator.
 
-Cabeceras: `X-DLLM-Event` (tipo), `X-DLLM-Timestamp` (epoch s) y `X-DLLM-Signature: sha256=<hex>` con
-HMAC-SHA256(secreto, "<timestamp>.<cuerpo>"). Formatos: `generic` (JSON con el evento), `slack` ({"text"}, también
-Mattermost/Rocket.Chat) y `discord` ({"content"}). Envío en segundo plano con reintentos; no sigue redirecciones.
-Configuración en `~/.dllm/webhooks.json` (600)."""
+Headers: `X-DLLM-Event` (type), `X-DLLM-Timestamp` (epoch s) and `X-DLLM-Signature: sha256=<hex>` with
+HMAC-SHA256(secret, "<timestamp>.<body>"). Formats: `generic` (JSON with the event), `slack` ({"text"}, also
+Mattermost/Rocket.Chat) and `discord` ({"content"}). Sent in the background with retries; it does not follow redirects.
+Configuration in `~/.dllm/webhooks.json` (600)."""
 import hashlib
 import hmac
 import json
@@ -28,7 +28,7 @@ LEVELS = ("info", "warn", "error")
 FORMATS = ("generic", "slack", "discord")
 KINDS = ("load", "unload", "node", "net", "security", "backup", "request", "route", "tools", "download", "test")
 MAX_HOOKS = 20
-PER_MINUTE = 30          # máximo de envíos por webhook y minuto (el resto se descarta y se cuenta)
+PER_MINUTE = 30          # maximum sends per webhook and minute (the rest are dropped and counted)
 _NAME = re.compile(r"^[\w .@-]{1,64}$")
 
 
@@ -38,7 +38,7 @@ class WebhookError(ValueError):
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
-        return None  # una redirección podría llevar el evento a otro sitio: se trata como error
+        return None  # a redirect could take the event somewhere else: it is treated as an error
 
 
 _opener = urllib.request.build_opener(_NoRedirect)
@@ -81,11 +81,11 @@ class Webhooks:
         self.lock = threading.Lock()
         self.hooks = self._load()
         self.status = {}   # id → {"t", "ok", "code", "error", "sent", "dropped"}
-        self.recent = {}   # id → marcas de tiempo de envíos del último minuto
+        self.recent = {}   # id -> timestamps of sends in the last minute
         self.q = queue.Queue(maxsize=500)
         self._thread = None
 
-    # ------------------------------------------------------------------ persistencia
+    # ------------------------------------------------------------------ persistence
     def _load(self):
         if not self.path:
             return {}
@@ -113,7 +113,7 @@ class Webhooks:
         except OSError:
             pass
 
-    # ------------------------------------------------------------------ gestión
+    # ------------------------------------------------------------------ management
     def view(self):
         with self.lock:
             return {"hooks": {i: {**{k: v for k, v in h.items() if k != "secret"},
@@ -122,7 +122,7 @@ class Webhooks:
                     "levels": list(LEVELS), "formats": list(FORMATS), "kinds": list(KINDS)}
 
     def set(self, req):
-        """Crea (sin id) o modifica un webhook. Devuelve (id, secreto si es nuevo o se regenera, si no None)."""
+        """Creates (without id) or modifies a webhook. Returns (id, secret if new or regenerated, otherwise None)."""
         if not isinstance(req, dict):
             raise WebhookError("invalid request")
         with self.lock:
@@ -171,7 +171,7 @@ class Webhooks:
             self.status.pop(hid, None)
             self.save()
 
-    # ------------------------------------------------------------------ envío
+    # ------------------------------------------------------------------ sending
     def matches(self, h, ev):
         if not h.get("enabled", True):
             return False
@@ -182,7 +182,7 @@ class Webhooks:
         return not h.get("kinds") or ev.get("kind") in h["kinds"]
 
     def emit(self, ev):
-        """Encola el evento para cada webhook que lo quiera (no bloquea)."""
+        """Queues the event for each webhook that wants it (does not block)."""
         with self.lock:
             targets = [i for i, h in self.hooks.items() if self.matches(h, ev)]
         if not targets:
@@ -218,10 +218,10 @@ class Webhooks:
                     time.sleep(wait)
                 r = self.send(hid, ev)
                 if r.get("ok") or (r.get("code") and 400 <= r["code"] < 500 and r["code"] != 429):
-                    break  # entregado, o error del receptor que no se arregla reintentando
+                    break  # delivered, or receiver error that retrying will not fix
 
     def send(self, hid, ev):
-        """Envía un evento a un webhook ahora mismo y devuelve el resultado (también lo usa «Probar»)."""
+        """Sends an event to a webhook right now and returns the result (also used by "Test")."""
         with self.lock:
             h = dict(self.hooks.get(hid) or {})
         if not h:

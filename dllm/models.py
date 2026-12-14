@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Gestión de modelos del orquestador: catálogo local, descargas desde Hugging Face y Ollama, importación desde
-una instalación local de Ollama, borrado y parámetros de generación por modelo.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Orchestrator model management: local catalog, downloads from Hugging Face and Ollama, import from
+a local Ollama installation, deletion and per-model generation parameters.
 
-Seguridad:
-- Solo se contacta con las URLs base configuradas (Hugging Face y el registro de Ollama); el usuario aporta nombres,
-  nunca URLs. Los nombres se validan y se codifican en la ruta.
-- El token de Hugging Face (modelos con acceso restringido) solo se envía a huggingface.co: se elimina de la
-  petición si una redirección lleva a otro host (CDN).
-- Cada descarga se verifica: sha256 publicado (HF: lfs.oid; Ollama: el digest) y cabecera GGUF. Nada se da por
-  bueno hasta que pasa la verificación; mientras tanto vive en un fichero .part.
-- Se comprueba el espacio libre antes de empezar.
+Security:
+- Only the configured base URLs are contacted (Hugging Face and the Ollama registry); the user supplies names,
+  never URLs. Names are validated and encoded in the path.
+- The Hugging Face token (gated models) is only sent to huggingface.co: it is removed from the
+  request if a redirect leads to another host (CDN).
+- Every download is verified: published sha256 (HF: lfs.oid; Ollama: the digest) and GGUF header. Nothing is trusted
+  until it passes verification; in the meantime it lives in a .part file.
+- Free space is checked before starting.
 """
 import hashlib
 import json
@@ -32,9 +32,9 @@ MANIFEST_ACCEPT = "application/vnd.docker.distribution.manifest.v2+json"
 OLLAMA_MODEL = "application/vnd.ollama.image.model"
 OLLAMA_PARAMS = "application/vnd.ollama.image.params"
 OLLAMA_SYSTEM = "application/vnd.ollama.image.system"
-OLLAMA_PROJECTOR = "application/vnd.ollama.image.projector"  # proyector multimodal (visión/audio)
-MMPROJ_PREF = ("F16", "BF16", "Q8_0", "F32")  # calidad/tamaño recomendados para el proyector
-FREE_MARGIN = GiB  # espacio que se deja libre además del fichero
+OLLAMA_PROJECTOR = "application/vnd.ollama.image.projector"  # multimodal projector (vision/audio)
+MMPROJ_PREF = ("F16", "BF16", "Q8_0", "F32")  # recommended quality/size for the projector
+FREE_MARGIN = GiB  # space left free in addition to the file
 
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]{0,95}/[\w.-]{1,96}$")
 RE_OLLAMA = re.compile(r"^(?:([a-z0-9][a-z0-9._-]{0,63})/)?([a-z0-9][a-z0-9._-]{0,127})(?::([\w][\w.-]{0,127}))?$")
@@ -61,7 +61,7 @@ class ModelError(Exception):
 
 # ============================================================ HTTP
 class _StripAuthRedirect(urllib.request.HTTPRedirectHandler):
-    """Sigue redirecciones, pero no reenvía Authorization a otro host (p. ej. la CDN de Hugging Face)."""
+    """Follows redirects, but does not forward Authorization to another host (e.g. the Hugging Face CDN)."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -96,7 +96,7 @@ def _json(url, headers=None):
         return json.load(r)
 
 
-# ============================================================ utilidades
+# ============================================================ utilities
 def quant_of(name, meta=None):
     m = RE_QUANT.search(os.path.basename(name))
     return m.group(1).upper() if m else None
@@ -111,11 +111,11 @@ def _stem(name):
 
 
 def mmproj_for_model(model, siblings):
-    """Proyectores de la carpeta que pueden ser de `model` (0.47.1). En una carpeta con varios modelos (las descargas de
-    Ollama van todas a `ollama/`) un proyector pertenece al modelo cuyo nombre lo precede (`gemma4-e2b-it-qat` →
-    `gemma4-e2b-it-qat-mmproj`); uno que es de otro modelo no se ofrece a los demás: se cargaba con el proyector
-    equivocado y fallaba («mismatch between text model and mmproj»). Los proyectores que no son de ningún modelo concreto
-    (`mmproj-F16.gguf` de un repositorio de HF) valen para todos los de la carpeta."""
+    """Projectors in the folder that may belong to `model` (0.47.1). In a folder with several models (all Ollama
+    downloads go to `ollama/`) a projector belongs to the model whose name precedes it (`gemma4-e2b-it-qat` →
+    `gemma4-e2b-it-qat-mmproj`); one that belongs to another model is not offered to the rest: it used to be loaded with the
+    wrong projector and failed ("mismatch between text model and mmproj"). Projectors that belong to no specific model
+    (`mmproj-F16.gguf` from an HF repository) are valid for all the models in the folder."""
     mms = [s for s in siblings if is_mmproj(s)]
     models = [_stem(s) for s in siblings if not is_mmproj(s)]
     me = _stem(model)
@@ -129,7 +129,7 @@ def mmproj_for_model(model, siblings):
 
 
 def pick_mmproj(names):
-    """Elige el proyector multimodal preferido entre varios (F16 > BF16 > Q8_0 > F32 > el primero)."""
+    """Picks the preferred multimodal projector among several (F16 > BF16 > Q8_0 > F32 > the first one)."""
     names = sorted(n for n in names if is_mmproj(n))
     if not names:
         return None
@@ -171,7 +171,7 @@ def _check_repo(repo):
 
 
 def hf_files(repo, token=None):
-    """Ficheros .gguf del repo agrupando los troceados (-0000N-of-0000M). Devuelve [{file, size, parts, quant}]."""
+    """.gguf files of the repo, grouping the split ones (-0000N-of-0000M). Returns [{file, size, parts, quant}]."""
     _check_repo(repo)
     url = f"{hf_base()}/api/models/{urllib.parse.quote(repo)}/tree/main?recursive=true"
     entries = [e for e in _json(url, _hf_auth(token)) if e.get("type") == "file" and e.get("path", "").endswith(".gguf")]
@@ -187,12 +187,12 @@ def hf_files(repo, token=None):
         out.append({"file": parts[0]["path"], "size": sum(int((p.get("lfs") or {}).get("size") or p.get("size") or 0)
                                                         for p in parts),
                     "parts": len(parts), "quant": quant_of(key),
-                    "mmproj": "mmproj" in key.lower()})  # proyectores de visión: no son un modelo de texto
+                    "mmproj": "mmproj" in key.lower()})  # vision projectors: not a text model
     return out
 
 
 def _hf_plan(repo, file, token):
-    """Lista de descargas [(url, nombre_destino, size, sha256)] para un fichero (todas sus partes si está troceado)."""
+    """List of downloads [(url, dest_name, size, sha256)] for a file (all its parts if it is split)."""
     _check_repo(repo)
     if not file or ".." in file.split("/") or file.startswith("/") or not file.endswith(".gguf"):
         raise ModelError("invalid file: must be a .gguf from the repository")
@@ -206,7 +206,7 @@ def _hf_plan(repo, file, token):
     if not wanted or any(w not in entries for w in wanted):
         raise ModelError(f"{file} is not in {repo}")
     if not is_mmproj(file):
-        # modelo multimodal: su proyector (visión/audio) se descarga con él automáticamente
+        # multimodal model: its projector (vision/audio) is downloaded with it automatically
         proj = pick_mmproj([p for p in entries if p.endswith(".gguf") and os.path.dirname(p) == os.path.dirname(file)])
         if proj:
             wanted.append(proj)
@@ -246,7 +246,7 @@ def _digest_hex(d):
 
 
 def ollama_params_to_settings(params, system=None):
-    """Convierte los parámetros por defecto de un modelo de Ollama a los de DLLM."""
+    """Converts an Ollama model's default parameters to DLLM's."""
     mp = {"temperature": "temperature", "top_p": "top_p", "top_k": "top_k", "min_p": "min_p",
           "repeat_penalty": "repeat_penalty", "num_predict": "max_tokens", "num_ctx": "ctx", "stop": "stop"}
     out = {}
@@ -262,7 +262,7 @@ def ollama_params_to_settings(params, system=None):
 
 
 def ollama_local_list():
-    """Modelos de una instalación local de Ollama: [{name, size, blob}]."""
+    """Models of a local Ollama installation: [{name, size, blob}]."""
     root = ollama_local_dir()
     mroot = root / "manifests"
     out = []
@@ -272,7 +272,7 @@ def ollama_local_list():
         if not f.is_file():
             continue
         try:
-            rel = f.relative_to(mroot).parts  # registro/ns/modelo/tag
+            rel = f.relative_to(mroot).parts  # registry/ns/model/tag
             man = json.loads(f.read_text())
             layer = _layer(man, OLLAMA_MODEL)
             if not layer or len(rel) < 3:
@@ -288,19 +288,19 @@ def ollama_local_list():
     return sorted(out, key=lambda x: x["name"])
 
 
-# ============================================================ parámetros de generación
+# ============================================================ generation parameters
 SETTING_RULES = {
-    # generación (se aplican a cada petición sin pisar lo que envía el cliente)
+    # generation (applied to each request without overriding what the client sends)
     "temperature": (float, 0.0, 5.0), "top_p": (float, 0.0, 1.0), "top_k": (int, 0, 1000),
     "min_p": (float, 0.0, 1.0), "typical_p": (float, 0.0, 1.0), "repeat_penalty": (float, 0.5, 2.5),
     "presence_penalty": (float, -2.0, 2.0), "frequency_penalty": (float, -2.0, 2.0),
     "max_tokens": (int, 1, 1048576), "seed": (int, -1, 2 ** 31 - 1),
-    # carga (se aplican al lanzar llama-server)
+    # loading (applied when launching llama-server)
     "ctx": (int, 256, 4194304), "batch_size": (int, 32, 65536), "ubatch_size": (int, 16, 65536),
     "parallel": (int, 1, 64), "priority": (int, 1, 10), "rope_freq_base": (float, 1.0, 1e8), "rope_freq_scale": (float, 0.001, 100.0),
-    # reutilizar la caché KV entre peticiones con prefijo común (desplazando trozos de al menos N tokens)
+    # reuse the KV cache between requests with a common prefix (shifting chunks of at least N tokens)
     "cache_reuse": (int, 0, 65536),
-    # decodificación especulativa: un modelo pequeño propone tokens y el grande los valida
+    # speculative decoding: a small model proposes tokens and the large one validates them
     "draft_max": (int, 1, 64), "draft_min": (int, 0, 64),
 }
 SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "typical_p", "repeat_penalty", "presence_penalty",
@@ -313,18 +313,18 @@ ENUMS = {"cache_type_k": KV_TYPES, "cache_type_v": KV_TYPES, "flash_attn": ("aut
          "tools": ("auto", "on", "off"), "local_gpu": ("auto", "on", "off"),
          "plan_strategy": ("auto", "speed", "compact"), "mmproj_device": ("auto", "cpu")}
 BOOLS = ("embeddings", "reranking")
-# arquitecturas que solo sirven para embeddings (o reranking si su pooling es «rank»)
+# architectures that only serve for embeddings (or reranking if their pooling is "rank")
 EMBED_ARCHS = ("bert", "nomic-bert", "nomic-bert-moe", "jina-bert-v2", "jina-bert-v3", "modern-bert", "neo-bert",
                "eurobert")
 POOLING_RANK = 4
 
 
 def auto_settings_for(meta):
-    """Ajustes que se deducen del propio GGUF (el usuario manda: lo que guarde en Parámetros los sustituye)."""
+    """Settings deduced from the GGUF itself (the user decides: whatever they save in Parameters replaces them)."""
     if (meta or {}).get("arch") in EMBED_ARCHS:
         return {"reranking": True} if meta.get("pooling") == POOLING_RANK else {"embeddings": True}
     return {}
-# ajuste → opción de llama-server (comprobadas en su documentación)
+# setting → llama-server option (checked against its documentation)
 LOAD_FLAGS = {"cache_type_k": "-ctk", "cache_type_v": "-ctv", "flash_attn": "-fa", "batch_size": "-b",
               "ubatch_size": "-ub", "parallel": "-np", "rope_freq_base": "--rope-freq-base",
               "rope_freq_scale": "--rope-freq-scale", "rope_scaling": "--rope-scaling",
@@ -332,7 +332,7 @@ LOAD_FLAGS = {"cache_type_k": "-ctk", "cache_type_v": "-ctv", "flash_attn": "-fa
 
 
 def load_args(settings):
-    """Opciones de llama-server derivadas de los ajustes de carga del modelo."""
+    """llama-server options derived from the model's load settings."""
     out = []
     for k, flag in LOAD_FLAGS.items():
         v = (settings or {}).get(k)
@@ -343,7 +343,7 @@ def load_args(settings):
 
 def validate_settings(s):
     out = _validate_settings(s)
-    # combinaciones que llama.cpp no admite
+    # combinations that llama.cpp does not support
     if out.get("cache_type_v", "f16") not in ("f16", "bf16", "f32") and out.get("flash_attn") == "off":
         raise ModelError("the quantized V cache requires flash attention (on or auto)")
     if out.get("ubatch_size") and out.get("batch_size") and out["ubatch_size"] > out["batch_size"]:
@@ -356,7 +356,7 @@ def validate_settings(s):
 def _validate_settings(s):
     out = {}
     for k, v in (s or {}).items():
-        if v is None or (v == "" and k != "mmproj"):  # mmproj "" = desactivado a propósito
+        if v is None or (v == "" and k != "mmproj"):  # mmproj "" = deliberately disabled
             continue
         if k in SETTING_RULES:
             typ, lo, hi = SETTING_RULES[k]
@@ -413,7 +413,7 @@ def _tz(t):
     off = -time.timezone if off is None else off
     sign, off = ("+" if off >= 0 else "-"), abs(int(off))
     zone = getattr(t, "tm_zone", None) or time.tzname[0]
-    zone = zone if zone and zone.isascii() and len(zone) <= 6 else ""  # Windows da nombres largos y traducidos
+    zone = zone if zone and zone.isascii() and len(zone) <= 6 else ""  # Windows gives long, translated names
     utc = f"UTC{sign}{off // 3600:02d}:{off % 3600 // 60:02d}" if off else "UTC"
     return utc if not zone or zone in ("UTC", "GMT") else f"{zone}, {utc}"
 
@@ -424,7 +424,7 @@ def time_text(now=None):
 
 
 def now_text(mode="datetime", now=None):
-    """«Current date and time (server clock): Sunday, November 15, 2026, 10:32 (CET, UTC+01:00).»
+    """“Current date and time (server clock): Sunday, November 15, 2026, 10:32 (CET, UTC+01:00).”
     Independent of the system language. Models do not know the date: without this they tend to make it up."""
     t = now or time.localtime()
     s = f"{_DAYS_EN[t.tm_wday]}, {_MONTHS_EN[t.tm_mon - 1]} {t.tm_mday}, {t.tm_year}"
@@ -448,8 +448,8 @@ def _append_time(msgs, mode, now):
 
 
 def apply_settings(path, body, settings, now=None):
-    """Completa una petición OpenAI con los parámetros por defecto del modelo, sin pisar lo que envía el cliente,
-    y le da al modelo la fecha y hora del servidor (ajuste «datetime», activado por defecto)."""
+    """Completes an OpenAI request with the model's default parameters, without overriding what the client sends,
+    and gives the model the server's date and time ("datetime" setting, enabled by default)."""
     if not isinstance(body, dict):
         return body
     settings = settings or {}
@@ -458,11 +458,11 @@ def apply_settings(path, body, settings, now=None):
             body[k] = settings[k]
     if not (path.endswith("/chat/completions") and isinstance(body.get("messages"), list)):
         return body
-    body.setdefault("cache_prompt", True)  # reutiliza la caché KV del prefijo común entre turnos
+    body.setdefault("cache_prompt", True)  # reuse the KV cache of the common prefix between turns
     sp = settings.get("system_prompt")
     mode = settings.get("datetime", "datetime")
-    # en el prompt de sistema va solo la fecha (cambia una vez al día); la hora va al final del último mensaje del
-    # usuario: así el principio de la conversación no cambia cada minuto y llama.cpp reutiliza la caché del prompt
+    # the system prompt only carries the date (it changes once a day); the time goes at the end of the last user
+    # message: this way the start of the conversation does not change every minute and llama.cpp reuses the prompt cache
     extra = now_text("date", now) if mode != "off" else None
     _append_time(body["messages"], mode, now)
     msgs = body["messages"]
@@ -471,7 +471,7 @@ def apply_settings(path, body, settings, now=None):
         text = "\n\n".join(x for x in (sp, extra) if x)
         if text:
             body["messages"] = [{"role": "system", "content": text}] + msgs
-    elif extra:  # el cliente trae su prompt de sistema: se respeta y se le añade la fecha
+    elif extra:  # the client brings its own system prompt: it is respected and the date is appended to it
         c = first.get("content")
         if isinstance(c, str):
             first["content"] = (c + "\n\n" + extra) if c else extra
@@ -480,7 +480,7 @@ def apply_settings(path, body, settings, now=None):
     return body
 
 
-# ============================================================ descargas
+# ============================================================ downloads
 class Job:
     _n = 0
 
@@ -488,7 +488,7 @@ class Job:
         Job._n += 1
         self.id = f"d{Job._n}"
         self.label, self.source, self.steps, self.dir = label, source, steps, Path(target_dir)
-        self.settings = settings  # parámetros importados (Ollama) que se guardan al terminar
+        self.settings = settings  # imported parameters (Ollama) that are saved when finished
         self.mmproj = next((st["name"] for st in steps if is_mmproj(st["name"])), None)
         self.total = sum(s["size"] for s in steps)
         self.done = 0
@@ -506,13 +506,13 @@ class Job:
                 "speed": int(speed), "eta": int((self.total - self.done) / speed) if speed and self.total else None}
 
 
-from .model_share import ShareMixin as _ShareBase  # noqa: E402  (importa este módulo: va tras las utilidades)
+from .model_share import ShareMixin as _ShareBase  # noqa: E402  (imports this module: it goes after the utilities)
 
 
 class Manager(_ShareBase):
     def __init__(self, models_dir, settings_file=None, secrets_file=None):
-        # ruta real: con enlaces simbólicos o nombres cortos de Windows, las
-        # comparaciones de rutas fallarían si no se resuelve
+        # real path: with symlinks or short Windows names, path
+        # comparisons would fail if it were not resolved
         self.root = Path(models_dir).expanduser().resolve()
         self.settings_file = Path(settings_file or (config.home() / "models.json"))
         self.secrets_file = Path(secrets_file or (config.home() / "secrets.json"))
@@ -521,7 +521,7 @@ class Manager(_ShareBase):
         self._meta_cache = {}
         threading.Thread(target=self._worker, daemon=True).start()
 
-    # ---------------------------------------------------------- secretos (token HF)
+    # ---------------------------------------------------------- secrets (HF token)
     def hf_token(self):
         try:
             t = json.loads(self.secrets_file.read_text()).get("hf_token")
@@ -543,7 +543,7 @@ class Manager(_ShareBase):
         os.replace(tmp, self.secrets_file)
         return bool(token)
 
-    # ---------------------------------------------------------- parámetros por modelo
+    # ---------------------------------------------------------- per-model parameters
     def all_settings(self):
         try:
             return json.loads(self.settings_file.read_text())
@@ -551,7 +551,7 @@ class Manager(_ShareBase):
             return {}
 
     def settings(self, name):
-        """Ajustes del usuario sobre los que se deducen del GGUF (un modelo BERT es de embeddings sin tocar nada)."""
+        """User settings on top of those deduced from the GGUF (a BERT model is an embeddings one with no changes)."""
         try:
             auto = auto_settings_for(self._meta(self.resolve(name)))
         except ModelError:
@@ -572,7 +572,7 @@ class Manager(_ShareBase):
         self.settings_file.write_text(json.dumps(allset, indent=2))
         return clean
 
-    # ---------------------------------------------------------- catálogo
+    # ---------------------------------------------------------- catalog
     def resolve(self, name):
         p = (self.root / (name or "")).resolve()
         if not _inside(self.root, p) or p.suffix != ".gguf" or not p.is_file():
@@ -599,8 +599,8 @@ class Manager(_ShareBase):
         return mmproj_for_model(str(p.relative_to(self.root)).replace(os.sep, "/"), sib)
 
     def mmproj_for(self, name):
-        """Ruta del proyector a usar: el elegido en los parámetros ("" = ninguno) o, si no se eligió, el que haya en
-        la misma carpeta (detección automática)."""
+        """Path of the projector to use: the one chosen in the parameters ("" = none) or, if none was chosen, the one in
+        the same folder (automatic detection)."""
         s = self.settings(name)
         if "mmproj" in s:
             return str(self.resolve(s["mmproj"])) if s["mmproj"] else None
@@ -617,7 +617,7 @@ class Manager(_ShareBase):
                 continue
             m = RE_SPLIT.match(p.name)
             if m and m.group(2) != "00001":
-                continue  # solo la primera parte de los troceados
+                continue  # only the first part of the split ones
             name = str(rel).replace(os.sep, "/")
             src = rel.parts[0] if rel.parts[0] in ("hf", "ollama", "dllm") and len(rel.parts) > 1 else "local"
             item = dict(self._meta(p), name=name, source=src, quant=quant_of(p.name), settings=sets.get(name, {}),
@@ -634,7 +634,7 @@ class Manager(_ShareBase):
         return out
 
     def list_one(self, name):
-        """Metadatos de un solo modelo (sin recorrer toda la carpeta)."""
+        """Metadata of a single model (without walking the whole folder)."""
         try:
             return dict(self._meta(self.resolve(name)))
         except ModelError:
@@ -648,9 +648,9 @@ class Manager(_ShareBase):
         for f in files:
             if _inside(self.root, f) and f.is_file():
                 f.unlink()
-        # su proyector de visión: el que lleva su nombre («modelo-mmproj.gguf», como los que trae Ollama) y, si en la
-        # carpeta ya no queda ningún modelo, los que queden; nunca uno que otro modelo tenga elegido en sus ajustes.
-        # Antes se quedaban huérfanos (1-2 GB cada uno)
+        # its vision projector: the one carrying its name ("model-mmproj.gguf", like the ones Ollama brings) and, if no
+        # model is left in the folder, whatever remains; never one that another model has chosen in its settings.
+        # They used to be left orphaned (1-2 GB each)
         stem = (m.group(1) if m else p.name[:-5]).lower()
         others = [f for f in p.parent.glob("*.gguf") if not is_mmproj(f.name)]
         chosen = {str(v.get("mmproj")) for k, v in self.all_settings().items() if k != name and v.get("mmproj")}
@@ -662,7 +662,7 @@ class Manager(_ShareBase):
                 continue
             if f.name.lower().startswith(stem + "-mmproj") or not others:
                 f.unlink()
-        try:  # carpeta vacía de hf/<repo>
+        try:  # empty hf/<repo> folder
             if p.parent != self.root and not any(p.parent.iterdir()):
                 p.parent.rmdir()
         except OSError:
@@ -671,7 +671,7 @@ class Manager(_ShareBase):
         if allset.pop(name, None) is not None:
             self.settings_file.write_text(json.dumps(allset, indent=2))
 
-    # ---------------------------------------------------------- crear descargas
+    # ---------------------------------------------------------- create downloads
     def add_hf(self, repo, file):
         token = self.hf_token()
         steps = [{"url": u, "name": n, "size": s, "sha256": h, "auth": True} for u, n, s, h in _hf_plan(repo, file, token)]
@@ -759,8 +759,8 @@ class Manager(_ShareBase):
         return [j.view() for j in reversed(self.jobs)]
 
     def clear(self, jid=None):
-        """Borra del historial las descargas terminadas (completadas, canceladas o con error): una (`jid`) o todas.
-        No toca ficheros (un .part de una descarga cancelada sigue sirviendo para reanudar) ni las activas."""
+        """Removes finished downloads (completed, cancelled or failed) from the history: one (`jid`) or all.
+        Does not touch files (a .part of a cancelled download is still usable to resume) nor active ones."""
         with self.lock:
             fin = lambda j: j.status not in ("queued", "downloading")
             if jid is not None:
@@ -773,7 +773,7 @@ class Manager(_ShareBase):
             self.jobs = [j for j in self.jobs if not fin(j) or (jid is not None and j.id != jid)]
             return before - len(self.jobs)
 
-    # ---------------------------------------------------------- ejecutar
+    # ---------------------------------------------------------- run
     def _worker(self):
         while True:
             with self.queue:
@@ -787,7 +787,7 @@ class Manager(_ShareBase):
                 job.status = "completed"
                 if job.result and (job.settings or job.mmproj):
                     cur = self.settings(job.result)
-                    new = dict(job.settings or {}, **cur)  # lo que ya configuró el usuario manda
+                    new = dict(job.settings or {}, **cur)  # what the user already configured takes precedence
                     if job.mmproj and "mmproj" not in cur:
                         new["mmproj"] = str((job.dir / job.mmproj).relative_to(self.root)).replace(os.sep, "/")
                     if new != cur:
@@ -836,22 +836,22 @@ class Manager(_ShareBase):
         job.result = str(first.relative_to(self.root)).replace(os.sep, "/")
 
     def _verify_and_commit(self, part, dest, h, s):
-        want = s["sha256"] or (self._remote_hash(s) if s.get("hash_url") else None)  # copiando de otro DLLM
+        want = s["sha256"] or (self._remote_hash(s) if s.get("hash_url") else None)  # copying from another DLLM
         if want and h.hexdigest() != want:
             part.unlink(missing_ok=True)
             raise ModelError(f"{s['name']}: the sha256 does not match the published one; download discarded")
         with open(part, "rb") as f:
             magic = f.read(4)
-        if magic != b"GGUF":  # (fuera del with: Windows no deja borrar un fichero abierto)
+        if magic != b"GGUF":  # (outside the with: Windows does not let you delete an open file)
             part.unlink(missing_ok=True)
             raise ModelError(f"{s['name']}: is not a GGUF file; discarded")
         os.replace(part, dest)
-        self.remember_hash(dest, h.hexdigest(), verified=bool(want))  # para verificar más adelante si se dañó
+        self.remember_hash(dest, h.hexdigest(), verified=bool(want))  # to verify later whether it got corrupted
 
     def _fetch(self, job, s, dest, base_done, auth):
         part = dest.with_name(dest.name + ".part")
         h, have = hashlib.sha256(), 0
-        if part.exists():  # reanudar: el hash debe incluir lo ya descargado
+        if part.exists():  # resume: the hash must include what was already downloaded
             with open(part, "rb") as f:
                 for chunk in iter(lambda: f.read(1 << 20), b""):
                     h.update(chunk)
@@ -861,7 +861,7 @@ class Manager(_ShareBase):
             headers["Range"] = f"bytes={have}-"
         r = _open(s["url"], headers, timeout=60)
         with r:
-            if have and r.status != 206:  # el servidor no admite reanudar: empezar de cero
+            if have and r.status != 206:  # the server does not support resuming: start from scratch
                 h, have = hashlib.sha256(), 0
                 mode = "wb"
             else:
@@ -870,7 +870,7 @@ class Manager(_ShareBase):
                 job.done = base_done + have
                 while True:
                     if job.cancel.is_set():
-                        raise _Cancelled()  # el .part se conserva para reanudar después
+                        raise _Cancelled()  # the .part is kept to resume later
                     chunk = r.read(1 << 20)
                     if not chunk:
                         break
@@ -886,7 +886,7 @@ class Manager(_ShareBase):
     def _copy_local(self, job, s, dest, base_done):
         src = Path(s["local"])
         try:
-            os.link(src, dest)  # mismo disco: instantáneo y sin ocupar más espacio (el blob ya lo verificó Ollama)
+            os.link(src, dest)  # same disk: instant and takes no extra space (Ollama already verified the blob)
             with open(dest, "rb") as f:
                 ok = f.read(4) == b"GGUF"
             if not ok:

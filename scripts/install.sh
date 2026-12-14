@@ -1,34 +1,32 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-# Instalación de DLLM en una sola orden para Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine):
-# instala Python si falta, descarga el código (tarball de GitHub, sin git), construye el paquete y abre el asistente.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+# One-command DLLM installation for Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine):
+# installs Python if missing, downloads the code (GitHub tarball, no git), builds the package and opens the wizard.
 #   bash <(curl -fsSL https://raw.githubusercontent.com/dasehe/DLLM/main/scripts/install.sh)
-#   Opciones: se pasan a install.sh (p. ej. --tui). Variables: DLLM_SRC (def. ~/dllm-src), DLLM_REPO (def. dasehe/DLLM),
-#   DLLM_REF (rama o etiqueta, def. main), DLLM_LANG (en|es; si no se indica, el asistente lo pregunta),
-#   GH_TOKEN (solo si el repositorio fuese privado; no se guarda en ningún sitio).
+#   Options: passed on to install.sh (e.g. --tui). Variables: DLLM_SRC (default ~/dllm-src), DLLM_REPO (default dasehe/DLLM),
+#   DLLM_REF (branch or tag, default main), DLLM_LANG (en|es; if not set, the wizard asks),
+#   GH_TOKEN (only if the repository were private; it is not stored anywhere).
 set -euo pipefail
 
 REPO="${DLLM_REPO:-dasehe/DLLM}"
 REF="${DLLM_REF:-main}"
 SRC="${DLLM_SRC:-$HOME/dllm-src}"
-# Mensajes de este script en inglés salvo DLLM_LANG=es. Si no se indica, el asistente pregunta el idioma al empezar.
-LANG_UI="${DLLM_LANG:-en}"
+# This script's messages are in English. DLLM_LANG=es only chooses the language of the wizard (it asks before downloading the translation).
 [ -n "${DLLM_LANG:-}" ] && export DLLM_LANG
 
-t() { if [ "$LANG_UI" = "es" ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
-die() { t "$1" "$2" >&2; exit 1; }
+t() { printf '%s\n' "$1"; }
+die() { t "$1" >&2; exit 1; }
 
 OS="$(uname -s)"
-case "$OS" in Linux) ;; *) die "Unsupported system: $OS (DLLM supports Linux and Windows; on Windows use install.ps1)." \
-                               "Sistema no compatible: $OS (DLLM funciona en Linux y Windows; en Windows usa install.ps1)." ;; esac
+case "$OS" in Linux) ;; *) die "Unsupported system: $OS (DLLM supports Linux and Windows; on Windows use install.ps1)." ;; esac
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ] && [ "$OS" = "Linux" ]; then
   command -v sudo >/dev/null 2>&1 && SUDO="sudo"
 fi
 
-pkg_install() {  # instala paquetes con el gestor disponible
+pkg_install() {  # install packages with the available manager
   if   command -v apt-get >/dev/null 2>&1; then $SUDO apt-get update -qq && $SUDO apt-get install -y "$@"
   elif command -v dnf     >/dev/null 2>&1; then $SUDO dnf install -y "$@"
   elif command -v yum     >/dev/null 2>&1; then $SUDO yum install -y "$@"
@@ -38,8 +36,8 @@ pkg_install() {  # instala paquetes con el gestor disponible
   else return 1; fi
 }
 
-# Todo el flujo va dentro de una función y se llama al final: con «curl | bash» bash lee el script de la entrada estándar, y la línea
-# `exec </dev/tty` de abajo (para que el asistente tenga teclado) lo dejaba colgado esperando el resto del script desde la terminal.
+# The whole flow lives in a function called at the end: with "curl | bash" bash reads the script from stdin, and the
+# `exec </dev/tty` line below (so the wizard gets a keyboard) used to hang it waiting for the rest of the script from the terminal.
 main() {
   PY=""
   for c in python3 python; do
@@ -48,57 +46,54 @@ main() {
     fi
   done
   if [ -z "$PY" ]; then
-    t "==> Installing Python 3" "==> Instalando Python 3"
+    t "==> Installing Python 3"
     if command -v pacman >/dev/null 2>&1; then pkg_install python
-    else pkg_install python3; fi || die "Install Python 3.9+ from https://www.python.org/downloads/ and run this again." \
-                                        "Instala Python 3.9+ desde https://www.python.org/downloads/ y vuelve a ejecutarlo."
+    else pkg_install python3; fi || die "Install Python 3.9+ from https://www.python.org/downloads/ and run this again."
     PY=python3
   fi
   "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
-    || die "Python 3.9 or newer is required." "Se necesita Python 3.9 o superior."
+    || die "Python 3.9 or newer is required."
 
   DL=""
   if command -v curl >/dev/null 2>&1; then DL="curl"; elif command -v wget >/dev/null 2>&1; then DL="wget"
-  else pkg_install curl && DL="curl" || die "curl or wget is required." "Hace falta curl o wget."; fi
-  command -v tar >/dev/null 2>&1 || pkg_install tar || die "tar is required." "Hace falta tar."
+  else pkg_install curl && DL="curl" || die "curl or wget is required."; fi
+  command -v tar >/dev/null 2>&1 || pkg_install tar || die "tar is required."
 
-  fetch() {  # fetch URL DESTINO — el token, si lo hay, va en una cabecera (no en la URL ni en el historial)
+  fetch() {  # fetch URL DEST — the token, if any, goes in a header (not in the URL nor in the history)
     local auth=()
     [ -n "${GH_TOKEN:-}" ] && auth=(-H "Authorization: token $GH_TOKEN")
     if [ "$DL" = "curl" ]; then curl -fsSL "${auth[@]}" -o "$2" "$1"
     else wget -q ${GH_TOKEN:+--header="Authorization: token $GH_TOKEN"} -O "$2" "$1"; fi
   }
 
-  t "==> Downloading $REPO ($REF) into $SRC" "==> Descargando $REPO ($REF) en $SRC"
+  t "==> Downloading $REPO ($REF) into $SRC"
   TMP="$(mktemp -d)"
   trap 'rm -rf "$TMP"' EXIT
   fetch "https://codeload.github.com/$REPO/tar.gz/$REF" "$TMP/src.tgz" \
-    || die "Download failed (check the network, DLLM_REPO and DLLM_REF)." \
-           "Falló la descarga (revisa la red, DLLM_REPO y DLLM_REF)."
+    || die "Download failed (check the network, DLLM_REPO and DLLM_REF)."
   mkdir -p "$TMP/x"
   tar -xzf "$TMP/src.tgz" -C "$TMP/x"
   TOP="$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d | head -n1)"
-  [ -f "$TOP/scripts/build_package.py" ] || die "The download does not look like DLLM." "La descarga no parece DLLM."
+  [ -f "$TOP/scripts/build_package.py" ] || die "The download does not look like DLLM."
   if [ -e "$SRC" ] && [ ! -f "$SRC/scripts/build_package.py" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
-    die "$SRC exists and is not a DLLM folder: choose another one with DLLM_SRC." \
-        "$SRC existe y no es una carpeta de DLLM: elige otra con DLLM_SRC."
+    die "$SRC exists and is not a DLLM folder: choose another one with DLLM_SRC."
   fi
   rm -rf "$SRC"
   mv "$TOP" "$SRC"
 
-  t "==> Building the package" "==> Construyendo el paquete"
+  t "==> Building the package"
   cd "$SRC"
   "$PY" scripts/build_package.py --out dist >/dev/null
   PKG="$(ls -d dist/dllm-package-*/ 2>/dev/null | head -n1)"
-  [ -n "$PKG" ] || die "The package was not built." "No se generó el paquete."
+  [ -n "$PKG" ] || die "The package was not built."
 
-  # Sin escritorio (SSH): asistente en terminal salvo que se indique otra cosa.
+  # No desktop (SSH): terminal wizard unless told otherwise.
   args=("$@")
   if [ "${#args[@]}" -eq 0 ] && [ "$OS" = "Linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then args=(--tui); fi
 
-  t "==> Starting the installer ($PKG)" "==> Lanzando el instalador ($PKG)"
+  t "==> Starting the installer ($PKG)"
   cd "$PKG"
-  # Con «curl | bash» la entrada estándar es el propio script: el asistente necesita el teclado.
+  # With "curl | bash" stdin is the script itself: the wizard needs the keyboard.
   if [ ! -t 0 ] && { : </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
   exec ./install.sh "${args[@]}"
 }

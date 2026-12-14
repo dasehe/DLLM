@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Telemetría por fabricante (con salidas en el formato real de cada fuente), métricas de llama-server,
-capas fijas por nodo y caché KV cuantizada."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Per-vendor telemetry (with outputs in the real format of each source), llama-server metrics,
+fixed layers per node and quantized KV cache."""
 import os
 import shutil
 import sys
@@ -20,9 +20,9 @@ from dllm.orchestrator import parse_prometheus  # noqa: E402
 GiB, MiB = 1 << 30, 1 << 20
 
 
-class TestMezclaDeGPU(unittest.TestCase):
-    def test_la_lista_de_gpu_distingue_vram_dedicada_de_ram_compartida(self):
-        """Un equipo con tarjeta dedicada e integrada: el panel muestra la VRAM de una y la RAM compartida de la otra."""
+class TestGpuMix(unittest.TestCase):
+    def test_the_gpu_list_distinguishes_dedicated_vram_from_shared_ram(self):
+        """A machine with a dedicated and an integrated card: the panel shows the VRAM of one and the shared RAM of the other."""
         gpus = [{"index": "0", "name": "Quadro K600", "source": "nvidia-smi", "util": 3, "vram_used": 40 << 20, "vram_total": 1 << 30},
                 {"index": "1", "name": "Intel(R) UHD Graphics 630", "source": "windows", "util": 0, "vram_used": 20 << 20, "vram_total": 4 << 30}]
         orig = telemetry.host_gpus
@@ -43,10 +43,10 @@ class TestParsers(unittest.TestCase):
         self.assertEqual(len(g), 2)
         self.assertEqual((g[0]["util"], g[0]["vram_used"], g[0]["vram_total"]), (87.0, 9876 * MiB, 12288 * MiB))
         self.assertEqual((g[0]["temp"], g[0]["power"], g[0]["power_limit"], g[0]["fan"]), (66.0, 151.23, 170.0, 54.0))
-        self.assertIsNone(g[1]["power"])  # [N/A] → no disponible
+        self.assertIsNone(g[1]["power"])  # [N/A] → not available
         h = telemetry.parse_nvidia_smi("0, NVIDIA GeForce RTX 3060, 87, 9876, 12288, 66, 151.23, 170.00, 54, 1852, 7500\n")
-        self.assertEqual((h[0]["clock_mhz"], h[0]["mem_clock_mhz"]), (1852.0, 7500.0))  # reloj de núcleo y de memoria
-        self.assertIsNone(g[0]["mem_clock_mhz"])  # versiones de 10 columnas siguen valiendo
+        self.assertEqual((h[0]["clock_mhz"], h[0]["mem_clock_mhz"]), (1852.0, 7500.0))  # core and memory clock
+        self.assertIsNone(g[0]["mem_clock_mhz"])  # 10-column versions are still valid
         self.assertIsNone(g[1]["fan"])
 
     def test_amdgpu_sysfs(self):
@@ -54,7 +54,7 @@ class TestParsers(unittest.TestCase):
         try:
             d = root / "card1" / "device"
             (d / "hwmon" / "hwmon3").mkdir(parents=True)
-            (root / "card1-DP-1").mkdir()  # conector: se ignora
+            (root / "card1-DP-1").mkdir()  # connector: ignored
             files = {"vendor": "0x1002", "mem_info_vram_total": str(16 * GiB), "mem_info_vram_used": str(12 * GiB),
                      "gpu_busy_percent": "71", "hwmon/hwmon3/temp1_input": "63000",
                      "hwmon/hwmon3/power1_input": "131000000", "hwmon/hwmon3/power1_cap": "190000000",
@@ -65,7 +65,7 @@ class TestParsers(unittest.TestCase):
                 (d / k).write_text(v + "\n")
             intel = root / "card0" / "device"
             intel.mkdir(parents=True)
-            (intel / "vendor").write_text("0x8086\n")  # Intel: no es amdgpu
+            (intel / "vendor").write_text("0x8086\n")  # Intel: not amdgpu
             g = telemetry.amdgpu_sysfs(root)
             self.assertEqual(len(g), 1)
             self.assertEqual((g[0]["clock_mhz"], g[0]["mem_clock_mhz"], g[0]["temp_hotspot"], g[0]["temp_mem"]),
@@ -79,8 +79,8 @@ class TestParsers(unittest.TestCase):
     def test_windows_counters_like_task_manager(self):
         luid_d, luid_i = "luid_0x00000000_0x0000C2A3", "luid_0x00000000_0x0000BEEF"
         eng = {f"pid_100_{luid_d}_phys_0_eng_0_engtype_3D": 30.0,
-               f"pid_200_{luid_d}_phys_0_eng_0_engtype_3D": 25.0,      # mismo motor: se suman procesos
-               f"pid_300_{luid_d}_phys_0_eng_2_engtype_Compute": 70.0,  # el motor más ocupado manda
+               f"pid_200_{luid_d}_phys_0_eng_0_engtype_3D": 25.0,      # same engine: processes are summed
+               f"pid_300_{luid_d}_phys_0_eng_2_engtype_Compute": 70.0,  # the busiest engine rules
                f"pid_100_{luid_i}_phys_0_eng_0_engtype_3D": 5.0}
         mem = {f"{luid_d}_phys_0": 9.5 * GiB, f"{luid_i}_phys_0": 128 * MiB}
         r = telemetry.aggregate_wddm(eng, mem)
@@ -118,27 +118,27 @@ llamacpp:kv_cache_usage_ratio 0.25
                 r = s.sample()
             if sys.platform.startswith("linux"):
                 self.assertEqual((r["gpu"]["source"], r["gpu"]["util"]), ("amdgpu", 12.0))
-                self.assertEqual(r["gpu"]["name"], "AMD Radeon RX 7600 XT")  # el nombre de llama.cpp
+                self.assertEqual(r["gpu"]["name"], "AMD Radeon RX 7600 XT")  # the name from llama.cpp
             self.assertGreater(r["rpc_rx_bps"], 0)
             self.assertGreater(r["rpc_rx_bps"], r["rpc_tx_bps"])
             self.assertIsNotNone(r["ram_total"])
-            with mock.patch.object(telemetry, "_which", lambda *a, **k: None):  # aunque este equipo tenga GPU de verdad
-                self.assertIsNone(telemetry.Sampler(lambda: None).sample()["gpu"])  # nodo solo CPU
+            with mock.patch.object(telemetry, "_which", lambda *a, **k: None):  # even if this machine has a real GPU
+                self.assertIsNone(telemetry.Sampler(lambda: None).sample()["gpu"])  # CPU-only node
         finally:
             shutil.rmtree(root)
 
 
-class TestWddmCompartida(unittest.TestCase):
-    def test_memoria_compartida_de_una_igpu(self):
+class TestWddmShared(unittest.TestCase):
+    def test_shared_memory_of_an_igpu(self):
         a = "luid_0x00000000_0x0000aaaa_phys_0"
         r = telemetry.aggregate_wddm({f"pid_1_{a}_eng_0_engtype_3D": 30.0}, {a: 100 << 20}, {a: 2 << 30})
         k = a[a.index("luid"):a.index("_phys")]
         self.assertEqual((r[k]["vram_used"], r[k]["shared_used"], r[k]["util"]), (100 << 20, 2 << 30, 30.0))
-        self.assertEqual(telemetry.aggregate_wddm({}, {a: 5})[k]["shared_used"], 0)   # sin el contador: 0
+        self.assertEqual(telemetry.aggregate_wddm({}, {a: 5})[k]["shared_used"], 0)   # without the counter: 0
 
 
 class TestMixedGpus(unittest.TestCase):
-    """Equipo con NVIDIA y AMD a la vez (0.44.0): cada dispositivo prestado se mide con SU gpu, y se listan todas."""
+    """Machine with NVIDIA and AMD at once (0.44.0): each lent device is measured with ITS gpu, and all are listed."""
     NV = {"index": "0", "name": "NVIDIA GeForce RTX 3060", "util": 90.0, "vram_used": 4 * GiB, "vram_total": 12 * GiB,
           "temp": 60.0, "power": 120.0, "power_limit": 170.0, "fan": 40.0, "clock_mhz": 1800.0, "source": "nvidia-smi"}
     AMD = {"index": "card1", "name": "AMD GPU", "util": 5.0, "vram_used": GiB, "vram_total": 16 * GiB, "temp": 45.0,
@@ -151,43 +151,43 @@ class TestMixedGpus(unittest.TestCase):
                 mock.patch.object(telemetry, "amdgpu_sysfs", lambda *a, **k: [dict(g) for g in amd]), \
                 mock.patch.object(telemetry.sys, "platform", "linux"):
             sm = telemetry.Sampler(lambda: dev, interval=0.1)
-            sm._pdh_failed = True   # en Windows de verdad habría contadores del sistema: aquí solo cuentan las fuentes simuladas
+            sm._pdh_failed = True   # on a real Windows there would be system counters: here only the simulated sources count
             return sm.sample()
 
-    def test_la_amd_prestada_no_toma_los_datos_de_la_nvidia(self):
+    def test_the_lent_amd_does_not_take_the_nvidia_data(self):
         r = self.sample({"name": "Vulkan1", "desc": "AMD Radeon RX 7600 XT", "total": 12 * GiB, "free": 11 * GiB})
-        self.assertEqual((r["gpu"]["source"], r["gpu"]["util"]), ("amdgpu", 5.0))   # aunque la VRAM se parezca a la NVIDIA
+        self.assertEqual((r["gpu"]["source"], r["gpu"]["util"]), ("amdgpu", 5.0))   # even if the VRAM looks like the NVIDIA one
         self.assertEqual([(g["source"], g["used"]) for g in r["gpus"]], [("nvidia-smi", False), ("amdgpu", True)])
 
-    def test_la_nvidia_prestada(self):
+    def test_the_lent_nvidia(self):
         r = self.sample({"name": "CUDA0", "desc": "NVIDIA GeForce RTX 3060", "total": 12 * GiB, "free": 8 * GiB})
         self.assertEqual((r["gpu"]["source"], r["gpu"]["util"]), ("nvidia-smi", 90.0))
         self.assertEqual([g["used"] for g in r["gpus"]], [True, False])
 
-    def test_sin_gpu_de_ese_fabricante_no_se_inventa(self):
+    def test_without_a_gpu_of_that_vendor_nothing_is_invented(self):
         r = self.sample({"name": "Vulkan1", "desc": "AMD Radeon RX 7600 XT", "total": 16 * GiB, "free": 15 * GiB}, amd=[])
-        self.assertEqual(r["gpu"]["source"], "llama.cpp")   # sin sysfs: solo lo que informa llama.cpp
-        self.assertEqual(r["gpus"], [])                      # y con una sola GPU no se lista nada
+        self.assertEqual(r["gpu"]["source"], "llama.cpp")   # without sysfs: only what llama.cpp reports
+        self.assertEqual(r["gpus"], [])                      # and with a single GPU nothing is listed
 
-    def test_una_sola_gpu_no_lista(self):
+    def test_a_single_gpu_is_not_listed(self):
         r = self.sample({"name": "CUDA0", "desc": "NVIDIA GeForce RTX 3060", "total": 12 * GiB, "free": 8 * GiB}, amd=[])
         self.assertEqual(r["gpus"], [])
 
-    def test_servidor_con_varias_gpu_iguales(self):
+    def test_server_with_several_identical_gpus(self):
         nv = [dict(self.NV, index=str(i), vram_used=i * GiB) for i in range(4)]
         r = self.sample({"name": "CUDA2", "desc": "NVIDIA GeForce RTX 3060", "total": 12 * GiB, "free": 8 * GiB}, nv=nv, amd=[])
         self.assertEqual(len(r["gpus"]), 4)
 
-    def test_sin_dispositivo_se_ve_la_de_mas_memoria(self):
+    def test_without_a_device_the_one_with_the_most_memory_is_shown(self):
         r = self.sample(None)
         self.assertEqual((r["gpu"]["source"], r["gpu"].get("unused")), ("amdgpu", True))
         self.assertEqual([g["used"] for g in r["gpus"]], [False, False])
 
 
-class TestGpusSegunLlama(unittest.TestCase):
-    """Windows y fabricantes sin lectura propia: las GPU se listan con lo que informa llama.cpp (sin uso por GPU)."""
+class TestGpusAccordingToLlama(unittest.TestCase):
+    """Windows and vendors without their own reading: GPUs are listed with what llama.cpp reports (no per-GPU usage)."""
 
-    def test_lista_de_llama_cpp_cuando_el_sistema_no_da_mas(self):
+    def test_llama_cpp_list_when_the_system_gives_no_more(self):
         devs = [{"name": "Vulkan0", "desc": "AMD Radeon A", "total": 16 * GiB, "free": 15 * GiB},
                 {"name": "Vulkan1", "desc": "NVIDIA B", "total": 12 * GiB, "free": 12 * GiB}]
         lent = [devs[0]]
@@ -198,7 +198,7 @@ class TestGpusSegunLlama(unittest.TestCase):
                          [("AMD Radeon A", True, None, "llama.cpp"), ("NVIDIA B", False, None, "llama.cpp")])
         self.assertEqual(r["gpus"][0]["vram_used"], GiB)
 
-    def test_una_sola_no_se_lista(self):
+    def test_a_single_one_is_not_listed(self):
         devs = [{"name": "Vulkan0", "desc": "AMD A", "total": 16 * GiB, "free": 15 * GiB}]
         with mock.patch.object(telemetry, "nvidia_smi", lambda: []), \
                 mock.patch.object(telemetry, "amdgpu_sysfs", lambda *a, **k: []):
@@ -223,9 +223,9 @@ class TestSchedulerExtras(unittest.TestCase):
 
     def test_fixed_layers_errors(self):
         p = scheduler.plan(self.m, [self.node("a", 12, 360, layers=30), self.node("b", 16, 288, layers=20)])
-        self.assertIn("superan", p["reason"])
+        self.assertIn("exceed", p["reason"])
         p = scheduler.plan(self.m, [self.node("a", 4, 360, layers=39), self.node("b", 16, 288)])
-        self.assertIn("baja sus capas fijas", p["reason"])
+        self.assertIn("lower its fixed layers", p["reason"])
 
     def test_quantized_kv_cache_needs_less_memory(self):
         f16 = scheduler.kv_bytes(self.m, 32768)
@@ -241,18 +241,18 @@ class TestSchedulerExtras(unittest.TestCase):
                                       "presence_penalty": 0.3, "rope_scaling": "yarn"})
         self.assertEqual(models.load_args(s), ["-ctk", "q8_0", "-ctv", "q8_0", "-fa", "on", "-b", "1024", "-ub", "256",
                                                "-np", "2", "--rope-scaling", "yarn"])
-        for bad in ({"cache_type_k": "q3"}, {"flash_attn": "si"}, {"cache_type_v": "q4_0", "flash_attn": "off"},
+        for bad in ({"cache_type_k": "q3"}, {"flash_attn": "yes"}, {"cache_type_v": "q4_0", "flash_attn": "off"},
                     {"batch_size": 256, "ubatch_size": 512}, {"parallel": 0}, {"seed": -5}):
             with self.assertRaises(models.ModelError):
                 models.validate_settings(bad)
         b = models.apply_settings("/v1/chat/completions", {"messages": []}, {"seed": 7, "presence_penalty": 0.3,
                                                                               "ctx": 8192, "cache_type_k": "q8_0"})
         self.assertEqual((b["seed"], b["presence_penalty"]), (7, 0.3))
-        self.assertNotIn("ctx", b)            # los ajustes de carga no van en la petición
+        self.assertNotIn("ctx", b)            # load settings do not go in the request
         self.assertNotIn("cache_type_k", b)
 
 
-@unittest.skipIf(os.name == "nt", "nvidia-smi simulado con shebang")
+@unittest.skipIf(os.name == "nt", "nvidia-smi simulated with a shebang")
 class TestNvidiaSmiFake(unittest.TestCase):
     def test_sampler_uses_nvidia_smi(self):
         d = Path(tempfile.mkdtemp())
@@ -272,20 +272,20 @@ if __name__ == "__main__":
     unittest.main(verbosity=2)
 
 
-@unittest.skipIf(os.name == "nt", "el nvidia-smi simulado es un script de shell")
+@unittest.skipIf(os.name == "nt", "the simulated nvidia-smi is a shell script")
 class TestNvidiaStream(unittest.TestCase):
-    """Un solo nvidia-smi -lms en marcha en vez de lanzarlo cada 2 s; si muere, consulta puntual."""
+    """A single nvidia-smi -lms running instead of launching it every 2 s; if it dies, a one-off query."""
 
     def fake(self, d, body):
         exe = d / "nvidia-smi"
         exe.write_text("#!/bin/sh\n" + body)
         exe.chmod(0o755)
 
-    def test_stream_persistente(self):
+    def test_persistent_stream(self):
         d = Path(tempfile.mkdtemp())
         try:
-            log = d / "arranques"
-            # imita -lms: escribe una muestra cada 0,1 s mientras viva; cuenta cuántas veces se arranca
+            log = d / "starts"
+            # imitates -lms: writes a sample every 0.1 s while alive; counts how many times it is started
             self.fake(d, f'echo x >> "{log}"\ncase "$*" in *-lms*) while :; do '
                          "echo '0, RTX 3060, 50, 1000, 12288, 60, 100, 170, 40, 1800'; sleep 0.1; done;; "
                          "*) echo '0, RTX 3060, 1, 1, 12288, 1, 1, 170, 1, 1';; esac\n")
@@ -297,12 +297,12 @@ class TestNvidiaStream(unittest.TestCase):
                     g = st.read()
                     time.sleep(0.05)
                 st.stop()
-            self.assertEqual(g[0]["util"], 50.0)                      # datos del proceso persistente
-            self.assertEqual(len(log.read_text().split()), 2)         # 1 arranque persistente + 1 puntual inicial
+            self.assertEqual(g[0]["util"], 50.0)                      # data from the persistent process
+            self.assertEqual(len(log.read_text().split()), 2)         # 1 persistent start + 1 initial one-off
         finally:
             shutil.rmtree(d)
 
-    def test_sin_lms_cae_a_puntual(self):
+    def test_without_lms_it_falls_back_to_one_off(self):
         d = Path(tempfile.mkdtemp())
         try:
             self.fake(d, "echo '0, RTX 3060, 7, 1000, 12288, 60, 100, 170, 40, 1800'\n")  # sale enseguida
@@ -312,6 +312,6 @@ class TestNvidiaStream(unittest.TestCase):
                     g = st.read()
                     time.sleep(0.15)
             self.assertEqual(g[0]["util"], 7.0)
-            self.assertGreaterEqual(st.fails, 3)                      # deja de reintentar el modo persistente
+            self.assertGreaterEqual(st.fails, 3)                      # it stops retrying the persistent mode
         finally:
             shutil.rmtree(d)

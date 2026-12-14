@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""IP flotante del clúster de alta disponibilidad (0.49.x): una dirección fija que los clientes usan siempre y que pone en su tarjeta de red
-el orquestador que manda en cada momento.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Floating IP of the high-availability cluster (0.49.x): a fixed address that clients always use and that the orchestrator in charge at each moment puts on its network card.
 
-- **Linux**: DLLM corre como usuario normal; añade y quita la IP con un ayudante propiedad de root (`/usr/local/libexec/dllm-vip`, misma idea que
-  el del cortafuegos) con una regla de sudo limitada a ESE script. El ayudante valida IP, prefijo e interfaz y avisa a la red con un ARP gratuito.
-- **Windows**: la tarea de DLLM ya va con permisos de administrador: `New-NetIPAddress -SkipAsSource` (la IP no se usa como origen de las
-  conexiones salientes) y Windows avisa a la red al añadirla.
-- La IP debe estar en la misma subred que el orquestador. Si la IP no se puede poner, no pasa nada grave: el clúster funciona igual y las
-  direcciones de cada orquestador siguen valiendo (todos reenvían al activo).
-- `DLLM_VIP_DRYRUN=1`: no toca la red; recuerda en `vip_dry.json` (carpeta de configuración) qué IP «tiene» este equipo (pruebas).
-Solo biblioteca estándar."""
+- **Linux**: DLLM runs as a normal user; it adds and removes the IP with a root-owned helper (`/usr/local/libexec/dllm-vip`, same idea as
+    the firewall one) with a sudo rule limited to THAT script. The helper validates IP, prefix and interface and announces to the network with a gratuitous ARP.
+- **Windows**: the DLLM task already runs with administrator permissions: `New-NetIPAddress -SkipAsSource` (the IP is not used as the source of
+    outgoing connections) and Windows announces to the network when adding it.
+- The IP must be on the same subnet as the orchestrator. If the IP cannot be set, nothing serious happens: the cluster works the same and each
+    orchestrator's own addresses remain valid (they all forward to the active one).
+- `DLLM_VIP_DRYRUN=1`: does not touch the network; remembers in `vip_dry.json` (config folder) which IP this machine "has" (tests).
+Standard library only."""
 import ipaddress
 import json
 import os
@@ -47,7 +46,7 @@ def _osn():
     return platform.system().lower()
 
 
-# ------------------------------------------------------------------ instalación del ayudante (Linux)
+# ------------------------------------------------------------------ helper installation (Linux)
 def helper_source():
     import pkgutil
     return pkgutil.get_data("dllm", "vip_helper.sh").decode("utf-8")
@@ -65,7 +64,7 @@ def helper_outdated():
 
 
 def install_linux_helper(user=None, interactive=False):
-    """Instala el ayudante y su regla de sudo (necesita sudo una vez). (ok, detalle)"""
+    """Installs the helper and its sudo rule (needs sudo once). (ok, detail)"""
     from .firewall import _sudo
     if _osn() != "linux":
         return False, "Linux only"
@@ -90,9 +89,9 @@ def install_linux_helper(user=None, interactive=False):
     return True, f"helper installed ({HELPER}, sudo rule for {user})"
 
 
-# ------------------------------------------------------------------ red local
+# ------------------------------------------------------------------ local network
 def iface_of(lan_ip=None):
-    """(interfaz, prefijo) de la tarjeta que tiene la IP de este equipo en la LAN. (None, None) si no se sabe."""
+    """(interface, prefix) of the card that has this machine's LAN IP. (None, None) if unknown."""
     lan_ip = lan_ip or config.lan_ip()
     if _osn() == "windows":
         rc, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
@@ -126,7 +125,7 @@ def network_of(lan_ip=None, prefix=None):
 
 
 def in_use(ip, timeout=1.0):
-    """¿Responde alguien a esa IP? (ping; si no hay `ping`, se supone que no)."""
+    """Does anyone answer at that IP? (ping; if there is no `ping`, it is assumed not)."""
     if dry():
         return False
     if _osn() == "windows":
@@ -140,7 +139,7 @@ def in_use(ip, timeout=1.0):
 
 
 def validate(ip, lan_ip=None, prefix=None, taken=()):
-    """Comprueba que `ip` es una IP válida de la subred de este equipo y no está reservada para otra cosa. Devuelve la IP normalizada o lanza ValueError."""
+    """Checks that `ip` is a valid IP of this machine's subnet and is not reserved for something else. Returns the normalized IP or raises ValueError."""
     try:
         a = ipaddress.IPv4Address(str(ip).strip())
     except ValueError:
@@ -156,7 +155,7 @@ def validate(ip, lan_ip=None, prefix=None, taken=()):
 
 
 def suggest(lan_ip=None, prefix=None, taken=()):
-    """Una IP libre de la subred (se prueba desde el final hacia atrás: .250, .249…, lejos de los rangos de DHCP habituales). None si no hay."""
+    """A free IP in the subnet (tried from the end backwards: .250, .249..., far from the usual DHCP ranges). None if there is none."""
     net = network_of(lan_ip, prefix)
     if net is None:
         return None
@@ -170,7 +169,7 @@ def suggest(lan_ip=None, prefix=None, taken=()):
     return None
 
 
-# ------------------------------------------------------------------ poner y quitar
+# ------------------------------------------------------------------ add and remove
 def _dry_file():
     return config.home() / "vip_dry.json"
 
@@ -196,7 +195,7 @@ def _linux_cmd(verb, ip, prefix, iface, ttl=None):
 
 
 def _root_script(verb, addr, iface):
-    """Como root no hace falta el ayudante instalado: se ejecuta su texto directamente (sigue validando los argumentos)."""
+    """As root the installed helper is not needed: its text is run directly (it still validates the arguments)."""
     d = Path(tempfile.mkdtemp())
     f = d / "dllm-vip"
     f.write_text(helper_source(), encoding="utf-8")
@@ -205,7 +204,7 @@ def _root_script(verb, addr, iface):
 
 
 def present(ip, iface=None):
-    """¿Tiene este equipo esa IP puesta ahora?"""
+    """Does this machine have that IP set right now?"""
     if dry():
         return ip in _dry_read()
     if _osn() == "windows":
@@ -215,11 +214,11 @@ def present(ip, iface=None):
     return any(f" {ip}/" in line for line in out.splitlines())
 
 
-TTL = 12        # segundos que dura la IP si no se renueva: el activo la renueva cada ciclo; si su proceso muere, desaparece sola
+TTL = 12        # seconds the IP lasts if not renewed: the active one renews it every cycle; if its process dies, it disappears on its own
 
 
 def up(ip, prefix=None, iface=None, ttl=TTL):
-    """Pone la IP en la tarjeta de este equipo, o renueva su caducidad si ya estaba. (ok, detalle)"""
+    """Sets the IP on this machine's card, or renews its expiry if it was already there. (ok, detail)"""
     ni, np = iface_of() if not (iface and prefix) else (iface, prefix)
     iface, prefix = iface or ni, prefix or np or 24
     if dry():
@@ -247,7 +246,7 @@ def up(ip, prefix=None, iface=None, ttl=TTL):
 
 
 def down(ip, prefix=None, iface=None):
-    """Quita la IP de la tarjeta de este equipo (si estaba). (ok, detalle)"""
+    """Removes the IP from this machine's card (if it was there). (ok, detail)"""
     if dry():
         s = _dry_read()
         s.discard(ip)

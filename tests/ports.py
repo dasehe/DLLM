@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Puertos libres sin repetir dentro de una misma ejecución de tests (evita carreras entre llamadas sucesivas)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Free ports that are never repeated within one test run (avoids races between successive calls)."""
 import socket
 
 _used = set()

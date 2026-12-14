@@ -1,5 +1,5 @@
 # /etc/systemd/system/dllm-agent.service  ·  sudo systemctl enable --now dllm-agent
-# Ajusta User, rutas y --bin-dir. El secreto va en un fichero con permisos 600, no en la línea de comandos.
+# Adjust User, paths and --bin-dir. The secret goes in a file with 600 permissions, not on the command line.
 [Unit]
 Description=DLLM agent
 After=network-online.target
@@ -18,4 +18,4 @@ PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target
-# /etc/dllm/agent.env  →  DLLM_SECRET=<secreto de `dllm init`>
+# /etc/dllm/agent.env  →  DLLM_SECRET=<secret from `dllm init`>

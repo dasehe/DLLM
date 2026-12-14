@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""HTTPS opcional para el panel, la API y la API compatible con Ollama.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Optional HTTPS for the panel, the API and the Ollama-compatible API.
 
-- Certificado propio (`--tls-cert`/`--tls-key`, PEM) o autofirmado generado con `openssl` (`--tls-self-signed`, se
-  guarda en `~/.dllm/tls/`, clave con permisos 600). Se muestra la huella SHA-256 para comprobarla en el navegador.
-- Un solo puerto para los dos protocolos: se mira el primer byte de cada conexión; un *ClientHello* de TLS (0x16) se
-  atiende por HTTPS, y el HTTP sin cifrar solo se acepta desde el propio equipo (127.0.0.1: terminal, aplicaciones
-  locales y la API Ollama hacia `/v1`). Desde la red, HTTP sin cifrar recibe una redirección a `https://`.
-- TLS 1.2 como mínimo."""
+- Own certificate (`--tls-cert`/`--tls-key`, PEM) or self-signed generated with `openssl` (`--tls-self-signed`, it is
+    stored in `~/.dllm/tls/`, key with mode 600). The SHA-256 fingerprint is shown so it can be checked in the browser.
+- A single port for both protocols: the first byte of each connection is inspected; a TLS *ClientHello* (0x16) is
+    served over HTTPS, and unencrypted HTTP is only accepted from the machine itself (127.0.0.1: terminal, local
+    applications and the Ollama API towards `/v1`). From the network, unencrypted HTTP gets a redirect to `https://`.
+- TLS 1.2 minimum."""
 import hashlib
 import ipaddress
 import os
@@ -27,7 +27,7 @@ class TLSError(ValueError):
 
 
 def fingerprint(cert_path):
-    """Huella SHA-256 del certificado (formato AA:BB:…, la que muestran los navegadores)."""
+    """SHA-256 fingerprint of the certificate (AA:BB:... format, the one browsers show)."""
     pem = Path(cert_path).read_text(encoding="ascii", errors="replace")
     der = ssl.PEM_cert_to_DER_cert(pem[pem.index("-----BEGIN CERTIFICATE-----"):])
     h = hashlib.sha256(der).hexdigest().upper()
@@ -45,7 +45,7 @@ def make_context(cert, key):
 
 
 def self_signed(folder, hosts=(), days=825):
-    """Crea (si no existe) un certificado autofirmado con `openssl` en `folder` y devuelve (cert, clave)."""
+    """Creates (if it does not exist) a self-signed certificate with `openssl` in `folder` and returns (cert, key)."""
     folder = Path(folder)
     cert, key = folder / "dllm-cert.pem", folder / "dllm-key.pem"
     if cert.is_file() and key.is_file():
@@ -90,7 +90,7 @@ def self_signed(folder, hosts=(), days=825):
 
 
 class TLSHTTPServer(FastHTTPServer):
-    """Servidor HTTP que también atiende HTTPS en el mismo puerto (ver el docstring del módulo)."""
+    """HTTP server that also serves HTTPS on the same port (see the module docstring)."""
     ssl_ctx = None
     loopback = LOOPBACK
 
@@ -109,7 +109,7 @@ class TLSHTTPServer(FastHTTPServer):
             try:
                 tls_sock = self.ssl_ctx.wrap_socket(request, server_side=True)
             except (ssl.SSLError, OSError):
-                return  # cliente que no confía en el certificado, escaneos…
+                return  # client that does not trust the certificate, scans...
             tls_sock.settimeout(prev)
             try:
                 return super().finish_request(tls_sock, client_address)
@@ -124,7 +124,7 @@ class TLSHTTPServer(FastHTTPServer):
         return super().finish_request(request, client_address)
 
     def _redirect(self, request):
-        """HTTP sin cifrar desde la red: 301 a la misma ruta por https (nada de credenciales en claro)."""
+        """Unencrypted HTTP from the network: 301 to the same path over https (no credentials in the clear)."""
         data = b""
         try:
             while b"\r\n\r\n" not in data and len(data) < 8192:
@@ -151,7 +151,7 @@ class TLSHTTPServer(FastHTTPServer):
 
 
 def setup(args, home, advertise=None):
-    """Lee las opciones TLS de `dllm up` y devuelve (contexto, info) o (None, None)."""
+    """Reads the TLS options of `dllm up` and returns (context, info) or (None, None)."""
     cert, key = getattr(args, "tls_cert", None), getattr(args, "tls_key", None)
     if getattr(args, "tls_self_signed", False) and not cert:
         cert, key = self_signed(Path(home) / "tls", hosts=[advertise, getattr(args, "host", None)])

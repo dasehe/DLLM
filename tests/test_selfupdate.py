@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Actualizar DLLM en los nodos desde el orquestador: verificación, sustitución, vuelta atrás y prueba real con un
-agente y un orquestador ejecutados desde dllm.pyz de versiones distintas (binarios simulados)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Updating DLLM on the nodes from the orchestrator: verification, replacement, rollback and a real test with an
+agent and an orchestrator run from dllm.pyz of different versions (mock binaries)."""
 import hashlib
 import http.client
 import json
@@ -30,7 +30,7 @@ SECRET = "s" * 32
 
 
 def make_pyz(version, dest):
-    """dllm.pyz construido desde este código con otra versión."""
+    """dllm.pyz built from this code with a different version."""
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "src"
         shutil.copytree(Path(ROOT) / "dllm", stage / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -54,49 +54,49 @@ class SelfUpdateUnit(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp(dir=self.tmp))
         self.pyz = self.home / "dllm.pyz"
-        self.pyz.write_bytes(b"#!vieja")
+        self.pyz.write_bytes(b"#!old")
 
-    def test_instala_verifica_y_vuelve_atras(self):
+    def test_installs_verifies_and_rolls_back(self):
         sha = hashlib.sha256(self.new).hexdigest()
         selfupdate.install(self.new, sha, "9.9.9", self.home, "1.0.0", pyz=self.pyz)
         self.assertEqual(self.pyz.read_bytes(), self.new)
-        self.assertEqual((self.home / "dllm.pyz.bak").read_bytes(), b"#!vieja")
+        self.assertEqual((self.home / "dllm.pyz.bak").read_bytes(), b"#!old")
         m = selfupdate.read_marker(self.home)
         self.assertEqual((m["from"], m["to"], m["attempts"]), ("1.0.0", "9.9.9", 0))
         self.assertTrue(selfupdate.has_backup(self.pyz))
         selfupdate.rollback(self.home)
-        self.assertEqual(self.pyz.read_bytes(), b"#!vieja")
+        self.assertEqual(self.pyz.read_bytes(), b"#!old")
         self.assertIsNone(selfupdate.read_marker(self.home))
         with self.assertRaises(selfupdate.UpdateError):
-            selfupdate.rollback(self.home, pyz=self.pyz)  # ya no hay copia anterior
+            selfupdate.rollback(self.home, pyz=self.pyz)  # there is no previous copy any more
 
-    def test_rechazos_sin_tocar_nada(self):
+    def test_rejections_without_touching_anything(self):
         sha = hashlib.sha256(self.new).hexdigest()
-        for data, s, v in ((self.new, "0" * 64, "9.9.9"),          # sha256 distinto
+        for data, s, v in ((self.new, "0" * 64, "9.9.9"),          # different sha256
                            (b"basura", hashlib.sha256(b"basura").hexdigest(), "9.9.9"),
-                           (self.new, sha, "8.8.8"),               # no es la versión que dice
+                           (self.new, sha, "8.8.8"),               # not the version it claims
                            (self.new, sha, "../x")):
             with self.assertRaises(selfupdate.UpdateError):
                 selfupdate.install(data, s, v, self.home, "1.0.0", pyz=self.pyz)
-            self.assertEqual(self.pyz.read_bytes(), b"#!vieja")
+            self.assertEqual(self.pyz.read_bytes(), b"#!old")
             self.assertFalse((self.home / "dllm.pyz.new").exists())
         with mock.patch.object(selfupdate, "current_pyz", return_value=None), \
-                self.assertRaises(selfupdate.UpdateError):  # ejecutado desde el código fuente: no se actualiza
+                self.assertRaises(selfupdate.UpdateError):  # run from the source code: not updated
             selfupdate.install(self.new, sha, "9.9.9", self.home, "1.0.0")
 
-    def test_vuelta_atras_automatica_si_no_arranca(self):
+    def test_automatic_rollback_if_it_does_not_start(self):
         sha = hashlib.sha256(self.new).hexdigest()
         selfupdate.install(self.new, sha, "9.9.9", self.home, "1.0.0", pyz=self.pyz)
         with mock.patch.object(selfupdate, "restart") as rs, mock.patch.object(selfupdate, "HEALTHY_S", 3600):
-            for _ in range(selfupdate.MAX_ATTEMPTS):  # cada arranque es un proceso nuevo
+            for _ in range(selfupdate.MAX_ATTEMPTS):  # every start is a new process
                 selfupdate._GUARDED.clear()
                 selfupdate.startup_guard(self.home, log=lambda *a: None)
-            self.assertEqual(self.pyz.read_bytes(), self.new)   # aún dentro de los intentos
+            self.assertEqual(self.pyz.read_bytes(), self.new)   # still within the attempts
             selfupdate.startup_guard(self.home, log=lambda *a: None)
-            self.assertEqual(self.pyz.read_bytes(), self.new)   # mismo proceso: no cuenta dos veces
+            self.assertEqual(self.pyz.read_bytes(), self.new)   # same process: does not count twice
             selfupdate._GUARDED.clear()
             selfupdate.startup_guard(self.home, log=lambda *a: None)
-            self.assertEqual(self.pyz.read_bytes(), b"#!vieja")  # demasiados reinicios: versión anterior
+            self.assertEqual(self.pyz.read_bytes(), b"#!old")  # too many restarts: previous version
             rs.assert_called_once()
 
 
@@ -107,8 +107,8 @@ class SelfUpdateE2E(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
         os.makedirs(os.path.join(cls.tmp, "models"))
-        os.makedirs(os.path.join(cls.tmp, "nodo"))
-        cls.old = make_pyz("0.0.1", Path(cls.tmp, "nodo", "dllm.pyz"))
+        os.makedirs(os.path.join(cls.tmp, "node"))
+        cls.old = make_pyz("0.0.1", Path(cls.tmp, "node", "dllm.pyz"))
         cls.orch = make_pyz(__version__, Path(cls.tmp, "orq.pyz"))
         cls.op, bp = free_port(), free_port()
         mock_bin = os.path.join(HERE, "mockbin")
@@ -123,13 +123,13 @@ class SelfUpdateE2E(unittest.TestCase):
             cls.procs.append(subprocess.Popen([sys.executable, str(pyz)] + args, cwd=cls.tmp,
                                               env=dict(env, DLLM_HOME=os.path.join(cls.tmp, home)),
                                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
-        spawn("nodo", cls.old, "hn", ["agent", "--secret", SECRET, "--name", "n1", "--port", str(free_port()),
+        spawn("node", cls.old, "hn", ["agent", "--secret", SECRET, "--name", "n1", "--port", str(free_port()),
                                       "--rpc-port", str(free_port()), "--bin-dir", mock_bin, "--backend", "cpu",
                                       "--mem-gb", "4", "--announce-to", f"127.0.0.1:{bp}", "--beacon-interval", "0.5"])
         spawn("orq", cls.orch, "ho", ["up", "--secret", SECRET, "--models-dir", os.path.join(cls.tmp, "models"),
                                       "--port", str(cls.op), "--bin-dir", mock_bin, "--beacon-port", str(bp),
                                       "--ollama-port", "0", "--probe-interval", "0.5"])
-        cls.wait_for(lambda: cls.node().get("version") == "0.0.1", 40, "nodo 0.0.1")
+        cls.wait_for(lambda: cls.node().get("version") == "0.0.1", 40, "node 0.0.1")
 
     @classmethod
     def tearDownClass(cls):
@@ -168,24 +168,24 @@ class SelfUpdateE2E(unittest.TestCase):
             if cond():
                 return
             time.sleep(0.5)
-        logs = "".join(open(os.path.join(cls.tmp, n + ".log")).read()[-1500:] for n in ("nodo", "orq"))
-        raise AssertionError(f"tiempo agotado: {what}\n{logs}")
+        logs = "".join(open(os.path.join(cls.tmp, n + ".log")).read()[-1500:] for n in ("node", "orq"))
+        raise AssertionError(f"timed out: {what}\n{logs}")
 
-    def test_actualiza_y_vuelve_atras(self):
+    def test_updates_and_rolls_back(self):
         n = self.node()
         self.assertTrue(n["pyz"])
         st, r = self.api("POST", "/api/nodes/update-dllm", {"node": "all"})
         self.assertEqual(st, 200, r)
         self.assertTrue(r["results"] and r["results"][0]["ok"], r)
-        self.wait_for(lambda: self.node().get("version") == __version__, 60, "nodo actualizado")
-        self.assertEqual(Path(self.tmp, "nodo", "dllm.pyz").read_bytes(), self.orch.read_bytes())
+        self.wait_for(lambda: self.node().get("version") == __version__, 60, "node updated")
+        self.assertEqual(Path(self.tmp, "node", "dllm.pyz").read_bytes(), self.orch.read_bytes())
         self.assertTrue(self.node()["dllm_backup"])
-        # nada que hacer con todos ya en la misma versión
+        # nothing to do with all already on the same version
         self.assertEqual(self.api("POST", "/api/nodes/update-dllm", {"node": "all"})[1]["results"], [])
         st, r = self.api("POST", "/api/nodes/rollback-dllm", {"node": n["id"]})
         self.assertEqual(st, 200, r)
-        self.wait_for(lambda: self.node().get("version") == "0.0.1", 60, "nodo de vuelta a 0.0.1")
-        # desactivado por nodo desde el panel
+        self.wait_for(lambda: self.node().get("version") == "0.0.1", 60, "node back to 0.0.1")
+        # disabled per node from the panel
         self.api("POST", "/api/node/settings", {"node": n["id"], "dllm_update": False})
         r = self.api("POST", "/api/nodes/update-dllm", {"node": n["id"]})[1]
         self.assertFalse(r["results"][0]["ok"])

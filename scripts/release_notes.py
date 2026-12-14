@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Notas de la release: todas las secciones del CHANGELOG posteriores a la última release publicada, hasta la versión actual.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Release notes: every CHANGELOG section after the last published release, up to the current version.
 
-    python scripts/release_notes.py VERSIÓN [VERSIÓN_ANTERIOR] [--changelog CHANGELOG.md]
+    python scripts/release_notes.py VERSION [PREVIOUS_VERSION] [--changelog CHANGELOG.md]
 
-Sin versión anterior solo se incluye la sección de VERSIÓN. Las versiones se comparan numéricamente (0.48.10 > 0.48.9)."""
+Without a previous version only the VERSION section is included. Versions are compared numerically (0.48.10 > 0.48.9). Section headings are `## [X.Y.Z]` (`## [Unreleased]` is never included)."""
 import re
 import sys
 from pathlib import Path
@@ -41,7 +41,7 @@ def main(argv):
         return 2
     version = argv[0].lstrip("v")
     prev = argv[1].lstrip("v") if len(argv) > 1 and argv[1] else None
-    sys.stdout.buffer.write((notes(Path(path).read_text(encoding="utf-8"), version, prev) or f"Versión {version}\n").encode("utf-8"))
+    sys.stdout.buffer.write((notes(Path(path).read_text(encoding="utf-8"), version, prev) or f"Version {version}\n").encode("utf-8"))
     return 0
 
 

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""API compatible con Ollama (puerto propio, 11434 por defecto) para usar DLLM desde clientes que solo hablan Ollama.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Ollama-compatible API (own port, 11434 by default) to use DLLM from clients that only speak Ollama.
 
-Traduce /api/chat, /api/generate, /api/embed(dings), /api/tags, /api/show, /api/ps, /api/version y /api/pull al
-proxy OpenAI del propio orquestador (/v1/*), y pasa /v1/* tal cual (Ollama también ofrece la API OpenAI en su puerto);
-así se reutilizan el enrutado por modelo, los parámetros por modelo, la cola y las métricas. Mismas reglas de seguridad: fuera de loopback exige la API key (Authorization: Bearer) y rechaza
-peticiones de navegador de otro origen. Las respuestas en streaming son NDJSON, como Ollama."""
+Translates /api/chat, /api/generate, /api/embed(dings), /api/tags, /api/show, /api/ps, /api/version and /api/pull to the
+orchestrator's own OpenAI proxy (/v1/*), and passes /v1/* through as is (Ollama also offers the OpenAI API on its port);
+this way per-model routing, per-model parameters, the queue and the metrics are reused. Same security rules: outside loopback it requires the API key (Authorization: Bearer) and rejects
+browser requests from another origin. Streaming responses are NDJSON, like Ollama."""
 import hashlib
 import http.client
 import json
@@ -18,11 +18,11 @@ from urllib.parse import urlparse
 from . import i18n
 from .util import log
 
-VERSION = "0.6.0"  # versión de Ollama cuyo protocolo se imita (los clientes la comprueban)
+VERSION = "0.6.0"  # Ollama version whose protocol is imitated (clients check it)
 MAX_BODY = 64 << 20
 LOOPBACK = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
-# opciones de Ollama → parámetros OpenAI / llama-server
+# Ollama options -> OpenAI / llama-server parameters
 OPTIONS = {"temperature": "temperature", "top_p": "top_p", "top_k": "top_k", "min_p": "min_p", "typical_p": "typical_p",
            "seed": "seed", "stop": "stop", "repeat_penalty": "repeat_penalty", "presence_penalty": "presence_penalty",
            "frequency_penalty": "frequency_penalty"}
@@ -39,7 +39,7 @@ def now_iso():
 
 
 def digest(name):
-    """Identificador estable para los clientes (no es el sha256 del fichero: DLLM no lo recalcula en cada listado)."""
+    """Stable identifier for clients (not the file's sha256: DLLM does not recompute it on every listing)."""
     return hashlib.sha256(name.encode()).hexdigest()
 
 
@@ -95,7 +95,7 @@ def messages_to_oai(msgs):
 
 
 def tool_calls_from_oai(tcs):
-    """OpenAI (argumentos en texto JSON) → Ollama (argumentos como objeto)."""
+    """OpenAI (arguments as JSON text) -> Ollama (arguments as an object)."""
     out = []
     for tc in tcs or []:
         f = tc.get("function") or {}
@@ -114,9 +114,9 @@ def make_handler(cfg, cl):
 
     def upstream(path, body, method="POST"):
         t = getattr(cl, "tls", None)
-        if t and up_host != "127.0.0.1":  # el orquestador escucha en una IP concreta con HTTPS: hablarle en HTTPS
+        if t and up_host != "127.0.0.1":  # the orchestrator listens on a specific IP with HTTPS: talk to it over HTTPS
             ctx = ssl.create_default_context(cafile=t["cert"])
-            ctx.check_hostname = False  # es este mismo equipo; se verifica que el certificado sea el nuestro
+            ctx.check_hostname = False  # it is this very machine; we verify that the certificate is ours
             c = http.client.HTTPSConnection(up_host, cfg.port, timeout=3600, context=ctx)
         else:
             c = http.client.HTTPConnection(up_host, cfg.port, timeout=3600)
@@ -131,7 +131,7 @@ def make_handler(cfg, cl):
         return [d["id"] for d in cl.models_listing()["data"]]
 
     def resolve(name):
-        """Nombre que envía el cliente → nombre del modelo en DLLM (acepta «:latest» y nombres de Ollama)."""
+        """Name sent by the client -> model name in DLLM (accepts ":latest" and Ollama names)."""
         name = str(name or "").strip()
         if not name:
             return name
@@ -139,7 +139,7 @@ def make_handler(cfg, cl):
         if name in known:
             return name
         cands = [name[:-7]] if name.endswith(":latest") else []
-        if ":" in name and "/" not in name:  # qwen2.5:7b → ollama/qwen2.5-7b.gguf (como lo guarda DLLM al descargar)
+        if ":" in name and "/" not in name:  # qwen2.5:7b -> ollama/qwen2.5-7b.gguf (as DLLM stores it when downloading)
             model, tag = name.rsplit(":", 1)
             cands += [f"ollama/{model}-{tag}.gguf", f"ollama/{model.replace('/', '-')}-{tag}.gguf"]
         elif "/" not in name:
@@ -147,7 +147,7 @@ def make_handler(cfg, cl):
         for c in cands:
             if c in known:
                 return c
-        return name  # el enrutador de DLLM responde con el modelo principal o con el error adecuado
+        return name  # DLLM's router answers with the main model or with the appropriate error
 
     def model_info(name):
         it = cl.models.list_one(name) if name else {}
@@ -173,7 +173,7 @@ def make_handler(cfg, cl):
         def log_message(self, *a):
             pass
 
-        # ------------------------------------------------------------ utilidades HTTP
+        # ------------------------------------------------------------ HTTP utilities
         def _json(self, code, obj):
             if code >= 400 and isinstance(obj, dict) and "error" in obj:
                 obj = i18n.tr_error(obj, i18n.request_lang(self.headers, urlparse(self.path).query))
@@ -196,8 +196,8 @@ def make_handler(cfg, cl):
             self.wfile.flush()
 
         def _authed(self):
-            """Desde este equipo, sin clave (como Ollama); desde la red, API key de un usuario con permiso «chat», salvo
-            que el administrador haya permitido la inferencia sin clave (redes de confianza o cualquier red)."""
+            """From this machine, without a key (like Ollama); from the network, the API key of a user with the "chat" permission, unless
+            the administrator has allowed keyless inference (trusted networks or any network)."""
             if self.client_address[0] in LOOPBACK:
                 return True
             if getattr(cl, "open_ok", None) and cl.open_ok(self.client_address[0]):
@@ -228,7 +228,7 @@ def make_handler(cfg, cl):
             except ValueError:
                 raise ApiError(400, "the body must be JSON")
 
-        # ------------------------------------------------------------ rutas
+        # ------------------------------------------------------------ routes
         def do_HEAD(self):
             self.send_response(200)
             self.end_headers()
@@ -262,7 +262,7 @@ def make_handler(cfg, cl):
                     return self._json(200, {"models": self.tags()})
                 if path == "/api/ps":
                     return self._json(200, {"models": self.ps()})
-                if path.startswith("/v1/"):  # Ollama también ofrece la API OpenAI en su puerto (http://IP:11434/v1)
+                if path.startswith("/v1/"):  # Ollama also offers the OpenAI API on its port (http://IP:11434/v1)
                     return self.openai(path)
                 if self.command not in ("POST", "DELETE"):
                     raise ApiError(405, "method not allowed")
@@ -287,17 +287,17 @@ def make_handler(cfg, cl):
                 return self._json(e.status, {"error": str(e)})
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True
-            except Exception as e:  # nunca dejar al cliente sin respuesta
+            except Exception as e:  # never leave the client without a response
                 log(f"API Ollama: {type(e).__name__}: {e}")
                 try:
                     return self._json(500, {"error": f"{type(e).__name__}: {e}"})
                 except OSError:
                     pass
 
-        # ------------------------------------------------------------ API OpenAI en el puerto de Ollama
+        # ------------------------------------------------------------ OpenAI API on the Ollama port
         def openai(self, path):
-            """Pasa /v1/* tal cual al proxy OpenAI del orquestador (la petición ya está autorizada aquí) y devuelve la
-            respuesta tal cual, también en streaming (SSE)."""
+            """Pass /v1/* through as is to the orchestrator's OpenAI proxy (the request is already authorized here) and return the
+            response as is, also when streaming (SSE)."""
             if self.command not in ("GET", "POST"):
                 raise ApiError(405, "method not allowed")
             n = int(self.headers.get("Content-Length") or 0)
@@ -315,7 +315,7 @@ def make_handler(cfg, cl):
                 if length is not None:
                     self.send_header("Content-Length", length)
                 else:
-                    self.close_connection = True  # sin longitud (streaming): el final lo marca el cierre
+                    self.close_connection = True  # without length (streaming): the end is marked by the close
                 self.end_headers()
                 while True:
                     chunk = r.read1(65536) if hasattr(r, "read1") else r.read(65536)
@@ -326,7 +326,7 @@ def make_handler(cfg, cl):
             finally:
                 c.close()
 
-        # ------------------------------------------------------------ catálogo
+        # ------------------------------------------------------------ catalog
         def tags(self):
             out = []
             by_name = {it["name"]: it for it in cl.list_models()}
@@ -365,7 +365,7 @@ def make_handler(cfg, cl):
             return {"modelfile": f"# DLLM\nFROM {name}\n", "parameters": params, "template": it.get("chat_template") or "",
                     "details": details(it), "model_info": info, "capabilities": caps, "modified_at": now_iso()}
 
-        # ------------------------------------------------------------ inferencia
+        # ------------------------------------------------------------ inference
         def _oai_request(self, req, messages=None, prompt=None):
             name = resolve(req.get("model"))
             body = {"model": name, "stream": req.get("stream", True) is not False}
@@ -443,7 +443,7 @@ def make_handler(cfg, cl):
                                 f = tc.get("function") or {}
                                 acc["function"]["name"] += f.get("name") or ""
                                 acc["function"]["arguments"] += f.get("arguments") or ""
-                            if delta.get("reasoning_content"):  # razonamiento del modelo o aviso de espera de DLLM
+                            if delta.get("reasoning_content"):  # model reasoning or DLLM wait notice
                                 self._line({"model": name, "created_at": now_iso(), "done": False,
                                             "message": {"role": "assistant", "content": "",
                                                         "thinking": delta["reasoning_content"]}})
@@ -459,7 +459,7 @@ def make_handler(cfg, cl):
 
         def chat(self, req):
             msgs = messages_to_oai(req.get("messages") or [])
-            if not msgs:  # Ollama: chat vacío = cargar el modelo y responder hecho
+            if not msgs:  # Ollama: empty chat = load the model and answer done
                 return self._json(200, self._final(resolve(req.get("model")), time.time(), None, "load", "message"))
             name, body = self._oai_request(req, messages=msgs)
             return self._run("/v1/chat/completions", name, body, "message")
@@ -474,7 +474,7 @@ def make_handler(cfg, cl):
             msgs = ([{"role": "system", "content": req["system"]}] if req.get("system") else []) + \
                 [{"role": "user", "content": prompt, "images": req.get("images") or []}]
             name, body = self._oai_request(req, messages=messages_to_oai(msgs))
-            # se pide como chat (plantilla del modelo) pero se contesta en formato generate
+            # requested as chat (model template) but answered in generate format
             t0 = time.time()
             if not body["stream"]:
                 conn, r = upstream("/v1/chat/completions", body)
@@ -544,7 +544,7 @@ def make_handler(cfg, cl):
                 raise ApiError(400, "the model name is missing")
             try:
                 job = cl.models.add_ollama(name)
-            except Exception as e:  # ModelError y errores de red: mensaje claro al cliente
+            except Exception as e:  # ModelError and network errors: clear message to the client
                 raise ApiError(400, str(e))
             jid = job["id"] if isinstance(job, dict) else job
             stream = req.get("stream", True) is not False

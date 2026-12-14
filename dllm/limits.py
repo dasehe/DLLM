@@ -1,42 +1,42 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Cuánto aporta un nodo: memoria (RAM o VRAM) e hilos de CPU.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""How much a node contributes: memory (RAM or VRAM) and CPU threads.
 
-Dos modos, elegidos al instalar el nodo:
-  - auto:   el orquestador decide (por defecto el valor recomendado) y se puede cambiar desde su panel web.
-  - manual: los límites se fijan en el propio nodo; el orquestador solo puede leerlos.
+Two modes, chosen when the node is installed:
+  - auto:   the orchestrator decides (the recommended value by default) and it can be changed from its web panel.
+  - manual: the limits are set on the node itself; the orchestrator can only read them.
 
-Cómo se hacen cumplir:
-  - Hilos: rpc-server recibe `-t N`, así que nunca usa más de N hilos de CPU.
-  - Memoria: rpc-server no tiene opción para limitarla, así que el límite lo cumple el planificador: nunca asigna a
-    un nodo más capas (pesos + caché KV) de las que caben en lo que ofrece.
-  - GPU: se limita su VRAM utilizable; el % de cómputo de una GPU no se puede limitar.
+How they are enforced:
+  - Threads: rpc-server receives `-t N`, so it never uses more than N CPU threads.
+  - Memory: rpc-server has no option to limit it, so the planner enforces the limit: it never assigns to
+      a node more layers (weights + KV cache) than fit in what it offers.
+  - GPU: its usable VRAM is limited; a GPU's compute % cannot be limited.
 """
 GiB = 1 << 30
-# como mucho este % del total, y nunca más de lo libre menos la reserva. La RAM la comparte el sistema; la VRAM
-# de una GPU dedicada está para esto, así que en GPU manda lo libre menos la reserva.
+# at most this % of the total, and never more than free minus the reserve. RAM is shared with the system; the VRAM
+# of a dedicated GPU is there for this, so on a GPU free minus the reserve rules.
 RECOMMENDED_FRACTION = 0.75
 RECOMMENDED_FRACTION_GPU = 0.95
 
 
 def pool(hw):
-    """(total, libre) de la memoria que se presta: VRAM si el nodo usa GPU, si no RAM."""
+    """(total, free) of the memory that is lent: VRAM if the node uses a GPU, otherwise RAM."""
     g = hw.get("gpu")
-    if g and not hw.get("igpu"):   # una GPU integrada usa la RAM del equipo: su «VRAM» es la RAM (0.46.0)
+    if g and not hw.get("igpu"):   # an integrated GPU uses the machine's RAM: its "VRAM" is the RAM (0.46.0)
         return g["total"], g["free"]
     return hw["ram_total"], hw["ram_free"]
 
 
 DEFAULT_RESERVE = 1 << 30
-GPU_RESERVE_FRACTION = 0.04   # margen en una GPU: el 4 % de su VRAM, entre 256 MiB y el margen por defecto
+GPU_RESERVE_FRACTION = 0.04   # margin on a GPU: 4 % of its VRAM, between 256 MiB and the default margin
 GPU_RESERVE_MIN = 256 << 20
 
 
 def reserve_for(hw):
-    """Memoria que se deja sin ofrecer. Por defecto 1 GiB; en una GPU, proporcional a su tamaño (12 GiB → 0,48 GiB):
-    una GPU dedicada no necesita dejar 1 GiB y con él se perdían capas (y velocidad) en las GPU pequeñas. Un valor
-    distinto del 1 GiB por defecto (--reserve-gb) se respeta tal cual. Si aun así falta VRAM al cargar, el orquestador
-    aprende un margen mayor para ese nodo (ver vram_margin)."""
+    """Memory left unoffered. 1 GiB by default; on a GPU, proportional to its size (12 GiB -> 0.48 GiB):
+    a dedicated GPU does not need to leave 1 GiB and with it layers (and speed) were lost on small GPUs. A value
+    different from the default 1 GiB (--reserve-gb) is respected as is. If VRAM is still short on load, the orchestrator
+    learns a larger margin for that node (see vram_margin)."""
     r = hw["reserve"]
     g = hw.get("gpu")
     if g and not hw.get("igpu") and r == DEFAULT_RESERVE:
@@ -48,13 +48,13 @@ def recommend(hw):
     total, free = pool(hw)
     frac = RECOMMENDED_FRACTION_GPU if hw.get("gpu") and not hw.get("igpu") else RECOMMENDED_FRACTION
     mem = min(free - reserve_for(hw), int(total * frac))
-    # cores//2 ≈ núcleos físicos: es lo que mejor rinde en llama.cpp y lo que usa rpc-server por defecto
+    # cores//2 ~ physical cores: it is what performs best in llama.cpp and what rpc-server uses by default
     return {"mem_bytes": max(0, int(mem)), "threads": max(1, hw["cores"] // 2)}
 
 
 def resolve(limits, hw):
-    """limits: {share (1-100), mem_gb, threads}; None = sin fijar. Prioridad: valor explícito > porcentaje >
-    recomendado. Un valor fijado se respeta mientras no supere el total menos la reserva."""
+    """limits: {share (1-100), mem_gb, threads}; None = unset. Priority: explicit value > percentage >
+    recommended. A fixed value is respected as long as it does not exceed the total minus the reserve."""
     limits = limits or {}
     total, _ = pool(hw)
     rec = recommend(hw)
@@ -81,7 +81,7 @@ def resolve(limits, hw):
 
 
 def validate(body, hw):
-    """Valida una petición de cambio. Devuelve los límites nuevos (dict) o lanza ValueError con mensaje claro."""
+    """Validates a change request. Returns the new limits (dict) or raises ValueError with a clear message."""
     if body.get("reset"):
         return {"share": None, "mem_gb": None, "threads": None}
     total, _ = pool(hw)

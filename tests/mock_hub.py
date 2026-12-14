@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Servidor simulado de Hugging Face y del registro de Ollama (solo lo que usa dllm/models.py).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Mock server for Hugging Face and the Ollama registry (only what dllm/models.py uses).
 
-- HF: /api/models?search=…, /api/models/<repo>/tree/main?recursive=true, /<repo>/resolve/main/<fichero> → 302 a
-  otro host ("CDN", localhost en vez de 127.0.0.1) que sirve el fichero con soporte de Range.
-- Ollama: /v2/<ns>/<modelo>/manifests/<tag> y /v2/<ns>/<modelo>/blobs/sha256:<hex>.
-Registra qué cabeceras Authorization llegan a cada host para comprobar que el token no se filtra a la CDN.
+- HF: /api/models?search=…, /api/models/<repo>/tree/main?recursive=true, /<repo>/resolve/main/<file> -> 302 to
+  another host ("CDN", localhost instead of 127.0.0.1) that serves the file with Range support.
+- Ollama: /v2/<ns>/<model>/manifests/<tag> y /v2/<ns>/<model>/blobs/sha256:<hex>.
+Records which Authorization headers reach each host to check that the token does not leak to the CDN.
 """
 import hashlib
 import io
@@ -27,19 +27,19 @@ def gguf_bytes(size, arch="llama", n_layers=8, name="mock"):
           s(f"{arch}.block_count") + struct.pack("<II", 4, n_layers),
           s(f"{arch}.context_length") + struct.pack("<II", 4, 8192)]
     head = b"GGUF" + struct.pack("<IQQ", 3, 0, len(kv)) + b"".join(kv)
-    body = bytes((i * 7) % 251 for i in range(max(0, size - len(head))))  # no todo ceros: el hash importa
+    body = bytes((i * 7) % 251 for i in range(max(0, size - len(head))))  # not all zeros: the hash matters
     return head + body
 
 
 class Hub:
     def __init__(self):
         self.files = {}      # (repo, path) -> bytes
-        self.tree_override = {}  # (repo, path) -> dict extra (p. ej. sha incorrecto)
+        self.tree_override = {}  # (repo, path) -> extra dict (e.g. wrong sha)
         self.blobs = {}      # "sha256:hex" -> bytes
         self.manifests = {}  # (ns, model, tag) -> dict
         self.auth_seen = {"api": [], "cdn": []}
-        self.served = {}     # path -> bytes servidos (para comprobar reanudación)
-        self.slow = set()    # ficheros servidos lentamente (para cancelar)
+        self.served = {}     # path -> bytes served (to check resuming)
+        self.slow = set()    # files served slowly (for cancelling)
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.srv.daemon_threads = True
         self.port = self.srv.server_address[1]
@@ -110,7 +110,7 @@ class Hub:
                     hub.auth_seen["cdn"].append(self.headers.get("Authorization"))
                     repo, _, path = p[5:].partition("::")
                     data = hub.files.get((repo, path))
-                    return self._bytes(data, path) if data is not None else self._json({"error": "no"}, 404)
+                    return self._bytes(data, path) if data is not None else self._json({"error": "not found"}, 404)
                 if p.startswith("/api/"):
                     hub.auth_seen["api"].append(self.headers.get("Authorization"))
                 if p == "/api/models":
@@ -132,8 +132,8 @@ class Hub:
                 if "/resolve/main/" in p:
                     repo, _, path = p[1:].partition("/resolve/main/")
                     if (repo, path) not in hub.files:
-                        return self._json({"error": "no"}, 404)
-                    # como la CDN de HF: redirección a OTRO host (localhost en vez de 127.0.0.1)
+                        return self._json({"error": "not found"}, 404)
+                    # like the HF CDN: redirect to ANOTHER host (localhost instead of 127.0.0.1)
                     other = "localhost" if host.startswith("127.0.0.1") else "127.0.0.1"
                     self.send_response(302)
                     self.send_header("Location", f"http://{other}:{hub.port}/cdn/{repo}::{path}")
@@ -148,6 +148,6 @@ class Hub:
                     if len(parts) == 6 and parts[4] == "blobs":
                         data = hub.blobs.get(parts[5])
                         return self._bytes(data, parts[5]) if data is not None else self._json({}, 404)
-                self._json({"error": "no"}, 404)
+                self._json({"error": "not found"}, 404)
 
         return H

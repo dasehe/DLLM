@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-# SIN PROBAR: borrador (no hay Docker en el entorno de desarrollo). Orquestador de DLLM en un contenedor.
-# El reparto por RPC necesita red del equipo (network_mode: host) y, para usar la GPU, el runtime de la GPU.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+# UNTESTED: draft (there is no Docker in the development environment). DLLM orchestrator in a container.
+# RPC distribution needs the host network (network_mode: host) and, to use the GPU, the GPU runtime.
 #   docker build -f packaging/docker/Dockerfile -t dllm .
 FROM python:3.12-slim
 COPY dllm /opt/dllm/dllm

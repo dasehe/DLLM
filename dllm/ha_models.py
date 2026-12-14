@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Copia de los ficheros de modelo a los orquestadores en espera (0.49.x), para que el que releva pueda restaurar lo que había cargado.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Copy of the model files to the standby orchestrators (0.49.x), so that the one taking over can restore what was loaded.
 
-- En el activo: `manifest(cl, mode)` lista los ficheros (con sus partes si el modelo viene troceado y su `mmproj` si es de visión).
-  `mode`: «loaded» (por defecto: los modelos cargados y fijados), «all» (toda la carpeta) u «off».
-- En la reserva: `ModelSync` los descarga del activo con el mismo nombre relativo (`ollama/x.gguf`…), reanudando (Range), comprobando el
-  espacio libre y sin salirse nunca de su carpeta de modelos. Las peticiones van firmadas con el secreto del clúster.
-Solo biblioteca estándar."""
+- On the active one: `manifest(cl, mode)` lists the files (with their parts if the model is split and its `mmproj` if it is a vision model).
+    `mode`: "loaded" (default: loaded and pinned models), "all" (the whole folder) or "off".
+- On the standby: `ModelSync` downloads them from the active one with the same relative name (`ollama/x.gguf`...), resuming (Range), checking the
+    free space and never leaving its models folder. Requests are signed with the cluster secret.
+Standard library only."""
 import http.client
 import os
 import shutil
@@ -22,7 +22,7 @@ from . import orch_base
 from .orch_base import AgentError
 
 MODES = ("loaded", "all", "off")
-MARGIN = 2 << 30            # margen de disco que se deja libre
+MARGIN = 2 << 30            # disk margin that is left free
 CHUNK = 1 << 20
 
 
@@ -31,7 +31,7 @@ def log(*a):
 
 
 def _files_of(mm, name):
-    """Ficheros (rutas relativas) que hacen falta para un modelo: él, sus partes y el mmproj."""
+    """Files (relative paths) needed for a model: itself, its parts and the mmproj."""
     out = []
     p = mm.resolve(name)
     m = M.RE_SPLIT.match(p.name)
@@ -49,7 +49,7 @@ def _files_of(mm, name):
 
 
 def manifest(cl, mode="loaded"):
-    """Ficheros que una reserva debe tener, según el modo."""
+    """Files that a standby must have, according to the mode."""
     if mode not in MODES or mode == "off":
         return []
     mm = cl.models
@@ -82,7 +82,7 @@ def _conn(url, timeout):
 
 
 class ModelSync(threading.Thread):
-    """Hilo de la reserva: mantiene en su carpeta de modelos lo que el activo tiene cargado (o todo, según el ajuste del activo)."""
+    """Standby thread: keeps in its models folder what the active one has loaded (or everything, depending on the active one's setting)."""
 
     def __init__(self, st, models_dir, period=20.0):
         super().__init__(daemon=True, name="ha-models")
@@ -91,7 +91,7 @@ class ModelSync(threading.Thread):
         self.stop = False
         self.view = {"mode": "?", "want": 0, "have": 0, "current": None, "bytes_done": 0, "bytes_total": 0, "error": ""}
 
-    # -- utilidades
+    # -- utilities
     def dest(self, rel):
         d = (self.root / rel).resolve()
         if not str(d).startswith(str(self.root) + os.sep) or d.suffix != ".gguf":
@@ -103,7 +103,7 @@ class ModelSync(threading.Thread):
         return next((m["url"] for m in self.st.c["peers"] if m["id"] == a.get("id")), None)
 
     def fetch(self, url, f):
-        """Descarga un fichero (reanudando si hay trozo). Devuelve True si queda completo."""
+        """Downloads a file (resuming if there is a partial). Returns True if it ends up complete."""
         d = self.dest(f["name"])
         size = int(f["size"])
         if d.is_file() and d.stat().st_size == size:
@@ -128,7 +128,7 @@ class ModelSync(threading.Thread):
             r = c.getresponse()
             if r.status not in (200, 206):
                 raise AgentError(r.status, f"{f['name']}: HTTP {r.status}")
-            if r.status == 200 and have:                         # el activo no entiende Range: se empieza de nuevo
+            if r.status == 200 and have:                         # the active one does not understand Range: start over
                 have = 0
             self.view["current"] = f["name"]
             with open(part, "ab" if have else "wb") as out:
@@ -143,7 +143,7 @@ class ModelSync(threading.Thread):
         finally:
             c.close()
         if part.stat().st_size != size:
-            return False                                         # cortado: se reanuda en el siguiente ciclo
+            return False                                         # cut off: resumed in the next cycle
         os.replace(part, d)
         return True
 

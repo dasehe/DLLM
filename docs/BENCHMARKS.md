@@ -22,17 +22,17 @@ Qwen3-30B-A3B (17.3 GiB) with a 40 960-token context does not fit in one GPU: th
 spreads it across the RTX 3060 (45 %) and the RX 7600 XT of another computer (55 %) instead of using RAM. Real
 screenshot of the panel (*Models* tab):
 
-![Real example: one model across two GPUs on two computers](img/ejemplo-real-dos-gpu.png)
+![Real example: one model across two GPUs on two computers](img/real-example-two-gpu.png)
 
 Three models in memory at the same time, each where it was chosen: Qwen3-30B-A3B across both GPUs (automatic), Gemma
 4 E2B on the CPU of the CPU-only node and Gemma 4 12B on the second computer's GPU + RAM. Below the learned
 auto-calibration factors:
 
-![Real example: three models in memory on three computers](img/ejemplo-real-modelos-en-memoria.png)
+![Real example: three models in memory on three computers](img/real-example-models-in-memory.png)
 
 The *Monitor* tab with the three computers in use (NVIDIA GPU, CPU only, AMD GPU on Windows):
 
-![Real example: monitor with three nodes](img/ejemplo-real-monitor.png)
+![Real example: monitor with three nodes](img/real-example-monitor.png)
 
 ## Speed by model and split
 

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Administración de nodos: alta por IP, búsqueda en la red, medición individual y conjunta, modo forzado para redes
-lentas (con confirmación), eliminar nodos y modelos por nodo. Procesos reales de agente y orquestador con binarios
-simulados, más pruebas en proceso de la medición conjunta (el enlace real a 127.0.0.1 siempre es «local»)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Node administration: add by IP, network scan, individual and joint measurement, forced mode for slow networks
+(with confirmation), removing nodes and per-node models. Real agent and orchestrator processes with mock
+binaries, plus in-process tests of the joint measurement (the real link to 127.0.0.1 is always “local”)."""
 import http.client
 import json
 import os
@@ -31,13 +31,13 @@ from _speed import slow  # noqa: E402
 from _patch import patch_orch  # noqa: E402
 
 GiB = 1 << 30
-SECRET = "secreto-nodos-admin-1234567890ab"
+SECRET = "secret-nodes-admin-1234567890ab"
 
 
 class TestDiscovery(unittest.TestCase):
     def test_valid_host_and_port(self):
         self.assertEqual(discovery.valid_host(" 192.168.1.5 "), "192.168.1.5")
-        self.assertEqual(discovery.valid_host("nodo-1.lan"), "nodo-1.lan")
+        self.assertEqual(discovery.valid_host("node-1.lan"), "node-1.lan")
         for bad in ("", "http://x", "a/b", "a b", "x;y", "-x", "a" * 300):
             with self.assertRaises(ValueError, msg=bad):
                 discovery.valid_host(bad)
@@ -70,10 +70,10 @@ class TestDiscovery(unittest.TestCase):
             self.addCleanup(s.shutdown)
             return s.server_address[1]
         self.assertEqual(discovery.probe("127.0.0.1", serve(200, b'{"state":"unknown"}'))["state"], "free")
-        self.assertEqual(discovery.probe("127.0.0.1", serve(404, b'{"error":"este nodo ya est\xc3\xa1 emparejado"}'))
+        self.assertEqual(discovery.probe("127.0.0.1", serve(404, b'{"error":"this node is already paired"}'))
                          ["state"], "paired")
-        self.assertIsNone(discovery.probe("127.0.0.1", serve(200, b"<html>")))   # otro servicio web
-        self.assertIsNone(discovery.probe("127.0.0.1", free_port()))              # puerto cerrado
+        self.assertIsNone(discovery.probe("127.0.0.1", serve(200, b"<html>")))   # another web service
+        self.assertIsNone(discovery.probe("127.0.0.1", free_port()))              # closed port
 
 
 class TestWizardOrchIp(unittest.TestCase):
@@ -90,26 +90,26 @@ class TestWizardOrchIp(unittest.TestCase):
 
 
 class TestSlowMode(unittest.TestCase):
-    NODES = [{"id": "a", "name": "rapido", "backend": "cpu", "cap_bytes": 8 * GiB, "bw_gbps": 20, "mbps": 2000,
+    NODES = [{"id": "a", "name": "fast", "backend": "cpu", "cap_bytes": 8 * GiB, "bw_gbps": 20, "mbps": 2000,
               "rtt_ms": 0.5},
-             {"id": "b", "name": "lento", "backend": "cpu", "cap_bytes": 8 * GiB, "bw_gbps": 20, "mbps": 300,
+             {"id": "b", "name": "slow", "backend": "cpu", "cap_bytes": 8 * GiB, "bw_gbps": 20, "mbps": 300,
               "rtt_ms": 1.0}]
     MODEL = {"name": "m", "size": 9 * GiB, "n_layers": 32, "n_kv_heads": 8, "head_dim": 128}
 
     def test_slow_excluded_unless_forced(self):
         p = scheduler.plan(self.MODEL, self.NODES, 2048, 800)
         self.assertFalse(p["ok"])
-        self.assertIn("lento", [e["node"] for e in p["excluded"]])
-        self.assertIn("usarlo igualmente", " ".join(e["reason"] for e in p["excluded"]))
+        self.assertIn("slow", [e["node"] for e in p["excluded"]])
+        self.assertIn("use it anyway", " ".join(e["reason"] for e in p["excluded"]))
         forced = [dict(n, allow_slow=n["id"] == "b") for n in self.NODES]
         p = scheduler.plan(self.MODEL, forced, 2048, 800)
         self.assertTrue(p["ok"], p["reason"])
-        self.assertEqual({a["name"] for a in p["assignments"]}, {"rapido", "lento"})
-        self.assertTrue(any("modo forzado" in w and "lento" in w for w in p["warnings"]))
+        self.assertEqual({a["name"] for a in p["assignments"]}, {"fast", "slow"})
+        self.assertTrue(any("forced mode" in w and "slow" in w for w in p["warnings"]))
 
 
 class TestBenchJoint(unittest.TestCase):
-    """Medición uno a uno y en conjunto, en proceso y con la red simulada."""
+    """One-by-one and joint measurement, in-process and with a simulated network."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -152,11 +152,11 @@ class TestBenchJoint(unittest.TestCase):
         lv = [e for e in self.cl.elog.query(level="warn")]
         txt = " ".join(e["msg"] for e in lv)
         self.assertIn("c: network of 200 Mbps", txt)
-        self.assertIn("se reparte entre ellos", txt)
+        self.assertIn("is shared among them", txt)
 
     def test_no_warning_when_link_scales(self):
         job = self.run_bench(0.95)
-        self.assertNotIn("se reparte entre ellos", " ".join(e["msg"] for e in self.cl.elog.query(level="warn")))
+        self.assertNotIn("is shared among them", " ".join(e["msg"] for e in self.cl.elog.query(level="warn")))
         self.assertEqual(job["state"], "done")
 
     def test_only_one_job_at_a_time(self):
@@ -190,7 +190,7 @@ class TestBenchJoint(unittest.TestCase):
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
+@unittest.skipIf(os.name == "nt", "uses POSIX process groups and mocks with a shebang")
 class NodesAdminE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -207,12 +207,12 @@ class NodesAdminE2E(unittest.TestCase):
                    ["agent", "--secret", SECRET, "--name", "vis", "--port", str(free_port()),
                     "--rpc-port", str(free_port()), "--bin-dir", mock_bin, "--backend", "cpu", "--mem-gb", "6",
                     "--announce-to", f"127.0.0.1:{cls.bp}", "--beacon-interval", "0.5"])
-        # el segundo agente no emite beacons (no se anuncia a nadie): solo se le llega por IP
+        # the second agent emits no beacons (it announces itself to no one): it is only reachable by IP
         cls._spawn("hidden", dict(base, DLLM_HOME=os.path.join(cls.tmp, "h")),
                    ["agent", "--secret", SECRET, "--name", "hidden", "--port", str(cls.hidden_port),
                     "--rpc-port", str(free_port()), "--bin-dir", mock_bin, "--backend", "cpu", "--mem-gb", "6",
                     "--announce-to", "127.0.0.1:9", "--beacon-interval", "5"])
-        # agente sin secreto: espera a que lo reclamen
+        # agent without a secret: waits to be claimed
         cls._spawn("free", dict(base, DLLM_HOME=os.path.join(cls.tmp, "f")),
                    ["agent", "--pairing", "--name", "free", "--port", str(cls.free_agent_port),
                     "--rpc-port", str(free_port()), "--bin-dir", mock_bin, "--backend", "cpu",
@@ -221,7 +221,7 @@ class NodesAdminE2E(unittest.TestCase):
                    ["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mock_bin,
                     "--beacon-port", str(cls.bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
-            cls.wait(lambda: any(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]), 40, "nodo visible")
+            cls.wait(lambda: any(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]), 40, "node visible")
         except Exception:
             cls.tearDownClass()
             raise
@@ -273,24 +273,24 @@ class NodesAdminE2E(unittest.TestCase):
     def test_1_scan_finds_agents_by_ip(self):
         st, r = self.api("POST", "/api/nodes/scan", {"range": "127.0.0.1-127.0.0.1", "port": self.free_agent_port})
         self.assertEqual(st, 200, r)
-        self.wait(lambda: self.api("GET", "/api/nodes/scan")[1].get("state") == "done", 20, "búsqueda")
+        self.wait(lambda: self.api("GET", "/api/nodes/scan")[1].get("state") == "done", 20, "scan")
         job = self.api("GET", "/api/nodes/scan")[1]
         self.assertEqual([(f["host"], f["state"]) for f in job["found"]], [("127.0.0.1", "free")])
         self.api("POST", "/api/nodes/scan", {"range": "127.0.0.1-127.0.0.1", "port": self.hidden_port})
-        self.wait(lambda: self.api("GET", "/api/nodes/scan")[1].get("state") == "done", 20, "búsqueda 2")
-        self.assertEqual(self.api("GET", "/api/nodes/scan")[1]["found"][0]["state"], "other")  # emparejado, aún no en la lista
+        self.wait(lambda: self.api("GET", "/api/nodes/scan")[1].get("state") == "done", 20, "scan 2")
+        self.assertEqual(self.api("GET", "/api/nodes/scan")[1]["found"][0]["state"], "other")  # paired, not in the list yet
         self.assertEqual(self.api("POST", "/api/nodes/scan", {"range": "8.8.8.0/24"})[0], 400)
 
     def test_2_add_by_ip_and_forget(self):
         self.assertNotIn("hidden", self.names())
         st, r = self.api("POST", "/api/nodes/add", {"host": "127.0.0.1", "port": self.hidden_port})
         self.assertEqual((st, r["state"]), (200, "added"), r)
-        self.wait(lambda: self.names().get("hidden", {}).get("up"), 20, "nodo añadido en línea")
+        self.wait(lambda: self.names().get("hidden", {}).get("up"), 20, "node added online")
         self.assertEqual(self.api("POST", "/api/nodes/add", {"host": "127.0.0.1", "port": self.hidden_port})[0], 400)
         self.assertEqual(self.api("POST", "/api/nodes/add", {"host": "bad host!"})[0], 400)
         st, r = self.api("POST", "/api/nodes/add", {"host": "127.0.0.1", "port": free_port()})
         self.assertEqual(st, 400)
-        self.assertIn("no responde", r["error"])
+        self.assertIn("responds at", r["error"])
         nid = self.names()["hidden"]["id"]
         st, r = self.api("POST", "/api/nodes/forget", {"node": nid})
         self.assertEqual(st, 200, r)
@@ -307,7 +307,7 @@ class NodesAdminE2E(unittest.TestCase):
     def test_4_bench_job_and_state(self):
         st, r = self.api("POST", "/api/nodes/bench", {})
         self.assertEqual(st, 200, r)
-        self.wait(lambda: self.api("GET", "/api/nodes/bench")[1].get("state") in ("done", "error"), 40, "medición")
+        self.wait(lambda: self.api("GET", "/api/nodes/bench")[1].get("state") in ("done", "error"), 40, "measurement")
         job = self.api("GET", "/api/nodes/bench")[1]
         self.assertEqual(job["state"], "done", job)
         self.assertIn("vis", [i["node"] for i in job["items"]])
@@ -322,32 +322,32 @@ class NodesAdminE2E(unittest.TestCase):
         self.api("POST", "/api/node/settings", {"node": nid, "allow_slow": False})
         st, r = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "slot": 0})
         self.assertEqual(st, 202, r)
-        self.wait(lambda: self.api("GET", "/api/state")[1]["state"] == "READY", 60, "modelo cargado")
+        self.wait(lambda: self.api("GET", "/api/state")[1]["state"] == "READY", 60, "model loaded")
         vis = self.names()["vis"]
         self.assertEqual([m["model"] for m in vis["models"]], ["small.gguf"])
         self.assertEqual(vis["models"][0]["device"], "cpu")
-        self.assertEqual(self.api("POST", "/api/nodes/forget", {"node": vis["id"]})[0], 409)   # en uso
+        self.assertEqual(self.api("POST", "/api/nodes/forget", {"node": vis["id"]})[0], 409)   # in use
         self.api("POST", "/api/unload", {})
         self.wait(lambda: self.api("GET", "/api/state")[1]["state"] == "IDLE", 30, "descargado")
 
     def test_6_rename_node(self):
-        """Cambiar el nombre del nodo desde el panel: lo cambia su agente y se trasladan sus ajustes y plantillas."""
+        """Renaming the node from the panel: its agent changes it and its settings and templates are moved."""
         nid = self.names()["vis"]["id"]
         self.api("POST", "/api/node/settings", {"node": nid, "priority": 3})
         self.api("POST", "/api/templates/save", {"name": "tv", "model": "small.gguf", "slot": "new",
                                                   "targets": [{"node": "vis", "device": "cpu"}]})
-        for bad in ("con espacio", "", "x" * 41, "a/b"):
+        for bad in ("with space", "", "x" * 41, "a/b"):
             self.assertEqual(self.api("POST", "/api/node/rename", {"node": nid, "name": bad})[0], 400, bad)
         st, r = self.api("POST", "/api/node/rename", {"node": nid, "name": "visible-1"})
         self.assertEqual((st, r.get("old")), (200, "vis"), r)
-        self.wait(lambda: "visible-1" in self.names(), 15, "nuevo nombre visible")
-        self.assertEqual(self.names()["visible-1"]["settings"].get("priority"), 3)   # ajustes trasladados
+        self.wait(lambda: "visible-1" in self.names(), 15, "new name visible")
+        self.assertEqual(self.names()["visible-1"]["settings"].get("priority"), 3)   # settings moved
         tp = self.api("GET", "/api/templates")[1]["templates"]["tv"]
         self.assertEqual(tp["targets"][0]["node"], "visible-1")
-        time.sleep(2)                                                                # lo mantiene el agente
+        time.sleep(2)                                                                # kept by the agent
         self.assertIn("visible-1", self.names())
         self.assertEqual(self.api("POST", "/api/node/rename", {"node": nid, "name": "vis"})[0], 200)
-        self.wait(lambda: "vis" in self.names(), 15, "nombre original")
+        self.wait(lambda: "vis" in self.names(), 15, "original name")
         self.api("POST", "/api/templates/delete", {"name": "tv"})
         self.api("POST", "/api/node/settings", {"node": nid, "priority": None})
 
@@ -359,14 +359,14 @@ class NodesAdminE2E(unittest.TestCase):
         st, r = self.api("POST", "/api/cluster/tiers", {"t1_mbps": 500, "t1_rtt_ms": 2, "t3_rtt_ms": 20, "min_mbps": 100})
         self.assertEqual(st, 200, r)
         self.assertEqual((r["t1_mbps"], r["t3_rtt_ms"], r["min_mbps"]), (500.0, 20.0, 100.0))
-        self.assertEqual(self.api("GET", "/api/state")[1]["min_mbps"], 100.0)   # lo usa el planificador
+        self.assertEqual(self.api("GET", "/api/state")[1]["min_mbps"], 100.0)   # used by the scheduler
         st, r = self.api("POST", "/api/cluster/tiers", {"reset": True})
         self.assertEqual((r["t1_mbps"], r["t1_rtt_ms"], r["t3_rtt_ms"]), (2000.0, 1.0, 10.0))
         self.assertEqual(r["min_mbps"], r["defaults"]["min_mbps"])
 
 
 class TierClassify(unittest.TestCase):
-    def test_umbrales_cambian_la_clasificacion(self):
+    def test_thresholds_change_the_classification(self):
         from dllm import scheduler
         try:
             self.assertEqual(scheduler.classify(False, 0.5, 1000), 2)
@@ -384,7 +384,7 @@ if __name__ == "__main__":
 
 
 class JoinCodeApi(unittest.TestCase):
-    def test_codigo_de_union_por_api(self):
+    def test_join_code_via_api(self):
         from dllm import config
         NodesAdminE2E.setUpClass()
         try:

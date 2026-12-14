@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Copias programadas: siempre cifradas, permisos 600, retención (solo borra las suyas), validación y frase oculta."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Scheduled backups: always encrypted, 600 permissions, retention (only deletes its own), validation and hidden passphrase."""
 import json
 import os
 import shutil
@@ -24,65 +24,65 @@ class ScheduleTest(unittest.TestCase):
         self.events = []
         self.s = backup_schedule.BackupScheduler(
             self.home, lambda pw, logs: backup.build(self.home, [], "t", "h", logs, pw),
-            event=lambda m, lv: self.events.append((lv, m)), host="orq")
+            event=lambda m, lv: self.events.append((lv, m)), host="orch")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_validacion(self):
-        for bad in ({"enabled": True}, {"every_hours": 0}, {"keep": 101}, {"dir": "relativa/x"},
-                    {"passphrase": "corta"}, {"otro": 1}, [1]):
+    def test_validation(self):
+        for bad in ({"enabled": True}, {"every_hours": 0}, {"keep": 101}, {"dir": "relative/x"},
+                    {"passphrase": "short"}, {"other": 1}, [1]):
             with self.assertRaises(backup_schedule.ScheduleError, msg=bad):
                 self.s.configure(bad)
         with self.assertRaises(backup_schedule.ScheduleError):
-            self.s.run_now()  # sin frase no hay copia
+            self.s.run_now()  # no passphrase, no backup
         self.assertFalse(self.s.due())
 
-    def test_copias_cifradas_y_retencion(self):
+    def test_encrypted_backups_and_retention(self):
         out = self.tmp / "nas"
         out.mkdir()
-        (out / "mio.txt").write_text("no tocar")
-        (out / "dllm-manual.dllmbak").write_bytes(b"x")  # copia manual del usuario: no se borra
+        (out / "mine.txt").write_text("do not touch")
+        (out / "dllm-manual.dllmbak").write_bytes(b"x")  # the user's manual backup: it is not deleted
         v = self.s.configure({"enabled": True, "every_hours": 6, "keep": 2, "dir": str(out),
-                              "passphrase": "frase-secreta-1"})
-        self.assertNotIn("frase-secreta-1", json.dumps(v))
+                              "passphrase": "secret-phrase-1"})
+        self.assertNotIn("secret-phrase-1", json.dumps(v))
         self.assertTrue(v["has_passphrase"])
-        self.assertTrue(self.s.due())                          # nunca hecha: toca ya
+        self.assertTrue(self.s.due())                          # never done: it is due now
         names = []
         for _ in range(3):
             r = self.s.run_now()
             self.assertTrue(r["ok"], r)
             names.append(Path(r["file"]).name)
-            time.sleep(1.05)                                   # nombres con segundos distintos
+            time.sleep(1.05)                                   # names with different seconds
         left = sorted(p.name for p in out.iterdir())
-        self.assertEqual(left, sorted(["mio.txt", "dllm-manual.dllmbak"] + names[1:]))
+        self.assertEqual(left, sorted(["mine.txt", "dllm-manual.dllmbak"] + names[1:]))
         f = out / names[-1]
         blob = f.read_bytes()
         self.assertTrue(backup.is_encrypted(blob))
-        man, files = backup.open_backup(blob, "frase-secreta-1")
+        man, files = backup.open_backup(blob, "secret-phrase-1")
         self.assertIn("config.json", files)
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
             self.assertEqual(stat.S_IMODE((self.home / "backup_schedule.json").stat().st_mode), 0o600)
-        self.assertFalse(self.s.due())                         # recién hecha
+        self.assertFalse(self.s.due())                         # just done
         self.assertTrue(self.s.due(now=time.time() + 6 * 3600 + 1))
-        # vacío conserva la frase; la vista muestra última copia y ficheros
+        # empty keeps the passphrase; the view shows the last backup and files
         v = self.s.configure({"passphrase": "", "keep": 5})
         self.assertTrue(v["has_passphrase"] and v["last"]["ok"])
         self.assertEqual(len(v["files"]), 2)
-        self.assertTrue(any(lv == "info" and "cifrada" in m for lv, m in self.events))
-        # persistencia
-        s2 = backup_schedule.BackupScheduler(self.home, lambda *a: b"", host="orq")
+        self.assertTrue(any(lv == "info" and "encrypted" in m for lv, m in self.events))
+        # persistence
+        s2 = backup_schedule.BackupScheduler(self.home, lambda *a: b"", host="orch")
         self.assertEqual((s2.view()["keep"], s2.view()["enabled"]), (5, True))
 
-    def test_fallo_registrado(self):
+    def test_failure_is_recorded(self):
         def boom(pw, logs):
-            raise OSError("disco lleno")
+            raise OSError("disk full")
         s = backup_schedule.BackupScheduler(self.home, boom, event=lambda m, lv: self.events.append((lv, m)))
-        s.configure({"passphrase": "frase-secreta-1", "dir": str(self.tmp / "x")})
+        s.configure({"passphrase": "secret-phrase-1", "dir": str(self.tmp / "x")})
         r = s.run_now()
         self.assertFalse(r["ok"])
-        self.assertIn("disco lleno", s.view()["last"]["error"])
+        self.assertIn("disk full", s.view()["last"]["error"])
         self.assertEqual(self.events[-1][0], "error")
 
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Sondeo de hardware del nodo: memoria, GPU NVIDIA, ancho de banda de memoria estimado."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Node hardware probing: memory, NVIDIA GPU, estimated memory bandwidth."""
 import ctypes
 import os
 import platform
@@ -12,10 +12,10 @@ import sys
 import time
 
 GiB = 1 << 30
-GPU_BW_DEFAULT = 300.0  # GB/s, heurística para GPU discreta desconocida; se puede forzar con --bw-gbps
+GPU_BW_DEFAULT = 300.0  # GB/s, heuristic for an unknown discrete GPU; can be forced with --bw-gbps
 
-# Ancho de banda de memoria de las GPU más comunes (GB/s, ficha del fabricante). Se busca el modelo en la descripción
-# que da llama.cpp / nvidia-smi; la entrada más larga que encaje gana («RTX 4070 Ti Super» antes que «RTX 4070»).
+# Memory bandwidth of the most common GPUs (GB/s, manufacturer spec). The model is looked up in the description
+# given by llama.cpp / nvidia-smi; the longest entry that matches wins ("RTX 4070 Ti Super" before "RTX 4070").
 GPU_BW = {
     "rtx 2060": 336, "rtx 2070": 448, "rtx 2080": 448, "rtx 2080 ti": 616, "gtx 1080 ti": 484, "gtx 1660": 192,
     "rtx 3050": 224, "rtx 3060": 360, "rtx 3060 ti": 448, "rtx 3070": 448, "rtx 3070 ti": 608, "rtx 3080": 760,
@@ -29,7 +29,7 @@ GPU_BW = {
     "rx 6700 xt": 384, "rx 6800": 512, "rx 6800 xt": 512, "rx 6900 xt": 512, "rx 7600": 288, "rx 7700 xt": 432,
     "rx 7800 xt": 624, "rx 7900 gre": 576, "rx 7900 xt": 800, "rx 7900 xtx": 960, "rx 9070": 640, "rx 9070 xt": 640,
     "arc a770": 560, "arc a750": 512, "arc b580": 456,
-    # antiguas y móviles de portátil: memoria estrecha (DDR3 de 64/128 bits); sin esto se suponía una GPU «de sobremesa»
+    # old and laptop mobile parts: narrow memory (64/128-bit DDR3); without this a "desktop" GPU was assumed
     "gt 730m": 14, "gt 740m": 28, "gt 750m": 40, "gtx 650": 80, "gtx 750": 80, "gtx 750 ti": 86, "gtx 950m": 32,
     "gtx 960m": 80, "gtx 1050": 112, "gtx 1050 ti": 112, "gt 1030": 48, "mx110": 16, "mx130": 40, "mx150": 48,
     "mx250": 48, "mx330": 48, "mx350": 56, "quadro k600": 29, "quadro k620": 29, "quadro k1200": 80, "quadro p600": 64,
@@ -37,7 +37,7 @@ GPU_BW = {
 
 
 def gpu_bandwidth(desc):
-    """GB/s de la GPU por su nombre (tabla de modelos comunes); GPU_BW_DEFAULT si no se conoce."""
+    """GB/s of the GPU by its name (table of common models); GPU_BW_DEFAULT if unknown."""
     import re as _re
     d = " " + _re.sub(r"[^a-z0-9]+", " ", str(desc or "").lower()) + " "
     best = None
@@ -56,8 +56,8 @@ def free_port():
 
 
 def _slot_ports():
-    """Rango de puertos de los llama-server de cada slot (solo 127.0.0.1). DLLM_SLOT_PORTS=desde-hasta lo cambia (las
-    pruebas en paralelo reparten rangos distintos para no pisarse)."""
+    """Port range of each slot's llama-server (127.0.0.1 only). DLLM_SLOT_PORTS=from-to changes it (parallel
+    tests use different ranges so they do not step on each other)."""
     try:
         a, b = (int(x) for x in os.environ.get("DLLM_SLOT_PORTS", "").split("-"))
         if 1024 <= a < b <= 65535:
@@ -71,7 +71,7 @@ SLOT_PORTS = _slot_ports()
 
 
 def slot_port(taken=()):
-    """Primer puerto libre del rango de slots (18081…); si el rango está lleno, uno efímero."""
+    """First free port of the slot range (18081...); if the range is full, an ephemeral one."""
     for p in range(SLOT_PORTS[0], SLOT_PORTS[1] + 1):
         if p in taken:
             continue
@@ -87,8 +87,8 @@ def slot_port(taken=()):
 
 
 def quiet_windows_errors():
-    """Windows: que un fallo al cargar una DLL en un proceso hijo (llama-server, rpc-server) devuelva un código de
-    error en vez de abrir un diálogo modal que lo deja colgado. Los hijos heredan el modo de error."""
+    """Windows: make a failure to load a DLL in a child process (llama-server, rpc-server) return an error
+    code instead of opening a modal dialog that leaves it hanging. Children inherit the error mode."""
     if os.name == "nt":
         try:  # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
             ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
@@ -100,9 +100,9 @@ CREATE_NO_WINDOW = 0x08000000
 
 
 def hide_child_consoles():
-    """Windows: el servicio corre con pythonw (sin consola) y cada programa de consola que lanza (rpc-server,
-    llama-server, nvidia-smi…) abriría su propia ventana de CMD. Se lanzan todos sin ventana; las ventanas
-    gráficas (selector de carpetas) se siguen viendo. La salida se recoge igual por tuberías."""
+    """Windows: the service runs with pythonw (no console) and every console program it launches (rpc-server,
+    llama-server, nvidia-smi...) would open its own CMD window. All are launched without a window; graphical
+    windows (folder picker) are still shown. Output is collected the same way through pipes."""
     if os.name != "nt" or getattr(subprocess.Popen, "_dllm_no_window", False):
         return
     orig = subprocess.Popen.__init__
@@ -116,7 +116,7 @@ def hide_child_consoles():
 
 
 def smart_app_control():
-    """Estado del Control inteligente de aplicaciones de Windows 11: 'on', 'eval', 'off' o None (no aplica)."""
+    """State of Windows 11 Smart App Control: 'on', 'eval', 'off' or None (not applicable)."""
     if os.name != "nt":
         return None
     try:
@@ -128,12 +128,12 @@ def smart_app_control():
         return None
 
 
-# llama.cpp renombró rpc-server a ggml-rpc-server (tools/rpc); se aceptan ambos nombres.
+# llama.cpp renamed rpc-server to ggml-rpc-server (tools/rpc); both names are accepted.
 BIN_ALIASES = {"rpc-server": ("ggml-rpc-server", "rpc-server")}
 
 
 def bin_names(name):
-    """Nombres posibles (sin extensión) de un ejecutable de llama.cpp, del más reciente al más antiguo."""
+    """Possible names (without extension) of a llama.cpp executable, newest to oldest."""
     return BIN_ALIASES.get(name, (name,))
 
 
@@ -154,7 +154,7 @@ def find_bin(name, bin_dir=None):
 
 def _version_of(binary):
     try:
-        # llama-server --version carga todos los backends (Vulkan, CUDA…): en Windows puede tardar
+        # llama-server --version loads all the backends (Vulkan, CUDA...): on Windows it can take a while
         r = subprocess.run([str(binary), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=60)
         m = re.search(r"version:\s*(\d+)\s*\(([^)]+)\)", r.stdout + r.stderr)
@@ -170,9 +170,9 @@ def is_rpc_server(binary):
 
 
 def build_id(binary):
-    """'1234 (abcdef)'. rpc-server y llama-server deben ser de la MISMA build.
-    rpc-server no tiene --version: se pregunta a llama-server (o llama-cli) de su misma carpeta, que viene en
-    el mismo paquete de llama.cpp."""
+    """'1234 (abcdef)'. rpc-server and llama-server must be from the SAME build.
+    rpc-server has no --version: llama-server (or llama-cli) from the same folder is asked, as it comes in
+    the same llama.cpp package."""
     if not is_rpc_server(binary):
         return _version_of(binary)
     ext = ".exe" if os.name == "nt" else ""
@@ -183,16 +183,16 @@ def build_id(binary):
             b = _version_of(p)
             if b:
                 return b
-    b = _version_of(binary)  # por si alguna build futura lo admite
+    b = _version_of(binary)  # in case some future build supports it
     if b:
         return b
-    # último recurso: la carpeta que crea el instalador se llama llama-b12387-<backend>
+    # last resort: the folder created by the installer is called llama-b12387-<backend>
     m = re.search(r"llama-b(\d+)-", d.replace("\\", "/"))
     return f"{m.group(1)} (?)" if m else None
 
 
 def mem_info():
-    """(total, disponible) en bytes."""
+    """(total, available) in bytes."""
     try:
         if sys.platform.startswith("linux"):
             d = {}
@@ -242,8 +242,8 @@ def cpu_name():
 
 
 def cpu_bw_estimate(size=48 << 20, iters=4):
-    """Ancho de banda de memoria (GB/s) por memcpy de un hilo, escalado ×min(núcleos,2).
-    Es una HEURÍSTICA para ordenar nodos; se puede forzar con --bw-gbps."""
+    """Memory bandwidth (GB/s) by single-thread memcpy, scaled x min(cores,2).
+    It is a HEURISTIC to order nodes; it can be forced with --bw-gbps."""
     a, b = bytearray(size), bytearray(size)
     ma, mb = memoryview(a), memoryview(b)
     best = 1e9
@@ -270,27 +270,27 @@ class Probe:
             backend = "cpu"
         self.backend = backend
         self.auto_backend = auto
-        # RAM medida siempre, también en nodos con GPU: el planificador la compara con la de otros equipos (0.33.0)
+        # RAM always measured, also on nodes with a GPU: the planner compares it with other machines' (0.33.0)
         self.ram_bw = cpu_bw_estimate()
         self.bw = bw_gbps or ((gpu_bandwidth(gpus[min(gpu_index, len(gpus) - 1)].get("name")) if gpus
                                else GPU_BW_DEFAULT) if backend == "gpu" else self.ram_bw)
 
     def set_device(self, dev):
-        """Acelerador elegido tras preguntar a llama.cpp (cualquier fabricante). None = se presta RAM/CPU."""
+        """Accelerator chosen after asking llama.cpp (any vendor). None = RAM/CPU is lent."""
         self.device = dev
         if dev:
             self.backend = "gpu"
-            if not self.bw_fixed:   # una iGPU lee de la RAM del equipo: su ancho de banda es el de la RAM
+            if not self.bw_fixed:   # an iGPU reads from the machine's RAM: its bandwidth is the RAM's
                 self.bw = self.ram_bw if dev.get("igpu") else self._gpu_bw(dev)
         elif self.backend == "gpu" and self.auto_backend:
-            # nvidia-smi veía una GPU, pero llama.cpp no ofrece ningún acelerador: la capacidad real es CPU/RAM
+            # nvidia-smi saw a GPU, but llama.cpp offers no accelerator: the real capacity is CPU/RAM
             self.backend = "cpu"
             if not self.bw_fixed:
                 self.bw = self.ram_bw
 
     @staticmethod
     def _gpu_bw(dev):
-        """GB/s de una GPU dedicada; una antigua que no está en la tabla no se supone «de sobremesa» (300 GB/s)."""
+        """GB/s of a dedicated GPU; an old one not in the table is not assumed to be a "desktop" one (300 GB/s)."""
         from . import devices
         bw = gpu_bandwidth(dev.get("desc"))
         if bw == GPU_BW_DEFAULT and devices.old_gpu_reason(dev):
@@ -311,7 +311,7 @@ class Probe:
                 "igpu": bool(gpu and dev and dev.get("igpu"))}
 
     def extra_snapshot(self, dev, lim=None):
-        """Capacidad de una GPU adicional del mismo equipo (el límite fijado se aplica a cada GPU)."""
+        """Capacity of an additional GPU on the same machine (the set limit applies to each GPU)."""
         from . import limits
         total, avail = mem_info()
         gpu = {"name": dev["desc"], "total": dev["total"], "free": dev["free"], "device": dev["name"],
@@ -323,13 +323,13 @@ class Probe:
                 "bw_gbps": round(self.bw if self.bw_fixed else gpu_bandwidth(dev.get("desc")), 1)}
 
     def snapshot(self, lim=None):
-        """Estado del nodo con los límites aplicados (lim: {share, mem_gb, threads})."""
+        """Node state with the limits applied (lim: {share, mem_gb, threads})."""
         from . import limits
         h = self.hardware()
         eff = limits.resolve(lim, h)
         bw = self.bw
         if not self.bw_fixed and self.backend == "cpu":
-            # menos hilos ⇒ menos ancho de banda de memoria aprovechable (heurística lineal hasta ~núcleos físicos)
+            # fewer threads => less usable memory bandwidth (linear heuristic up to ~physical cores)
             bw *= min(1.0, eff["threads"] / max(1, self.cores // 2))
         return {"os": f"{platform.system()} {platform.release()}", "cpu": self.cpu, "cores": self.cores,
                 "ram_total": h["ram_total"], "ram_free": h["ram_free"], "backend": self.backend, "gpu": h["gpu"],

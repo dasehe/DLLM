@@ -36,7 +36,7 @@
 | `dllm/auth.py` · `util.py` | HMAC signatures, handshake, TCP tunnel |
 | `dllm/installer.py` · `wizard.py` · `config.py` | Installer, wizard/uninstaller, configuration and join code |
 | `dllm/backup.py` | Full configuration backup and restore |
-| `dllm/i18n/` | Languages: English by default, Spanish (Spain) optional |
+| `dllm/i18n/` | Languages: English built in; other languages are translation files downloaded on request |
 | `dllm/ui.html` · `setup.html` · `uninstall.html` | Panel, web wizard and uninstaller (static HTML, no dependencies) |
 
 Python standard library only; `llama.cpp` does the compute.
@@ -392,8 +392,7 @@ The **floating IP** (`vip.py`) is put on the network card of whichever orchestra
 - **Efficiency:** the panel keeps the telemetry history and asks for `?since=`; `ui.html` is read, compressed and signed
   (ETag) once per process; management JSON responses ≥ 1.4 KB go gzip-compressed if the client accepts it. `/v1` is never
   compressed or buffered.
-- **Languages:** the pages are written in Spanish and translated in the browser with `dllm/i18n/en.json` (English by
-  default); the terminal and API errors are translated in Python with the same dictionary (`dllm/i18n/__init__.py`).
+- **Languages:** everything is written in English. A translation (`translations/es.json` in the repository) is downloaded on request into `<config>/i18n/`; the browser translates the pages with it (`dllm/i18n/runtime.js`) and Python translates the terminal and API errors with the same file (`dllm/i18n/__init__.py`).
 
 ## Users and permissions
 

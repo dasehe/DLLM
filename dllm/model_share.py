@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Compartir modelos entre equipos con DLLM (0.42.0): huellas SHA-256 guardadas, servir ficheros con reanudación, copiar un
-modelo desde otro DLLM de la red (en vez de bajarlo otra vez de internet), verificar su integridad y saber cuáles hace
-tiempo que no se usan. Es una parte de `models.Manager`."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Sharing models between machines with DLLM (0.42.0): stored SHA-256 fingerprints, serving files with resume, copying a
+model from another DLLM on the network (instead of downloading it again from the internet), verifying its integrity and knowing which ones have not been
+used for a while. It is a part of `models.Manager`."""
 import hashlib
 import json
 import os
@@ -16,9 +16,9 @@ from . import models as M
 
 class ShareMixin:
     HASH_POLL_S = 3.0
-    HASH_WAIT_S = 900.0   # cuánto espera la huella de un modelo en el otro DLLM (calcularla tarda ~1 min cada 20 GiB)
+    HASH_WAIT_S = 900.0   # how long to wait for a model's fingerprint on the other DLLM (computing it takes ~1 min per 20 GiB)
 
-    # ---------------------------------------------------------- huellas SHA-256 (junto a los modelos)
+    # ---------------------------------------------------------- SHA-256 fingerprints (next to the models)
     def _idx_file(self):
         return self.root / ".dllm-sha256.json"
 
@@ -33,7 +33,7 @@ class ShareMixin:
         return str(Path(p).resolve().relative_to(self.root)).replace(os.sep, "/")
 
     def known_hash(self, p):
-        """Huella guardada de un fichero si sigue siendo la suya (mismo tamaño y fecha); si no, None."""
+        """Stored fingerprint of a file if it is still its own (same size and date); otherwise None."""
         try:
             st = Path(p).stat()
             e = self._idx().get(self._rel(p))
@@ -73,9 +73,9 @@ class ShareMixin:
                     progress(done, total)
         return h.hexdigest()
 
-    # ---------------------------------------------------------- qué ficheros forman un modelo
+    # ---------------------------------------------------------- which files make up a model
     def files_of(self, name):
-        """Rutas de un modelo: todas sus partes (si está troceado) y su proyector de visión."""
+        """Paths of a model: all its parts (if split) and its vision projector."""
         p = self.resolve(name)
         m = M.RE_SPLIT.match(p.name)
         files = [p.parent / f"{m.group(1)}-{i:05d}-of-{m.group(3)}.gguf" for i in range(1, int(m.group(3)) + 1)] \
@@ -89,8 +89,8 @@ class ShareMixin:
         return [f for f in files if f.is_file() and M._inside(self.root, f)]
 
     def share_info(self, name, want_hash=False):
-        """Ficheros del modelo con su tamaño y su huella (None si aún no se calculó; con want_hash se calcula en segundo
-        plano: se vuelve a preguntar hasta que `hashing` sea falso)."""
+        """Model files with their size and fingerprint (None if not computed yet; with want_hash it is computed in the
+        background: ask again until `hashing` is false)."""
         files, hashing = [], False
         for f in self.files_of(name):
             h = self.known_hash(f)
@@ -121,13 +121,13 @@ class ShareMixin:
         return True
 
     def serve_path(self, rel):
-        """Ruta de un .gguf de la carpeta de modelos para servirlo a otro DLLM (nunca fuera de ella)."""
+        """Path of a .gguf in the models folder to serve it to another DLLM (never outside it)."""
         p = (self.root / str(rel or "")).resolve()
         if not M._inside(self.root, p) or p.suffix != ".gguf" or not p.is_file():
             raise M.ModelError("model not found")
         return p
 
-    # ---------------------------------------------------------- uso (qué modelos hace tiempo que no se cargan)
+    # ---------------------------------------------------------- usage (which models have not been loaded for a while)
     def _usage_file(self):
         return self.settings_file.with_name("models_usage.json")
 
@@ -148,7 +148,7 @@ class ShareMixin:
             except OSError:
                 pass
 
-    # ---------------------------------------------------------- copiar desde otro DLLM
+    # ---------------------------------------------------------- copy from another DLLM
     @staticmethod
     def check_remote(url):
         u = urllib.parse.urlsplit(str(url or "").strip())
@@ -193,7 +193,7 @@ class ShareMixin:
         return self._enqueue(M.Job(f"{name} ← {urllib.parse.urlsplit(base).netloc}", "dllm", steps, d))
 
     def _remote_hash(self, s):
-        """Huella que publica el otro DLLM para ese fichero (espera a que la calcule)."""
+        """Fingerprint the other DLLM publishes for that file (waits for it to compute it)."""
         end = time.time() + self.HASH_WAIT_S
         while time.time() < end:
             try:
@@ -208,7 +208,7 @@ class ShareMixin:
             time.sleep(self.HASH_POLL_S)
         return None
 
-    # ---------------------------------------------------------- verificar la integridad de un modelo local
+    # ---------------------------------------------------------- verify the integrity of a local model
     def verify(self, name):
         files = self.files_of(name)
         if not files:

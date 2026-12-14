@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Una reserva atiende cualquier petición reenviándola al orquestador activo (0.49.x): así sirve cualquier dirección del clúster (panel, API de
-OpenAI/Ollama, chat en streaming) y los clientes no tienen que saber cuál manda.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""A standby serves any request by forwarding it to the active orchestrator (0.49.x): so it serves any cluster address (panel, OpenAI/Ollama
+API, streaming chat) and clients do not have to know which one is in charge.
 
-- La reserva no autentica nada: lo hace el activo (cookies, `Authorization`…). Reenvía las cabeceras tal cual (incluido `Host`, para que la comprobación
-  de origen del panel siga valiendo) y el cuerpo en streaming; la respuesta vuelve también en streaming (SSE incluido).
-- El activo necesita saber de qué IP viene en realidad la petición (límites por IP, redes de confianza, `allow_ip`, auditoría): la reserva añade
-  `X-DLLM-Fwd: ip|hora|firma` (HMAC con el secreto del clúster) y el activo solo la acepta si viene de un miembro del grupo y la firma vale.
-Solo biblioteca estándar."""
+- The standby authenticates nothing: the active one does (cookies, `Authorization`...). It forwards the headers as they are (including `Host`, so the panel's
+    origin check still holds) and the body streaming; the response also comes back streaming (SSE included).
+- The active one needs to know which IP the request really comes from (per-IP limits, trusted networks, `allow_ip`, audit): the standby adds
+    `X-DLLM-Fwd: ip|time|signature` (HMAC with the cluster secret) and the active one only accepts it if it comes from a member of the group and the signature is valid.
+Standard library only."""
 import hashlib
 import hmac
 import http.client
@@ -18,7 +18,7 @@ import urllib.parse
 from . import clock
 
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade", "content-length"}
-HOP_RESP = HOP - {"content-length"}      # el tamaño de la respuesta se conserva (barras de progreso de descargas)
+HOP_RESP = HOP - {"content-length"}      # the response size is preserved (download progress bars)
 HEADER = "X-DLLM-Fwd"
 SKEW = 60
 CHUNK = 64 * 1024
@@ -31,7 +31,7 @@ def sign_forward(secret, ip, now=None):
 
 
 def verify_forward(secret, value, peer_ip, member_hosts, now=None):
-    """IP real del cliente si `value` viene de un miembro del grupo y está bien firmado; si no, None (se usa la IP de la conexión)."""
+    """Real client IP if `value` comes from a member of the group and is properly signed; otherwise None (the connection's IP is used)."""
     try:
         ip, ts, sig = (value or "").split("|")
         t = int(ts)
@@ -44,8 +44,8 @@ def verify_forward(secret, value, peer_ip, member_hosts, now=None):
 
 
 def forward(handler, active_url, secret, client_ip, body_len, timeout=3600):
-    """Reenvía la petición de `handler` (un BaseHTTPRequestHandler) a `active_url` y devuelve el resultado al cliente en streaming.
-    Devuelve (código, error): error es None si todo fue bien, o un texto si el activo no se pudo alcanzar (entonces no se ha enviado nada)."""
+    """Forwards the request of `handler` (a BaseHTTPRequestHandler) to `active_url` and returns the result to the client streaming.
+    Returns (code, error): error is None if all went well, or a text if the active one could not be reached (then nothing has been sent)."""
     u = urllib.parse.urlsplit(active_url)
     try:
         if u.scheme == "https":

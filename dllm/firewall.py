@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Cortafuegos automático (0.37.0): abrir y cerrar los puertos de DLLM sin que el usuario teclee comandos.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Automatic firewall (0.37.0): open and close DLLM's ports without the user typing commands.
 
-- **Linux** (ufw o firewalld): DLLM corre como usuario normal y no puede tocar el cortafuegos. Al instalar (con sudo una
-  vez) se pone un ayudante propiedad de root, /usr/local/libexec/dllm-firewall, y una regla de sudo que permite al
-  usuario de DLLM ejecutar ESE script sin contraseña. El ayudante solo acepta puertos numéricos, tcp/udp y un origen
-  IP/CIDR, y solo toca las reglas que él abrió. DLLM lo llama al arrancar y al cambiar un puerto: abre los nuevos y
-  cierra los viejos. Sin cortafuegos activo no hace nada.
-- **Windows**: reglas POR PROGRAMA (el Python de DLLM), sin fijar puertos y limitadas al origen (la red local o, en un
-  nodo, el orquestador). Se crean una vez al instalar (UAC) y cambiar un puerto no exige tocarlas.
+- **Linux** (ufw or firewalld): DLLM runs as a normal user and cannot touch the firewall. On install (with sudo once)
+    a root-owned helper is put in place, /usr/local/libexec/dllm-firewall, plus a sudo rule that lets the
+    DLLM user run THAT script without a password. The helper only accepts numeric ports, tcp/udp and an IP/CIDR
+    source, and only touches the rules it opened. DLLM calls it at startup and when a port changes: it opens the new ones and
+    closes the old ones. With no active firewall it does nothing.
+- **Windows**: rules PER PROGRAM (DLLM's Python), without fixing ports and limited to the source (the local network or, on a
+    node, the orchestrator). They are created once at install time (UAC) and changing a port does not require touching them.
 """
 import ipaddress
 import os
@@ -24,13 +24,13 @@ WIN_RULE = "DLLM"
 
 
 def helper_source():
-    """Texto del ayudante de Linux (va dentro del paquete)."""
+    """Text of the Linux helper (it ships inside the package)."""
     import pkgutil
     return pkgutil.get_data("dllm", "firewall_helper.sh").decode("utf-8")
 
 
 def local_subnet(ip=None):
-    """Red local (CIDR) de la IP de este equipo en la LAN, p. ej. 192.168.1.0/24. None si no se puede saber."""
+    """Local network (CIDR) of this machine's LAN IP, e.g. 192.168.1.0/24. None if it cannot be determined."""
     from . import config
     ip = ip or config.lan_ip()
     try:
@@ -49,8 +49,8 @@ def local_subnet(ip=None):
 
 
 def linux_specs(cfg, overrides=None):
-    """Reglas para el ayudante (proto:puerto:origen) a partir del plan de cortafuegos de la configuración.
-    `overrides`: puertos reales si difieren de los configurados (p. ej. {"ollama_port": 11435})."""
+    """Rules for the helper (proto:port:source) from the firewall plan in the configuration.
+    `overrides`: real ports if they differ from the configured ones (e.g. {"ollama_port": 11435})."""
     from . import installer
     c = {k: (dict(v) if isinstance(v, dict) else v) for k, v in cfg.items()}
     for k, v in (overrides or {}).items():
@@ -73,7 +73,7 @@ def helper_installed():
 
 
 def helper_outdated():
-    """¿El ayudante instalado es distinto del que trae esta versión? (se reinstala con setup o al actualizar)"""
+    """Is the installed helper different from the one this version ships? (it is reinstalled with setup or on update)"""
     try:
         return Path(HELPER).read_text(encoding="utf-8") != helper_source()
     except OSError:
@@ -90,7 +90,7 @@ def _sudo(args, interactive, timeout=60, input_text=None):
 
 
 def install_linux_helper(user=None, interactive=False):
-    """Instala el ayudante y la regla de sudo (necesita sudo: pide la contraseña si `interactive`). (ok, detalle)"""
+    """Installs the helper and the sudo rule (needs sudo: asks for the password if `interactive`). (ok, detail)"""
     if platform.system().lower() != "linux":
         return False, "Linux only"
     if not shutil.which("sudo"):
@@ -115,7 +115,7 @@ def install_linux_helper(user=None, interactive=False):
 
 
 def remove_linux_helper(interactive=False):
-    """Cierra lo que abrió el ayudante y lo desinstala junto a su regla de sudo. (ok, detalle)"""
+    """Closes what the helper opened and uninstalls it together with its sudo rule. (ok, detail)"""
     if not os.path.exists(HELPER) and not os.path.exists(SUDOERS):
         return True, "was not installed"
     if os.path.exists(HELPER):
@@ -126,12 +126,12 @@ def remove_linux_helper(interactive=False):
 
 
 def disabled():
-    """DLLM_NO_FIREWALL=1: no tocar el cortafuegos (los tests lo activan: nunca deben cambiar el del equipo)."""
+    """DLLM_NO_FIREWALL=1: do not touch the firewall (tests set it: they must never change the machine's)."""
     return os.environ.get("DLLM_NO_FIREWALL") == "1"
 
 
 def sync(cfg, overrides=None, interactive=False):
-    """Deja el cortafuegos como pide la configuración. {ok, auto, detail}. Nunca lanza excepciones."""
+    """Leaves the firewall as the configuration asks. {ok, auto, detail}. Never raises exceptions."""
     if disabled():
         return {"ok": True, "auto": False, "detail": "firewall disabled (DLLM_NO_FIREWALL)"}
     osn = platform.system().lower()
@@ -139,13 +139,13 @@ def sync(cfg, overrides=None, interactive=False):
         if osn == "linux":
             if not helper_installed():
                 return {"ok": False, "auto": False,
-                        "detail": "firewall helper not installed: run «dllm firewall setup» (asks for sudo once)"}
+                        "detail": "firewall helper not installed: run “dllm firewall setup” (asks for sudo once)"}
             ok, out = _sudo([HELPER, "sync"] + linux_specs(cfg, overrides), interactive)
             return {"ok": ok, "auto": True, "detail": out}
         if osn == "windows":
             ok = rule_exists(WIN_RULE)
             if ok and cfg.get("role") == "node":
-                # un nodo solo deja pasar a su(s) orquestador(es): si la lista cambia (alta disponibilidad, traspaso) hay que ampliar la regla
+                # a node only lets its orchestrator(s) through: if the list changes (high availability, handover) the rule must be widened
                 r = subprocess.run(["netsh", "advfirewall", "firewall", "set", "rule", f"name={WIN_RULE}", "new", f"remoteip={win_remote(cfg)}"],
                                    capture_output=True, text=True, timeout=30)
                 if r.returncode != 0:
@@ -154,13 +154,13 @@ def sync(cfg, overrides=None, interactive=False):
             return {"ok": ok, "auto": ok, "detail": "per-program rules: new ports need no changes" if ok
                     else "the DLLM rule is missing: run the installer again as administrator"}
         return {"ok": False, "auto": False, "detail": "unsupported system (Linux and Windows only)"}
-    except Exception as e:  # el cortafuegos nunca debe tumbar DLLM
+    except Exception as e:  # the firewall must never bring DLLM down
         return {"ok": False, "auto": False, "detail": str(e)}
 
 
 # ------------------------------------------------------------------ Windows
 def win_remote(cfg):
-    """Origen permitido: el orquestador en un nodo puro; la red local (o cualquiera con VPN) si hay orquestador."""
+    """Allowed source: the orchestrator on a pure node; the local network (or anyone with a VPN) if there is an orchestrator."""
     a = cfg.get("agent") or {}
     if cfg.get("role") == "node":
         rem = [ip for ip in (a.get("allow_ip") or []) if ip not in ("127.0.0.1", "::1")]
@@ -169,7 +169,7 @@ def win_remote(cfg):
 
 
 def win_rules(cfg, programs):
-    """netsh: una regla por programa de Python, TCP y UDP, en cualquier puerto, solo desde el origen permitido."""
+    """netsh: one rule per Python program, TCP and UDP, on any port, only from the allowed source."""
     rules = []
     for prog in programs:
         for proto in ("TCP", "UDP"):

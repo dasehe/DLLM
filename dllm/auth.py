@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Autenticación del clúster: secreto compartido + HMAC.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Cluster authentication: shared secret + HMAC.
 
-- API HTTP de los agentes: cada petición va firmada (hora, método, ruta, hash del cuerpo).
-- Túnel RPC: handshake de reto-respuesta mutuo antes de dejar pasar un solo byte hacia rpc-server.
-- Beacons de descubrimiento UDP: firmados para que nadie pueda registrar nodos falsos.
+- Agents' HTTP API: every request is signed (time, method, path, body hash).
+- RPC tunnel: mutual challenge-response handshake before a single byte is let through to rpc-server.
+- UDP discovery beacons: signed so nobody can register fake nodes.
 
-Ojo: esto AUTENTICA pero no CIFRA. Los tensores viajan en claro por la LAN.
-Para cifrar, poner los nodos en una VLAN dedicada o sobre WireGuard.
+Note: this AUTHENTICATES but does not ENCRYPT. Tensors travel in the clear over the LAN.
+To encrypt, put the nodes on a dedicated VLAN or over WireGuard.
 """
 import hashlib
 import hmac
@@ -24,7 +24,7 @@ EMPTY_HASH = hashlib.sha256(b"").hexdigest()
 
 
 def conf_dir():
-    """Carpeta de configuración (se evalúa en cada llamada para respetar DLLM_HOME)."""
+    """Configuration folder (evaluated on every call to honor DLLM_HOME)."""
     return Path(os.environ.get("DLLM_HOME") or (Path.home() / ".dllm"))
 
 
@@ -63,7 +63,7 @@ def save_secret(secret):
     return f
 
 
-# ---------------------------------------------------------------- HTTP firmado
+# ---------------------------------------------------------------- signed HTTP
 def body_hash(body: bytes) -> str:
     return hashlib.sha256(body).hexdigest()
 
@@ -85,7 +85,7 @@ def verify_request(secret, method, path, bhash, ts, sig, skew=60):
     return hmac.compare_digest(exp, sig or "")
 
 
-# ---------------------------------------------------------------- handshake TCP
+# ---------------------------------------------------------------- TCP handshake
 def recv_exact(sock, n):
     buf = b""
     while len(buf) < n:
@@ -100,12 +100,12 @@ def _mac(secret, tag, a, b):
     return hmac.new(secret.encode(), tag + a + b, hashlib.sha256).digest()
 
 
-MAX_SLOTS = 8  # modelos simultáneos por clúster (el slot 0 usa la etiqueta de siempre: compatible con 0.4.x)
+MAX_SLOTS = 8  # simultaneous models per cluster (slot 0 uses the legacy label: compatible with 0.4.x)
 
 
 def server_handshake(sock, secret):
-    """Lado agente: reta al cliente y se autentica ante él. Devuelve "rpc" (túnel normal) o "probe" (sonda de
-    enlace: el cliente firmó con la etiqueta b"p"; un agente anterior a 0.5.0 la rechaza como MAC inválido)."""
+    """Agent side: challenges the client and authenticates itself to it. Returns "rpc" (normal tunnel) or "probe" (link
+    probe: the client signed with the label b"p"; an agent older than 0.5.0 rejects it as an invalid MAC)."""
     ns = os.urandom(16)
     sock.sendall(ns)
     data = recv_exact(sock, 48)
@@ -116,7 +116,7 @@ def server_handshake(sock, secret):
         mode = "probe"
     else:
         mode = None
-        for slot in range(1, MAX_SLOTS):  # slots de modelo adicionales: la etiqueta lleva el número de slot
+        for slot in range(1, MAX_SLOTS):  # extra model slots: the label carries the slot number
             if hmac.compare_digest(mac, _mac(secret, b"c" + bytes([slot]), ns, nc)):
                 mode = f"rpc:{slot}"
                 break
@@ -127,7 +127,7 @@ def server_handshake(sock, secret):
 
 
 def client_handshake(sock, secret, probe=False, slot=0):
-    """Lado orquestador: responde al reto y verifica que el agente conoce el secreto."""
+    """Orchestrator side: answers the challenge and verifies that the agent knows the secret."""
     ns = recv_exact(sock, 16)
     nc = os.urandom(16)
     sock.sendall(nc + _mac(secret, b"p" if probe else (b"c" if not slot else b"c" + bytes([slot])), ns, nc))
@@ -136,14 +136,14 @@ def client_handshake(sock, secret, probe=False, slot=0):
         raise PermissionError("the agent did not authenticate")
 
 
-# ---------------------------------------------------------------- sonda de enlace (tras el handshake)
-PROBE_MAX = 8 << 20  # bytes máximos por sentido y petición
-PROBE_REQS = 32      # peticiones máximas por conexión
+# ---------------------------------------------------------------- link probe (after the handshake)
+PROBE_MAX = 8 << 20  # maximum bytes per direction and request
+PROBE_REQS = 32      # maximum requests per connection
 
 
 def serve_probe(sock):
-    """Lado agente, ya autenticado en modo "probe": repite peticiones (n_subida, n_bajada). Lee n_subida bytes
-    del cliente y responde con 1 byte de acuse + n_bajada bytes. Tamaños acotados; no toca rpc-server."""
+    """Agent side, already authenticated in "probe" mode: repeats requests (n_up, n_down). Reads n_up bytes
+    from the client and answers with 1 ack byte + n_down bytes. Sizes are bounded; does not touch rpc-server."""
     for _ in range(PROBE_REQS):
         try:
             hdr = recv_exact(sock, 8)
@@ -166,7 +166,7 @@ def serve_probe(sock):
             sent += k
 
 
-# ---------------------------------------------------------------- beacons UDP
+# ---------------------------------------------------------------- UDP beacons
 def sign_beacon(secret, payload: dict) -> bytes:
     p = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     sig = hmac.new(secret.encode(), p.encode(), hashlib.sha256).hexdigest()
@@ -181,10 +181,10 @@ def verify_beacon(secret, data: bytes, skew=None):
         if not hmac.compare_digest(exp, sig):
             return None
         d = json.loads(p)
-        float(d["ts"])                                          # debe haber hora, pero no se compara con la nuestra (los relojes pueden no estar sincronizados):
+        float(d["ts"])                                          # there must be a time, but it is not compared with ours (clocks may not be synchronized):
         if skew is None and clock.STRICT:
             skew = 60.0
-        if skew is not None and abs(clock.wall() - float(d["ts"])) > skew:   # un anuncio repetido solo hace que se vuelva a sondear al nodo, y eso exige su firma
+        if skew is not None and abs(clock.wall() - float(d["ts"])) > skew:   # a replayed announcement only makes the node be probed again, and that requires its signature
             return None
         return d
     except Exception:

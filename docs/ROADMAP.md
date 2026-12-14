@@ -18,11 +18,6 @@ This is intent, not commitment.
 
 ## Next (ideas, in no order)
 - **High availability** (0.49.0, see [USAGE](USAGE.md#high-availability-several-orchestrators-only-one-in-charge)) is in place; setup, invitations and management are in the panel (System → High availability); model files are copied to the standbys and a standby forwards requests to the active one (any URL works); the cluster has a fixed IP and compensates clock differences by itself (an optional strict clock requires NTP), and the cost of a standby is measured in the [HA for a homelab](HA-HOMELAB.md) guide (scope: a LAN/VLAN in a homelab or a small business with few resources). **Deliberately out of scope unless someone needs it:** TLS on a standby, an upstream orchestrator over several clusters/sites. Nodes older than 0.49.0 are updated by hand.
-- **English as the development language; Spanish downloaded on demand** (decided for the next version). All code, messages, comments and docs are written in English; the
-  interface is in English by default. Choosing Spanish downloads the translation file from the project repository the first time (the user is told before it
-  happens), and it is refreshed on every DLLM update when a newer one exists. Anything without a translation is shown in English. Goals: less code (no
-  Spanish source strings, no `en.json`/`en.tpl.json` to keep in sync, no extractor) and a lighter package. To decide when implementing: the file is pinned to the
-  release tag and checked with a SHA-256 (data only, never code), a bundled copy or manual import for computers without Internet, and the Spanish docs stay in the repository.
 - **Packaging**: `.deb`, winget/Scoop manifests and a Dockerfile (drafts in `packaging/`, the `.deb` is built and checked; Docker, Scoop and winget are **still untested** and need their hash filled in before publishing).
 - **Real-hardware checks still pending**: CUDA on Windows, SYCL, ROCm inside the cluster (the official Windows ROCm package needs the HIP SDK; a standalone build measured in BENCHMARKS), a server with several GPUs, an active ufw/firewalld on a node, agents of Open WebUI/AnythingLLM with real tools,
   the panel on a phone against a live cluster. (CUDA on Linux, Windows restart and update, and several models at once are tested.)

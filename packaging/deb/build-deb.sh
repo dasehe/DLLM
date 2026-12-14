@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-# Construye dllm_<versión>_all.deb (solo Python, sin dependencias de pip). Uso: packaging/deb/build-deb.sh [carpeta-salida]
-# Instala el paquete en /usr/lib/dllm y la orden `dllm` en /usr/bin. llama.cpp se instala aparte con el asistente (`dllm setup`).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+# Builds dllm_<version>_all.deb (Python only, no pip dependencies). Usage: packaging/deb/build-deb.sh [output-folder]
+# Installs the package in /usr/lib/dllm and the `dllm` command in /usr/bin. llama.cpp is installed separately by the wizard (`dllm setup`).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:-$ROOT/dist}"

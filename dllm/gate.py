@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Cola de admisión con prioridades por modelo (0.41.0).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Admission queue with per-model priorities (0.41.0).
 
-Cada modelo cargado tiene un número de «carriles» (los huecos paralelos de llama-server: ajuste `parallel`, por defecto 4).
-Una petición ocupa un carril mientras se atiende; si no hay libres, espera en una cola ordenada por prioridad (1 = la
-primera; dentro de la misma, por orden de llegada). Así quien tiene prioridad adelanta a las demás peticiones en espera
-y la cola deja de ser la FIFO interna de llama-server. El carril sirve además de afinidad de sesión: una conversación
-vuelve al mismo carril si está libre (aprovecha la caché de contexto de ese hueco). Solo biblioteca estándar."""
+Each loaded model has a number of "lanes" (llama-server's parallel slots: the `parallel` setting, 4 by default).
+A request occupies a lane while it is served; if none are free, it waits in a queue ordered by priority (1 = the
+first; within the same priority, by arrival order). So whoever has priority overtakes the other waiting requests
+and the queue stops being llama-server's internal FIFO. The lane also serves as session affinity: a conversation
+goes back to the same lane if it is free (it reuses that slot's context cache). Standard library only."""
 import collections
 import heapq
 import itertools
@@ -18,7 +18,7 @@ MIN_PRIORITY, MAX_PRIORITY = 1, 9
 
 
 class GateTimeout(Exception):
-    """La petición esperó en la cola más de lo permitido."""
+    """The request waited in the queue longer than allowed."""
 
     def __init__(self, waited, ahead):
         super().__init__(f"{waited:.0f} s in the queue")
@@ -29,13 +29,13 @@ class PriorityGate:
     def __init__(self, capacity=4):
         self.cv = threading.Condition()
         self.capacity = max(1, int(capacity))
-        self.busy = set()            # carriles ocupados
-        self.heap = []               # (prioridad, nº de llegada, ticket)
+        self.busy = set()            # busy lanes
+        self.heap = []               # (priority, arrival number, ticket)
         self.seq = itertools.count()
-        self.waits = collections.deque(maxlen=200)   # segundos que esperaron las últimas peticiones
+        self.waits = collections.deque(maxlen=200)   # seconds the last requests waited
         self.served = 0
 
-    # ------------------------------------------------------------ estado
+    # ------------------------------------------------------------ state
     def active(self):
         with self.cv:
             return len(self.busy)
@@ -58,7 +58,7 @@ class PriorityGate:
                     "wait_avg_ms": round(sum(w) / len(w) * 1000) if w else None,
                     "wait_p95_ms": round(w[min(len(w) - 1, int(len(w) * 0.95))] * 1000) if w else None}
 
-    # ------------------------------------------------------------ uso
+    # ------------------------------------------------------------ usage
     def _free_lane(self, prefer):
         if prefer is not None and prefer < self.capacity and prefer not in self.busy:
             return prefer
@@ -68,8 +68,8 @@ class PriorityGate:
         return None
 
     def acquire(self, priority=DEFAULT_PRIORITY, timeout=300.0, prefer=None, on_wait=None):
-        """Espera su turno y devuelve el carril. `prefer`: carril que ocupó esta sesión (si está libre). `on_wait(
-        segundos, por_delante)` se llama cada ~0.5 s mientras espera. Lanza GateTimeout si pasa `timeout` s."""
+        """Waits for its turn and returns the lane. `prefer`: lane this session occupied (if it is free). `on_wait(
+        seconds, ahead)` is called every ~0.5 s while waiting. Raises GateTimeout if `timeout` s pass."""
         priority = min(MAX_PRIORITY, max(MIN_PRIORITY, int(priority)))
         ticket = object()
         t0 = time.time()
@@ -78,14 +78,14 @@ class PriorityGate:
             heapq.heappush(self.heap, entry)
             try:
                 while True:
-                    if self.heap[0][2] is ticket:       # soy la primera de la cola
+                    if self.heap[0][2] is ticket:       # I am first in the queue
                         lane = self._free_lane(prefer)
                         if lane is not None:
                             heapq.heappop(self.heap)
                             self.busy.add(lane)
                             self.waits.append(time.time() - t0)
                             self.served += 1
-                            self.cv.notify_all()       # la siguiente de la cola puede tener también carril libre
+                            self.cv.notify_all()       # the next one in the queue may also have a free lane
                             return lane
                     left = timeout - (time.time() - t0)
                     if left <= 0:

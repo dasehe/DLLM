@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Slots de modelo: libro de memoria y handshake por slot."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Model slots: memory ledger and per-slot handshake."""
 import os
 import socket
 import sys
@@ -12,17 +12,17 @@ from dllm import auth, engine, hw, scheduler  # noqa: E402
 from dllm.ledger import RAM_MARGIN, VRAM_MARGIN as SAFETY, Ledger  # noqa: E402
 
 GiB = 1 << 30
-SECRET = "secreto-de-prueba-secreto-de-prueba"
+SECRET = "test-secret-test-secret"
 
 
 class TestLedger(unittest.TestCase):
     def test_available_subtracts_other_slots_and_safety(self):
         lg = Ledger()
-        self.assertEqual(lg.available("n", 10 * GiB), 10 * GiB)  # sin reservas no se resta nada
+        self.assertEqual(lg.available("n", 10 * GiB), 10 * GiB)  # without reservations nothing is subtracted
         lg.reserve(0, {"n": 6 * GiB})
         self.assertEqual(lg.available("n", 10 * GiB), 4 * GiB - SAFETY)
-        self.assertEqual(lg.available("n", 10 * GiB, exclude=0), 10 * GiB)  # un slot no se cuenta a sí mismo
-        self.assertEqual(lg.available("otro", 10 * GiB), 10 * GiB)
+        self.assertEqual(lg.available("n", 10 * GiB, exclude=0), 10 * GiB)  # a slot does not count itself
+        self.assertEqual(lg.available("other", 10 * GiB), 10 * GiB)
 
     def test_release_and_floor(self):
         lg = Ledger()
@@ -43,8 +43,8 @@ class TestLedger(unittest.TestCase):
 class TestLedgerRam(unittest.TestCase):
     def test_ram_margin_and_live_cap(self):
         lg = Ledger(ram_margin=2 * GiB)
-        self.assertEqual(lg.available_ram("n", 16 * GiB), 14 * GiB)  # el margen se resta siempre
-        self.assertEqual(lg.available_ram("n", 16 * GiB, live_free=6 * GiB), 4 * GiB)  # tope por RAM libre real
+        self.assertEqual(lg.available_ram("n", 16 * GiB), 14 * GiB)  # the margin is always subtracted
+        self.assertEqual(lg.available_ram("n", 16 * GiB, live_free=6 * GiB), 4 * GiB)  # cap by real free RAM
         lg.reserve(0, ram={"n": 5 * GiB})
         self.assertEqual(lg.available_ram("n", 16 * GiB), 9 * GiB)
         self.assertEqual(lg.available_ram("n", 16 * GiB, exclude=0), 14 * GiB)
@@ -85,13 +85,13 @@ class TestSlotHandshake(unittest.TestCase):
         return out
 
     def test_slot_is_carried_in_handshake(self):
-        self.assertEqual(self.run_hs(0)["mode"], "rpc")  # compatible con 0.4.x
+        self.assertEqual(self.run_hs(0)["mode"], "rpc")  # compatible with 0.4.x
         self.assertEqual(self.run_hs(3)["mode"], "rpc:3")
         self.assertEqual(self.run_hs(auth.MAX_SLOTS - 1)["mode"], f"rpc:{auth.MAX_SLOTS - 1}")
         self.assertEqual(self.run_hs(0, probe=True)["mode"], "probe")
 
     def test_wrong_secret_or_out_of_range_slot_rejected(self):
-        self.assertIn("err", self.run_hs(2, server_secret="otro-secreto-otro-secreto-otro"))
+        self.assertIn("err", self.run_hs(2, server_secret="other-secret-other-secret-other"))
         self.assertIn("err", self.run_hs(auth.MAX_SLOTS + 2))
 
 

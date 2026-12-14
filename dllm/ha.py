@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Alta disponibilidad (0.49.0): varios orquestadores del mismo clúster, uno solo manda y los demás esperan.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""High availability (0.49.0): several orchestrators of the same cluster, only one is in command and the others wait.
 
-Idea: los nodos son el árbitro. Cada nodo concede su **arrendamiento** (`POST /lease`) a UN orquestador a la vez y solo obedece a ese. El orquestador
-que manda lo renueva cada pocos segundos; si muere, el arrendamiento caduca y un orquestador en espera, que ve que el activo ya no responde, lo
-adquiere (todos los nodos o ninguno) y pasa a mandar. Así no puede haber dos orquestadores mandando a un mismo nodo (ni por un fallo de red).
+Idea: the nodes are the arbiter. Each node grants its **lease** (`POST /lease`) to ONE orchestrator at a time and only obeys that one. The orchestrator
+in command renews it every few seconds; if it dies, the lease expires and a standby orchestrator, which sees that the active one no longer responds,
+acquires it (all nodes or none) and takes command. So two orchestrators can never command the same node (not even because of a network failure).
 
-- Todos los orquestadores del grupo comparten el secreto del clúster (se consigue con `dllm ha join`, que clona su configuración) y se firman
-  los mensajes entre ellos con él.
-- El activo da a conocer la lista de orquestadores del grupo a los nodos: estos aceptan sus IP, se anuncian a todos y exigen el arrendamiento.
-- Los orquestadores en espera NO mandan: corren un servidor mínimo (`standby_main`), copian de forma continua la configuración del activo
-  (usuarios, claves, ajustes, plantillas, lista de modelos) y vigilan. Si el activo cae (o se aparta con `dllm ha stepdown`), el de mayor prioridad
-  asume el control: aplica la última copia y se reinicia como activo, y restaura los modelos que estaban cargados.
-- Pueden esperar varios; la prioridad (1 = preferido) decide el orden y se escalonan 5 s por puesto para no pisarse.
-Solo biblioteca estándar."""
+- All orchestrators in the group share the cluster secret (obtained with `dllm ha join`, which clones its configuration) and sign
+  the messages between them with it.
+- The active one tells the nodes the list of orchestrators in the group: they accept their IPs, announce themselves to all of them and require the lease.
+- Standby orchestrators do NOT command: they run a minimal server (`standby_main`), continuously copy the active one's configuration
+  (users, keys, settings, templates, model list) and watch. If the active one goes down (or steps aside with `dllm ha stepdown`), the one with the highest
+  priority takes control: it applies the latest copy and restarts as active, and restores the models that were loaded.
+- Several may wait; the priority (1 = preferred) decides the order and they are staggered 5 s per position so they do not step on each other.
+Standard library only."""
 import base64
 import hashlib
 import hmac
@@ -36,20 +36,20 @@ from .orch_base import LOOP, AgentError, Node, call_agent
 
 DEFAULTS = {"enabled": False, "id": "", "name": "", "priority": 1, "url": "", "host": "", "port": 8080, "beacon_port": 50999,
             "peers": [], "failover_s": 12.0, "lease_ttl": 15.0, "sync_s": 10.0, "tick_s": 3.0,
-            # 0.49.x: clúster con ID, lista de miembros versionada (gen) y creación pendiente hasta que se une el segundo orquestador
+            # 0.49.x: cluster with an ID, versioned member list (gen) and creation pending until the second orchestrator joins
             "cluster_name": "", "gen": 0, "pending": False, "tombstone": None,
             "maintenance": False, "sync_models": "loaded",
-            # IP flotante del clúster: la pone en su tarjeta el orquestador que manda. ip vacía = sin IP fija; off = el usuario la quitó a propósito
-            "vip": {"ip": "", "off": False}}   # en mantenimiento: sigue copiando la configuración pero NUNCA toma el control (ni al arrancar)
-PRIORITY_DELAY = 5.0        # cada puesto más abajo en la lista espera 5 s más antes de intentar el relevo
-ENV_ROLE = "DLLM_HA_ROLE"   # «active» / «standby»: fuerza el rol una sola vez tras un reinicio decidido por el propio DLLM
+            # Floating IP of the cluster: the orchestrator in command puts it on its network card. empty ip = no fixed IP; off = the user removed it on purpose
+            "vip": {"ip": "", "off": False}}   # in maintenance: keeps copying the configuration but NEVER takes control (not even on startup)
+PRIORITY_DELAY = 5.0        # each position lower in the list waits 5 s more before trying to take over
+ENV_ROLE = "DLLM_HA_ROLE"   # "active" / "standby": forces the role once after a restart decided by DLLM itself
 
 
 def log(*a):
     orch_base.log(*a)
 
 
-# ------------------------------------------------------------------ configuración
+# ------------------------------------------------------------------ configuration
 def conf():
     return dict(DEFAULTS, **((config.load() or {}).get("ha") or {}))
 
@@ -61,7 +61,7 @@ def save_conf(c):
 
 
 def cluster_id(secret):
-    """ID público del clúster, derivado del secreto (no lo revela): todos los orquestadores que comparten el secreto lo comparten, y los nodos lo recuerdan."""
+    """Public cluster ID, derived from the secret (it does not reveal it): all orchestrators that share the secret share it, and the nodes remember it."""
     return hmac.new((secret or "").encode(), b"dllm-cluster-id", hashlib.sha256).hexdigest()[:16]
 
 
@@ -71,20 +71,20 @@ def cluster_meta(c, secret):
 
 
 def bump_gen(c):
-    """Cada cambio de la lista de miembros sube la generación: los nodos solo aceptan una lista más nueva que la que ya tienen."""
+    """Each change to the member list raises the generation: nodes only accept a list newer than the one they already have."""
     c["gen"] = int(c.get("gen") or 0) + 1
     return c["gen"]
 
 
 def member(c):
-    """Este orquestador como miembro del grupo."""
+    """This orchestrator as a member of the group."""
     m = {k: c[k] for k in ("id", "name", "url", "host", "port", "beacon_port", "priority")}
     m["maintenance"] = bool(c.get("maintenance"))
     return m
 
 
 def group(c):
-    """Todos los miembros (este incluido), por prioridad."""
+    """All members (this one included), by priority."""
     return sorted([member(c)] + [dict(p) for p in c.get("peers", [])], key=lambda m: (m.get("priority", 99), m.get("id", "")))
 
 
@@ -95,7 +95,7 @@ def new_identity(name=None, priority=1, url=None, port=8080, beacon_port=50999):
 
 
 def nodes_payload(group_):
-    """Lista de orquestadores tal como la guardan los nodos."""
+    """List of orchestrators as the nodes store it."""
     return [{"id": m["id"], "name": m.get("name") or "", "host": m["host"], "beacon_port": m.get("beacon_port") or 50999} for m in group_]
 
 
@@ -103,13 +103,13 @@ def is_local(host):
     return host in LOOP or host == "localhost"
 
 
-# ------------------------------------------------------------------ mensajes entre orquestadores (firmados con el secreto del clúster)
+# ------------------------------------------------------------------ messages between orchestrators (signed with the cluster secret)
 def peer_request(secret, url, method, path, body=None, timeout=4.0, raw=False, _retry=True):
     u = urllib.parse.urlsplit(url)
     data = json.dumps(body).encode() if body is not None else b""
     pk = clock.key(u.hostname, u.port or (443 if u.scheme == "https" else 80))
     if u.scheme == "https":
-        c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=ssl._create_unverified_context())  # la firma ya autentica
+        c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=ssl._create_unverified_context())  # the signature already authenticates
     else:
         c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
     try:
@@ -119,7 +119,7 @@ def peer_request(secret, url, method, path, body=None, timeout=4.0, raw=False, _
         r = c.getresponse()
         payload = r.read()
         if r.status == 401 and _retry and clock.learn(secret, pk, r.getheader(clock.HEADER), hdr.get("X-DLLM-Sig"), t0, clock.wall()):
-            c.close()                           # el reloj de ese orquestador no coincide con el nuestro: se aprende su hora y se repite una vez
+            c.close()                           # that orchestrator's clock does not match ours: its time is learned and the request is repeated once
             return peer_request(secret, url, method, path, body, timeout, raw, _retry=False)
         if r.status != 200:
             try:
@@ -140,7 +140,7 @@ def verify_peer(secret, method, path, headers, body):
 
 
 def peer_route(ctx, method, path, body):
-    """Rutas `/api/ha/peer/*` (ya autenticadas) de cualquier orquestador. `ctx` es el activo o el que espera. Devuelve (código, objeto|bytes)."""
+    """`/api/ha/peer/*` routes (already authenticated) of any orchestrator. `ctx` is the active one or the standby. Returns (code, object|bytes)."""
     p = urllib.parse.urlsplit(path).path
     if p == "/api/ha/peer/status" and method == "GET":
         return 200, ctx.status()
@@ -171,27 +171,27 @@ def peer_route(ctx, method, path, body):
     return 404, {"error": "unknown HA route"}
 
 
-# ------------------------------------------------------------------ orquestador ACTIVO
+# ------------------------------------------------------------------ ACTIVE orchestrator
 class HAActive:
-    """Mantiene el arrendamiento de los nodos remotos, les da la lista de orquestadores y se aparta si otro pasa a mandar."""
+    """Keeps the lease of the remote nodes, gives them the list of orchestrators and steps aside if another one takes command."""
 
     def __init__(self, cl, reg, secret):
         self.cl, self.reg, self.secret = cl, reg, secret
         self.c = conf()
         self.id = self.c["id"]
         self.held, self.lost, self.held_hosts = set(), set(), set()
-        self.pushed = {}              # nodo → huella de la lista de orquestadores que ya conoce
+        self.pushed = {}              # node -> fingerprint of the orchestrator list it already knows
         self.lost_ticks = 0
         self.ready = threading.Event()
-        self.t0 = time.monotonic()          # reloj monotónico: un salto del reloj de pared no desordena los plazos
+        self.t0 = time.monotonic()          # monotonic clock: a jump of the wall clock does not disturb the deadlines
         self.stopping = False
-        self.invites = {}             # id de invitación → (secreto de un solo uso, caducidad)
-        self.join_fails = []          # instantes de los intentos fallidos de unirse (límite contra adivinar el código)
-        self.blind_ticks = 0          # ciclos seguidos sin alcanzar ningún nodo que no sea de un miembro del clúster
+        self.invites = {}             # invitation id -> (one-time secret, expiry)
+        self.join_fails = []          # times of the failed join attempts (limit against guessing the code)
+        self.blind_ticks = 0          # consecutive cycles without reaching any node that does not belong to a cluster member
         self.vip_state = {"ip": "", "present": False, "ok": True, "detail": "", "waiting": False}
         orch_base.HOLDER = self.id
 
-    # -- trabajo periódico
+    # -- periodic work
     def start(self):
         threading.Thread(target=self.loop, daemon=True, name="ha-active").start()
 
@@ -199,7 +199,7 @@ class HAActive:
         while not self.stopping:
             try:
                 self.tick()
-            except Exception as e:                      # nunca debe caerse el hilo: un fallo puntual no puede dejar el clúster sin arrendamiento
+            except Exception as e:                      # the thread must never die: a one-off failure cannot leave the cluster without a lease
                 log(f"HA: error in the cycle: {e}")
             time.sleep(self.c["tick_s"])
 
@@ -213,7 +213,7 @@ class HAActive:
         if not self.c["enabled"]:
             return
         if self.c.get("dissolve_pending") and self.ready.is_set():
-            from . import ha_admin                              # el activo anterior me pidió que disuelva el clúster y me quede con los nodos
+            from . import ha_admin                              # the previous active one asked me to dissolve the cluster and keep the nodes
             self.c["dissolve_pending"] = False
             save_conf(self.c)
             ha_admin.dissolve(self, None)
@@ -240,7 +240,7 @@ class HAActive:
                     call_agent(self.secret, n, "POST", "/ha/peers", dict(meta, enabled=True, peers=nodes_payload(grp)), timeout=5)
                     self.pushed[n.id] = sig
                 except AgentError as e:
-                    if e.status == 409:                          # el nodo ya tiene una lista más nueva que la de este orquestador
+                    if e.status == 409:                          # the node already has a newer list than this orchestrator's
                         self.pushed[n.id] = sig
                         log(f"HA: node {n.name} has a more recent list of orchestrators than this one: {e}")
                     else:
@@ -259,14 +259,14 @@ class HAActive:
         self.blind_ticks = self.blind_ticks + 1 if ext and not [h for h in held_hosts if h not in members] else 0
         self.ensure_vip()
         if not self.ready.is_set() and time.monotonic() - self.t0 >= min(8.0, self.c["tick_s"] * 3):
-            self.ready.set()                            # primer reparto de arrendamientos hecho: ya se pueden restaurar modelos
+            self.ready.set()                            # first distribution of leases done: models can be restored now
 
     def degraded(self):
-        """El activo no alcanza ningún nodo de fuera del clúster (sin red hacia ellos): sigue contestando, pero no sirve; otra reserva lo relevará."""
+        """The active one reaches no node outside the cluster (no network towards them): it keeps answering but is useless; another standby will relieve it."""
         return self.blind_ticks >= 2
 
     def ensure_vip(self):
-        """Pone la IP flotante en este equipo si manda (y no está ciego); la quita si no. Un fallo al ponerla nunca tumba al activo."""
+        """Puts the floating IP on this machine if it is in command (and not blind); removes it otherwise. A failure to set it never takes the active one down."""
         want = (self.c.get("vip") or {}).get("ip") or ""
         st = self.vip_state
         try:
@@ -282,7 +282,7 @@ class HAActive:
                     else:
                         log(f"HA: could not set the fixed IP {want}: {detail}")
                 else:
-                    ok, detail = vipmod.up(want)               # renueva la caducidad: si este proceso muere, la IP desaparece sola en unos segundos
+                    ok, detail = vipmod.up(want)               # renews the expiry: if this process dies, the IP disappears by itself in a few seconds
                     st.update(ip=want, present=True, ok=ok, waiting=False, detail="" if ok else detail)
             else:
                 self.release_vip(old=want)
@@ -300,7 +300,7 @@ class HAActive:
         self.vip_state.update(present=False, waiting=False)
 
     def fenced(self):
-        """Otro orquestador tiene ya todos nuestros nodos: dejamos de mandar y pasamos a esperar."""
+        """Another orchestrator already has all our nodes: we stop commanding and go to standby."""
         log("HA: another orchestrator controls the nodes: this one goes to standby")
         self.stopping = True
         self.release_vip()
@@ -310,7 +310,7 @@ class HAActive:
         finally:
             selfupdate.restart()
 
-    # -- información y mensajes de los pares
+    # -- information and messages from the peers
     def nodes_list(self):
         return [{"host": n.host, "port": n.http_port, "uid": n.uid} for n in self.reg.all() if not is_local(n.host)]
 
@@ -320,13 +320,13 @@ class HAActive:
                     held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), clock_nodes=self.clock_nodes(), up_s=int(time.monotonic() - self.t0),
                     sync_models=self.c.get("sync_models") or "loaded", degraded=self.degraded(), vip_state=dict(self.vip_state))
 
-    CLOCK_WARN = 20.0              # s de desfase a partir de los que se avisa (las firmas dejan de valer a los 60 s)
+    CLOCK_WARN = 20.0              # seconds of clock offset from which a warning is raised (signatures stop being valid at 60 s)
 
     def clock_nodes(self):
-        """Nodos conectados cuyo reloj difiere más de CLOCK_WARN s del de este orquestador: {nombre: desfase en s}."""
+        """Connected nodes whose clock differs by more than CLOCK_WARN s from this orchestrator's: {name: offset in s}."""
         out = {}
         for n in self.remote_nodes():
-            off = clock.offset(clock.key(n.host, n.http_port))                      # el desfase que DLLM ya compensa solo en sus mensajes
+            off = clock.offset(clock.key(n.host, n.http_port))                      # the offset that DLLM already compensates by itself in its messages
             if not off:
                 t = ((getattr(n, "info", None) or {}).get("telemetry") or {}).get("t")
                 off = (t - n.last_seen) if t and n.last_seen else 0.0
@@ -335,7 +335,7 @@ class HAActive:
         return out
 
     def pending_nodes(self):
-        """Nodos conectados que aún no conocen la lista de orquestadores vigente (generación o clúster distintos)."""
+        """Connected nodes that do not yet know the current list of orchestrators (different generation or cluster)."""
         gen, cid = int(self.c.get("gen") or 0), cluster_id(self.secret)
         out = []
         for n in self.remote_nodes():
@@ -345,7 +345,7 @@ class HAActive:
         return out
 
     def legacy_nodes(self):
-        """Nodos con una versión anterior a la 0.49 (no conocen arrendamientos ni listas): no están protegidos frente a dos orquestadores."""
+        """Nodes with a version older than 0.49 (they know neither leases nor lists): they are not protected against two orchestrators."""
         return [n.name or n.host for n in self.remote_nodes() if (getattr(n, "info", None) or {}) and "ha_gen" not in n.info]
 
     def snapshot(self):
@@ -367,7 +367,7 @@ class HAActive:
         return 409, {"error": "the active orchestrator cannot leave the group: hand over control first"}
 
     def register(self, m, remove=False):
-        """Un orquestador nuevo se une al grupo (o se va). Solo el activo lleva la lista; los demás la reciben con su estado."""
+        """A new orchestrator joins the group (or leaves). Only the active one keeps the list; the others receive it with its state."""
         c = conf()
         mid = str(m.get("id") or "")
         if not mid or mid == c["id"]:
@@ -395,7 +395,7 @@ class HAActive:
                 pass
 
     def best_standby(self, to=None):
-        self.c = conf()                  # la lista de pares puede haber cambiado desde el último ciclo
+        self.c = conf()                  # the peer list may have changed since the last cycle
         for m in group(self.c):
             if m["id"] == self.id or (to and m["id"] != to) or m.get("maintenance"):
                 continue
@@ -408,14 +408,14 @@ class HAActive:
         return None
 
     def hand_over(self, to=None, dissolve=False):
-        """Libera los nodos y pide al siguiente orquestador (o al indicado) que asuma el control ya. Devuelve su nombre (o None)."""
+        """Releases the nodes and asks the next orchestrator (or the given one) to take control now. Returns its name (or None)."""
         self.stopping = True
         self.release_vip()
         self.release_all()
         best = self.best_standby(to)
         if best:
             try:
-                c = conf()                           # se le da la lista de miembros VIGENTE: la que tenía en reserva puede ir unos segundos por detrás
+                c = conf()                           # it is given the CURRENT member list: the one it had as standby may be a few seconds behind
                 body = {"group": group(c), "gen": int(c.get("gen") or 0), "cluster_name": c.get("cluster_name") or "", "vip": c.get("vip") or {}}
                 if dissolve:
                     body["dissolve"] = True
@@ -427,7 +427,7 @@ class HAActive:
         return best["name"] if best else None
 
     def step_down(self, to=None, dissolve=False):
-        """Apagado planificado: traspasa el control y este orquestador se reinicia en espera."""
+        """Planned shutdown: hands over control and this orchestrator restarts in standby."""
         nxt = self.hand_over(to, dissolve)
         log(f"HA: handing control over to {nxt or 'nobody (none is on standby)'}")
         os.environ[ENV_ROLE] = "standby"
@@ -437,26 +437,26 @@ class HAActive:
             selfupdate.restart()
 
 
-# ------------------------------------------------------------------ orquestador EN ESPERA
+# ------------------------------------------------------------------ STANDBY orchestrator
 class Standby:
     def __init__(self, secret):
         self.secret = secret
         self.c = conf()
         self.id = self.c["id"]
-        self.active = None            # último estado del activo
+        self.active = None            # last state of the active one
         self.last_active = time.monotonic()
         self.nodes = []
-        self.alive = {}               # id de par → (estado, instante)
+        self.alive = {}               # peer id -> (state, time)
         self.snap_t = 0.0
         self.snap_blob = None
         self.requested = False
-        self.blind_since = None       # desde cuándo el activo responde pero no controla ninguno de sus nodos
-        self.left = False             # el activo me ha quitado del grupo: la vigilancia no debe volver a guardar la configuración antigua
+        self.blind_since = None       # since when the active one responds but controls none of its nodes
+        self.left = False             # the active one removed me from the group: the watch must not save the old configuration again
         self.then_dissolve = False
         self.state = "waiting"
         self.lock = threading.Lock()
 
-    # -- servidor de mensajes del grupo
+    # -- group message server
     def status(self):
         a = self.active or {}
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="standby", priority=self.c["priority"], version=__version__,
@@ -473,7 +473,7 @@ class Standby:
         if (opts or {}).get("group"):
             self.merge_group(opts["group"], opts.get("gen"), opts.get("cluster_name"), opts.get("vip"))
         if (opts or {}).get("dissolve"):
-            self.then_dissolve = True            # el activo que se aparta quiere que quien le releve disuelva el clúster y se quede con los nodos
+            self.then_dissolve = True            # the active one stepping aside wants whoever relieves it to dissolve the cluster and keep the nodes
         return 200, {"ok": True, "message": "takeover requested"}
 
     def stepdown(self, to=None):
@@ -486,14 +486,14 @@ class Standby:
         return 409, {"error": "only the active orchestrator manages the group"}
 
     def leave(self):
-        """El activo lo ha quitado del grupo: desactiva la alta disponibilidad aquí y arranca como orquestador normal (sin mandar a los nodos
-        del grupo hasta que alguien lo decida: si sus nodos exigen arrendamiento, no le obedecerán)."""
+        """The active one removed it from the group: disables high availability here and starts as a normal orchestrator (without commanding the group's
+        nodes until someone decides so: if its nodes require a lease, they will not obey it)."""
         self.left = True
         c = conf()
         c.update(enabled=False, peers=[])
         save_conf(c)
-        # se queda con un secreto propio nuevo: con el del grupo, al volver a ser un orquestador normal adoptaría los nodos del grupo y
-        # pelearía con el activo (los nodos solo hacen caso a quien firma con SU secreto)
+        # it gets a new secret of its own: with the group's, once a normal orchestrator again it would adopt the group's nodes and
+        # fight with the active one (nodes only obey whoever signs with THEIR secret)
         cfg = config.load() or {}
         fresh = auth.new_secret()
         cfg["secret"] = fresh
@@ -508,7 +508,7 @@ class Standby:
         threading.Thread(target=lambda: (time.sleep(1), restart_as("off")), daemon=True).start()
         return 200, {"ok": True}
 
-    # -- vigilancia
+    # -- watch
     def poll(self):
         found = None
         now = time.monotonic()
@@ -523,14 +523,14 @@ class Standby:
         return found
 
     def rank_delay(self):
-        """Espera extra por los orquestadores en espera de mayor prioridad (número menor) que siguen vivos."""
+        """Extra wait for the higher-priority (lower number) standby orchestrators that are still alive."""
         now = time.monotonic()
         better = sum(1 for _id, (st, t) in self.alive.items()
                      if now - t < 10 and st.get("role") == "standby" and not st.get("maintenance") and st.get("priority", 99) < self.c["priority"])
         return better * PRIORITY_DELAY
 
     def merge_group(self, grp, gen=None, cluster_name=None, vip=None):
-        """Adopta la lista del activo (miembros, nombres, URL y prioridades), incluida la prioridad propia."""
+        """Adopts the active one's list (members, names, URLs and priorities), including its own priority."""
         peers = [m for m in grp if m["id"] != self.id]
         me = next((m for m in grp if m["id"] == self.id), None)
         if gen is not None and int(gen) > int(self.c.get("gen") or 0):
@@ -538,7 +538,7 @@ class Standby:
             self.c["cluster_name"] = cluster_name or self.c.get("cluster_name") or ""
             save_conf(self.c)
         if isinstance(vip, dict) and vip != (self.c.get("vip") or {}):
-            self.c["vip"] = vip                      # la IP fija del clúster la conocen todos los miembros (la pone solo el que manda)
+            self.c["vip"] = vip                      # all members know the cluster's fixed IP (only the one in command sets it)
             save_conf(self.c)
             log(f"HA: fixed cluster IP: {vip.get('ip') or 'none'}")
         if me is not None and bool(me.get("maintenance")) != bool(self.c.get("maintenance")):
@@ -592,7 +592,7 @@ class Standby:
             self.try_takeover()
 
     def drop_stale_vip(self, now):
-        """Una reserva no puede tener la IP fija (p. ej. si venía de ser activo y el proceso cayó sin soltarla): se comprueba de vez en cuando."""
+        """A standby cannot hold the fixed IP (e.g. if it was the active one and the process crashed without releasing it): this is checked from time to time."""
         if now - getattr(self, "_vip_check", 0) < 15:
             return
         self._vip_check = now
@@ -605,12 +605,12 @@ class Standby:
             log(f"HA: could not check the fixed IP: {e}")
 
     def watch_blind(self, st, now):
-        """Un activo que contesta pero no tiene arrendado NINGUNO de sus nodos (se quedó sin red hacia ellos, p. ej.) no sirve de nada: si esta reserva
-        sí los alcanza, tras la espera habitual (más la caducidad de los arrendamientos) toma el control. Con todos los nodos apagados no hay relevo
-        (tampoco los alcanzaría). Devuelve True si ha asumido el control."""
+        """An active one that answers but has NONE of its nodes leased (it lost the network towards them, e.g.) is useless: if this standby
+        does reach them, after the usual wait (plus the lease expiry) it takes control. With all nodes switched off there is no takeover
+        (it would not reach them either). Returns True if it has taken control."""
         nodes, held = st.get("nodes") or [], st.get("held", 0)
         if "held_hosts" in st:
-            # los agentes de los propios orquestadores (equipos «ambos») también son nodos: solo cuentan los nodos que no están en un miembro del clúster
+            # the agents of the orchestrators themselves ("both" machines) are also nodes: only nodes that are not on a cluster member count
             members = {m.get("host") for m in group(self.c)}
             nodes = [n for n in nodes if n.get("host") not in members]
             held = len([h for h in st["held_hosts"] if h not in members])
@@ -627,7 +627,7 @@ class Standby:
         return self.try_takeover()
 
     def try_takeover(self):
-        """Todos los nodos o ninguno: si alguno ya está arrendado por otro, se deshace y se sigue esperando."""
+        """All nodes or none: if one is already leased by another, it is undone and the wait continues."""
         got = []
         ttl = self.c["lease_ttl"]
         for n in self.nodes:
@@ -644,12 +644,12 @@ class Standby:
                             pass
                     self.state = "another orchestrator controls a node: still waiting"
                     self.requested = False
-                    # el arrendamiento del activo caído puede no haber caducado aún (tarda hasta lease_ttl): se reintenta en el siguiente ciclo, no tras
-                    # otra espera completa; si no, una reserva de menor prioridad que llega más tarde pero con los arrendamientos ya libres se le adelanta
+                    # the lease of the fallen active one may not have expired yet (it takes up to lease_ttl): it is retried in the next cycle, not after
+                    # another full wait; otherwise a lower-priority standby that arrives later but with the leases already free would get ahead of it
                     self.last_active = time.monotonic() - self.c["failover_s"] - self.rank_delay() + self.c["tick_s"]
                     return False
             except OSError:
-                continue                                  # nodo caído: no se puede (ni hace falta) arrendarlo
+                continue                                  # node down: it cannot (and need not) be leased
         if self.nodes and not got:
             self.state = "I cannot reach any node: still waiting"
             return False
@@ -657,8 +657,8 @@ class Standby:
         return True
 
     def seed_nodes(self):
-        """Los nodos que el activo tenía se recuerdan como «añadidos por IP»: el nuevo activo los conoce desde el primer segundo y les da la lista
-        de orquestadores, aunque aún no se anunciaran a él (relevo muy poco después de unirse, o nodos que no oyen su baliza)."""
+        """The nodes the active one had are remembered as "added by IP": the new active one knows them from the first second and gives them the list
+        of orchestrators, even if they have not announced themselves to it yet (takeover very soon after joining, or nodes that do not hear its beacon)."""
         f = config.home() / "nodes_added.json"
         try:
             cur = json.loads(f.read_text())
@@ -668,7 +668,7 @@ class Standby:
         uids = set()
         for n in self.nodes:
             if n.get("uid") and n["uid"] in uids:
-                continue                                      # la misma máquina con otra tarjeta de red: una sola entrada
+                continue                                      # the same machine with another network card: a single entry
             if n.get("uid"):
                 uids.add(n["uid"])
             try:
@@ -688,8 +688,8 @@ class Standby:
         if self.snap_blob:
             try:
                 _man, files = backup.open_backup(self.snap_blob, None)
-                backup.restore(files, config.home(), safety=False, keep_local=True)   # config.json conserva lo propio (HA, agente, puertos)
-            except Exception as e:                        # sin copia o dañada: se asume el control con lo que haya
+                backup.restore(files, config.home(), safety=False, keep_local=True)   # config.json keeps its own settings (HA, agent, ports)
+            except Exception as e:                        # no copy or damaged: control is taken with whatever there is
                 log(f"HA: could not apply the active one's copy ({e})")
         c = conf()
         c["peers"] = self.c["peers"]
@@ -703,11 +703,11 @@ class Standby:
 
 
 def standby_main(cfg):
-    """Proceso del orquestador en espera: servidor mínimo, copia continua, copia de modelos, vigilancia del activo y reenvío al activo."""
+    """Standby orchestrator process: minimal server, continuous copy, model copy, watch over the active one and forwarding to the active one."""
     from . import ha_models, ha_proxy
     secret = cfg.secret
     st = Standby(secret)
-    log(f"HA: orchestrator «{st.c['name']}» on STANDBY (priority {st.c['priority']}); peers: "
+    log(f"HA: orchestrator “{st.c['name']}” on STANDBY (priority {st.c['priority']}); peers: "
         + (", ".join(m.get("name") or m["id"] for m in st.c["peers"]) or "none"))
     sync = ha_models.ModelSync(st, getattr(cfg, "models_dir", None) or (config.home() / "models"))
     st.models_view = sync.view
@@ -757,7 +757,7 @@ def standby_main(cfg):
                                         "active_url": next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)})
             if path == "/ha-status":
                 return self._page()
-            # todo lo demás (panel, API, chat…) se reenvía al orquestador activo; una petición ya reenviada no se vuelve a reenviar (sin bucles)
+            # everything else (panel, API, chat...) is forwarded to the active orchestrator; an already forwarded request is not forwarded again (no loops)
             url = None if self.headers.get(ha_proxy.HEADER) else self.active_url()
             if url:
                 code, err = ha_proxy.forward(self, url, secret, self.client_address[0], n)
@@ -808,14 +808,14 @@ def standby_main(cfg):
         sync.stop = True
 
 
-# ------------------------------------------------------------------ arranque
-# ------------------------------------------------------------------ asistente: activar, invitar, unirse, gestionar (panel y CLI)
-INVITE_TTL = 900.0            # una invitación vale 15 minutos y una sola vez
+# ------------------------------------------------------------------ startup
+# ------------------------------------------------------------------ wizard: enable, invite, join, manage (panel and CLI)
+INVITE_TTL = 900.0            # an invitation is valid for 15 minutes and for a single use
 CODE_PREFIX = "dllmha."
 
 
 def restart_as(role, cl=None):
-    """Reinicia este orquestador con un rol decidido por el propio DLLM («active», «standby» u «off» = según la configuración)."""
+    """Restarts this orchestrator with a role decided by DLLM itself ("active", "standby" or "off" = according to the configuration)."""
     from .util import CLOSING
     if role in ("active", "standby"):
         os.environ[ENV_ROLE] = role
@@ -832,10 +832,10 @@ def restart_soon_as(role, cl=None, delay=1.0):
 
 
 def enable(name=None, priority=1, url=None, port=8080, beacon_port=None):
-    """Activa la alta disponibilidad en este orquestador (será el primero del grupo). Hay que reiniciar para que empiece a arrendar los nodos."""
+    """Enables high availability on this orchestrator (it will be the first of the group). A restart is needed for it to start leasing the nodes."""
     c = conf()
     if c["enabled"] and c["id"]:
-        raise ValueError(f"high availability is already active on this orchestrator («{c['name']}»)")
+        raise ValueError(f"high availability is already active on this orchestrator (“{c['name']}”)")
     o = (config.load() or {}).get("orchestrator") or {}
     new = new_identity(name, priority, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     save_conf(dict(DEFAULTS, **new))
@@ -870,16 +870,16 @@ def _tid(token):
 
 
 def join_route(act, body):
-    """`POST /api/ha/peer/join` del activo (sin firma de clúster: quien se une aún no tiene el secreto). El código de invitación nunca viaja:
-    se demuestra conocerlo con un MAC y la copia de la configuración se cifra con una clave derivada de él."""
+    """`POST /api/ha/peer/join` of the active one (no cluster signature: whoever joins does not have the secret yet). The invitation code never travels:
+    knowing it is proven with a MAC and the configuration copy is encrypted with a key derived from it."""
     if not act:
         return 409, {"error": "high availability is not active on this orchestrator"}
     return act.join_accept(body)
 
 
 def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=None, timeout=60):
-    """Se une a un grupo con un código de invitación: copia la configuración del activo (la actual se guarda antes en home/backups), se registra y
-    guarda su identidad de orquestador en espera. Devuelve su identidad; quien llama debe reiniciar en espera (`restart_as("standby")`)."""
+    """Joins a group with an invitation code: copies the active one's configuration (the current one is saved first in home/backups), registers and
+    saves its identity as a standby orchestrator. Returns its identity; the caller must restart in standby (`restart_as("standby")`)."""
     base, token = decode_code(code)
     cur = conf()
     if (cur["enabled"] and cur["id"]) or cur.get("pending"):
@@ -913,7 +913,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     man, files = backup.open_backup(base64.b64decode(resp["backup"]), _mac(token, "key", nonce))
     backup.restore(files, config.home(), safety=True, keep_local=True)
     cfg = config.load() or {}
-    cfg["secret_override"] = True                       # el secreto de la configuración (el del grupo) manda sobre un --secret antiguo de la línea de órdenes
+    cfg["secret_override"] = True                       # the secret in the configuration (the group's) takes precedence over an old --secret from the command line
     config.save(cfg)
     meta = resp.get("meta") or {}
     if meta.get("cluster_id") and meta["cluster_id"] != cluster_id((config.load() or {}).get("secret")):
@@ -923,10 +923,10 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     me["cluster_name"], me["gen"] = meta.get("cluster_name") or "", int(meta.get("gen") or 0)
     me["vip"] = meta.get("vip") or {"ip": "", "off": False}
     save_conf(dict(DEFAULTS, **me))
-    try:                                                # ahora que todo está guardado, el activo ya puede darnos de alta
+    try:                                                # now that everything is saved, the active one can register us
         peer_request((config.load() or {}).get("secret"), base, "POST", "/api/ha/peer/joined", {"id": me["id"]}, timeout=15)
     except (AgentError, OSError) as e:
-        save_conf(dict(DEFAULTS))                       # sin confirmación no hay unión: no se queda a medias
+        save_conf(dict(DEFAULTS))                       # without confirmation there is no join: it is not left half-done
         raise ValueError(f"the active orchestrator did not confirm the join ({e})")
     return me
 
@@ -949,10 +949,10 @@ def _join_accept(self, req):
         return 403, {"error": "invitation not valid, expired or already used"}
     try:
         from . import ha_admin
-        ha_admin.probe_orchestrator(str(m.get("url") or ""))   # ¿es de verdad un orquestador DLLM, libre y alcanzable desde aquí?
+        ha_admin.probe_orchestrator(str(m.get("url") or ""))   # is it really a free DLLM orchestrator, reachable from here?
     except ValueError as e:
         return 400, {"error": str(e)}
-    del self.invites[str(req["tid"])]                     # de un solo uso
+    del self.invites[str(req["tid"])]                     # single use
     try:
         prio = self.free_priority(int(m.get("priority") or 2))
         newm = dict(m, priority=prio)
@@ -960,7 +960,7 @@ def _join_accept(self, req):
         discovery.valid_host(host or "")
     except (ValueError, TypeError) as e:
         return 400, {"error": str(e)}
-    # el miembro solo entra en el grupo cuando CONFIRMA que ha terminado de unirse (`/api/ha/peer/joined`): si falla a mitad no queda un fantasma
+    # the member only enters the group when it CONFIRMS it has finished joining (`/api/ha/peer/joined`): if it fails halfway no ghost is left
     self.joining = {k: v for k, v in getattr(self, "joining", {}).items() if v[1] > now}
     self.joining[str(newm["id"])] = (newm, now + 120)
     blob = backup.build(config.home(), self.cl.inventory(), __version__, socket.gethostname(), False, _mac(inv[0], "key", nonce),
@@ -972,13 +972,13 @@ def _join_accept(self, req):
 
 
 def _confirm_join(self, mid):
-    """El miembro nuevo avisa (firmado con el secreto del clúster) de que ya tiene la copia y se ha guardado: ahora sí forma parte del grupo."""
+    """The new member reports (signed with the cluster secret) that it has the copy and has saved it: now it is part of the group."""
     ent = getattr(self, "joining", {}).pop(str(mid), None)
     if not ent or ent[1] < time.time():
         return 409, {"error": "there is no join in progress with that identifier (or it expired)"}
     code, out = self.register(ent[0])
     if hasattr(self, "on_joined"):
-        self.on_joined()                                   # clúster pendiente: con el segundo orquestador ya hay clúster y se activa la HA
+        self.on_joined()                                   # pending cluster: with the second orchestrator there is a cluster and HA is activated
     return code, out
 
 
@@ -999,7 +999,7 @@ def _free_priority(self, want):
 
 
 def _members(self):
-    """Estado en vivo de cada orquestador del grupo (consulta a todos a la vez)."""
+    """Live state of each orchestrator in the group (queries all of them at once)."""
     grp = group(conf())
     out = {}
 
@@ -1013,7 +1013,7 @@ def _members(self):
             st = peer_request(self.secret, m["url"], "GET", "/api/ha/peer/status", timeout=2.5)
             t1 = time.time()
             u = urllib.parse.urlsplit(m["url"])
-            learned = clock.offset(clock.key(u.hostname, u.port or (443 if u.scheme == "https" else 80)))   # el que DLLM ya compensa solo (ver clock.py)
+            learned = clock.offset(clock.key(u.hostname, u.port or (443 if u.scheme == "https" else 80)))   # the one that DLLM already compensates by itself (see clock.py)
             skew = round(learned, 1) if learned else (round(float(st["t"]) - (t0 + t1) / 2, 1) if st.get("t") else None)
             out[m["id"]] = dict(m, role=st.get("role"), reachable=True, version=st.get("version"), synced=st.get("synced"),
                                 state=st.get("state"), self=False, models=st.get("models") or {}, skew=skew)
@@ -1054,10 +1054,10 @@ def _remove_member(self, mid):
     try:
         peer_request(self.secret, hit["url"], "POST", "/api/ha/peer/leave", {}, timeout=4)
     except (AgentError, OSError):
-        pass                                              # caído: se le quita igualmente de la lista
+        pass                                              # down: it is removed from the list anyway
     self.register({"id": mid}, remove=True)
     left = group(conf())
-    if len(left) < 2:                           # un clúster de un solo orquestador no tiene sentido: se disuelve (los nodos se quedan con este)
+    if len(left) < 2:                           # a cluster of a single orchestrator makes no sense: it is dissolved (the nodes stay with this one)
         from . import ha_admin
         ha_admin.dissolve(self, keep=None)
         restart_soon_as("off", self.cl, delay=1.0)
@@ -1065,14 +1065,14 @@ def _remove_member(self, mid):
 
 
 def _disable(self):
-    """Desactiva la alta disponibilidad en todo el grupo: los demás salen, los nodos vuelven a obedecer sin arrendamiento y este se reinicia."""
+    """Disables high availability for the whole group: the others leave, the nodes go back to obeying without a lease and this one restarts."""
     for p in conf()["peers"]:
         try:
             peer_request(self.secret, p["url"], "POST", "/api/ha/peer/leave", {}, timeout=4)
         except (AgentError, OSError):
             pass
     self.stopping = True
-    end = time.time() + 8.0                                              # recién arrancado aún puede no haber visto a sus nodos
+    end = time.time() + 8.0                                              # just started, it may not have seen its nodes yet
     while time.time() < end and not [n for n in self.reg.all() if not is_local(n.host)]:
         time.sleep(0.5)
     nodes = [n for n in self.reg.all() if not is_local(n.host)]
@@ -1088,7 +1088,7 @@ def _disable(self):
 
 
 def _set_maintenance(self, mid, on):
-    """Pone (o saca) a un miembro en mantenimiento. Si es el activo, antes hace falta otra reserva disponible: se le pasa el control y este queda en mantenimiento."""
+    """Puts a member into (or takes it out of) maintenance. If it is the active one, another standby must be available first: control is handed to it and this one stays in maintenance."""
     c = conf()
     on = bool(on)
     if mid == c["id"]:
@@ -1115,7 +1115,7 @@ def _set_maintenance(self, mid, on):
 
 
 def _set_vip(self, value):
-    """Cambia la IP flotante del clúster: «auto» (una libre designada por DLLM), «off» (sin IP fija) o una IP concreta de la red. La conocen todos los miembros."""
+    """Changes the cluster's floating IP: "auto" (a free one chosen by DLLM), "off" (no fixed IP) or a specific IP of the network. All members know it."""
     from . import ha_admin
     c = conf()
     taken = {m["host"] for m in group(c)} | {n.host for n in self.reg.all()}
@@ -1155,8 +1155,8 @@ HAActive.disable = _disable
 
 
 def decide_role(secret, sleep=time.sleep, now=time.time):
-    """«off», «active» o «standby» al arrancar. Tras un reinicio decidido por el propio DLLM manda `DLLM_HA_ROLE`; si no, se busca un activo
-    entre los pares y, si no hay ninguno, se espera según la prioridad (el preferido arranca primero) y se asume el control."""
+    """"off", "active" or "standby" at startup. After a restart decided by DLLM itself, `DLLM_HA_ROLE` rules; otherwise an active one is looked for
+    among the peers and, if there is none, it waits according to the priority (the preferred one starts first) and takes control."""
     c = conf()
     if not c["enabled"] or not c["id"]:
         return "off"
@@ -1173,5 +1173,5 @@ def decide_role(secret, sleep=time.sleep, now=time.time):
             if st.get("role") == "active":
                 return "standby"
         if now() >= deadline:
-            return "standby" if c.get("maintenance") else "active"     # en mantenimiento no se asume el mando ni arrancando solo
+            return "standby" if c.get("maintenance") else "active"     # in maintenance, command is not taken even when starting alone
         sleep(1.0)

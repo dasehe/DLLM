@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Eficiencia del panel: gzip y ETag para la página, telemetría incremental (?since). Orquestador real con binarios
-simulados."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Panel efficiency: gzip and ETag for the page, incremental telemetry (?since). Real orchestrator with simulated
+binaries."""
 import gzip
 import http.client
 import json
@@ -16,7 +16,7 @@ import test_nodes_admin  # noqa: E402
 
 
 class Fixture(test_nodes_admin.NodesAdminE2E):
-    """Reutiliza el arranque del clúster simulado sin repetir sus tests."""
+    """Reuses the simulated cluster startup without repeating its tests."""
     pass
 
 
@@ -24,7 +24,7 @@ for _n in [n for n in dir(Fixture) if n.startswith("test")]:
     setattr(Fixture, _n, None)
 
 
-class HttpEficiencia(unittest.TestCase):
+class HttpEfficiency(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         Fixture.setUpClass()
@@ -43,7 +43,7 @@ class HttpEficiencia(unittest.TestCase):
         finally:
             c.close()
 
-    def test_pagina_gzip_y_etag(self):
+    def test_page_gzip_and_etag(self):
         st, h, plain = self.get("/")
         self.assertEqual(st, 200)
         self.assertNotIn("Content-Encoding", h)
@@ -54,14 +54,14 @@ class HttpEficiencia(unittest.TestCase):
         st, h304, b = self.get("/", {"If-None-Match": hz["ETag"]})
         self.assertEqual((st, b), (304, b""))
 
-    def test_json_comprimido_y_v1_no(self):
+    def test_json_compressed_and_v1_not(self):
         st, h, body = self.get("/api/state", {"Accept-Encoding": "gzip"})
         data = json.loads(gzip.decompress(body) if h.get("Content-Encoding") == "gzip" else body)
         self.assertIn("state", data)
         st, h, body = self.get("/v1/models", {"Accept-Encoding": "gzip"})
         self.assertNotIn("Content-Encoding", h)
 
-    def test_telemetria_incremental(self):
+    def test_incremental_telemetry(self):
         deadline = time.time() + 30
         while True:
             full = json.loads(self.get("/api/telemetry")[2])

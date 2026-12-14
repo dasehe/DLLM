@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Planificación: recursos, VRAM aportada, destinos manuales y plan de reparto."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Planning: resources, contributed VRAM, manual targets and the split plan."""
 from .orch_base import *  # noqa: F401,F403
 
 
 class PlanMixin:
 
     def suggest_targets(self, c, path, ctx, targets, max_add=4, own=True):
-        """Reparto elegido a mano que no cabe: qué nodos añadir y con cuánta memoria (solo la necesaria, no todo lo que
-        aportan) para que quepa. Prueba primero las GPU y después la RAM de los nodos más rápidos; el usuario puede
-        darles más luego con los deslizantes. Devuelve {"targets", "added"} o None."""
+        """Manually chosen split that does not fit: which nodes to add and with how much memory (only what is needed, not everything they
+        contribute) so that it fits. It tries the GPUs first and then the RAM of the fastest nodes; the user can
+        give them more later with the sliders. Returns {"targets", "added"} or None."""
         chosen = {t.get("node") for t in targets or []}
         cands = []
         for n in self.reg.all():
@@ -33,9 +33,9 @@ class PlanMixin:
             test = cur + [{"node": name, "device": dev}]
             p = ok(test)
             if not p.get("ok"):
-                cur, added = test, added + [{"node": name, "device": dev, "gb": None}]  # hace falta entero y más
+                cur, added = test, added + [{"node": name, "device": dev, "gb": None}]  # it needs the whole node and more
                 continue
-            lo, hi = 0.0, 512.0  # lo justo: búsqueda binaria del tope de memoria de ese nodo
+            lo, hi = 0.0, 512.0  # just enough: binary search for that node's memory cap
             for _ in range(12):
                 mid = (lo + hi) / 2
                 if ok(cur + [{"node": name, "device": dev, key: round(mid, 2)}]).get("ok"):
@@ -64,58 +64,58 @@ class PlanMixin:
 
 
     def vram_cap(self, n):
-        """VRAM que aporta un nodo. En modo automático el agente la calcula con la VRAM libre. Desde 0.37.5 solo la
-        mide sin modelos de DLLM en la GPU (gpu.clean) y entonces vale tal cual. Si la midió con nuestros modelos
-        cargados (agente anterior, o arrancado con un modelo ya en marcha) baja de más (p. ej. 133 MB «de aporte» con un
-        modelo de 10 GiB cargado): se le suma lo que tienen reservado nuestros modelos, sin pasar del máximo del nodo."""
+        """VRAM contributed by a node. In automatic mode the agent computes it from the free VRAM. Since 0.37.5 it only
+        measures it without DLLM models on the GPU (gpu.clean), and then it is taken as is. If it was measured with our models
+        loaded (older agent, or started with a model already running) it comes out too low (e.g. 133 MB "contributed" with a
+        10 GiB model loaded): what our models have reserved is added back, without exceeding the node's maximum."""
         i = n.info or {}
         cap = int(i.get("cap_bytes") or 0)
         if i.get("backend", "cpu") == "cpu":
             return cap
-        margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)  # aprendido al faltar VRAM
-        if i.get("igpu"):   # GPU integrada: lo que aporta es RAM del equipo, ya calculada por el agente
+        margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)  # learned when VRAM ran short
+        if i.get("igpu"):   # integrated GPU: what it contributes is the machine's RAM, already computed by the agent
             return max(0, cap - margin)
         if not str(i.get("mem_source") or "").startswith("recommended"):
             return max(0, cap - margin)
         g = i.get("gpu") or {}
-        if g.get("clean"):  # 0.37.5: VRAM libre medida sin modelos de DLLM cargados: ya es lo que aporta
+        if g.get("clean"):  # 0.37.5: free VRAM measured without DLLM models loaded: it is already what it contributes
             return max(0, cap - margin)
         top = int(i.get("ceiling") or g.get("total") or cap)
-        if g.get("total"):  # el recomendado nunca pasa de esta fracción de la VRAM total
+        if g.get("total"):  # the recommended value never exceeds this fraction of the total VRAM
             top = min(top, int(g["total"] * limits.RECOMMENDED_FRACTION_GPU))
         return max(0, max(cap, min(top, cap + self.ledger.reserved(n.id, "vram"))) - margin)
 
 
     def igpu_choice(self, n, ns=None):
-        """Cómo se usa el nodo con GPU integrada en un reparto automático: «gpu» o «cpu». Manda el ajuste del nodo
-        (`igpu_mode`); si no, la medida CPU/GPU hecha en el nodo; y sin medida, la GPU salvo que sea antigua (puede ir
-        peor que la CPU: se usa la CPU hasta que se mida o se elija a mano)."""
+        """How the node with an integrated GPU is used in an automatic split: "gpu" or "cpu". The node's setting
+        (`igpu_mode`) takes precedence; otherwise the CPU/GPU measurement made on the node; and with no measurement, the GPU unless it is old (it may be
+        slower than the CPU: the CPU is used until it is measured or chosen by hand)."""
         ns = ns if ns is not None else self.node_settings(n.name)
         mode = ns.get("igpu_mode") or "auto"
         if mode in ("gpu", "cpu"):
             return mode
         b = ns.get("igpu_bench") or {}
         if ns.get("gpu_lost") and not b.get("ub"):
-            return "cpu"   # su GPU se perdió con los lotes normales: sin una medida con lotes pequeños (más lentos) se usa la CPU
-        # la medida del dispositivo que se presta ahora (si se cambia de GPU después de medir, la de «gpu» ya no vale)
+            return "cpu"   # its GPU was lost with the normal batches: without a measurement with small (slower) batches the CPU is used
+        # the measurement of the device being lent now (if the GPU is changed after measuring, the "gpu" one no longer applies)
         lent = ((n.info or {}).get("lent_devices") or [None])[0]
         g, c = (b.get("devices") or {}).get(lent) or b.get("gpu"), b.get("cpu")
         load = self.cpu_load_other(n) if ns.get("cpu_aware") else 0.0
-        if c and load > 0:   # la CPU ya está ocupada con otros programas: solo le quedaría el resto de su velocidad medida
+        if c and load > 0:   # the CPU is already busy with other programs: only the rest of its measured speed would be left
             free = 1.0 - min(load, 90.0) / 100.0
             c = dict(c, pp=(c.get("pp") or 0) * free, tg=(c.get("tg") or 0) * free)
         if g and c and g.get("tg") and c.get("tg"):
-            fast_pp = (g.get("pp") or 0) >= 2 * (c.get("pp") or 1e9)   # procesar el prompt mucho más rápido compensa
+            fast_pp = (g.get("pp") or 0) >= 2 * (c.get("pp") or 1e9)   # much faster prompt processing compensates
             return "gpu" if g["tg"] >= 0.9 * c["tg"] or (fast_pp and g["tg"] >= 0.6 * c["tg"]) else "cpu"
         i = n.info or {}
-        # sin medida: una integrada antigua va a la CPU hasta medirla; una dedicada antigua sigue prestando su GPU
-        # (su VRAM es memoria nueva) y solo pasa a la CPU si la medida dice que va peor (0.48.12)
+        # no measurement: an old integrated GPU goes to the CPU until measured; an old dedicated one keeps lending its GPU
+        # (its VRAM is new memory) and only switches to the CPU if the measurement says it is slower (0.48.12)
         return "cpu" if i.get("gpu_old") and i.get("igpu") else "gpu"
 
 
     def cpu_load_other(self, n):
-        """% de la CPU del nodo que usan OTROS programas ahora (0 si no se sabe o si el nodo ya está sirviendo un modelo: entonces
-        el uso es de DLLM). Solo lo usa el ajuste `cpu_aware` del nodo (0.48.14)."""
+        """% of the node's CPU used by OTHER programs right now (0 if unknown or if the node is already serving a model: then
+        the usage is DLLM's). Only used by the node's `cpu_aware` setting (0.48.14)."""
         if any(n.id in getattr(c, "used", ()) for c in list(getattr(self, "slots", {}).values())):
             return 0.0
         try:
@@ -126,14 +126,14 @@ class PlanMixin:
 
     @staticmethod
     def bench_signature(i):
-        """Huella de los dispositivos de cómputo de un nodo: si cambia (GPU nueva, otro llama.cpp), la medida vale menos."""
+        """Fingerprint of a node's compute devices: if it changes (new GPU, another llama.cpp), the measurement is worth less."""
         return sorted(f"{d.get('name')}|{d.get('desc')}" for d in (i or {}).get("devices") or [])
 
 
     def bench_advice(self, n):
-        """¿Conviene medir CPU y GPU en este nodo? Cuando hay varias fuentes de cálculo y no está claro cuál es la mejor:
-        una GPU integrada (frente a la CPU), una GPU antigua o dos GPU distintas (p. ej. dedicada e integrada). Se puede
-        ignorar (`bench_ignore`); una medida hecha con otros dispositivos ya no cuenta."""
+        """Is it worth measuring CPU and GPU on this node? When there are several compute sources and it is unclear which is best:
+        an integrated GPU (versus the CPU), an old GPU or two different GPUs (e.g. dedicated and integrated). It can be
+        ignored (`bench_ignore`); a measurement made with other devices no longer counts."""
         i = n.info or {}
         if i.get("backend", "cpu") == "cpu" or not i.get("cpu_device") or not i.get("rpc_bin"):
             return None
@@ -159,13 +159,13 @@ class PlanMixin:
 
     @staticmethod
     def gpu_key(node_id, k):
-        """Clave del libro de memoria de la GPU nº k de un equipo (la principal usa el id del nodo, como siempre)."""
+        """Memory ledger key of the machine's k-th GPU (the main one uses the node id, as always)."""
         return node_id if not k else f"{node_id}#g{k}"
 
 
     def extra_gpus(self, n):
-        """GPU adicionales que presta un equipo (servidor con varias): [(k, info)] con k = 1, 2… Solo con un
-        rpc-server que admita varios dispositivos y sin capas fijas en el nodo (que serían de toda la máquina)."""
+        """Additional GPUs lent by a machine (multi-GPU server): [(k, info)] with k = 1, 2… Only with an
+        rpc-server that supports several devices and with no fixed layers on the node (which would apply to the whole machine)."""
         i = n.info or {}
         if not i.get("multi_device") or i.get("backend", "cpu") == "cpu" or self.node_settings(n.name).get("layers"):
             return []
@@ -173,19 +173,19 @@ class PlanMixin:
 
 
     def vram_cap_extra(self, n, g, k):
-        """VRAM que aporta una GPU adicional: lo que calculó el agente (como `vram_cap` para la principal)."""
+        """VRAM contributed by an additional GPU: what the agent computed (like `vram_cap` for the main one)."""
         cap = int(g.get("cap_bytes") or 0)
         margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)
-        if not g.get("clean"):  # medida con modelos nuestros cargados: se le devuelve lo que tienen reservado
+        if not g.get("clean"):  # measured with our models loaded: what they have reserved is given back
             top = min(int(g.get("ceiling") or g.get("total") or cap), int((g.get("total") or cap) * limits.RECOMMENDED_FRACTION_GPU))
             cap = max(cap, min(top, cap + self.ledger.reserved(self.gpu_key(n.id, k), "vram")))
         return max(0, cap - margin)
 
 
     def resources(self, extra=None, skip=()):
-        """Recursos del clúster: VRAM, RAM y núcleos por nodo y en total, con lo ya reservado por los modelos cargados.
-        `extra` = {"vram": {nodo: bytes}, "ram": {nodo|@host: bytes}} (la reserva de un plan simulado): añade los
-        valores «tras cargar». Sirve para ver cuánto consumiría un modelo sin cargarlo."""
+        """Cluster resources: VRAM, RAM and cores per node and in total, with what is already reserved by the loaded models.
+        `extra` = {"vram": {node: bytes}, "ram": {node|@host: bytes}} (the reservation of a simulated plan): adds the
+        "after loading" values. It shows how much a model would consume without loading it."""
         ex = extra or {}
         exv, exr = ex.get("vram") or {}, ex.get("ram") or {}
         nodes, tot = [], {k: 0 for k in ("vram_cap", "vram_reserved", "vram_after", "ram_total", "ram_free",
@@ -199,7 +199,7 @@ class PlanMixin:
             ram_total = int(i.get("ram_total") or (0 if gpu else cap))
             vres = self.ledger.reserved(n.id, "vram", skip)
             rres = self.ledger.reserved(n.id, "ram", skip)
-            if igpu:   # su «VRAM» es la RAM del equipo: lo reservado y lo aportado son de la RAM (una sola vez)
+            if igpu:   # its "VRAM" is the machine's RAM: what is reserved and contributed belongs to the RAM (counted once)
                 vres = rres
             gpus = []
             if gpu:
@@ -225,7 +225,7 @@ class PlanMixin:
                 row["igpu"] = True
                 row["gpu_old"] = i.get("gpu_old")
                 row["igpu_use"] = self.igpu_choice(n)
-            if not gpu:  # nodo solo-CPU: su aporte es RAM
+            if not gpu:  # CPU-only node: its contribution is RAM
                 row["ram_cap"] = cap
             if is_local_host(n.host):
                 local = True
@@ -234,30 +234,30 @@ class PlanMixin:
                 for k in ("vram_cap", "vram_reserved", "vram_after", "ram_total", "ram_free", "ram_reserved",
                           "ram_after", "cores", "threads"):
                     if igpu and k.startswith("vram_"):
-                        continue   # la memoria de una iGPU ya está en la RAM del total
+                        continue   # an iGPU's memory is already in the total RAM
                     tot[k] += row[k]
         total_h, avail_h = hw.mem_info()
         host = {"name": "orchestrator", "ram_total": total_h, "ram_free": avail_h,
                 "ram_reserved": self.ledger.reserved(HOST, "ram", skip),
                 "ram_after": self.ledger.reserved(HOST, "ram", skip) + int(exr.get(HOST, 0)),
                 "cores": os.cpu_count() or 0, "shared_with_node": local}
-        if not local:  # el orquestador también aporta su RAM y sus núcleos (modelos en CPU)
+        if not local:  # the orchestrator also contributes its RAM and cores (CPU models)
             for k in ("ram_total", "ram_free", "ram_reserved", "ram_after", "cores"):
                 tot[k] += host[k]
         return {"nodes": nodes, "host": host, "totals": tot}
 
 
     def host_free_ram(self, skip):
-        """RAM utilizable en el equipo del orquestador: la libre de verdad − margen − reservas de otros slots."""
+        """Usable RAM on the orchestrator's machine: the truly free amount − margin − reservations of other slots."""
         total, avail = hw.mem_info()
         return self.ledger.available_ram(HOST, total, avail, skip)
 
 
     @staticmethod
     def parse_targets(targets):
-        """[{node, device[, vram_gb, ram_gb]}] → {nodo: 'gpu'|'cpu'|'both'}; None/[] = automático. Valida el formato.
-        'both' = la GPU del nodo y además su RAM para las capas que no quepan en VRAM. El mismo nodo dos veces con
-        GPU y con CPU equivale a 'both' (antes la segunda entrada pisaba a la primera y la GPU quedaba sin usar)."""
+        """[{node, device[, vram_gb, ram_gb]}] → {node: 'gpu'|'cpu'|'both'}; None/[] = automatic. Validates the format.
+        'both' = the node's GPU plus its RAM for the layers that do not fit in VRAM. The same node twice with
+        GPU and with CPU is equivalent to 'both' (before, the second entry overwrote the first and the GPU went unused)."""
         if not targets:
             return {}
         if not isinstance(targets, list) or len(targets) > 32:
@@ -278,19 +278,19 @@ class PlanMixin:
                 raise ValueError(f"priority of {t['node']}: integer between 0 and 10")
             prev = out.get(t["node"])
             if prev and prev != dev:
-                dev = "both" if {prev, dev} <= {"gpu", "cpu", "both"} else dev  # GPU y CPU del mismo nodo: las dos
+                dev = "both" if {prev, dev} <= {"gpu", "cpu", "both"} else dev  # GPU and CPU of the same node: both
             out[t["node"]] = dev
         return out
 
 
     @staticmethod
     def target_caps(targets):
-        """Topes elegidos con los deslizantes: {nodo: {"vram": bytes|None, "ram": bytes|None}}."""
+        """Caps chosen with the sliders: {node: {"vram": bytes|None, "ram": bytes|None}}."""
         out = {}
         for t in targets or []:
             if isinstance(t, dict) and isinstance(t.get("node"), str):
                 cur = out.setdefault(t["node"], {"vram": None, "ram": None, "priority": None})
-                for k in ("vram_gb", "ram_gb"):  # el mismo nodo en varias entradas: se suman sus topes
+                for k in ("vram_gb", "ram_gb"):  # the same node in several entries: their caps are added up
                     if t.get(k) not in (None, ""):
                         cur[k[:-3]] = (cur[k[:-3]] or 0) + int(float(t[k]) * hw.GiB)
                 if t.get("priority") not in (None, ""):
@@ -299,12 +299,12 @@ class PlanMixin:
 
 
     def make_plan(self, mpath, ctx, force_bench=True, ignore=(), targets=None, own=True):
-        """Plan de reparto. `ignore`: slots cuya memoria se da por liberada (¿cabría si los expulsara?).
-        `targets`: [{node, device}] para elegir a mano dónde corre (None = el elegido para este slot; [] = automático).
-        «@host» es la RAM del propio orquestador y no se combina con nodos."""
+        """Split plan. `ignore`: slots whose memory is considered freed (would it fit if they were evicted?).
+        `targets`: [{node, device}] to choose by hand where it runs (None = the one chosen for this slot; [] = automatic).
+        "@host" is the orchestrator's own RAM and is not combined with nodes."""
         m = gguf.read_model(mpath)
         ms = self.models.settings(self.models_name(mpath))
-        skip = ({self.slot} if own else set()) | set(ignore)  # own=False: un slot nuevo, no sustituye a este
+        skip = ({self.slot} if own else set()) | set(ignore)  # own=False: a new slot, it does not replace this one
         kt, vt = ms.get("cache_type_k"), ms.get("cache_type_v")
         policy = ms.get("device_policy", "auto")
         tsel = self.targets if targets is None else targets
@@ -314,10 +314,10 @@ class PlanMixin:
             if len(tmap) > 1:
                 p = scheduler.plan(m, [], ctx, self.cfg.min_mbps, kt, vt)
                 p["reason"] = ("the orchestrator (@host) cannot be combined with nodes; to split "
-                               "between GPU and the orchestrator's RAM use the «gpu_with_cpu_fallback» policy")
+                               "between GPU and the orchestrator's RAM use the “gpu_with_cpu_fallback” policy")
                 return m, p
             policy = "cpu_only"
-        if policy == "cpu_only":  # sin nodos remotos: todo en RAM del orquestador
+        if policy == "cpu_only":  # no remote nodes: everything in the orchestrator's RAM
             p = scheduler.host_plan(m, ctx, self.host_free_ram(skip), kt, vt, "cpu_only")
             p["reserve"] = {"vram": {}, "ram": {HOST: p["host_ram"]}} if p["ok"] else {}
             p["placement"] = "host"
@@ -328,7 +328,7 @@ class PlanMixin:
         excluded += [{"node": n.name, "reason": "no response"} for n in nodes if n not in up]
         if tmap:
             known = {n.name for n in nodes}
-            excluded += [{"node": nm, "reason": "no existe"} for nm in tmap if nm not in known]
+            excluded += [{"node": nm, "reason": "does not exist"} for nm in tmap if nm not in known]
             excluded += [{"node": n.name, "reason": "not selected"} for n in up if n.name not in tmap]
             up = [n for n in up if n.name in tmap]
         off = [n for n in up if self.node_settings(n.name).get("enabled") is False]
@@ -338,14 +338,14 @@ class PlanMixin:
         for n in up:
             i = n.info
             gpu_native = i.get("backend", "cpu") != "cpu"
-            dev = tmap.get(n.name)           # None: automático; 'gpu', 'cpu' o 'both': elegido a mano
-            igpu = bool(gpu_native and i.get("igpu"))   # GPU integrada: usa la RAM del equipo (0.46.0)
+            dev = tmap.get(n.name)           # None: automatic; 'gpu', 'cpu' or 'both': chosen by hand
+            igpu = bool(gpu_native and i.get("igpu"))   # integrated GPU: uses the machine's RAM (0.46.0)
             if igpu and dev == "both":
-                dev = "gpu"                  # su memoria y su RAM son la misma: no se suman
+                dev = "gpu"                  # its memory and its RAM are the same: they are not added up
             if (igpu or (gpu_native and (i.get("gpu_old") or self.node_settings(n.name).get("gpu_lost")))) and dev is None \
                     and i.get("cpu_device") \
                     and self.igpu_choice(n) == "cpu":
-                dev = "cpu"                  # antigua sin medir, o la CPU salió mejor al medir: se usa como nodo de CPU
+                dev = "cpu"                  # old and unmeasured, or the CPU turned out better when measured: used as a CPU node
                 if (self.node_settings(n.name).get("igpu_bench") or {}).get("cpu"):
                     igpu_notes.append(f"{n.name}: integrated GPU used as a CPU according to the node's CPU/GPU measurement" if igpu
                                       else f"{n.name}: old GPU used as a CPU according to the node's CPU/GPU measurement")
@@ -355,7 +355,7 @@ class PlanMixin:
                     igpu_notes.append(f"{n.name}: integrated GPU used as a CPU; measure CPU and GPU in Nodes to decide")
             gpu = gpu_native and dev != "cpu"
             if dev == "both" and not gpu_native:
-                dev = "cpu"                  # «GPU + RAM» en un nodo sin GPU: su RAM
+                dev = "cpu"                  # "GPU + RAM" on a node without a GPU: its RAM
             if dev in ("gpu", "both") and not gpu_native:
                 excluded.append({"node": n.name, "reason": "GPU was requested and the node has none"})
             elif dev == "cpu" and gpu_native and not i.get("cpu_device"):
@@ -383,9 +383,9 @@ class PlanMixin:
                 excluded.append({"node": n.name, "reason": "very little free RAM left on the node (safety margin)"})
             else:
                 ns = self.node_settings(n.name)
-                cpu_on_gpu = gpu_native and not gpu  # GPU del nodo libre: el modelo usa su RAM
+                cpu_on_gpu = gpu_native and not gpu  # the node's GPU is free: the model uses its RAM
                 cap0 = int(i.get("ram_total") or 0) if cpu_on_gpu else self.vram_cap(n)
-                dim = "vram" if gpu and not igpu else "ram"   # la iGPU reserva en la RAM, que es su memoria
+                dim = "vram" if gpu and not igpu else "ram"   # the iGPU reserves in RAM, which is its memory
                 cap = self.ledger.available_pool(n.id, cap0, dim, skip)
                 if cpu_on_gpu and i.get("ram_free") is not None:
                     cap = min(cap, max(0, int(i["ram_free"]) - self.ledger.ram_margin))
@@ -394,7 +394,7 @@ class PlanMixin:
                     excluded_note.append(f"{n.name}: {held / hw.GiB:.1f} GiB reserved by other models")
                 caps = tcaps.get(n.name) or {}
                 if caps.get("vram" if gpu else "ram") is not None and not (gpu and self.extra_gpus(n)):
-                    cap = min(cap, caps["vram" if gpu else "ram"] + scheduler.OVERHEAD_NODE)  # tope del deslizante
+                    cap = min(cap, caps["vram" if gpu else "ram"] + scheduler.OVERHEAD_NODE)  # slider cap
                 prio_n = caps["priority"] if caps.get("priority") is not None else (ns.get("priority") or 0)
                 net = {"mbps": n.net["mbps"] if n.net else None, "rtt_ms": n.net["rtt_ms"] if n.net else None,
                        "local": n.net.get("local") if n.net else None, "tier": n.net.get("tier") if n.net else None}
@@ -406,7 +406,7 @@ class PlanMixin:
                                  "layers": ns.get("layers"), "allow_slow": bool(ns.get("allow_slow")),
                                  "priority": prio_n, "calib": self.calib_factor(n.name, "gpu" if gpu else "cpu", m),
                                  "split_s": self.split_extra(n.name, m), **net})
-                if gpu:  # servidor con varias GPU (0.45.0): una entrada por GPU adicional, mismo equipo y mismo túnel
+                if gpu:  # multi-GPU server (0.45.0): one entry per additional GPU, same machine and same tunnel
                     first = ok_nodes[-1]
                     for k, g in self.extra_gpus(n):
                         key = self.gpu_key(n.id, k)
@@ -419,15 +419,15 @@ class PlanMixin:
                                              bw_gbps=ns.get("bw_gbps") or g.get("bw_gbps") or first["bw_gbps"],
                                              calib=self.calib_factor(n.name, "gpu", m)))
                     if caps.get("vram") is not None and len(ok_nodes) and any(e.get("gx") and e["host"] == n.id for e in ok_nodes):
-                        # tope del deslizante: es del equipo entero, se reparte entre sus GPU en proporción
+                        # slider cap: it applies to the whole machine and is split among its GPUs proportionally
                         grp = [e for e in ok_nodes if e["host"] == n.id and e.get("gpu")]
                         tot = sum(max(0, e["cap_bytes"] - scheduler.OVERHEAD_NODE) for e in grp)
                         lim = caps["vram"]
                         if tot > lim:
                             for e in grp:
                                 e["cap_bytes"] = scheduler.OVERHEAD_NODE + int(max(0, e["cap_bytes"] - scheduler.OVERHEAD_NODE) * lim / tot)
-                # GPU + RAM del mismo nodo: lo que no cabe en su VRAM va a su RAM (un solo rpc-server con los dos
-                # dispositivos: mismo túnel y mismo salto de red). Necesita un rpc-server con varios dispositivos.
+                # GPU + RAM of the same node: what does not fit in its VRAM goes to its RAM (a single rpc-server with both
+                # devices: same tunnel and same network hop). Needs an rpc-server with several devices.
                 want_ram = dev == "both" or (dev is None and policy in ("auto", "gpu_with_cpu_fallback")
                                              and ns.get("use_ram") is not False)
                 if igpu and gpu:
@@ -466,8 +466,8 @@ class PlanMixin:
         if mm and not MMPROJ_REMOTE and not self._local_gpu():
             mm["why"] = ("the orchestrator has no GPU and llama.cpp does not support the projector on a node's GPU (RPC)")
         if mm and policy not in ("cpu_only",) and not mm.get("why"):
-            # proyector de visión en GPU: se le reserva su memoria en una GPU ANTES de repartir las capas (primero la del
-            # orquestador, si no la de un nodo); si en ninguna cabe con el modelo, va a la CPU como antes
+            # vision projector on GPU: its memory is reserved on a GPU BEFORE splitting the layers (first the orchestrator's,
+            # otherwise a node's); if it fits on none together with the model, it goes to the CPU as before
             for e in mmproj_gpu_candidates(ok_nodes, mm["bytes"]):
                 trial = [dict(n, cap_bytes=n["cap_bytes"] - mm["bytes"]) if n is e else n for n in ok_nodes]
                 q = scheduler.plan(m, trial, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx,
@@ -507,9 +507,9 @@ class PlanMixin:
                 host = e.get("host") or a["node_id"]
                 a["entry"], a["node_id"], a["device"] = a["node_id"], host, e.get("device", a.get("device"))
                 if e.get("gpu") and not e.get("igpu"):
-                    key = e["id"] if e.get("gx") else host   # cada GPU de un servidor reserva en su propia clave
+                    key = e["id"] if e.get("gx") else host   # each GPU of a server reserves under its own key
                     vr[key] = vr.get(key, 0) + a["bytes"] + scheduler.OVERHEAD_NODE
-                    if host not in io_done:   # los buffers de E/S se cuentan una vez por equipo
+                    if host not in io_done:   # I/O buffers are counted once per machine
                         io_done.add(host)
                         rr[host] = rr.get(host, 0) + scheduler.IO_RAM
                 else:
@@ -524,7 +524,7 @@ class PlanMixin:
 
 
     def _local_gpu(self):
-        """¿Ve el llama-server de este equipo alguna GPU propia? (se pregunta una vez y se guarda)"""
+        """Does this machine's llama-server see any GPU of its own? (asked once and cached)"""
         try:
             if self._local_devs is None:
                 self._local_devs = devices.probe_llama_server(self.cfg.llama_bin)
@@ -534,8 +534,8 @@ class PlanMixin:
 
 
     def mmproj_need(self, mpath, ms):
-        """Proyector de visión del modelo y la VRAM que necesita (pesos + buffers de cálculo), o None si no tiene o si
-        el ajuste `mmproj_device` es «cpu». Devuelve {"bytes", "file"[, "why"]}."""
+        """The model's vision projector and the VRAM it needs (weights + compute buffers), or None if it has none or if
+        the `mmproj_device` setting is "cpu". Returns {"bytes", "file"[, "why"]}."""
         if (ms or {}).get("embeddings") or (ms or {}).get("reranking"):
             return None
         try:
@@ -551,8 +551,8 @@ class PlanMixin:
 
 
     def _fallback_plan(self, m, ok_nodes, ctx, kt, vt, mx, skip, full):
-        """gpu_with_cpu_fallback: lo que quepa en VRAM (-ngl N) y el resto en la RAM del orquestador; si ni una capa
-        cabe en GPU, todo en CPU (-ngl 0)."""
+        """gpu_with_cpu_fallback: whatever fits in VRAM (-ngl N) and the rest in the orchestrator's RAM; if not even one layer
+        fits on GPU, everything on CPU (-ngl 0)."""
         gpu_nodes = [n for n in ok_nodes if n.get("gpu")]
         usable = sum(max(0, (n["cap_bytes"] - scheduler.OVERHEAD_NODE) * scheduler.HEADROOM) for n in gpu_nodes)
         n_gpu = scheduler.offload_layers(m, ctx, usable, kt, vt) if gpu_nodes and m.get("n_layers") else 0

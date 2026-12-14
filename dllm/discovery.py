@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Búsqueda y alta manual de nodos por IP, para cuando el anuncio por broadcast no llega (VLAN, Wi-Fi con aislamiento,
-VPN, cortafuegos). Solo biblioteca estándar.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Search and manual registration of nodes by IP, for when the broadcast announcement does not arrive (VLAN, Wi-Fi with isolation,
+VPN, firewall). Standard library only.
 
-Un agente DLLM responde sin autenticación únicamente en `/pair/*` y solo mientras no está emparejado:
-  · `GET /pair/status?id=x` → 200 {"state": "unknown"}      → agente libre (se puede reclamar)
-  · 404 «ya está emparejado»                                    → agente de otro clúster (o del nuestro)
-  · 503 «nodo sin emparejar» en el resto de rutas               → idem, libre
-Con eso se distingue «libre», «ya en este clúster» y «de otro clúster» sin enviar ningún secreto."""
+A DLLM agent answers without authentication only on `/pair/*` and only while it is not paired:
+  · `GET /pair/status?id=x` -> 200 {"state": "unknown"}      -> free agent (can be claimed)
+  · 404 "this node is already paired"                         -> agent of another cluster (or ours)
+  · 503 "unpaired node" on the remaining routes               -> same, free
+This tells "free", "already in this cluster" and "of another cluster" apart without sending any secret."""
 import http.client
 import ipaddress
 import json
@@ -16,12 +16,12 @@ import socket
 from concurrent.futures import ThreadPoolExecutor
 
 DEFAULT_PORT = 8765
-MAX_HOSTS = 1024          # /22 como máximo: la búsqueda es solo para redes locales
+MAX_HOSTS = 1024          # /22 at most: the search is only for local networks
 RE_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?$")
 
 
 def valid_host(host):
-    """IP o nombre de host válidos (sin esquema, ruta ni puerto)."""
+    """Valid IP or hostname (no scheme, path or port)."""
     host = (host or "").strip()
     if not host or len(host) > 253:
         raise ValueError("enter the computer's IP or name")
@@ -46,7 +46,7 @@ def valid_port(port, default=DEFAULT_PORT):
 
 
 def hosts_of(cidr):
-    """Direcciones a explorar de un rango (CIDR o «a.b.c.d-e»). Solo redes privadas, máximo MAX_HOSTS."""
+    """Addresses to scan from a range (CIDR or "a.b.c.d-e"). Private networks only, at most MAX_HOSTS."""
     cidr = (cidr or "").strip()
     try:
         m = re.match(r"^(\d+\.\d+\.\d+\.)(\d+)-(?:\1)?(\d+)$", cidr)
@@ -70,7 +70,7 @@ def hosts_of(cidr):
 
 
 def default_range(lan_ip):
-    """El /24 de la IP local del orquestador."""
+    """The /24 of the orchestrator's local IP."""
     try:
         return str(ipaddress.ip_network(f"{lan_ip}/24", strict=False))
     except ValueError:
@@ -78,8 +78,8 @@ def default_range(lan_ip):
 
 
 def probe(host, port, timeout=1.0):
-    """Clasifica lo que hay en host:port. Devuelve {"state": "free"|"paired"|"other"|None}.
-    None = nada que responda como un agente DLLM."""
+    """Classifies what is at host:port. Returns {"state": "free"|"paired"|"other"|None}.
+    None = nothing that answers like a DLLM agent."""
     try:
         s = socket.create_connection((host, port), timeout=timeout)
     except OSError:
@@ -107,7 +107,7 @@ def probe(host, port, timeout=1.0):
 
 
 def scan(hosts, port, progress, workers=64, timeout=0.6):
-    """Explora `hosts` en paralelo; `progress(done, found_item_or_None)` se llama por cada uno."""
+    """Scans `hosts` in parallel; `progress(done, found_item_or_None)` is called for each one."""
     def one(h):
         try:
             r = probe(h, port, timeout)

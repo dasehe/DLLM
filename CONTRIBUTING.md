@@ -37,7 +37,7 @@ Commits without `Signed-off-by`, or code copied from projects with incompatible 
    - New code files start with the header:
      ```python
      # SPDX-License-Identifier: AGPL-3.0-or-later
-     # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+     # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
      ```
    - Add yourself to [`AUTHORS.md`](AUTHORS.md).
 

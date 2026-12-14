@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Autoconfiguración: detección de dispositivos con llama.cpp, elección de GPU, dispositivos remotos en el
-orquestador y sincronización automática de la versión de llama.cpp en los nodos.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Auto-configuration: device detection with llama.cpp, GPU choice, remote devices in the
+orchestrator and automatic sync of the llama.cpp version on the nodes.
 
-Escenario e2e (binarios simulados):
-  - Nodo «amd»: GPU dedicada AMD (16 GiB) + gráfica integrada, con llama.cpp ANTIGUO (build 2).
-  - Nodo «cpu»: sin GPU.
-  - Orquestador con GPU propia (CUDA0) que NO debe entrar en el reparto.
-Se espera: el nodo amd se actualiza solo a la build del orquestador, presta su GPU dedicada (-d Vulkan0) con su
-VRAM real, y llama-server se lanza solo con los dispositivos remotos (--device RPC…)."""
+E2E scenario (mock binaries):
+  - Node “amd”: dedicated AMD GPU (16 GiB) + integrated graphics, with OLD llama.cpp (build 2).
+  - Node “cpu”: no GPU.
+  - Orchestrator with its own GPU (CUDA0) that must NOT take part in the split.
+Expected: the amd node updates itself to the orchestrator's build, lends its dedicated GPU (-d Vulkan0) with its
+real VRAM, and llama-server is launched only with the remote devices (--device RPC…)."""
 import hashlib
 import http.client
 import json
@@ -53,13 +53,13 @@ CUDA0: NVIDIA GeForce RTX 3060 (12287 MiB, 11200 MiB free)
         d = devices.parse(self.OUT)
         self.assertEqual([x["name"] for x in d], ["Vulkan0", "Vulkan1", "RPC[127.0.0.1:50052]", "CUDA0"])
         self.assertEqual((d[0]["desc"], d[0]["total"], d[0]["free"]), ("AMD Radeon RX 7600 XT", 16368 * MiB, 15800 * MiB))
-        self.assertEqual(d[2]["desc"], "RPC backend")  # nombre con ':' y corchetes
+        self.assertEqual(d[2]["desc"], "RPC backend")  # name with ':' and brackets
 
     def test_choose(self):
         d = devices.parse(self.OUT)
-        self.assertEqual(devices.choose(d)["name"], "Vulkan0")                 # el de más memoria
-        self.assertEqual(devices.choose(d, "CUDA0")["name"], "CUDA0")          # por nombre
-        self.assertEqual(devices.choose(d, "rtx 3060")["name"], "CUDA0")       # por parte de la descripción
+        self.assertEqual(devices.choose(d)["name"], "Vulkan0")                 # the one with the most memory
+        self.assertEqual(devices.choose(d, "CUDA0")["name"], "CUDA0")          # by name
+        self.assertEqual(devices.choose(d, "rtx 3060")["name"], "CUDA0")       # by part of the description
         self.assertIsNone(devices.choose(devices.parse("  CPU: x (1000 MiB, 900 MiB free)")))
         with self.assertRaises(ValueError):
             devices.choose(d, "SYCL0")
@@ -72,20 +72,20 @@ CUDA0: NVIDIA GeForce RTX 3060 (12287 MiB, 11200 MiB free)
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa binarios simulados con shebang y grupos de procesos POSIX")
+@unittest.skipIf(os.name == "nt", "uses mock binaries with a shebang and POSIX process groups")
 class TestAutoConfigE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
         cls.procs, cls.logs = [], []
-        # llama.cpp "antiguo" en el nodo amd: los mismos simulados pero con build 2
+        # "old" llama.cpp on the amd node: the same mocks but with build 2
         cls.oldbin = cls.tmp / "oldbin"
         shutil.copytree(HERE / "mockbin", cls.oldbin)
         (cls.oldbin / "VERSION").write_text("2")
-        cls.release = cls._make_release("b1")  # la build del orquestador (simulados sin VERSION → 1)
+        cls.release = cls._make_release("b1")  # the orchestrator's build (mocks without VERSION → 1)
         cls.models = cls.tmp / "models"
         cls.models.mkdir()
-        write_gguf(str(cls.models / "m.gguf"), 15 * GiB)  # no cabe solo en la GPU AMD (~13 GiB útiles)
+        write_gguf(str(cls.models / "m.gguf"), 15 * GiB)  # does not fit on the AMD GPU alone (~13 GiB usable)
         cls.bp, cls.op = free_port(), free_port()
         cls.args_file = cls.tmp / "amd-rpc-args.json"
         base = dict(os.environ, PYTHONPATH=str(ROOT), DLLM_RELEASE_FILE=str(cls.release))
@@ -106,7 +106,7 @@ class TestAutoConfigE2E(unittest.TestCase):
                     "--bin-dir", str(HERE / "mockbin"), "--beacon-port", str(cls.bp), "--node-timeout", "4",
                     "--probe-interval", "0.5"])
         try:
-            cls.wait(lambda: len([n for n in cls.state()["nodes"] if n["up"]]) == 2, 40, "2 nodos")
+            cls.wait(lambda: len([n for n in cls.state()["nodes"] if n["up"]]) == 2, 40, "2 nodes")
         except Exception:
             cls.tearDownClass()
             raise
@@ -117,7 +117,7 @@ class TestAutoConfigE2E(unittest.TestCase):
         name = f"llama-{tag}-bin-ubuntu-{info['arch']}.tar.gz"
         arc = cls.tmp / name
         with tarfile.open(arc, "w:gz") as t:
-            # como las releases actuales de llama.cpp: el servidor RPC se llama ggml-rpc-server
+            # like current llama.cpp releases: the RPC server is called ggml-rpc-server
             for b, dst in (("llama-server", "llama-server"), ("rpc-server", "ggml-rpc-server")):
                 t.add(HERE / "mockbin" / b, arcname=f"build/bin/{dst}")
         rel = cls.tmp / "release.json"
@@ -178,7 +178,7 @@ class TestAutoConfigE2E(unittest.TestCase):
         return next(n for n in self.state()["nodes"] if n["name"] == name)
 
     def test_1_agent_syncs_llama_build_by_itself(self):
-        self.wait(lambda: self.node("amd")["rpc_build"] == "1 (mock)", 60, "actualización automática de llama.cpp")
+        self.wait(lambda: self.node("amd")["rpc_build"] == "1 (mock)", 60, "automatic llama.cpp update")
         n = self.node("amd")
         self.assertEqual(n["update"]["state"], "completed")
         self.assertEqual(n["update"]["tag"], "b1")
@@ -187,28 +187,28 @@ class TestAutoConfigE2E(unittest.TestCase):
         n = self.node("amd")
         self.assertEqual((n["backend"], n["device"], n["device_desc"]), ("gpu", "Vulkan0", "AMD Radeon RX 7600 XT"))
         self.assertEqual(len(n["devices"]), 2)
-        # recomendado: min(libre − reserva, 75 % del total) de la VRAM, no de la RAM del equipo
-        # 0.40.0: el margen de una GPU es el 4 % de su VRAM (256 MiB–1 GiB), no 1 GiB fijo
+        # recommended: min(free − reserve, 75 % of total) of the VRAM, not of the machine's RAM
+        # 0.40.0: a GPU's margin is 4 % of its VRAM (256 MiB–1 GiB), not a fixed 1 GiB
         reserve = min(GiB, max(256 * MiB, int(16368 * MiB * 0.04)))
         self.assertEqual(n["cap_bytes"], min(15800 * MiB - reserve, int(16368 * MiB * 0.95)))
         self.assertEqual(self.node("cpu")["backend"], "cpu")
 
     def test_3_load_uses_only_remote_devices(self):
-        self.wait(lambda: self.node("amd")["rpc_build"] == "1 (mock)", 60, "nodo amd actualizado")
+        self.wait(lambda: self.node("amd")["rpc_build"] == "1 (mock)", 60, "amd node updated")
         st, r = self.req("POST", "/api/load", {"model": "m.gguf", "ctx": 2048})
         self.assertEqual(st, 202, r)
-        self.wait(lambda: self.state()["state"] in ("READY", "ERROR"), 60, "carga")
+        self.wait(lambda: self.state()["state"] in ("READY", "ERROR"), 60, "load")
         s = self.state()
         self.assertEqual(s["state"], "READY", s.get("error"))
         self.assertEqual([a["name"] for a in s["plan"]["assignments"]], ["amd", "cpu"])
-        st, r = self.req("POST", "/v1/chat/completions", {"messages": [{"role": "user", "content": "hola"}]})
+        st, r = self.req("POST", "/v1/chat/completions", {"messages": [{"role": "user", "content": "hello"}]})
         info = r["mock"]
         used = info["device"].split(",")
         self.assertEqual(len(used), 2)
-        self.assertTrue(all(u.startswith("RPC") for u in used), used)   # la GPU local del orquestador no entra
+        self.assertTrue(all(u.startswith("RPC") for u in used), used)   # the orchestrator's local GPU does not take part
         self.assertEqual(len(info["ts"].split(",")), 2)
         self.assertEqual(info["echo_ok"], [True, True])
-        # el rpc-server del nodo amd presta solo su GPU dedicada
+        # the amd node's rpc-server lends only its dedicated GPU
         args = json.loads(self.args_file.read_text())
         self.assertEqual(args[args.index("-d") + 1], "Vulkan0")
 

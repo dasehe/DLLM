@@ -1,43 +1,43 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Planificador: decide qué nodos usar y qué parte del modelo da a cada uno.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Scheduler: decides which nodes to use and which part of the model each one gets.
 
-Modelo de coste (decodificación, un solo stream, pipeline por capas):
+Cost model (decoding, a single stream, layer pipeline):
     t_token ≈ Σ bytes_i / bw_i  +  Σ rtt_i
-La inferencia es memory-bound, así que cada nodo tarda (bytes que guarda)/(su ancho de
-banda de memoria), y los nodos se recorren en serie. Minimizar Σ bytes_i/bw_i con
-Σ bytes_i = M y bytes_i ≤ cap_i se resuelve llenando los nodos MÁS RÁPIDOS primero,
-hasta su capacidad, y usando el mínimo de nodos (cada nodo extra añade un salto de red).
-Es una estimación gruesa: sirve para ordenar y para avisar, no como benchmark.
+Inference is memory-bound, so each node takes (bytes it holds)/(its memory
+bandwidth), and the nodes are traversed in series. Minimizing Σ bytes_i/bw_i subject to
+Σ bytes_i = M and bytes_i ≤ cap_i is solved by filling the FASTEST nodes first,
+up to their capacity, and using as few nodes as possible (each extra node adds a network hop).
+It is a rough estimate: it is meant for ranking and warning, not as a benchmark.
 
-Topología de red (0.5.0): cada nodo tiene un TIER según su enlace con el orquestador (ver `classify`). Entre los
-repartos que caben, se elige por este orden (0.17.1): (1) lo más posible en los nodos con prioridad, (2) sin enlaces de
-tier 3 si se puede, (3) **lo más posible en GPU**: GPU1+GPU2+… antes que RAM1+RAM2+… (la VRAM siempre es mucho más
-rápida), (4) el tier más alto usado, lo más bajo posible, (5) menos saltos de red (equipos remotos; la GPU y la RAM de un
-mismo equipo cuentan como uno), (6) menor tiempo por token estimado, (7) menos equipos.
+Network topology (0.5.0): each node has a TIER according to its link to the orchestrator (see `classify`). Among the
+splits that fit, one is chosen in this order (0.17.1): (1) as much as possible on priority nodes, (2) no tier 3 links
+if possible, (3) **as much as possible on GPU**: GPU1+GPU2+… before RAM1+RAM2+… (VRAM is always much
+faster), (4) the highest tier used, as low as possible, (5) fewer network hops (remote machines; the GPU and RAM of the
+same machine count as one), (6) lower estimated time per token, (7) fewer machines.
 
-Estrategias (0.33.0): «speed» (por defecto) elige el reparto con MENOR tiempo por token estimado, contando también el
-coste de cada salto de red (`hop_s`): la GPU del equipo, luego lo que sea más rápido entre la RAM de ese mismo equipo
-y la GPU de otro equipo, y así con más equipos, siempre lo más rápido. Busca por EQUIPOS (la GPU y la RAM de un equipo
-van juntas): exhaustiva hasta `MAX_SUBSET_HOSTS` equipos y voraz con mejora local por encima, así escala a granjas
-grandes. Si dos repartos están a menos de `SPEED_MARGIN` en tiempo, gana el de menos saltos de red (equipos remotos) y
-después el de menos equipos (la estimación es gruesa y cada equipo más es un punto de fallo). «compact» es el criterio anterior (GPU1+GPU2+… antes que cualquier RAM, menos
-saltos antes que velocidad). La prioridad de los nodos y evitar el tier 3 mandan en las dos.
+Strategies (0.33.0): "speed" (default) picks the split with the LOWEST estimated time per token, also counting the
+cost of each network hop (`hop_s`): the machine's GPU, then whichever is faster between the RAM of that same machine
+and the GPU of another machine, and so on with more machines, always the fastest. It searches by MACHINES (the GPU and RAM of a machine
+go together): exhaustive up to `MAX_SUBSET_HOSTS` machines and greedy with local improvement above that, so it scales to large
+farms. If two splits are within `SPEED_MARGIN` of each other in time, the one with fewer network hops (remote machines) wins, and
+then the one with fewer machines (the estimate is rough and every extra machine is a point of failure). "compact" is the earlier criterion (GPU1+GPU2+… before any RAM, fewer
+hops before speed). Node priority and avoiding tier 3 take precedence in both.
 """
 from itertools import combinations
 
 GiB = 1 << 30
-OVERHEAD_NODE = 512 << 20  # buffers de cómputo / contexto CUDA por nodo
-COMPUTE_FRAC = 0.05        # margen para buffers de cómputo del modelo
-HEADROOM = 0.95            # no llenar el nodo al 100 %
-EFFICIENCY = 0.75          # GPU: llama.cpp rinde ~70-80 % del ancho de banda de la ficha (medido con varios modelos)
-CPU_EFFICIENCY = 0.45      # en CPU/RAM, sobre la medida del agente (memcpy): calibrado con modelos reales (0.33.0)
-MOE_CPU_PENALTY = 1.6      # los expertos de un MoE en CPU son muchas operaciones pequeñas: rinden menos (medido)
-HOST_MS = 1.0              # coste fijo por token en el orquestador (muestreo, HTTP)
+OVERHEAD_NODE = 512 << 20  # compute buffers / CUDA context per node
+COMPUTE_FRAC = 0.05        # margin for the model's compute buffers
+HEADROOM = 0.95            # do not fill the node to 100 %
+EFFICIENCY = 0.75          # GPU: llama.cpp reaches ~70-80 % of the card's bandwidth (measured with several models)
+CPU_EFFICIENCY = 0.45      # on CPU/RAM, relative to the agent's measurement (memcpy): calibrated with real models (0.33.0)
+MOE_CPU_PENALTY = 1.6      # MoE experts on CPU are many small operations: they perform worse (measured)
+HOST_MS = 1.0              # fixed cost per token on the orchestrator (sampling, HTTP)
 
-# Tiers de red (medidos por el orquestador con la sonda del túnel autenticado):
-#   0 mismo equipo · 1 LAN rápida (≥ TIER1_MBPS y RTT < 1 ms) · 2 LAN normal (RTT ≤ TIER3_RTT_MS)
-#   3 Wi-Fi / VPN / WAN (RTT > TIER3_RTT_MS). Lo que queda entre 1 y 10 ms cuenta como tier 2.
+# Network tiers (measured by the orchestrator with the authenticated tunnel probe):
+#   0 same machine · 1 fast LAN (≥ TIER1_MBPS and RTT < 1 ms) · 2 normal LAN (RTT ≤ TIER3_RTT_MS)
+#   3 Wi-Fi / VPN / WAN (RTT > TIER3_RTT_MS). Anything between 1 and 10 ms counts as tier 2.
 TIER1_MBPS = 2000.0
 TIER1_RTT_MS = 1.0
 TIER3_RTT_MS = 10.0
@@ -46,7 +46,7 @@ TIER_DEFAULTS = {"t1_mbps": TIER1_MBPS, "t1_rtt_ms": TIER1_RTT_MS, "t3_rtt_ms": 
 
 
 def set_tiers(t1_mbps=None, t1_rtt_ms=None, t3_rtt_ms=None):
-    """Umbrales de la clasificación de red elegidos por el administrador (None = el valor por defecto)."""
+    """Network classification thresholds chosen by the administrator (None = the default value)."""
     global TIER1_MBPS, TIER1_RTT_MS, TIER3_RTT_MS
     TIER1_MBPS = float(t1_mbps) if t1_mbps is not None else TIER_DEFAULTS["t1_mbps"]
     TIER1_RTT_MS = float(t1_rtt_ms) if t1_rtt_ms is not None else TIER_DEFAULTS["t1_rtt_ms"]
@@ -55,33 +55,33 @@ def set_tiers(t1_mbps=None, t1_rtt_ms=None, t3_rtt_ms=None):
 
 def tiers():
     return {"t1_mbps": TIER1_MBPS, "t1_rtt_ms": TIER1_RTT_MS, "t3_rtt_ms": TIER3_RTT_MS}
-IO_RAM = 256 << 20        # RAM de buffers de E/S que reserva un slot en un nodo con GPU
-MAX_SUBSET_NODES = 12      # búsqueda exhaustiva de subconjuntos hasta este número de nodos (2^12)
-MAX_SUBSET_HOSTS = 12      # estrategia «speed»: búsqueda exhaustiva hasta este número de equipos (2^12)
+IO_RAM = 256 << 20        # RAM for I/O buffers that a slot reserves on a node with a GPU
+MAX_SUBSET_NODES = 12      # exhaustive subset search up to this number of nodes (2^12)
+MAX_SUBSET_HOSTS = 12      # "speed" strategy: exhaustive search up to this number of machines (2^12)
 STRATEGIES = ("speed", "compact")
-SPEED_MARGIN = 0.05        # «speed»: repartos a menos de un 5 % del más rápido se consideran iguales → menos equipos
-HOP_RTTS = 2               # idas y vueltas del RPC por token y equipo (cálculo del grafo + resultado)
-HOP_FIXED_MS = 0.3         # coste fijo del RPC por token en un equipo remoto (serialización, planificación)
-ACT_BYTES = 4              # bytes por elemento de las activaciones que cruzan cada salto (f32)
+SPEED_MARGIN = 0.05        # "speed": splits within 5 % of the fastest are considered equal → fewer machines
+HOP_RTTS = 2               # RPC round trips per token and machine (graph computation + result)
+HOP_FIXED_MS = 0.3         # fixed RPC cost per token on a remote machine (serialization, scheduling)
+ACT_BYTES = 4              # bytes per element of the activations crossing each hop (f32)
 
 
-# bytes por elemento de cada tipo de caché KV de llama.cpp (los cuantizados incluyen su escala por bloque de 32)
+# bytes per element of each llama.cpp KV cache type (quantized ones include their per-block scale of 32)
 KV_TYPE_BYTES = {"f32": 4.0, "f16": 2.0, "bf16": 2.0, "q8_0": 34 / 32, "q5_1": 24 / 32, "q5_0": 22 / 32,
                  "q4_1": 20 / 32, "q4_0": 18 / 32, "iq4_nl": 18 / 32}
 
 
-UBATCH = 512  # llama.cpp guarda en las capas SWA la ventana + un lote
+UBATCH = 512  # llama.cpp keeps the window + one batch in SWA layers
 
 
 def swa_cells(ctx, n_swa):
-    """Celdas de la caché de una capa SWA, como llama.cpp: min(ctx, ventana + lote), redondeado a 256."""
+    """Cache cells of a SWA layer, as llama.cpp does: min(ctx, window + batch), rounded to 256."""
     c = min(ctx, n_swa + UBATCH)
     return -(-c // 256) * 256 if c < ctx else ctx
 
 
 def kv_bytes(m, ctx, k_type="f16", v_type="f16"):
-    """Caché KV: Σ por capa con caché propia de celdas · n_head_kv · (dim_k · bytes K + dim_v · bytes V).
-    Las capas de ventana deslizante solo guardan la ventana (no todo el contexto)."""
+    """KV cache: Σ over layers with their own cache of cells · n_head_kv · (dim_k · K bytes + dim_v · V bytes).
+    Sliding-window layers only store the window (not the whole context)."""
     bk, bv = KV_TYPE_BYTES.get(k_type or "f16", 2.0), KV_TYPE_BYTES.get(v_type or "f16", 2.0)
     layers = m.get("kv_layers")
     try:
@@ -95,16 +95,16 @@ def kv_bytes(m, ctx, k_type="f16", v_type="f16"):
         head_dim = m["n_embd"] // m["n_head"]
         return int(m["n_layers"] * ctx * m["n_head_kv"] * head_dim * (bk + bv))
     except (TypeError, ZeroDivisionError, KeyError):
-        return int(m["size"] * 0.1)  # sin metadatos: estimación conservadora
+        return int(m["size"] * 0.1)  # no metadata: conservative estimate
 
 
 def need_bytes(model, ctx, k_type="f16", v_type="f16"):
-    """Memoria total que necesita el modelo: pesos + caché KV + margen de buffers de cómputo."""
+    """Total memory the model needs: weights + KV cache + margin for compute buffers."""
     return int((model["size"] + kv_bytes(model, ctx, k_type, v_type)) * (1 + COMPUTE_FRAC))
 
 
 def sub_model(model, n):
-    """El modelo reducido a sus últimas `n` capas (las que llama.cpp descarga a la GPU con -ngl n)."""
+    """The model reduced to its last `n` layers (the ones llama.cpp offloads to the GPU with -ngl n)."""
     total = model.get("n_layers") or 0
     s = dict(model)
     s["n_layers"] = n
@@ -117,7 +117,7 @@ def sub_model(model, n):
 
 
 def offload_layers(model, ctx, gpu_usable_bytes, k_type="f16", v_type="f16"):
-    """Mayor número de capas (0…n_layers) que caben en `gpu_usable_bytes` de VRAM (política gpu_with_cpu_fallback)."""
+    """Largest number of layers (0…n_layers) that fit in `gpu_usable_bytes` of VRAM (gpu_with_cpu_fallback policy)."""
     total = model.get("n_layers") or 0
     lo, hi = 0, total
     while lo < hi:
@@ -130,7 +130,7 @@ def offload_layers(model, ctx, gpu_usable_bytes, k_type="f16", v_type="f16"):
 
 
 def host_plan(model, ctx, free_bytes, k_type="f16", v_type="f16", label="cpu_only"):
-    """Plan de un modelo que corre entero en CPU/RAM del equipo del orquestador (-ngl 0, sin nodos remotos)."""
+    """Plan for a model that runs entirely on the CPU/RAM of the orchestrator's machine (-ngl 0, no remote nodes)."""
     kv = kv_bytes(model, ctx, k_type, v_type)
     need = need_bytes(model, ctx, k_type, v_type)
     res = {"ok": False, "reason": "", "model": model["name"], "ctx": ctx, "model_bytes": model["size"],
@@ -148,7 +148,7 @@ def host_plan(model, ctx, free_bytes, k_type="f16", v_type="f16", label="cpu_onl
 
 
 def classify(local, rtt_ms, mbps):
-    """Tier de red de un nodo: 0 local, 1 LAN rápida, 2 LAN, 3 Wi-Fi/VPN/WAN. Sin medida → 2 (no se penaliza)."""
+    """Network tier of a node: 0 local, 1 fast LAN, 2 LAN, 3 Wi-Fi/VPN/WAN. Not measured → 2 (no penalty)."""
     if local:
         return 0
     if rtt_ms is not None and rtt_ms > TIER3_RTT_MS:
@@ -159,8 +159,8 @@ def classify(local, rtt_ms, mbps):
 
 
 def host_of(n):
-    """Equipo físico de una entrada del reparto: un nodo con GPU puede aportar dos (su VRAM y su RAM), que comparten
-    equipo, túnel y salto de red."""
+    """Physical machine of a split entry: a node with a GPU can contribute two (its VRAM and its RAM), which share
+    machine, tunnel and network hop."""
     return n.get("host") or n["id"]
 
 
@@ -169,29 +169,29 @@ def overhead(n):
 
 
 def prio(n):
-    """Prioridad elegida para el nodo (0 = normal; más alto = se llena antes). Manda sobre el tier y la velocidad."""
+    """Priority chosen for the node (0 = normal; higher = filled first). It overrides tier and speed."""
     return n.get("priority") or 0
 
 
 def is_ram(n):
-    """¿Esta entrada es RAM (CPU)? Las GPU siempre van antes: su memoria es mucho más rápida."""
+    """Is this entry RAM (CPU)? GPUs always go first: their memory is much faster."""
     return n.get("device") == "cpu" or n.get("backend") == "cpu"
 
 
 def read_bytes(model):
-    """Bytes que se recorren por token generado: los activos (MoE, embeddings) si el GGUF lo dice; si no, todo."""
+    """Bytes read per generated token: the active ones (MoE, embeddings) if the GGUF says so; otherwise all of them."""
     return model.get("active_size") or model["size"]
 
 
 def entry_s(n, frac, model):
-    """Segundos por token que aporta una entrada que guarda la fracción `frac` del modelo (con su factor de
-    autocalibración `calib`: 1 = la estimación acierta en ese nodo y dispositivo)."""
+    """Seconds per token contributed by an entry holding the fraction `frac` of the model (with its
+    self-calibration factor `calib`: 1 = the estimate is right on that node and device)."""
     return frac * read_bytes(model) / (n["bw_gbps"] * 1e9 * eff(n, model)) * (n.get("calib") or 1.0)
 
 
 def eff(n, model=None):
-    """Fracción del ancho de banda medido que aprovecha llama.cpp en esta entrada (GPU o CPU/RAM; un MoE en CPU rinde
-    menos)."""
+    """Fraction of the measured bandwidth that llama.cpp makes use of on this entry (GPU or CPU/RAM; an MoE on CPU performs
+    worse)."""
     if not is_ram(n):
         return EFFICIENCY
     return CPU_EFFICIENCY / (MOE_CPU_PENALTY if (model or {}).get("n_expert") else 1.0)
@@ -202,7 +202,7 @@ def node_tier(n):
 
 
 def _fill(subset, remaining, usable):
-    """Llena el subconjunto por orden de tier y de velocidad; devuelve [(nodo, bytes)] o None si no cabe."""
+    """Fills the subset in tier and speed order; returns [(node, bytes)] or None if it does not fit."""
     out = []
     for n in sorted(subset, key=lambda n: (-prio(n), is_ram(n), node_tier(n), -n["bw_gbps"], -n["cap_bytes"])):
         if remaining <= 0:
@@ -214,20 +214,20 @@ def _fill(subset, remaining, usable):
 
 
 def _choose(free, remaining, need, model, forced, usable, max_nodes=None):
-    """Mejor subconjunto de `free` (más los nodos `forced`, ya fijados) para colocar `remaining` bytes."""
+    """Best subset of `free` (plus the `forced` nodes, already pinned) to place `remaining` bytes."""
     def cost(picks):
         fo = list(forced) + [n for n, _ in picks]
         t = sum(entry_s(n, take / need, model) for n, take in picks)
         t += sum(hop_s(n, model) for n in {host_of(n): n for n, _ in picks}.values())
         t += split_extra({host_of(n): n for n in fo})
-        hosts = {host_of(n) for n in fo if node_tier(n) > 0}  # saltos de red: equipos remotos, no entradas
-        pr = -sum(take * prio(n) for n, take in picks)          # lo más posible en los nodos con prioridad
+        hosts = {host_of(n) for n in fo if node_tier(n) > 0}  # network hops: remote machines, not entries
+        pr = -sum(take * prio(n) for n, take in picks)          # as much as possible on priority nodes
         tiers = [node_tier(n) for n in fo] or [0]
-        far = max(tiers) >= 3                                   # Wi-Fi/VPN/WAN: solo si no cabe sin ellos
-        ram = sum(take for n, take in picks if is_ram(n))       # GPU1+GPU2+… antes que RAM1+RAM2+…
+        far = max(tiers) >= 3                                   # Wi-Fi/VPN/WAN: only if it does not fit without them
+        ram = sum(take for n, take in picks if is_ram(n))       # GPU1+GPU2+… before RAM1+RAM2+…
         return (pr, far, ram, max(tiers), len(hosts), t, len({host_of(n) for n, _ in picks}), len(picks))
 
-    if len(free) > MAX_SUBSET_NODES and not max_nodes:  # demasiados nodos: voraz por tier y velocidad
+    if len(free) > MAX_SUBSET_NODES and not max_nodes:  # too many nodes: greedy by tier and speed
         return _fill(free, remaining, usable)
     best, best_key = None, None
     for k in range(1, min(len(free), max_nodes or len(free)) + 1):
@@ -244,17 +244,17 @@ def _choose(free, remaining, need, model, forced, usable, max_nodes=None):
 
 
 def split_extra(hosts):
-    """Coste por token de repartir el modelo entre equipos que el planificador no ve (0.48.1): lo aprende la autocalibración
-    de cada nodo (y de cada modelo: unos mueven mucho más que otros por el enlace) midiendo repartos reales. Solo cuenta si el
-    reparto usa DOS o más equipos. `hosts`: {equipo: entrada}."""
+    """Per-token cost of splitting the model across machines the scheduler cannot see (0.48.1): learned by each node's
+    self-calibration (and per model: some move much more than others over the link) by measuring real splits. It only counts if the
+    split uses TWO or more machines. `hosts`: {machine: entry}."""
     if len(hosts) < 2:
         return 0.0
     return sum(n.get("split_s") or 0.0 for n in hosts.values())
 
 
 def hop_s(n, model):
-    """Coste por token (segundos) de llegar al equipo de `n`: idas y vueltas del RPC y, si es remoto, el coste fijo del
-    RPC y el envío de las activaciones (ida y vuelta) por su enlace. Un equipo cuenta una vez aunque aporte GPU y RAM."""
+    """Per-token cost (seconds) of reaching the machine of `n`: RPC round trips and, if it is remote, the fixed cost of the
+    RPC and sending the activations (there and back) over its link. A machine counts once even if it contributes GPU and RAM."""
     rtt = n.get("rtt_ms")
     t = HOP_RTTS * (0.5 if rtt is None else rtt) / 1000
     if node_tier(n) > 0:
@@ -265,14 +265,14 @@ def hop_s(n, model):
 
 
 def est_time(picks, need, model):
-    """Tiempo por token estimado de un reparto [(entrada, bytes)] (sin el coste fijo del orquestador)."""
+    """Estimated time per token of a split [(entry, bytes)] (without the orchestrator's fixed cost)."""
     t = sum(entry_s(n, take / need, model) for n, take in picks)
     hs = {host_of(n): n for n, _ in picks}
     return t + sum(hop_s(n, model) for n in hs.values()) + split_extra(hs)
 
 
 def _fill_fast(entries, remaining, usable):
-    """Llena primero lo más rápido (tras la prioridad): con los equipos fijados, es el reparto de menor tiempo."""
+    """Fills the fastest first (after priority): with the machines pinned, this is the split with the lowest time."""
     out = []
     for n in sorted(entries, key=lambda n: (-prio(n), -n["bw_gbps"], node_tier(n), -n["cap_bytes"], n["id"])):
         if remaining <= 0:
@@ -286,7 +286,7 @@ def _fill_fast(entries, remaining, usable):
 
 
 def _choose_speed(free, remaining, need, model, usable):
-    """Estrategia «speed»: el conjunto de EQUIPOS con menor tiempo por token estimado (saltos de red incluidos)."""
+    """"speed" strategy: the set of MACHINES with the lowest estimated time per token (network hops included)."""
     groups = {}
     for n in free:
         groups.setdefault(host_of(n), []).append(n)
@@ -318,8 +318,8 @@ def _choose_speed(free, remaining, need, model, usable):
         cands = (evaluate(sub) for k in range(1, len(hosts) + 1) for sub in combinations(hosts, k))
         b = best_of(cands)
         return b["picks"] if b else None
-    # muchos equipos: voraz por prioridad, tier y velocidad hasta que cabe, y después mejora local (añadir un equipo
-    # que acelere, quitar uno que sobre) mientras mejore
+    # many machines: greedy by priority, tier and speed until it fits, then local improvement (adding a machine
+    # that speeds things up, removing one that is surplus) while it keeps improving
     rank = lambda h: (-max(prio(n) for n in groups[h]), any(node_tier(n) >= 3 for n in groups[h]),
                       -max(n["bw_gbps"] for n in groups[h]), -sum(max(0, usable(n)) for n in groups[h]))
     order = sorted(hosts, key=rank)
@@ -352,14 +352,14 @@ def _largest_remainder(shares, total):
 
 
 def max_context(model, usable_bytes, step=256, k_type="f16", v_type="f16"):
-    """Mayor contexto (tokens, múltiplo de `step`) cuya caché KV cabe junto al modelo en `usable_bytes`,
-    sin pasar del contexto con el que se entrenó el modelo. None si ni siquiera cabe el modelo."""
+    """Largest context (tokens, multiple of `step`) whose KV cache fits next to the model in `usable_bytes`,
+    without exceeding the context the model was trained with. None if not even the model fits."""
     room = usable_bytes / (1 + COMPUTE_FRAC) - model["size"]
     fits = lambda c: kv_bytes(model, c, k_type, v_type) <= room
     if room <= 0 or not fits(step):
         return None
     top = int(model.get("ctx_train") or 1 << 20)
-    lo, hi = 1, max(1, top // step)  # en unidades de `step`; la caché crece con el contexto (búsqueda binaria)
+    lo, hi = 1, max(1, top // step)  # in units of `step`; the cache grows with the context (binary search)
     while lo < hi:
         mid = (lo + hi + 1) // 2
         if fits(mid * step):
@@ -375,12 +375,12 @@ def label(n):
 
 
 def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max_nodes=None, strategy="speed"):
-    """nodes: lista de dicts {id,name,backend,cap_bytes,bw_gbps,mbps,rtt_ms[,layers]}. `layers` fija cuántas capas
-    lleva ese nodo (el resto se reparte automáticamente). `strategy`: «speed» (menor tiempo por token, por defecto) o
-    «compact» (todas las GPU antes que cualquier RAM y menos saltos). Con capas fijas o `max_nodes` se usa «compact».
-    Devuelve dict JSON."""
+    """nodes: list of dicts {id,name,backend,cap_bytes,bw_gbps,mbps,rtt_ms[,layers]}. `layers` fixes how many layers
+    that node takes (the rest is split automatically). `strategy`: "speed" (lowest time per token, default) or
+    "compact" (all GPUs before any RAM and fewer hops). With fixed layers or `max_nodes`, "compact" is used.
+    Returns a JSON dict."""
     if strategy not in STRATEGIES:
-        raise ValueError(f"invalid strategy: {strategy} (use {' o '.join(STRATEGIES)})")
+        raise ValueError(f"invalid strategy: {strategy} (use {' or '.join(STRATEGIES)})")
     kv = kv_bytes(model, ctx, k_type, v_type)
     need = int((model["size"] + kv) * (1 + COMPUTE_FRAC))
     res = {"ok": False, "reason": "", "model": model["name"], "ctx": ctx, "model_bytes": model["size"],
@@ -398,7 +398,7 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
                                     "reason": f"network {n['mbps']:.0f} Mbps < minimum {min_mbps:.0f} Mbps (in "
                                               "Nodes you can use it anyway, forced mode)"})
         elif n["cap_bytes"] - overhead(n) < 256 << 20:
-            if not n.get("aux") and not n.get("gx"):  # la RAM extra o una GPU más de un equipo: si no hay, no se ofrece
+            if not n.get("aux") and not n.get("gx"):  # extra RAM or an additional GPU of a machine: if there is none, it is not offered
                 res["excluded"].append({"node": n["name"], "reason": "not enough free memory"})
         else:
             elig.append(n)
@@ -437,7 +437,7 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
             chosen = _choose_speed(free, remaining, need, model, usable)
         else:
             if strategy == "speed":
-                res["strategy"] = "compact"  # capas fijas o un solo nodo: el criterio clásico
+                res["strategy"] = "compact"  # fixed layers or a single node: the classic criterion
             chosen = _choose(free, remaining, need, model, [n for n, _ in picks], usable, max_nodes)
         if chosen:
             picks += chosen
@@ -459,9 +459,9 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
     first = {}
     for n, _ in sorted(picks, key=lambda p: order[p[0]["id"]]):
         first.setdefault(host_of(n), order[n["id"]])
-    # en orden de velocidad, también los fijados, y juntas las entradas del mismo equipo (GPU antes que su RAM: es el
-    # orden en que su rpc-server expone los dispositivos)
-    # (varias GPU del mismo equipo: por su número, que es el orden de -d en su rpc-server)
+    # in speed order, pinned ones too, with the entries of the same machine together (GPU before its RAM: that is the
+    # order in which its rpc-server exposes the devices)
+    # (several GPUs of the same machine: by their index, which is the order of -d in its rpc-server)
     picks.sort(key=lambda p: (first[host_of(p[0])], p[0].get("device") == "cpu", p[0].get("gidx", 0), order[p[0]["id"]]))
     if fixed_layers:
         free_picks = [(n, t) for n, t in picks if n["id"] not in fixed_layers]
@@ -476,7 +476,7 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
         shares = [t / need for _, t in picks]
         layers = _largest_remainder(shares, n_layers) if n_layers else [None] * len(picks)
         if n_layers and 0 in layers and any(layers):
-            # una entrada con 0 capas no aporta nada y abriría un rpc-server (y quizá un salto de red) inútil
+            # an entry with 0 layers contributes nothing and would open a useless rpc-server (and maybe a network hop)
             keep = [i for i, ly in enumerate(layers) if ly]
             picks, layers = [picks[i] for i in keep], [layers[i] for i in keep]
             shares = [ly / n_layers for ly in layers]
@@ -485,7 +485,7 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
     for (n, take), share, ly in zip(picks, shares, layers):
         t_i = entry_s(n, share, model)
         t_tok += t_i
-        if host_of(n) not in seen:  # un salto de red por equipo
+        if host_of(n) not in seen:  # one network hop per machine
             seen.add(host_of(n))
             t_tok += hop_s(n, model)
             fixed += hop_s(n, model)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Ráfagas de conexiones (0.48.2): el servidor atiende decenas de clientes a la vez sin perder ni resetear ninguno."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Connection bursts (0.48.2): the server handles dozens of clients at once without dropping or resetting any."""
 import http.client
 import os
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dllm.util import FastHTTPServer  # noqa: E402
 
 
-class Lento(BaseHTTPRequestHandler):
+class Slow(BaseHTTPRequestHandler):
     def do_GET(self):
         time.sleep(0.2)
         self.send_response(200)
@@ -25,10 +25,10 @@ class Lento(BaseHTTPRequestHandler):
         pass
 
 
-class Rafaga(unittest.TestCase):
-    def test_cien_conexiones_a_la_vez(self):
-        srv = FastHTTPServer(("127.0.0.1", 0), Lento)
-        self.assertGreaterEqual(srv.request_queue_size, 128)   # con la cola por defecto (5) se perdían un tercio
+class Burst(unittest.TestCase):
+    def test_one_hundred_simultaneous_connections(self):
+        srv = FastHTTPServer(("127.0.0.1", 0), Slow)
+        self.assertGreaterEqual(srv.request_queue_size, 128)   # with the default queue (5) a third were lost
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         port, ok, bad = srv.server_address[1], [], []
 

@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Detección de dispositivos de cómputo preguntando al propio llama.cpp (vale para NVIDIA, AMD, Intel y Apple).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Detection of compute devices by asking llama.cpp itself (works for NVIDIA, AMD, Intel and Apple).
 
-- En el nodo: `rpc-server -d <nombre inexistente>` lista los dispositivos que ve, con su memoria, y termina.
-  Por defecto rpc-server expone TODOS los aceleradores del equipo; el agente elige uno y lo fija con `-d`.
-  (El backend Vulkan ya descarta las gráficas integradas si hay una dedicada.)
-- En el orquestador: `llama-server --list-devices` con y sin `--rpc …`. La diferencia son los dispositivos remotos,
-  en orden. Se usan solo esos (`--device`), así la GPU local del orquestador no entra en el reparto. Esto no depende
-  de cómo nombre llama.cpp a los dispositivos RPC.
+- On the node: `rpc-server -d <nonexistent name>` lists the devices it sees, with their memory, and exits.
+  By default rpc-server exposes ALL the machine's accelerators; the agent picks one and fixes it with `-d`.
+  (The Vulkan backend already discards integrated graphics if there is a dedicated one.)
+- On the orchestrator: `llama-server --list-devices` with and without `--rpc ...`. The difference is the remote devices,
+  in order. Only those are used (`--device`), so the orchestrator's local GPU does not enter the split. This does not depend
+  on how llama.cpp names the RPC devices.
 
-Formato de cada línea (llama.cpp):  `Vulkan0: AMD Radeon RX 7600 XT (16368 MiB, 15800 MiB free)`
+Format of each line (llama.cpp):  `Vulkan0: AMD Radeon RX 7600 XT (16368 MiB, 15800 MiB free)`
 """
 import re
 import subprocess
 
 MiB = 1 << 20
-# nombre sin espacios (puede contener ':' y corchetes, p. ej. RPC[127.0.0.1:50052]) + ':' + descripción + memoria
+# name without spaces (may contain ':' and brackets, e.g. RPC[127.0.0.1:50052]) + ':' + description + memory
 LINE = re.compile(r"^\s*(\S+?):\s+(.+?)\s+\((\d+)\s*MiB,\s*(\d+)\s*MiB free\)\s*$")
 PROBE_NAME = "__dllm_probe__"
 
@@ -35,30 +35,30 @@ def is_cpu(d):
 
 
 def kind(d):
-    """Familia del dispositivo a partir de su nombre (CUDA0 → CUDA, Vulkan1 → Vulkan…)."""
+    """Device family from its name (CUDA0 -> CUDA, Vulkan1 -> Vulkan...)."""
     m = re.match(r"[A-Za-z]+", d["name"])
     return m.group(0) if m else d["name"]
 
 
-# GPU integradas (comparten la RAM del equipo): por su nombre, que es lo que informa llama.cpp. Una dedicada nunca
-# comparte memoria, así que no se adivina por el tamaño (una 4090 de 24 GB en un PC de 32 GB parecería «integrada»).
+# Integrated GPUs (share the machine's RAM): by their name, which is what llama.cpp reports. A dedicated one never
+# shares memory, so it is not guessed from the size (a 24 GB 4090 in a 32 GB PC would look "integrated").
 _IGPU = re.compile(
     r"\bUHD Graphics\b|\bHD Graphics\b|\bIris\b|Arc\(TM\) Graphics|Intel\(R\) Graphics|"
     r"Radeon\(TM\) Graphics|AMD Radeon Graphics|Radeon\(TM\) (?:RX )?Vega \d+ Graphics|Vega \d+ Graphics|"
     r"Radeon(?:\(TM\))? \d{3}M\b|Radeon(?:\(TM\))? 8\d0M\b", re.I)
-# antiguas: poco cómputo o sin buen soporte de Vulkan; pueden ir peor que la CPU (conviene medir antes de usarlas)
+# old: little compute or poor Vulkan support; they may run worse than the CPU (worth measuring before using them)
 _OLD_IGPU = re.compile(r"\bHD Graphics\b|UHD Graphics 6\d\d\b|Vega \d+ Graphics|Iris(?:\(R\))? (?:Plus|Pro)|Iris(?:\(R\))? Graphics 6", re.I)
 _OLD_GPU = re.compile(r"Quadro [KM]\d+|GeForce (?:GT|GTX) ?[1-9]\d{2}M?\b|GeForce GT ?\d{3}\b|GeForce [89]\d{2}M\b|"
                       r"Radeon HD|Radeon R[579] |Radeon\(TM\) R[579] |FirePro|Quadro \d{3,4}\b", re.I)
 
 
 def is_igpu(d):
-    """¿Es una GPU integrada (memoria compartida con la RAM)? Solo por el nombre que informa llama.cpp."""
+    """Is it an integrated GPU (memory shared with the RAM)? Only by the name llama.cpp reports."""
     return not is_cpu(d) and bool(_IGPU.search(d.get("desc") or ""))
 
 
 def old_gpu_reason(d):
-    """Motivo si la GPU es antigua o floja (puede ir peor que la CPU), o None."""
+    """Reason if the GPU is old or weak (it may run worse than the CPU), or None."""
     desc = d.get("desc") or ""
     if is_cpu(d):
         return None
@@ -67,7 +67,7 @@ def old_gpu_reason(d):
             return "old integrated GPU"
         return None
     if _OLD_GPU.search(desc):
-        return "GPU antigua"
+        return "old GPU"
     return None
 
 
@@ -80,13 +80,13 @@ def _run(cmd, timeout):
 
 
 def probe_rpc_server(rpc_bin, timeout=60):
-    """Dispositivos que puede exponer este rpc-server (incluye CPU solo si no hay aceleradores)."""
+    """Devices this rpc-server can expose (includes CPU only if there are no accelerators)."""
     return parse(_run([rpc_bin, "-d", PROBE_NAME], timeout))
 
 
 def rpc_multi_device(rpc_bin, timeout=30):
-    """¿Este rpc-server expone varios dispositivos a la vez (`-d GPU,CPU`)? Las versiones de llama.cpp desde finales de
-    2025 lo anuncian en su ayuda («-d, --device <dev1,dev2,...>»). Con eso un nodo con GPU presta también su RAM."""
+    """Does this rpc-server expose several devices at once (`-d GPU,CPU`)? llama.cpp versions since late
+    2025 announce it in their help ("-d, --device <dev1,dev2,...>"). With that, a node with a GPU also lends its RAM."""
     try:
         return bool(re.search(r"dev1,\s*dev2|comma-separated list of devices", _run([rpc_bin, "--help"], timeout)))
     except RuntimeError:
@@ -99,7 +99,7 @@ def probe_llama_server(llama_bin, rpc=None, timeout=120):
 
 
 def choose(devs, preferred=None):
-    """Acelerador a usar: el indicado (por nombre o parte de la descripción) o el de más memoria. None = solo CPU."""
+    """Accelerator to use: the one indicated (by name or part of the description) or the one with the most memory. None = CPU only."""
     accel = [d for d in devs if not is_cpu(d)]
     if preferred:
         p = preferred.lower()
@@ -115,10 +115,10 @@ def choose(devs, preferred=None):
 
 
 def choose_many(devs, preferred=None):
-    """GPU que presta el nodo, la principal primero (0.45.0). `preferred` puede ser una lista separada por comas
-    (varias GPU elegidas a mano) o un solo dispositivo (se presta solo ese). Sin indicar nada (automático): la de más
-    memoria y, además, las IGUALES (mismo modelo y familia: CUDA, Vulkan…): un servidor con 4 GPU iguales las presta
-    todas; una integrada junto a una dedicada, o una GPU más pequeña, no (se eligen a mano con «Todas las GPU»)."""
+    """GPU lent by the node, the main one first (0.45.0). `preferred` can be a comma-separated list
+    (several GPUs picked by hand) or a single device (only that one is lent). With nothing indicated (automatic): the one with the most
+    memory and, also, the IDENTICAL ones (same model and family: CUDA, Vulkan...): a server with 4 identical GPUs lends them
+    all; an integrated one next to a dedicated one, or a smaller GPU, does not (pick them by hand with "All GPUs")."""
     if preferred and "," in str(preferred):
         out = []
         for part in str(preferred).split(","):
@@ -133,8 +133,8 @@ def choose_many(devs, preferred=None):
         return [first]
     ded = [d for d in devs if not is_cpu(d) and not is_igpu(d)]
     if is_igpu(first) and ded:
-        # portátil con tarjeta dedicada (aunque pequeña) y gráficos integrados: se presta la dedicada, que aporta
-        # memoria nueva; la integrada comparte la RAM que ya presta la CPU. Se puede elegir a mano en «Dispositivo».
+        # laptop with a dedicated card (even a small one) and integrated graphics: the dedicated one is lent, as it adds
+        # new memory; the integrated one shares the RAM the CPU already lends. It can be chosen by hand in "Device".
         first = max(ded, key=lambda d: (d["total"], d["free"]))
     fam = kind(first)
     return [first] + [d for d in devs if d is not first and not is_cpu(d) and kind(d) == fam
@@ -142,6 +142,6 @@ def choose_many(devs, preferred=None):
 
 
 def remote(local, with_rpc):
-    """Dispositivos que aparecen al añadir --rpc: los remotos, en el orden en que los enumera llama.cpp."""
+    """Devices that appear when --rpc is added: the remote ones, in the order llama.cpp lists them."""
     names = {d["name"] for d in local}
     return [d for d in with_rpc if d["name"] not in names]

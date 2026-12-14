@@ -24,10 +24,10 @@ dllm/                 Python package (standard library only)
   ha.py ha_admin.py ha_models.py ha_proxy.py   high availability: leases, standby, panel actions, model copy, forwarding
   vip.py vip_helper.sh  floating (fixed) IP of the cluster
   clock.py            offset of other machines' clocks in signed messages (and the optional strict clock)
-  i18n/               en.json, en.re.json, en.tpl.json, runtime.js: English by default, Spanish (Spain) optional
+  i18n/               translation loader (downloads translations/<lang>.json on request) and runtime.js, the page translator
   ui.html  setup.html  uninstall.html   panel, web wizard and uninstaller
 packaging/            launchers and README of the distributable package
-scripts/              build_package.py, install.sh / install.ps1, i18n_extract.py, build-llamacpp.sh, systemd example
+scripts/              build_package.py, install.sh / install.ps1, build-llamacpp.sh, systemd example
 tests/                unittest + simulated binaries (mockbin/) + fake GGUF generator
 docs/                 documentation (English only)
 .github/workflows/    tests.yml (CI, manual only, not used) · release.yml (publishing)
@@ -69,7 +69,7 @@ The end-to-end tests (they start real agents and orchestrators with simulated bi
 | `test_core.py` | GGUF, scheduler, HMAC, handshake, beacons |
 | `test_e2e.py` | 3 agents + orchestrator: split, tunnels, API, streaming, authentication, recovery, metrics (POSIX) |
 | `test_setup.py` | Package selection, safe extraction, sha256, services, join code, web wizard, full install with the `.pyz` (Linux) |
-| `test_i18n.py` | Every visible text has an English translation; terminal and API in English by default |
+| `test_i18n.py` | Translation loader: download/import/validation, template and fragment translation, terminal, API errors |
 | `test_restore.py` · `test_concurrency.py` · `test_gate.py` | Restoring loaded models, request retry, priority queue and session affinity (reusable `Cluster` fixture) |
 | `test_model_share.py` | Copying models between DLLM computers: hashes, `Range`, verification |
 | `test_api_extra.py` | `/v1/responses` (translation, streaming, tools) and `/v1/rerank` |
@@ -79,10 +79,10 @@ The end-to-end tests (they start real agents and orchestrators with simulated bi
 
 The table lists the main ones; the rest are in `tests/`. Tests run **locally** before every version (Linux in the
 development sessions; Windows on a real Windows 11 computer). Tests check messages in the source language
-(`tests/test_00_idioma.py` sets `DLLM_LANG=es`). The `tests` workflow on GitHub is **manual only** and is not used.
+(`tests/test_00_idioma.py` sets `DLLM_LANG=en`). The `tests` workflow on GitHub is **manual only** and is not used.
 
 Useful variables: `DLLM_HOME` (configuration folder), `DLLM_BIN_DIR`, `DLLM_RELEASE_FILE` (JSON in GitHub releases API
-format, to install offline or in tests), `DLLM_LANG` (`en`/`es`).
+format, to install offline or in tests), `DLLM_LANG` (`en`/`es`), `DLLM_I18N_DIR` (folder with the translation files).
 
 ## Building the package
 
@@ -112,24 +112,24 @@ or minimal adjustment → patch version (0.7.1, 0.7.2…); new functionality →
 Semantic versioning: incompatible changes in configuration, join code or agent protocol → minor version while on 0.x,
 documented in the CHANGELOG with upgrade instructions.
 
-## Languages (English by default, Spanish (Spain) optional)
+## Languages (English only in the code; others are downloadable translations)
 
-The pages (`ui.html`, `setup.html`, `uninstall.html`) are written in Spanish and shown **in English by default**: the
-server inserts at the `<!--I18N-->` marker the dictionary `dllm/i18n/en.json` (Spanish → English), the expressions of
-`dllm/i18n/en.re.json` (texts with values, e.g. "6.0 GiB libres") and `dllm/i18n/runtime.js`, which translates the DOM
-and `alert/confirm`. The user picks the language with the header selector (remembered by the browser; `?lang=es` too).
+Everything in the repository is written in English: code, comments, messages, tests and docs. The pages (`ui.html`, `setup.html`,
+`uninstall.html`) and the Python messages are in English and **shown in English by default**. Other languages are plain JSON files in
+`translations/` (`es.json` = Spanish (Spain)) that are **not** part of the package: the first time a language is chosen DLLM asks, and
+downloads `translations/<lang>.json` from the repository (the tag of the running release, or `main` on a development version), stores it
+in `<config>/i18n/` and refreshes it after every update (`dllm/i18n/__init__.py`; offline: `dllm lang es --import FILE`).
 
-- **Every new visible text needs its entry in `en.json`**: `python scripts/i18n_extract.py --json` lists the missing ones
-  and `tests/test_i18n.py` fails if any is left.
-- **Sentences with values inside** (f-strings such as `f"nodo {n.name} de nuevo en línea"`, JS templates `${…}`) go
-  as whole templates in `dllm/i18n/en.tpl.json` (`"nodo {0} de nuevo en línea": "node {0} back online"`), so they are
-  never half translated; the values are translated too when they are known text. `python scripts/i18n_extract.py
-  --templates` lists the ones that would be left half in Spanish and `tests/test_i18n.py` fails if any is left.
-- Ambiguous texts: `data-en="Unload"` on the element fixes the translation (e.g. "Descargar" = download / unload).
+- A translation file is a flat object `{English text: translation}`. Keys with `{0}`, `{1}`… are sentence templates (values inside);
+  other keys are exact texts, and keys of 5+ characters with a space are also replaced inside longer messages. Anything without an entry
+  is shown in English, so **a new text needs no translation to work**; add it to `translations/es.json` when you can.
+- Pages: the server inserts at the `<!--I18N-->` marker the downloaded dictionary and `dllm/i18n/runtime.js`, which translates the DOM
+  and `alert/confirm` when the browser language is not English (header selector, remembered; `?lang=es`).
+- Ambiguous texts: `data-es="Descargar"` on the element gives its Spanish wording (e.g. "Unload" ≠ "Download").
 - User content (chat, code): `class="notr"`, not translated.
-- Python: messages are written in Spanish and `dllm/i18n` translates them on output (terminal: `install_terminal()` wraps
-  stdout/stderr and argparse help; API: `tr_error()` according to `X-DLLM-Lang`/`?lang=`). Language: `--lang`,
-  `DLLM_LANG`, `lang` in `config.json`, English by default.
+- Python: messages are written in English; `install_terminal()` wraps stdout/stderr and the argparse help and `tr_error()` translates API
+  errors according to `X-DLLM-Lang`/`?lang=`, only when the chosen language is not English. Language: `--lang`, `DLLM_LANG`, `lang` in
+  `config.json` (`dllm lang es`), English by default.
 - Documentation: English only (`README.md`, `docs/`), updated in the same commit as the change. Spanish exists only as the
   interface translation file that DLLM downloads on request.
 
@@ -138,7 +138,7 @@ and `alert/confirm`. The user picks the language with the header selector (remem
 - Every code file starts with:
   ```python
   # SPDX-License-Identifier: AGPL-3.0-or-later
-  # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+  # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
   ```
   `tests/test_license.py` fails if it is missing.
 - The legal notices shown by the interfaces come from `dllm/__init__.py` (`ATTRIBUTION`, `COPYRIGHT`, `SOURCE_URL`,
@@ -149,6 +149,6 @@ and `alert/confirm`. The user picks the language with the header selector (remem
 ## Conventions
 
 - No external dependencies in `dllm/` (it must work with a freshly installed Python).
-- Messages to the user clear and with the action to take (source in Spanish, translated with `dllm/i18n`).
+- Messages to the user clear and with the action to take (in English; `dllm/i18n` translates them when another language is chosen).
 - Any network input is validated before use; nothing listens outside loopback without authentication.
 - Every visible change updates `docs/`, `docs/es/` and `CHANGELOG.md` in the same commit.

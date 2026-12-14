@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""llama-bench simulado: imprime JSON con velocidades de GPU o de CPU según el último `-d` del rpc-server simulado
-(MOCK_BENCH_ARGS = su fichero MOCK_ARGS_FILE). MOCK_BENCH='{"gpu":[pp,tg],"cpu":[pp,tg]}' cambia las cifras."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Simulated llama-bench: prints JSON with GPU or CPU speeds according to the last `-d` of the simulated rpc-server
+(MOCK_BENCH_ARGS = its MOCK_ARGS_FILE file). MOCK_BENCH='{"gpu":[pp,tg],"cpu":[pp,tg]}' changes the figures."""
 import json
 import os
 import sys
@@ -15,6 +15,6 @@ if f and os.path.exists(f):
         dev = d[d.index("-d") + 1].split(",")[0]
         if dev.upper() == "CPU":
             mode = "cpu"
-tabla = json.loads(os.environ.get("MOCK_BENCH", '{"gpu": [120, 8], "cpu": [40, 14]}'))
-vals = tabla.get(dev) or tabla[mode]   # por nombre de dispositivo (Vulkan0…) o, si no, gpu/cpu
+table = json.loads(os.environ.get("MOCK_BENCH", '{"gpu": [120, 8], "cpu": [40, 14]}'))
+vals = table.get(dev) or table[mode]   # by device name (Vulkan0...) or, failing that, gpu/cpu
 print(json.dumps([{"n_prompt": 128, "n_gen": 0, "avg_ts": vals[0]}, {"n_prompt": 0, "n_gen": 24, "avg_ts": vals[1]}]))

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""0.49.x: un clúster entero con los relojes SIN sincronizar (desfases de horas, en los dos sentidos): se ve, se arrienda, la reserva copia y reenvía, y el relevo funciona.
-Procesos reales; DLLM_TEST_CLOCK_SKEW desplaza el reloj que cada proceso usa para firmar y verificar."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""0.49.x: a whole cluster with UNSYNCHRONIZED clocks (offsets of hours, in both directions): it is seen, leased, the backup copies and forwards, and the takeover works.
+Real processes; DLLM_TEST_CLOCK_SKEW shifts the clock each process uses to sign and verify."""
 import http.client
 import json
 import os
@@ -24,16 +24,16 @@ from dllm import config, ha, orch_base  # noqa: E402
 from dllm.orch_base import AgentError, Node  # noqa: E402
 from ports import free_port  # noqa: E402
 
-SECRET = "secreto-relojes-distintos-1234567890"
-KEY = "clave-de-prueba-relojes-0123456789"
+SECRET = "different-clocks-secret-1234567890"
+KEY = "test-key-clocks-0123456789"
 LAN = config.lan_ip()
-SKEW = {"A": 0.0, "B": -1500.0, "n1": 5000.0, "n2": -4000.0}        # segundos respecto al reloj real
+SKEW = {"A": 0.0, "B": -1500.0, "n1": 5000.0, "n2": -4000.0}        # seconds relative to the real clock
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
-@unittest.skipIf(LAN.startswith("127."), "hace falta una IP de red que no sea de bucle local")
-class RelojesDistintos(unittest.TestCase):
+@unittest.skipIf(os.name == "nt", "uses POSIX process groups and mocks with a shebang")
+@unittest.skipIf(LAN.startswith("127."), "a network IP that is not loopback is required")
+class DifferentClocks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
@@ -62,7 +62,7 @@ class RelojesDistintos(unittest.TestCase):
     @classmethod
     def _spawn(cls, name, env, args):
         skew = SKEW.get(name) if name in SKEW else SKEW.get(name.replace("orch", ""), 0.0)
-        e = dict(os.environ, DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_VIP_DRYRUN="1", DLLM_LANG="es",
+        e = dict(os.environ, DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_POWER_DRYRUN="1", DLLM_VIP_DRYRUN="1", DLLM_LANG="en",
                  DLLM_TEST_CLOCK_SKEW=str(skew), **env)
         log = open(cls.tmp / f"{name}.log", "w")
         cls.procs[name] = subprocess.Popen([sys.executable, str(cls.pyz)] + args, cwd=str(cls.tmp), env=e, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -99,7 +99,7 @@ class RelojesDistintos(unittest.TestCase):
             except Exception as e:
                 last = e
             time.sleep(0.5)
-        self.fail(f"tiempo agotado: {what} ({last})\n{self.logs()}")
+        self.fail(f"timed out: {what} ({last})\n{self.logs()}")
 
     def api(self, name, path):
         c = http.client.HTTPConnection(LAN, self.m[name]["port"], timeout=10)
@@ -118,31 +118,31 @@ class RelojesDistintos(unittest.TestCase):
     def holder(self, i):
         return orch_base.call_agent(SECRET, Node(LAN, self.agent_ports[i]), "GET", "/info", timeout=3)["lease"]["holder"]
 
-    def test_1_el_activo_ve_y_arrienda_nodos_con_relojes_a_horas_de_distancia(self):
+    def test_1_the_active_one_sees_and_leases_nodes_with_clocks_hours_apart(self):
         self._orch("A")
-        self.wait(lambda: self.role("A") == "active", 40, "A activo")
-        self.wait(lambda: sum(n["up"] for n in self.api("A", "/api/state")[1]["nodes"]) == 2, 40, "A ve a los dos nodos (+5000 s y −4000 s)")
-        self.wait(lambda: all(self.holder(i) == self.m["A"]["id"] for i in (0, 1)), 30, "los nodos arrendados a A")
+        self.wait(lambda: self.role("A") == "active", 40, "A active")
+        self.wait(lambda: sum(n["up"] for n in self.api("A", "/api/state")[1]["nodes"]) == 2, 40, "A sees both nodes (+5000 s and -4000 s)")
+        self.wait(lambda: all(self.holder(i) == self.m["A"]["id"] for i in (0, 1)), 30, "the nodes leased to A")
 
-    def test_2_la_reserva_con_otro_reloj_copia_y_reenvia(self):
+    def test_2_the_backup_with_another_clock_copies_and_forwards(self):
         self._orch("B")
         self.wait(lambda: self.role("B") == "standby", 40, "B on standby")
-        self.wait(lambda: ha.peer_request(SECRET, self.m["B"]["url"], "GET", "/api/ha/peer/status")["synced"], 30, "B ha copiado la configuración (1500 s de desfase)")
-        code, r = self.api("B", "/api/state")                                               # y reenvía al activo (la IP real viaja firmada con la hora del activo)
+        self.wait(lambda: ha.peer_request(SECRET, self.m["B"]["url"], "GET", "/api/ha/peer/status")["synced"], 30, "B has copied the configuration (1500 s offset)")
+        code, r = self.api("B", "/api/state")                                               # and it forwards to the active one (the real IP travels signed with the active one's time)
         self.assertEqual(code, 200)
         self.assertEqual(len(r["nodes"]), 2)
 
-    def test_3_el_panel_avisa_de_los_relojes_pero_ya_no_dejan_de_obedecerse(self):
+    def test_3_the_panel_warns_about_the_clocks_but_they_no_longer_stop_obeying_each_other(self):
         code, st = self.api("A", "/api/ha/status")
         self.assertEqual(code, 200)
-        self.wait(lambda: set(self.api("A", "/api/ha/status")[1].get("clock_nodes", {})) == {"n1", "n2"}, 20, "aviso de los dos nodos con el reloj distinto")
+        self.wait(lambda: set(self.api("A", "/api/ha/status")[1].get("clock_nodes", {})) == {"n1", "n2"}, 20, "warning for the two nodes with a different clock")
         self.assertIn("B", self.api("A", "/api/ha/status")[1]["clock_members"])
 
-    def test_4_el_relevo_funciona_con_todos_los_relojes_distintos(self):
+    def test_4_the_takeover_works_with_all_clocks_different(self):
         _proc.killpg(self.procs["orchA"].pid, _proc.SIGKILL)
-        self.wait(lambda: self.role("B") == "active", 60, "B asume el control")
-        self.wait(lambda: all(self.holder(i) == self.m["B"]["id"] for i in (0, 1)), 30, "los nodos obedecen a B")
-        self.wait(lambda: sum(n["up"] for n in self.api("B", "/api/state")[1]["nodes"]) == 2, 30, "B ve a los dos nodos")
+        self.wait(lambda: self.role("B") == "active", 60, "B takes control")
+        self.wait(lambda: all(self.holder(i) == self.m["B"]["id"] for i in (0, 1)), 30, "the nodes obey B")
+        self.wait(lambda: sum(n["up"] for n in self.api("B", "/api/state")[1]["nodes"]) == 2, 30, "B sees both nodes")
 
 
 if __name__ == "__main__":

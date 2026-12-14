@@ -26,7 +26,7 @@ API key* for your network in *Connect*. The mobile app also works with `http://I
 
 Real example (AnythingLLM with the Ollama provider, three models loaded in DLLM):
 
-![Real example: AnythingLLM with the Ollama provider listing the models loaded in DLLM](img/ejemplo-real-anythingllm-ollama.png)
+![Real example: AnythingLLM with the Ollama provider listing the models loaded in DLLM](img/real-example-anythingllm-ollama.png)
 
 ## Tools / function calling
 1. DLLM detects in the GGUF whether the chat template supports tools and starts `llama-server --jinja`.

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Registro de auditoría: cada acción de administración (quién, cuándo, desde qué IP, con qué credencial, qué ruta,
-con qué parámetros y con qué resultado). Fichero propio `audit.jsonl` (permisos 600), solo se añade, rota por tamaño.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Audit log: every administrative action (who, when, from which IP, with which credential, which path,
+with which parameters and with which result). Dedicated file `audit.jsonl` (mode 600), append-only, rotated by size.
 
-Los parámetros se guardan resumidos y sin secretos (contraseñas, claves, tokens, frases de paso, contenido de
-copias de seguridad)."""
+Parameters are stored summarized and without secrets (passwords, keys, tokens, passphrases, backup
+contents)."""
 import json
 import os
 import re
@@ -12,11 +12,11 @@ import threading
 import time
 
 _SECRET = re.compile(r"pass|secret|token|key|phrase|data|content|blob|^(old|new)$", re.I)
-_KEEP_KEY = ("key_required",)  # nombres que contienen «key» pero no son secretos
+_KEEP_KEY = ("key_required",)  # names that contain "key" but are not secrets
 
 
 def sanitize(v, depth=0):
-    """Copia resumida de los parámetros de una petición, sin secretos."""
+    """Summarized copy of a request's parameters, without secrets."""
     if depth > 3:
         return "…"
     if isinstance(v, dict):
@@ -42,7 +42,7 @@ class Audit:
     def __init__(self, path=None, max_bytes=5 << 20, keep=5):
         self.path, self.max_bytes, self.keep = path, max_bytes, keep
         self.lock = threading.Lock()
-        self.mem = []  # sin fichero (pruebas): en memoria
+        self.mem = []  # no file (tests): in memory
 
     def record(self, action, user=None, via=None, ip=None, status=None, params=None, detail=None):
         e = {"t": round(time.time(), 3), "user": user, "via": via, "ip": ip, "action": str(action)[:200],
@@ -81,7 +81,7 @@ class Audit:
         os.replace(self.path, f"{self.path}.1")
 
     def _lines(self):
-        """Entradas de la más reciente a la más antigua (fichero actual y rotados)."""
+        """Entries from newest to oldest (current file and rotated ones)."""
         if not self.path:
             yield from reversed(self.mem)
             return

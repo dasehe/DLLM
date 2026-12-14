@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Un equipo con varias GPU (servidor) se ve y se gestiona como UN nodo (0.45.0): selección de GPU, entradas del
-reparto, libro de memoria por GPU y RAM contada una vez."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""A machine with several GPUs (server) is seen and managed as ONE node (0.45.0): GPU selection, planner
+entries, per-GPU memory ledger and RAM counted once."""
 import http.client
 import json
 import os
@@ -24,7 +24,7 @@ from ports import free_port  # noqa: E402
 from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
-SECRET = "secreto-multigpu-1234567890"
+SECRET = "secret-multigpu-1234567890"
 DEVS = [{"name": "CUDA0", "desc": "NVIDIA A", "total": 24 << 30, "free": 23 << 30},
         {"name": "CUDA1", "desc": "NVIDIA A", "total": 24 << 30, "free": 23 << 30},
         {"name": "CUDA2", "desc": "NVIDIA small", "total": 8 << 30, "free": 7 << 30},
@@ -32,33 +32,33 @@ DEVS = [{"name": "CUDA0", "desc": "NVIDIA A", "total": 24 << 30, "free": 23 << 3
         {"name": "CPU", "desc": "CPU", "total": 64 << 30, "free": 50 << 30}]
 
 
-class Seleccion(unittest.TestCase):
+class Selection(unittest.TestCase):
     def names(self, pref=None, devs=DEVS):
         return [d["name"] for d in devices.choose_many([dict(d) for d in devs], pref)]
 
-    def test_automatico_presta_las_de_su_familia_con_memoria_parecida(self):
-        # la principal es la de más memoria; CUDA1 (igual) entra; la pequeña (CUDA2) y la de otra familia (Vulkan0) no
+    def test_automatic_lends_those_of_its_family_with_similar_memory(self):
+        # the main one is the one with the most memory; CUDA1 (equal) is included; the small one (CUDA2) and the one of another family (Vulkan0) are not
         self.assertEqual(self.names(), ["CUDA0", "CUDA1"])
 
-    def test_una_integrada_junto_a_una_dedicada_no_se_presta(self):
+    def test_an_integrated_gpu_next_to_a_dedicated_one_is_not_lent(self):
         devs = [{"name": "Vulkan0", "desc": "AMD Radeon RX 7600 XT", "total": 16 << 30, "free": 15 << 30},
                 {"name": "Vulkan1", "desc": "AMD Radeon(TM) Graphics", "total": 8 << 30, "free": 8 << 30}]
         self.assertEqual(self.names(devs=devs), ["Vulkan0"])
-        self.assertEqual(self.names("Vulkan0,Vulkan1", devs=devs), ["Vulkan0", "Vulkan1"])   # a mano sí
+        self.assertEqual(self.names("Vulkan0,Vulkan1", devs=devs), ["Vulkan0", "Vulkan1"])   # manually it is
 
-    def test_una_sola_gpu(self):
+    def test_a_single_gpu(self):
         self.assertEqual(self.names(devs=DEVS[:1] + DEVS[4:]), ["CUDA0"])
         self.assertEqual(self.names(devs=DEVS[4:]), [])
 
-    def test_elegir_a_mano(self):
-        self.assertEqual(self.names("CUDA1"), ["CUDA1"])               # una sola: se presta solo esa
-        self.assertEqual(self.names("CUDA1,CUDA0"), ["CUDA1", "CUDA0"])  # varias, en el orden pedido
+    def test_choose_manually(self):
+        self.assertEqual(self.names("CUDA1"), ["CUDA1"])               # only one: only that one is lent
+        self.assertEqual(self.names("CUDA1,CUDA0"), ["CUDA1", "CUDA0"])  # several, in the requested order
         self.assertEqual(self.names("small"), ["CUDA2"])
         with self.assertRaises(ValueError):
-            self.names("CUDA1,nada")
+            self.names("CUDA1,nothing")
 
 
-class Planificador(unittest.TestCase):
+class Planner(unittest.TestCase):
     model = {"name": "m", "size": 30 * GiB, "n_layers": 60, "n_embd": 4096, "n_head": 32, "n_head_kv": 8}
 
     def gpu(self, i, cap=24):
@@ -67,14 +67,14 @@ class Planificador(unittest.TestCase):
                 "cap_bytes": cap * GiB, "bw_gbps": 400, "mbps": 10000, "rtt_ms": 0.2, "tier": 1, "gidx": i,
                 **({"gx": True} if i else {})}
 
-    def test_reparte_entre_las_gpu_del_equipo_en_orden_y_con_un_solo_salto(self):
+    def test_distributes_among_the_machine_gpus_in_order_and_with_a_single_hop(self):
         p = scheduler.plan(self.model, [self.gpu(1), self.gpu(0)], 2048, 800)
         self.assertTrue(p["ok"], p)
-        self.assertEqual([a["gidx"] for a in p["assignments"]], [0, 1])      # el orden de -d del rpc-server
+        self.assertEqual([a["gidx"] for a in p["assignments"]], [0, 1])      # the order of the rpc-server's -d
         self.assertEqual({a["host_id"] for a in p["assignments"]}, {"n1"})
         self.assertEqual(sum(a["layers"] for a in p["assignments"]), 60)
 
-    def test_una_gpu_de_mas_sin_memoria_no_se_marca_excluida(self):
+    def test_an_extra_gpu_without_memory_is_not_marked_excluded(self):
         p = scheduler.plan(dict(self.model, size=4 * GiB), [self.gpu(0), self.gpu(1, cap=0)], 2048, 800)
         self.assertTrue(p["ok"], p)
         self.assertFalse(p["excluded"])
@@ -82,9 +82,9 @@ class Planificador(unittest.TestCase):
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
-class Servidor(unittest.TestCase):
-    """Agente con tres GPU simuladas (dos iguales y una pequeña) + orquestador."""
+@unittest.skipIf(os.name == "nt", "uses POSIX process groups and mocks with a shebang")
+class Server(unittest.TestCase):
+    """Agent with three simulated GPUs (two equal and one small) + orchestrator."""
 
     @classmethod
     def setUpClass(cls):
@@ -92,7 +92,7 @@ class Servidor(unittest.TestCase):
         models = os.path.join(cls.tmp, "models")
         os.makedirs(models)
         write_gguf(os.path.join(models, "small.gguf"), 1 * GiB)
-        write_gguf(os.path.join(models, "big.gguf"), 9 * GiB)      # no cabe en una GPU de 8 GiB, sí en dos
+        write_gguf(os.path.join(models, "big.gguf"), 9 * GiB)      # does not fit in an 8 GiB GPU, does in two
         cls.args_file = os.path.join(cls.tmp, "rpc-args.json")
         cls.procs, cls.op, bp = [], free_port(), free_port()
         mock = os.path.join(HERE, "mockbin")
@@ -108,7 +108,7 @@ class Servidor(unittest.TestCase):
                    ["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mock,
                     "--beacon-port", str(bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
-            cls.wait(lambda: any(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]), 40, "nodo")
+            cls.wait(lambda: any(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]), 40, "node")
             cls.api("POST", "/api/calibration", {"enabled": False})
         except Exception:
             cls.tearDownClass()
@@ -156,21 +156,21 @@ class Servidor(unittest.TestCase):
             time.sleep(0.3)
         logs = "\n".join(open(os.path.join(cls.tmp, f)).read()[-1500:] for f in sorted(os.listdir(cls.tmp))
                          if f.endswith(".log"))
-        raise AssertionError(f"tiempo agotado: {what}\n{logs}")
+        raise AssertionError(f"timed out: {what}\n{logs}")
 
     def node(self):
         return self.api("GET", "/api/state")[1]["nodes"][0]
 
-    def test_1_el_agente_presta_dos_gpu_como_un_nodo(self):
+    def test_1_the_agent_lends_two_gpus_as_one_node(self):
         n = self.node()
-        self.assertEqual(n["lent_devices"], ["Vulkan0", "Vulkan1"])      # la pequeña no entra
+        self.assertEqual(n["lent_devices"], ["Vulkan0", "Vulkan1"])      # the small one is not included
         self.assertEqual([g["device"] for g in n["extra_gpus"]], ["Vulkan1"])
         self.assertEqual(len(self.api("GET", "/api/state")[1]["nodes"]), 1)
         r = self.api("GET", "/api/resources")[1]["nodes"][0]
         self.assertEqual(len(r["gpus"]), 2)
         self.assertEqual(r["vram_cap"], sum(g["cap"] for g in r["gpus"]))
 
-    def test_2_modelo_pequeno_en_una_gpu_y_grande_en_las_dos(self):
+    def test_2_small_model_on_one_gpu_and_large_on_both(self):
         p = self.api("POST", "/api/plan", {"model": "small.gguf", "ctx": 2048,
                                            "targets": [{"node": "srv", "device": "gpu"}]})[1]
         self.assertTrue(p["ok"], p)
@@ -182,31 +182,31 @@ class Servidor(unittest.TestCase):
                           self.api("GET", "/api/resources")[1]["nodes"][0]["gpus"]))
         self.assertEqual({a["node_id"] for a in p["assignments"]}, {p["assignments"][0]["node_id"]})
         v = p["reserve"]["vram"]
-        self.assertEqual(len(v), 2, v)                         # una reserva por GPU
-        self.assertEqual(len(p["reserve"]["ram"]), 1)          # y la RAM del equipo, una sola vez
+        self.assertEqual(len(v), 2, v)                         # one reservation per GPU
+        self.assertEqual(len(p["reserve"]["ram"]), 1)          # and the machine's RAM, only once
 
-    def test_3_carga_real_en_las_dos_gpu_y_libera(self):
+    def test_3_real_load_on_both_gpus_and_release(self):
         st, r = self.api("POST", "/api/load", {"model": "big.gguf", "ctx": 2048, "slot": "new"})
         self.assertEqual(st, 202, r)
         s = r["slot"]
         self.wait(lambda: {x["slot"]: x for x in self.api("GET", "/api/state")[1]["slots"]}[s]["state"] == "READY",
-                  60, "big listo")
+                  60, "big ready")
         args = json.load(open(self.args_file))
-        self.assertEqual(args[args.index("-d") + 1], "Vulkan0,Vulkan1")   # un solo rpc-server con las dos GPU
+        self.assertEqual(args[args.index("-d") + 1], "Vulkan0,Vulkan1")   # a single rpc-server with both GPUs
         led = self.api("GET", "/api/state")[1]["ledger"]
         keys = [k for k, v in led.items() if v["used"]]
         self.assertEqual(len(keys), 2, led)
         self.assertEqual(self.api("POST", "/api/unload", {"slot": s})[0], 200)
-        self.wait(lambda: not any(v["used"] for v in self.api("GET", "/api/state")[1]["ledger"].values()), 30, "libera")
+        self.wait(lambda: not any(v["used"] for v in self.api("GET", "/api/state")[1]["ledger"].values()), 30, "released")
 
-    def test_4_fijar_una_gpu_presta_solo_esa(self):
+    def test_4_pinning_one_gpu_lends_only_that_one(self):
         n = self.node()
         st, r = self.api("POST", "/api/node/limits", {"node": n["id"], "device": "Vulkan1"})
         self.assertEqual(st, 200, r)
-        self.wait(lambda: self.node()["lent_devices"] == ["Vulkan1"], 30, "una sola GPU")
+        self.wait(lambda: self.node()["lent_devices"] == ["Vulkan1"], 30, "a single GPU")
         self.assertEqual(self.node()["extra_gpus"], [])
         self.api("POST", "/api/node/limits", {"node": n["id"], "device": ""})
-        self.wait(lambda: len(self.node()["lent_devices"]) == 2, 30, "otra vez las dos")
+        self.wait(lambda: len(self.node()["lent_devices"]) == 2, 30, "both again")
 
 
 if __name__ == "__main__":

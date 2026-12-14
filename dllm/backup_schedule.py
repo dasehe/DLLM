@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Copias de seguridad programadas y siempre cifradas.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Scheduled backups, always encrypted.
 
-Cada `every_hours` horas crea una copia `.dllmbak` cifrada (PBKDF2-HMAC-SHA256 + HMAC, como las manuales) en la
-carpeta elegida, con permisos 600, y conserva las `keep` más recientes (solo borra copias suyas: `dllm-*.dllmbak`
-creadas por la programación). La frase de cifrado se guarda en `~/.dllm/backup_schedule.json` (permisos 600) para poder
-trabajar sin nadie delante; nunca se devuelve por la API. Protege las copias que se lleven a otro sitio (NAS, nube):
-quien tenga acceso a la cuenta del orquestador ya tiene la configuración en claro."""
+Every `every_hours` hours it creates an encrypted `.dllmbak` backup (PBKDF2-HMAC-SHA256 + HMAC, like the manual ones) in the
+chosen folder, with mode 600, and keeps the newest `keep` (it only deletes its own backups: `dllm-*.dllmbak`
+created by the schedule). The encryption passphrase is stored in `~/.dllm/backup_schedule.json` (mode 600) so it can
+work unattended; it is never returned by the API. It protects backups taken elsewhere (NAS, cloud):
+whoever has access to the orchestrator's account already has the configuration in the clear."""
 import json
 import os
 import re
@@ -26,7 +26,7 @@ class ScheduleError(ValueError):
 
 class BackupScheduler:
     def __init__(self, home, make_blob, event=None, host="dllm"):
-        """`make_blob(passphrase, include_logs)` devuelve los bytes de la copia; `event(msg, level)` registra."""
+        """`make_blob(passphrase, include_logs)` returns the backup bytes; `event(msg, level)` logs."""
         self.home = Path(home)
         self.path = self.home / "backup_schedule.json"
         self.make_blob, self.event = make_blob, event or (lambda *a, **k: None)
@@ -125,7 +125,7 @@ class BackupScheduler:
                     d[k] = os.path.expanduser(v) if v else ""
                 elif k == "passphrase":
                     if v in (None, ""):
-                        continue  # vacío = conservar la actual
+                        continue  # empty = keep the current one
                     if not isinstance(v, str) or not 8 <= len(v) <= 256:
                         raise ScheduleError("the encryption password must be 8 to 256 characters long")
                     d[k] = v
@@ -154,7 +154,7 @@ class BackupScheduler:
             return (now or time.time()) - last >= self.data["every_hours"] * 3600
 
     def run_now(self):
-        """Crea una copia ahora (programada o con «Hacer copia ahora»). Devuelve el resultado."""
+        """Creates a backup now (scheduled or via "Back up now"). Returns the result."""
         with self.lock:
             if self.running:
                 raise ScheduleError("a backup is already in progress")
@@ -182,7 +182,7 @@ class BackupScheduler:
                     pass
             res["removed"] = removed
             self.event(f"scheduled backup created (encrypted): {target} ({len(blob) // 1024} KiB)", "info")
-        except Exception as e:  # cualquier fallo queda registrado (y llega a las alertas)
+        except Exception as e:  # any failure is logged (and reaches the alerts)
             res["error"] = str(e)[:300]
             self.event(f"scheduled backup error: {res['error']}", "error")
         finally:

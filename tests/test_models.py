@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Gestor de modelos contra un Hugging Face / Ollama simulados: búsqueda, descargas verificadas, troceados,
-reanudación, cancelación, espacio en disco, proyectores multimodales, importación de Ollama local y parámetros."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Model manager against a simulated Hugging Face / Ollama: search, verified downloads, split files,
+resume, cancellation, disk space, multimodal projectors, local Ollama import and parameters."""
 import hashlib
 import json
 import os
@@ -32,7 +32,7 @@ def wait_job(mgr, jid, timeout=20, until=("completed", "error", "cancelled")):
         if j["status"] in until:
             return j
         time.sleep(0.05)
-    raise AssertionError(f"la descarga {jid} no terminó: {j}")
+    raise AssertionError(f"download {jid} did not finish: {j}")
 
 
 class TestModels(unittest.TestCase):
@@ -45,7 +45,7 @@ class TestModels(unittest.TestCase):
         h.add_hf(REPO, "tiny-Q8_0.gguf", gguf_bytes(500_000))
         h.add_hf(REPO, "mmproj-tiny-BF16.gguf", gguf_bytes(50_000, arch="clip"))
         h.add_hf(REPO, "mmproj-tiny-F16.gguf", gguf_bytes(60_000, arch="clip"))
-        h.add_hf(REPO, "README.md", b"# hola")
+        h.add_hf(REPO, "README.md", b"# hello")
         h.add_hf("acme/Big-GGUF", "big-Q4_K_M-00001-of-00002.gguf", gguf_bytes(200_000))
         h.add_hf("acme/Big-GGUF", "big-Q4_K_M-00002-of-00002.gguf", gguf_bytes(150_000))
         h.add_hf("acme/Bad-GGUF", "badsha-Q4_0.gguf", gguf_bytes(100_000), lfs={"oid": "0" * 64, "size": 100_000})
@@ -57,7 +57,7 @@ class TestModels(unittest.TestCase):
             (models.OLLAMA_MODEL, cls.ollama_model),
             (models.OLLAMA_PROJECTOR, gguf_bytes(40_000, arch="clip")),
             (models.OLLAMA_PARAMS, json.dumps({"temperature": 1.0, "top_k": 64, "stop": ["<end_of_turn>"]}).encode()),
-            (models.OLLAMA_SYSTEM, "Eres un asistente útil.".encode()),
+            (models.OLLAMA_SYSTEM, "You are a helpful assistant.".encode()),
         ])
         os.environ["DLLM_HF_URL"] = h.url
         os.environ["DLLM_OLLAMA_URL"] = h.url
@@ -76,9 +76,9 @@ class TestModels(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_embeddings_y_reranking_se_deducen_del_gguf(self):
-        """Un modelo BERT (nomic-embed) es de embeddings y uno con pooling «rank» es de reranking sin tocar Parámetros;
-        lo que el usuario guarde manda."""
+    def test_embeddings_and_reranking_are_deduced_from_the_gguf(self):
+        """A BERT model (nomic-embed) is an embeddings model and one with “rank” pooling is a reranking model without touching Settings;
+        whatever the user saves wins."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
         from make_gguf import write_gguf
         self.root.mkdir(parents=True)
@@ -90,7 +90,7 @@ class TestModels(unittest.TestCase):
         self.assertEqual(self.mgr.settings("chat.gguf"), {})
         by = {m["name"]: m for m in self.mgr.list()}
         self.assertEqual(by["emb.gguf"]["auto_settings"], {"embeddings": True})
-        self.assertEqual(by["emb.gguf"]["settings"], {})  # lo guardado por el usuario no cambia
+        self.assertEqual(by["emb.gguf"]["settings"], {})  # what the user saved does not change
         self.mgr.set_settings("emb.gguf", {"embeddings": False})
         self.assertFalse(self.mgr.settings("emb.gguf")["embeddings"])
 
@@ -113,13 +113,13 @@ class TestModels(unittest.TestCase):
         self.assertEqual(j["status"], "completed", j)
         d = self.root / "hf" / "acme__Tiny-GGUF"
         self.assertEqual((d / "tiny-Q4_K_M.gguf").read_bytes(), self.q4)
-        self.assertTrue((d / "mmproj-tiny-F16.gguf").exists())          # proyector preferido: F16
+        self.assertTrue((d / "mmproj-tiny-F16.gguf").exists())          # preferred projector: F16
         self.assertFalse((d / "mmproj-tiny-BF16.gguf").exists())
         lst = self.mgr.list()
-        self.assertEqual([m["name"] for m in lst], ["hf/acme__Tiny-GGUF/tiny-Q4_K_M.gguf"])  # el mmproj no es un modelo
+        self.assertEqual([m["name"] for m in lst], ["hf/acme__Tiny-GGUF/tiny-Q4_K_M.gguf"])  # the mmproj is not a model
         self.assertEqual(lst[0]["mmproj"], "hf/acme__Tiny-GGUF/mmproj-tiny-F16.gguf")
         self.assertEqual(lst[0]["arch"], "llama")
-        # el token va a la API de HF pero NO a la CDN (otro host tras la redirección)
+        # the token goes to the HF API but NOT to the CDN (another host after the redirect)
         self.assertIn(f"Bearer {TOKEN}", self.hub.auth_seen["api"])
         self.assertTrue(self.hub.auth_seen["cdn"])
         self.assertTrue(all(a is None for a in self.hub.auth_seen["cdn"]), self.hub.auth_seen["cdn"])
@@ -131,14 +131,14 @@ class TestModels(unittest.TestCase):
         self.assertEqual(len(lst), 1)
         self.assertEqual((lst[0]["parts"], lst[0]["size"]), (2, 350_000))
         self.mgr.delete(lst[0]["name"])
-        self.assertEqual(list((self.root / "hf").rglob("*.gguf")), [])  # borra todas las partes
+        self.assertEqual(list((self.root / "hf").rglob("*.gguf")), [])  # deletes all the parts
 
     def test_bad_sha_and_not_gguf_are_rejected(self):
         for f, frag in (("badsha-Q4_0.gguf", "sha256"), ("notgguf-Q4_0.gguf", "GGUF")):
             j = wait_job(self.mgr, self.mgr.add_hf("acme/Bad-GGUF", f)["id"])
             self.assertEqual(j["status"], "error")
             self.assertIn(frag, j["error"])
-        self.assertEqual(list(self.root.rglob("*")), [p for p in self.root.rglob("*") if p.is_dir()])  # nada a medias
+        self.assertEqual(list(self.root.rglob("*")), [p for p in self.root.rglob("*") if p.is_dir()])  # nothing half-done
 
     def test_resume(self):
         d = self.root / "hf" / "acme__Tiny-GGUF"
@@ -148,7 +148,7 @@ class TestModels(unittest.TestCase):
         j = wait_job(self.mgr, self.mgr.add_hf(REPO, "tiny-Q8_0.gguf")["id"])
         self.assertEqual(j["status"], "completed", j)
         self.assertEqual((d / "tiny-Q8_0.gguf").read_bytes(), self.hub.files[(REPO, "tiny-Q8_0.gguf")])
-        self.assertEqual(self.hub.served["tiny-Q8_0.gguf"], 300_000)  # solo lo que faltaba
+        self.assertEqual(self.hub.served["tiny-Q8_0.gguf"], 300_000)  # only what was missing
 
     def test_cancel_keeps_part_for_resume(self):
         jid = self.mgr.add_hf("acme/Slow-GGUF", "slow-Q4_0.gguf")["id"]
@@ -164,19 +164,19 @@ class TestModels(unittest.TestCase):
         a = self.mgr.add_hf("acme/Slow-GGUF", "slow-Q4_0.gguf")["id"]
         wait_job(self.mgr, a, until=("downloading",))
         with self.assertRaises(models.ModelError):
-            self.mgr.clear(a)                      # activa: no se puede borrar
+            self.mgr.clear(a)                      # active: cannot be deleted
         self.mgr.cancel(a)
         wait_job(self.mgr, a)
         with self.assertRaises(models.ModelError):
             self.mgr.clear("no-existe")
-        self.assertEqual(self.mgr.clear(a), 1)     # terminada: se quita del historial
+        self.assertEqual(self.mgr.clear(a), 1)     # finished: removed from the history
         self.assertEqual(self.mgr.views(), [])
-        self.assertTrue(list(self.root.rglob("slow-Q4_0.gguf.part")))   # el .part (reanudar) se conserva
+        self.assertTrue(list(self.root.rglob("slow-Q4_0.gguf.part")))   # the .part (resume) is kept
 
     def test_clear_all_keeps_active(self):
         a = self.mgr.add_hf("acme/Slow-GGUF", "slow-Q4_0.gguf")["id"]
         wait_job(self.mgr, a, until=("downloading",))
-        self.mgr.jobs.append(models.Job("vieja", "hf", [], self.root))
+        self.mgr.jobs.append(models.Job("old", "hf", [], self.root))
         self.mgr.jobs[-1].status = "error"
         self.mgr.jobs.append(models.Job("hecha", "hf", [], self.root))
         self.mgr.jobs[-1].status = "completed"
@@ -190,7 +190,7 @@ class TestModels(unittest.TestCase):
         with mock.patch.object(models.shutil, "disk_usage", return_value=DU(10, 10, 1000)):
             j = wait_job(self.mgr, self.mgr.add_hf(REPO, "tiny-Q4_K_M.gguf")["id"])
         self.assertEqual(j["status"], "error")
-        self.assertIn("espacio", j["error"])
+        self.assertIn("not enough space", j["error"])
 
     # ------------------------------------------------------------ Ollama
     def test_ollama_pull_with_projector_and_params(self):
@@ -202,7 +202,7 @@ class TestModels(unittest.TestCase):
         self.assertEqual(m["mmproj"], "ollama/gemma-e2b-mmproj.gguf")
         s = m["settings"]
         self.assertEqual((s["temperature"], s["top_k"], s["stop"]), (1.0, 64, ["<end_of_turn>"]))
-        self.assertEqual(s["system_prompt"], "Eres un asistente útil.")
+        self.assertEqual(s["system_prompt"], "You are a helpful assistant.")
         with self.assertRaises(models.ModelError):
             self.mgr.add_ollama("no-existe:1b")
 
@@ -227,7 +227,7 @@ class TestModels(unittest.TestCase):
         m = self.mgr.list()[0]
         self.assertEqual((m["name"], m["settings"]["temperature"]), ("ollama/qwen2.5-7b.gguf", 0.6))
 
-    # ------------------------------------------------------------ validación y parámetros
+    # ------------------------------------------------------------ validation and parameters
     def test_names_are_validated(self):
         for bad in ("../x", "a/b/c", "", "x"):
             with self.assertRaises(models.ModelError):
@@ -249,13 +249,13 @@ class TestModels(unittest.TestCase):
         for bad in ({"temperature": 9}, {"top_k": 1.5}, {"top_p": "x"}, {"unknown": 1}, {"mmproj": "../x.gguf"}):
             with self.assertRaises(models.ModelError):
                 models.validate_settings(bad)
-        s = {"temperature": 0.2, "max_tokens": 64, "system_prompt": "Sé breve"}
-        b = models.apply_settings("/v1/chat/completions", {"messages": [{"role": "user", "content": "hola"}]}, s)
+        s = {"temperature": 0.2, "max_tokens": 64, "system_prompt": "Be brief"}
+        b = models.apply_settings("/v1/chat/completions", {"messages": [{"role": "user", "content": "hello"}]}, s)
         self.assertEqual((b["temperature"], b["max_tokens"], b["messages"][0]["role"]), (0.2, 64, "system"))
         b = models.apply_settings("/v1/chat/completions", {"temperature": 1.0, "messages": [
-            {"role": "system", "content": "mío"}, {"role": "user", "content": "x"}]}, s)
+            {"role": "system", "content": "mine"}, {"role": "user", "content": "x"}]}, s)
         self.assertEqual((b["temperature"], len(b["messages"])), (1.0, 2))
-        self.assertTrue(b["messages"][0]["content"].startswith("mío\n\nFecha actual"))
+        self.assertTrue(b["messages"][0]["content"].startswith("mine\n\nCurrent date"))
         self.assertIn("(server time: ", b["messages"][1]["content"])
         self.assertTrue(b["cache_prompt"])
 
@@ -263,14 +263,14 @@ class TestModels(unittest.TestCase):
         import time as _t
         t = _t.struct_time((2026, 11, 15, 10, 32, 0, 6, 319, 0))
         self.assertTrue(models.now_text("datetime", t).startswith(
-            "Fecha y hora actuales (reloj del servidor): domingo, 15 de noviembre de 2026, 10:32 ("))
-        self.assertEqual(models.now_text("date", t), "Fecha actual (reloj del servidor): domingo, 15 de noviembre de 2026.")
-        msg = lambda: {"messages": [{"role": "user", "content": "¿qué día es?"}]}
-        b = models.apply_settings("/v1/chat/completions", msg(), None, now=t)  # sin ajustes: activado por defecto
-        self.assertIn("15 de noviembre de 2026", b["messages"][0]["content"])
-        # la zona es la del equipo donde corre el test (UTC en CI; CET en un equipo en España…)
+            "Current date and time (server clock): Sunday, November 15, 2026, 10:32 ("))
+        self.assertEqual(models.now_text("date", t), "Current date (server clock): Sunday, November 15, 2026.")
+        msg = lambda: {"messages": [{"role": "user", "content": "what day is it?"}]}
+        b = models.apply_settings("/v1/chat/completions", msg(), None, now=t)  # no settings: enabled by default
+        self.assertIn("November 15, 2026", b["messages"][0]["content"])
+        # the zone is that of the machine running the test (UTC in CI; CET on a machine in Spain…)
         self.assertTrue(b["messages"][1]["content"].endswith(f"(server time: 10:32 ({models._tz(t)}))"))
-        # el prefijo (prompt de sistema) no cambia en todo el día: llama.cpp reutiliza la caché del prompt
+        # the prefix (system prompt) does not change all day: llama.cpp reuses the prompt cache
         t2 = _t.struct_time((2026, 11, 15, 18, 5, 0, 6, 319, 0))
         b2 = models.apply_settings("/v1/chat/completions", msg(), None, now=t2)
         self.assertEqual(b["messages"][0], b2["messages"][0])
@@ -279,41 +279,41 @@ class TestModels(unittest.TestCase):
             self.assertTrue(models.time_text(t).startswith("server time: 10:32"))
         b = models.apply_settings("/v1/chat/completions", msg(), {"datetime": "off"}, now=t)
         self.assertEqual(b["messages"][0]["role"], "user")
-        b = models.apply_settings("/v1/chat/completions", msg(), {"system_prompt": "Sé breve", "datetime": "date"}, now=t)
-        self.assertEqual(b["messages"][0]["content"], "Sé breve\n\nFecha actual (reloj del servidor): domingo, "
-                                                      "15 de noviembre de 2026.")
+        b = models.apply_settings("/v1/chat/completions", msg(), {"system_prompt": "Be brief", "datetime": "date"}, now=t)
+        self.assertEqual(b["messages"][0]["content"], "Be brief\n\nCurrent date (server clock): Sunday, "
+                                                      "November 15, 2026.")
         b = models.apply_settings("/v1/completions", {"prompt": "x"}, None, now=t)
-        self.assertEqual(b, {"prompt": "x"})  # completions sin chat: no se toca
+        self.assertEqual(b, {"prompt": "x"})  # completions without chat: left untouched
         self.assertEqual(models.validate_settings({"datetime": "date"}), {"datetime": "date"})
         with self.assertRaises(models.ModelError):
             models.validate_settings({"datetime": "ayer"})
 
-    def test_ajustes_con_emojis_en_ascii(self):
-        # Windows escribe por defecto en cp1252: un emoji en el prompt de sistema hacía caer el guardado. Los ajustes
-        # se guardan en ASCII (\uXXXX) y se leen igual en cualquier sistema
+    def test_settings_with_emojis_in_ascii(self):
+        # Windows writes cp1252 by default: an emoji in the system prompt made saving fail. Settings
+        # are saved as ASCII (\uXXXX) and read the same on any system
         (self.root / "local").mkdir(parents=True)
         (self.root / "local" / "m.gguf").write_bytes(gguf_bytes(10_000))
-        self.mgr.set_settings("local/m.gguf", {"system_prompt": "Responde en 日本語 🙂 ✓ con «comillas»"})
+        self.mgr.set_settings("local/m.gguf", {"system_prompt": "Answer in 日本語 🙂 ✓ with “quotes”"})
         self.assertTrue((self.tmp / "models.json").read_bytes().isascii())
         again = models.Manager(self.root, self.tmp / "models.json", self.tmp / "secrets.json")
-        self.assertEqual(again.settings("local/m.gguf")["system_prompt"], "Responde en 日本語 🙂 ✓ con «comillas»")
+        self.assertEqual(again.settings("local/m.gguf")["system_prompt"], "Answer in 日本語 🙂 ✓ with “quotes”")
 
-    def test_borrar_modelo_borra_su_proyector(self):
-        # carpeta compartida (como ollama/): solo el proyector de ese modelo
+    def test_deleting_model_deletes_its_projector(self):
+        # shared folder (like ollama/): only that model's projector
         d = self.root / "ollama"
         d.mkdir(parents=True)
         for n in ("a.gguf", "a-mmproj.gguf", "b.gguf", "b-mmproj.gguf"):
             (d / n).write_bytes(gguf_bytes(1000))
         self.mgr.delete("ollama/a.gguf")
         self.assertEqual(sorted(f.name for f in d.iterdir()), ["b-mmproj.gguf", "b.gguf"])
-        # carpeta de un repo de Hugging Face: sin modelos, se van sus proyectores y la carpeta
+        # folder of a Hugging Face repo: with no models left, its projectors and the folder go away
         r = self.root / "hf" / "org__repo"
         r.mkdir(parents=True)
         for n in ("m-Q4_K_M.gguf", "mmproj-F16.gguf"):
             (r / n).write_bytes(gguf_bytes(1000))
         self.mgr.delete("hf/org__repo/m-Q4_K_M.gguf")
         self.assertFalse(r.exists())
-        # un proyector elegido por otro modelo no se toca aunque la carpeta quede sin modelos
+        # a projector chosen by another model is left alone even if the folder ends up with no models
         (d / "c.gguf").write_bytes(gguf_bytes(1000))
         self.mgr.set_settings("ollama/c.gguf", {"mmproj": "ollama/b-mmproj.gguf"})
         self.mgr.delete("ollama/b.gguf")
@@ -326,14 +326,14 @@ class TestModels(unittest.TestCase):
         (d / "mmproj-vis-Q8_0.gguf").write_bytes(gguf_bytes(5_000))
         (d / "mmproj-vis-f16.gguf").write_bytes(gguf_bytes(6_000))
         self.assertTrue(self.mgr.mmproj_for("local/vis-Q4_K_M.gguf").endswith("mmproj-vis-f16.gguf"))
-        self.mgr.set_settings("local/vis-Q4_K_M.gguf", {"mmproj": ""})   # desactivado a propósito
+        self.mgr.set_settings("local/vis-Q4_K_M.gguf", {"mmproj": ""})   # disabled on purpose
         self.assertIsNone(self.mgr.mmproj_for("local/vis-Q4_K_M.gguf"))
         self.mgr.set_settings("local/vis-Q4_K_M.gguf", {"mmproj": "local/mmproj-vis-Q8_0.gguf"})
         self.assertTrue(self.mgr.mmproj_for("local/vis-Q4_K_M.gguf").endswith("mmproj-vis-Q8_0.gguf"))
 
-    @unittest.skipIf(os.name == "nt", "enlaces simbólicos")
+    @unittest.skipIf(os.name == "nt", "symbolic links")
     def test_models_dir_through_symlink(self):
-        """La carpeta de modelos puede ser un enlace simbólico (p. ej. /var en algunos sistemas)."""
+        """The models folder may be a symbolic link (e.g. /var on some systems)."""
         real = self.tmp / "real"
         (real / "local").mkdir(parents=True)
         (real / "local" / "vis-Q4_K_M.gguf").write_bytes(gguf_bytes(10_000))
@@ -347,7 +347,7 @@ class TestModels(unittest.TestCase):
 
     def test_hf_token_format_and_storage(self):
         with self.assertRaises(models.ModelError):
-            self.mgr.set_hf_token("no-es-un-token")
+            self.mgr.set_hf_token("not-a-token")
         self.mgr.set_hf_token(TOKEN)
         self.assertEqual(self.mgr.hf_token(), TOKEN)
         if os.name != "nt":
@@ -356,24 +356,24 @@ class TestModels(unittest.TestCase):
         self.assertIsNone(self.mgr.hf_token())
 
 
-class TestProyectorDeCadaModelo(unittest.TestCase):
-    """0.47.1: en una carpeta con varios modelos (las descargas de Ollama), cada proyector es de SU modelo."""
+class TestProjectorOfEachModel(unittest.TestCase):
+    """0.47.1: in a folder with several models (Ollama downloads), each projector belongs to ITS model."""
 
-    def test_ollama_varios_modelos_en_una_carpeta(self):
+    def test_ollama_several_models_in_one_folder(self):
         sib = ["ollama/gemma4-e2b-it-qat.gguf", "ollama/gemma4-e2b-it-qat-mmproj.gguf", "ollama/gemma4-e4b-it-qat.gguf",
                "ollama/gemma4-e4b-it-qat-mmproj.gguf", "ollama/qwen3-4b.gguf", "ollama/llama3.2-3b.gguf"]
         f = lambda m: models.mmproj_for_model(m, sib)
         self.assertEqual(f("ollama/gemma4-e2b-it-qat.gguf"), ["ollama/gemma4-e2b-it-qat-mmproj.gguf"])
         self.assertEqual(f("ollama/gemma4-e4b-it-qat.gguf"), ["ollama/gemma4-e4b-it-qat-mmproj.gguf"])
-        self.assertEqual(f("ollama/qwen3-4b.gguf"), [])            # un modelo de texto no hereda el de otro
+        self.assertEqual(f("ollama/qwen3-4b.gguf"), [])            # a text model does not inherit another one's
         self.assertEqual(f("ollama/llama3.2-3b.gguf"), [])
 
-    def test_repositorio_de_hf_con_un_proyector_generico(self):
+    def test_hf_repo_with_a_generic_projector(self):
         sib = ["hf/x/Model-Q4_K_M.gguf", "hf/x/Model-Q8_0.gguf", "hf/x/mmproj-F16.gguf"]
         for m in sib[:2]:
-            self.assertEqual(models.mmproj_for_model(m, sib), ["hf/x/mmproj-F16.gguf"])   # vale para todos
+            self.assertEqual(models.mmproj_for_model(m, sib), ["hf/x/mmproj-F16.gguf"])   # applies to all
 
-    def test_el_nombre_mas_largo_manda(self):
+    def test_the_longest_name_wins(self):
         sib = ["ollama/m.gguf", "ollama/m-q8.gguf", "ollama/m-q8-mmproj.gguf"]
         self.assertEqual(models.mmproj_for_model("ollama/m-q8.gguf", sib), ["ollama/m-q8-mmproj.gguf"])
         self.assertEqual(models.mmproj_for_model("ollama/m.gguf", sib), [])
