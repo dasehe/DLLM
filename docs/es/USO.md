@@ -771,6 +771,8 @@ ninguno) y pasa a mandar: así dos orquestadores nunca pueden mandar a un mismo 
 orquestadores del grupo**: los nodos aceptan esas IP y se anuncian a todos, de modo que un orquestador en espera con otra IP funciona sin tocar los nodos. Todos los miembros
 comparten el secreto del clúster y firman con él sus mensajes.
 
+> Guía práctica para una LAN/homelab (costes medidos, modelos compartidos, IP fija, mantenimiento): [HA-HOMELAB](HA-HOMELAB.md).
+
 ### Puesta en marcha desde el panel (recomendada)
 
 Un clúster necesita **al menos dos orquestadores**: alta disponibilidad con uno solo no tiene sentido, así que solo empieza cuando se une el segundo.

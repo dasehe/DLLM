@@ -773,6 +773,8 @@ and takes over, so two orchestrators can never command the same node, not even i
 orchestrators of the group**: the nodes accept those IPs and announce themselves to all of them, so a standby with another IP works without touching the nodes. All
 members share the cluster secret and sign their messages with it.
 
+> A practical walkthrough for a LAN/homelab (costs measured, shared models, fixed IP, maintenance): [HA-HOMELAB](HA-HOMELAB.md).
+
 ### Set it up from the panel (recommended)
 
 A cluster needs **at least two orchestrators**: high availability with a single one makes no sense, so it only starts when the second one joins.
