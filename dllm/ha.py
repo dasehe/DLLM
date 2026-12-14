@@ -176,7 +176,7 @@ class HAActive:
         self.pushed = {}              # nodo → huella de la lista de orquestadores que ya conoce
         self.lost_ticks = 0
         self.ready = threading.Event()
-        self.t0 = time.time()
+        self.t0 = time.monotonic()          # reloj monotónico: un salto del reloj de pared no desordena los plazos
         self.stopping = False
         self.invites = {}             # id de invitación → (secreto de un solo uso, caducidad)
         self.join_fails = []          # instantes de los intentos fallidos de unirse (límite contra adivinar el código)
@@ -251,7 +251,7 @@ class HAActive:
         ext = [n for n in self.reg.all() if not is_local(n.host) and n.host not in members]
         self.blind_ticks = self.blind_ticks + 1 if ext and not [h for h in held_hosts if h not in members] else 0
         self.ensure_vip()
-        if not self.ready.is_set() and time.time() - self.t0 >= min(8.0, self.c["tick_s"] * 3):
+        if not self.ready.is_set() and time.monotonic() - self.t0 >= min(8.0, self.c["tick_s"] * 3):
             self.ready.set()                            # primer reparto de arrendamientos hecho: ya se pueden restaurar modelos
 
     def degraded(self):
@@ -310,7 +310,7 @@ class HAActive:
     def status(self):
         return dict(cluster_meta(self.c, self.secret), id=self.id, name=self.c["name"], role="active", priority=self.c["priority"], version=__version__,
                     t=time.time(), nodes=self.nodes_list(), group=group(self.c), held=len(self.held), lost=len(self.lost),
-                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), clock_nodes=self.clock_nodes(), up_s=int(time.time() - self.t0),
+                    held_hosts=sorted(self.held_hosts), pending_nodes=self.pending_nodes(), legacy_nodes=self.legacy_nodes(), clock_nodes=self.clock_nodes(), up_s=int(time.monotonic() - self.t0),
                     sync_models=self.c.get("sync_models") or "loaded", degraded=self.degraded(), vip_state=dict(self.vip_state))
 
     CLOCK_WARN = 20.0              # s de desfase a partir de los que se avisa (las firmas dejan de valer a los 60 s)
@@ -434,7 +434,7 @@ class Standby:
         self.c = conf()
         self.id = self.c["id"]
         self.active = None            # último estado del activo
-        self.last_active = time.time()
+        self.last_active = time.monotonic()
         self.nodes = []
         self.alive = {}               # id de par → (estado, instante)
         self.snap_t = 0.0
@@ -501,7 +501,7 @@ class Standby:
     # -- vigilancia
     def poll(self):
         found = None
-        now = time.time()
+        now = time.monotonic()
         for m in list(self.c["peers"]):
             try:
                 st = peer_request(self.secret, m["url"], "GET", "/api/ha/peer/status", timeout=2.5)
@@ -514,7 +514,7 @@ class Standby:
 
     def rank_delay(self):
         """Espera extra por los orquestadores en espera de mayor prioridad (número menor) que siguen vivos."""
-        now = time.time()
+        now = time.monotonic()
         better = sum(1 for _id, (st, t) in self.alive.items()
                      if now - t < 10 and st.get("role") == "standby" and not st.get("maintenance") and st.get("priority", 99) < self.c["priority"])
         return better * PRIORITY_DELAY
@@ -553,7 +553,7 @@ class Standby:
             self.state = f"sin copia ({e})"[:80]
             return
         self.snap_blob = blob
-        self.snap_t = time.time()
+        self.snap_t = time.monotonic()
         d = config.home() / "ha"
         d.mkdir(parents=True, exist_ok=True)
         (d / "snapshot.dllmbak").write_bytes(blob)
@@ -563,7 +563,7 @@ class Standby:
         if self.left:
             return
         found = self.poll()
-        now = time.time()
+        now = time.monotonic()
         if found:
             peer, st = found
             self.active, self.last_active, self.nodes = st, now, st.get("nodes") or []
@@ -636,7 +636,7 @@ class Standby:
                     self.requested = False
                     # el arrendamiento del activo caído puede no haber caducado aún (tarda hasta lease_ttl): se reintenta en el siguiente ciclo, no tras
                     # otra espera completa; si no, una reserva de menor prioridad que llega más tarde pero con los arrendamientos ya libres se le adelanta
-                    self.last_active = time.time() - self.c["failover_s"] - self.rank_delay() + self.c["tick_s"]
+                    self.last_active = time.monotonic() - self.c["failover_s"] - self.rank_delay() + self.c["tick_s"]
                     return False
             except OSError:
                 continue                                  # nodo caído: no se puede (ni hace falta) arrendarlo
@@ -720,7 +720,7 @@ def standby_main(cfg):
 
         def active_url(self):
             a = st.active or {}
-            if not a or time.time() - st.last_active > st.c["failover_s"]:
+            if not a or time.monotonic() - st.last_active > st.c["failover_s"]:
                 return None
             return next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)
 

@@ -316,7 +316,7 @@ class Agent:
     LEASE_MIN, LEASE_MAX = 3.0, 120.0
 
     def lease_view(self):
-        now = time.time()
+        now = time.monotonic()          # reloj monotónico: un salto del reloj de pared (NTP, cambio de hora) no alarga ni acorta un arrendamiento
         L = self.lease
         valid = bool(L["holder"]) and L["until"] > now
         return {"holder": L["holder"] if valid else None, "epoch": L["epoch"], "ttl_left": round(max(0.0, L["until"] - now), 1) if valid else 0.0}
@@ -332,7 +332,7 @@ class Agent:
             ttl = min(max(float(data.get("ttl") or 15.0), self.LEASE_MIN), self.LEASE_MAX)
         except (TypeError, ValueError):
             raise ValueError("ttl no válido")
-        now = time.time()
+        now = time.monotonic()
         with self.lock:
             L = self.lease
             valid = bool(L["holder"]) and L["until"] > now

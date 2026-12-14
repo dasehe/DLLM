@@ -42,9 +42,20 @@ class Lease(unittest.TestCase):
     def test_caduca_y_otro_la_toma_con_epoch_nuevo(self):
         a = fake_agent()
         a.lease_call({"action": "acquire", "holder": "A", "ttl": 3}, "10.0.0.1")
-        with mock.patch.object(A.time, "time", return_value=time.time() + 10):
+        with mock.patch.object(A.time, "monotonic", return_value=time.monotonic() + 10):
             r = a.lease_call({"action": "acquire", "holder": "B"}, "10.0.0.2")
         self.assertEqual((r["holder"], r["epoch"]), ("B", 2))
+
+    def test_un_salto_del_reloj_de_pared_no_alarga_ni_acorta_el_arrendamiento(self):
+        """Regresión: un nodo cuyo reloj da un salto hacia atrás (NTP al arrancar una VM) mantendría el arrendamiento de un activo muerto todo ese tiempo."""
+        a = fake_agent()
+        a.lease_call({"action": "acquire", "holder": "A", "ttl": 5}, "10.0.0.1")
+        with mock.patch.object(A.time, "time", return_value=time.time() - 3600):               # el reloj retrocede una hora
+            with mock.patch.object(A.time, "monotonic", return_value=time.monotonic() + 8):    # pero pasaron 8 s reales
+                self.assertEqual(a.lease_call({"action": "acquire", "holder": "B"}, "10.0.0.2")["holder"], "B")   # caducó a su hora: B puede relevar
+        a.lease_call({"action": "acquire", "holder": "B", "ttl": 15}, "10.0.0.2")
+        with mock.patch.object(A.time, "time", return_value=time.time() + 7200):               # el reloj avanza dos horas de golpe
+            self.assertEqual(a.lease_view()["holder"], "B")                                    # el arrendamiento sigue vigente: no caduca antes de tiempo
 
     def test_liberar_solo_lo_suelta_el_titular(self):
         a = fake_agent()
@@ -151,7 +162,7 @@ class Standby(unittest.TestCase):
         self.st.nodes = [{"host": "10.0.1.1", "port": 8765}, {"host": "10.0.1.2", "port": 8765}]
 
     def test_escalonado_por_prioridad(self):
-        now = time.time()
+        now = time.monotonic()
         self.assertEqual(self.st.rank_delay(), 0.0)
         self.st.alive = {"a": ({"role": "standby", "priority": 1}, now), "c": ({"role": "standby", "priority": 3}, now)}
         self.assertEqual(self.st.rank_delay(), ha.PRIORITY_DELAY)          # solo cuenta el de mayor prioridad (menor número) que sigue vivo
@@ -172,7 +183,7 @@ class Standby(unittest.TestCase):
         self.assertIn(("10.0.1.1", "release"), calls)                       # lo que había conseguido lo devuelve
         # y reintenta en el siguiente ciclo (el arrendamiento del caído puede no haber caducado aún), no tras otra espera entera
         due = self.st.last_active + self.st.c["failover_s"] + self.st.rank_delay()
-        self.assertLessEqual(due - time.time(), self.st.c["tick_s"] + 0.5)
+        self.assertLessEqual(due - time.monotonic(), self.st.c["tick_s"] + 0.5)
 
     def test_relevo_correcto_si_se_consiguen_todos(self):
         with mock.patch.object(ha, "call_agent", return_value={"ok": True}), mock.patch.object(self.st, "promote") as prom:
@@ -193,10 +204,10 @@ class Standby(unittest.TestCase):
 
     def test_vigilancia_espera_el_tiempo_y_luego_intenta(self):
         with mock.patch.object(ha, "peer_request", side_effect=OSError("caído")), mock.patch.object(self.st, "try_takeover") as tk:
-            self.st.last_active = time.time()
+            self.st.last_active = time.monotonic()
             self.st.tick()
             self.assertFalse(tk.called)                                        # aún dentro del plazo
-            self.st.last_active = time.time() - 60
+            self.st.last_active = time.monotonic() - 60
             self.st.tick()
             self.assertTrue(tk.called)
 
