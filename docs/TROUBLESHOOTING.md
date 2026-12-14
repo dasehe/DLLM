@@ -58,7 +58,7 @@ memory (in that case try a smaller context).
    code, or add them with **Nodes → Add by IP**.
 4. It shows **red** with "HTTP 403"/"invalid signature": the node has another secret or the orchestrator's IP changed
    (the node only accepts the IP in the code). Reinstall the node with the current code.
-5. Intermittent "invalid signature": clocks out of sync by more than 60 s. Enable NTP on all computers.
+5. Intermittent "invalid signature": almost always a different cluster secret between two computers (DLLM compensates clock differences by itself; only with **Strict clock** on, or on a node older than 0.49.0, does a clock out of sync by more than 60 s cause it — enable NTP or turn Strict clock off).
 6. A node installed **without a code** that does not appear in *Computers waiting to join*: announcements go by
    broadcast to UDP port 50999 and do not cross subnets or VPNs; use the join code. If claiming it "expires", confirm on
    the node within 5 min (last page of the wizard or `dllm pair`). If the code does not match, **reject**: another

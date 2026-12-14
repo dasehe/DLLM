@@ -22,6 +22,9 @@ dllm/                 Python package (standard library only)
   pairing.py          pairing nodes without a code (DH + verification code)
   presence.py         open tabs and hidden console (`dllm open`, wizard)
   models.py telemetry.py devices.py limits.py   models, monitor, devices, limits
+  ha.py ha_admin.py ha_models.py ha_proxy.py   high availability: leases, standby, panel actions, model copy, forwarding
+  vip.py vip_helper.sh  floating (fixed) IP of the cluster
+  clock.py            offset of other machines' clocks in signed messages (and the optional strict clock)
   i18n/               en.json, en.re.json, en.tpl.json, runtime.js: English by default, Spanish (Spain) optional
   ui.html  setup.html  uninstall.html   panel, web wizard and uninstaller
 packaging/            launchers and README of the distributable package
@@ -72,6 +75,7 @@ The end-to-end tests (they start real agents and orchestrators with simulated bi
 | `test_model_share.py` | Copying models between DLLM computers: hashes, `Range`, verification |
 | `test_api_extra.py` | `/v1/responses` (translation, streaming, tools) and `/v1/rerank` |
 | `test_multigpu.py` · `test_igpu.py` · `test_llama_libs.py` | Several GPUs per node, integrated/old GPUs, the CPU/GPU measurement, CUDA runtime libraries |
+| `test_ha*.py` · `test_vip.py` · `test_clock*.py` | High availability (leases, join, wizard, models, forwarding; several with real processes), floating IP, clock compensation with skewed clocks |
 | `test_firewall.py` | Linux firewall helper with simulated ufw/firewalld (opens, closes only its own rules, rejects anything that is not a port) |
 
 The table lists the main ones; the rest are in `tests/`. Tests run **locally** before every version (Linux in the

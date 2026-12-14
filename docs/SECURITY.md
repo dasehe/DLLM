@@ -93,6 +93,14 @@ knowledge of the cluster secret.
    secret with an HMAC-SHA256 counter-mode stream cipher and a MAC over nonce + ciphertext.
 4. The node stores the secret, restricts `allow_ip` to the orchestrator's IP and disables pairing.
 
+## High availability and clocks
+
+- A node obeys **one** orchestrator at a time (lease with an epoch, only the holder is obeyed) and every orchestrator-to-orchestrator message (`/api/ha/peer/*`, model copy, forwarded requests) is signed with the cluster secret; a standby only forwards, it authenticates nothing itself.
+- A forwarded request carries the client IP as `X-DLLM-Fwd: ip|ts|hmac`; the active trusts it only from a member of the group with a valid signature, so `allow_ip`, rate limits and the audit still see the real client.
+- Joining a group uses a one-time token that is never transmitted (HMAC proof; the snapshot travels encrypted). Dissolve and reset ask for the cluster name and the administrator's password.
+- **Replay protection** relies on the ±60 s window of every signature, checked against the *receiver's* clock. By default DLLM compensates clock differences between machines (the offset is learned from an answer authenticated with the cluster secret, so nobody in the middle can forge it), which keeps the window but needs no NTP. If you want the machines' own clocks to be trusted too, tick **Strict clock** (System → High availability): no compensation, NTP required.
+- The floating IP is added through a root-owned helper that validates IP, prefix and interface; the sudo rule allows only that script.
+
 ## Deployment recommendations
 
 1. **Dedicated network**: a VLAN for the cluster, with no access from the Internet or the guest Wi-Fi.
