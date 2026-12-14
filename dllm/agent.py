@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from . import CHANNEL, __version__, auth, config, cpucores, devices, discovery, hw, limits, pairing, power, selfupdate, telemetry
+from . import CHANNEL, __version__, auth, clock, config, cpucores, devices, discovery, hw, limits, pairing, power, selfupdate, telemetry
 from .util import FastHTTPServer, bind_retry, listen_socket_opts, log, pipe, tune
 
 MAX_BODY = 64 << 20
@@ -871,9 +871,11 @@ def make_handler(agent):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, obj=None, raw=None, ctype="application/json"):
+        def _send(self, code, obj=None, raw=None, ctype="application/json", headers=None):
             body = raw if raw is not None else json.dumps(obj).encode()
             self.send_response(code)
+            for k, v in (headers or {}).items():
+                self.send_header(k, str(v))
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -892,7 +894,9 @@ def make_handler(agent):
             bh = self.headers.get("X-DLLM-Body", auth.EMPTY_HASH)
             if not auth.verify_request(agent.secret, self.command, self.path, bh,
                                        self.headers.get("X-DLLM-Time"), self.headers.get("X-DLLM-Sig")):
-                self._reject(401, "firma inválida")
+                self.close_connection = True          # con la hora de este nodo y un MAC: quien firma aprende el desfase de reloj y reintenta (clock.py)
+                self._send(401, {"error": "firma inválida"}, headers={clock.HEADER: clock.server_stamp(agent.secret, self.headers.get("X-DLLM-Sig"))})
+                log(f"HTTP 401 para {self.client_address[0]} {self.command} {self.path}: firma inválida")
                 return None
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_BODY:

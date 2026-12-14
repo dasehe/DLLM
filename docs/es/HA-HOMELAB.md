@@ -65,7 +65,7 @@ Tus aplicaciones no deben preocuparse de quién manda. El clúster tiene una **I
 | El activo pierde sus nodos (aislado) | a los 30–40 s toma el mando otra reserva que sí los alcanza; el panel avisa |
 
 ## Lista de comprobación si algo no funciona
-- Relojes con ±60 s en todas las máquinas (NTP): el panel avisa cuando difieren.
+- Relojes: no hace falta NTP (DLLM compensa las diferencias en sus mensajes); conviene sincronizarlos por los registros y los certificados.
 - Cortafuegos: DLLM abre sus puertos; una reserva debe ser alcanzable por el puerto del panel desde los demás orquestadores.
 - Misma subred y IP libre para la dirección fija; `dllm vip status` dice si esta máquina puede ponerla.
 - `dllm ha status` muestra quién manda, la generación y quién contesta. Aparecen *nodos por reunir* si disolviste el clúster con algún nodo apagado: se les avisa cuando vuelvan.

@@ -817,19 +817,16 @@ en su tarjeta de red el orquestador que manda y que conocen todos los miembros:
   cuando puede, o ejecuta `dllm vip setup` una vez (pide sudo). `dllm vip status` dice si puede.
 - Sin IP fija todo sigue funcionando: cada orquestador reenvía al activo, así que vale la dirección de cualquier miembro; solo tienes que elegir una.
 
-### Relojes: qué pasa si no se sincronizan
+### Relojes: no hace falta NTP
 
-Cada mensaje entre orquestadores y nodos va firmado con la hora, y una firma más antigua o más nueva de **60 s** se rechaza (`401`). Los plazos, los arrendamientos y los relevos
-**no** dependen del reloj (usan un reloj monotónico): un salto de hora (NTP, cambio de horario) nunca alarga ni acorta un arrendamiento.
+Cada mensaje entre orquestadores y nodos va firmado con la hora del **receptor**: quien envía aprende, con el primer `401` autenticado que recibe, cuánto se desvía el reloj del otro
+equipo respecto al suyo, lo corrige y repite una vez. Así, equipos con relojes distintos (incluso horas o días, p. ej. una red aislada sin NTP o una máquina virtual que arrancó
+con la hora mal) siguen funcionando sin configurar nada, y sin enviar jamás la hora en claro (la respuesta se autentica con el secreto del clúster).
+Los plazos, los arrendamientos y los relevos tampoco dependen del reloj (reloj monotónico): un salto de hora nunca alarga ni acorta un arrendamiento.
 
-| Una máquina cuyo reloj se desvía más de 60 s | Qué pasa |
-|---|---|
-| el **orquestador activo** | sus nodos lo rechazan, así que los pierde; a los 30–40 s una reserva con el reloj bien toma el mando |
-| una **reserva** | no puede leer el estado del activo ni copiar su configuración (el panel muestra *sin copia aún*); no tomará el control por error, porque los nodos también la rechazan |
-| un **nodo** | todos los orquestadores lo ven caído |
-
-El panel avisa desde **20 s** de diferencia (*El reloj de estos equipos difiere…*) y un `401` entre orquestadores sugiere revisarlo. Arréglalo con NTP: en Windows `w32tm /resync`
-(y *Establecer la hora automáticamente*), en Linux `timedatectl set-ntp true`; las máquinas virtuales suelen seguir a su anfitrión. Sin internet, apunta todo a un servidor NTP local (tu router suele tener uno).
+Lo que **no** se arregla es la hora del propio equipo: los registros, las fechas de los ficheros y los certificados HTTPS la siguen usando. El panel avisa (*El reloj de estos equipos
+difiere…*) desde **20 s** de diferencia, solo como información. Si puedes, sincronízala con NTP (Windows `w32tm /resync`, Linux `timedatectl set-ntp true`; las máquinas virtuales suelen
+seguir a su anfitrión; sin internet, apunta todo a un servidor NTP local, tu router suele tener uno). Un `401` entre orquestadores ahora apunta a un secreto distinto, no al reloj.
 
 ### Disolver, lápida y reset
 

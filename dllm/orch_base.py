@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 from . import gate, oai_responses
 from . import (__version__, auth, config, devices, gguf, hw, installer, legal_notice, models, pairing, presence,
                scheduler, short_notice)
-from . import calibration
+from . import calibration, clock
 from . import audit, backup, limits, updater, backup_schedule, selfupdate, templates, tls, webhooks, discovery, engine, eventlog, i18n, users
 from .ledger import HOST, Ledger
 from .util import CLOSING, FastHTTPServer, Tunnel, bind_retry, log, probe_link
@@ -179,27 +179,33 @@ def parse_prometheus(text):
 HOLDER = None   # identificador de este orquestador en un grupo de alta disponibilidad (lo fija ha.HAActive): acompaña a toda orden a un nodo
 
 
-def _headers(secret, method, path, data):
+def _headers(secret, method, path, data, peer=None):
+    """Cabeceras firmadas. `peer` («host:puerto»): se estampa la hora de ESA máquina según lo aprendido (ver clock.py)."""
     bh = auth.body_hash(data)
-    ts, sig = auth.sign_request(secret, method, path, bh)
+    ts, sig = auth.sign_request(secret, method, path, bh, clock.now_for(peer) if peer else None)
     h = {"X-DLLM-Time": ts, "X-DLLM-Sig": sig, "X-DLLM-Body": bh, "Content-Type": "application/json"}
     if HOLDER:
         h["X-DLLM-Holder"] = HOLDER
     return h
 
 
-def call_agent(secret, node, method, path, body=None, timeout=5, raw=None, extra_headers=None):
+def call_agent(secret, node, method, path, body=None, timeout=5, raw=None, extra_headers=None, _retry=True):
     """Petición firmada a un agente. `raw`: cuerpo binario (p. ej. un dllm.pyz) en lugar de JSON."""
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else b"")
     c = http.client.HTTPConnection(node.host, node.http_port, timeout=timeout)
+    pk = clock.key(node.host, node.http_port)
     try:
-        h = _headers(secret, method, path, data)
+        h = _headers(secret, method, path, data, pk)
         if raw is not None:
             h["Content-Type"] = "application/octet-stream"
         h.update(extra_headers or {})
+        t0 = clock.wall()
         c.request(method, path, body=data or None, headers=h)
         r = c.getresponse()
         payload = r.read()
+        if r.status == 401 and _retry and clock.learn(secret, pk, r.getheader(clock.HEADER), h.get("X-DLLM-Sig"), t0, clock.wall()):
+            c.close()          # el reloj de ese equipo no coincide con el nuestro: ya se sabe su hora, se repite la petición (una sola vez)
+            return call_agent(secret, node, method, path, body, timeout, raw, extra_headers, _retry=False)
         if not 200 <= r.status < 300:  # 202 = aceptado (instalaciones y actualizaciones en segundo plano)
             try:
                 msg = json.loads(payload).get("error") or ""
@@ -240,9 +246,10 @@ def bench_node(secret, node, size=16 << 20):
 def _bench_http(secret, node, size):
     """RTT y throughput real orquestador↔nodo (HTTP, 16 MiB en cada sentido)."""
     c = http.client.HTTPConnection(node.host, node.http_port, timeout=60)
+    pk = clock.key(node.host, node.http_port)
     try:
         def req(method, path, data=b""):
-            h = _headers(secret, method, path, data)  # el hash se calcula fuera del cronómetro
+            h = _headers(secret, method, path, data, pk)  # el hash se calcula fuera del cronómetro
             t = time.perf_counter()
             c.request(method, path, body=data or None, headers=h)
             r = c.getresponse()

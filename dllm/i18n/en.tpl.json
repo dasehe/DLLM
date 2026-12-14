@@ -62,6 +62,7 @@
  "HA: parada ordenada: el control pasa a {0}": "HA: orderly stop: control passes to {0}",
  "HA: traspaso de control a {0}": "HA: handing control over to {0}",
  "HA: {0} el orquestador {1}": "HA: orchestrator {1} {0}",
+ "HTTP 401 para {0} {1} {2}: firma inválida": "HTTP 401 for {0} {1} {2}: invalid signature",
  "HTTP {0} para {1} {2} {3}: {4}": "HTTP {0} for {1} {2} {3}: {4}",
  "IP del orquestador nuevo no válida: {0}": "Invalid IP of the new orchestrator: {0}",
  "IP fija del clúster: {0}": "Fixed cluster IP: {0}",
