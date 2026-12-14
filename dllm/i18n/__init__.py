@@ -62,11 +62,21 @@ def dictionary(lang):
     return c[1]
 
 
+def signature():
+    """Changes whenever an installed translation changes (pages that cache their HTML use it)."""
+    try:
+        return _file("es").stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def available(lang):
     return lang == "en" or bool(dictionary(lang))
 
 
 def url(lang):
+    if os.environ.get("DLLM_I18N_URL"):          # a mirror or a local copy (tests, closed networks)
+        return os.environ["DLLM_I18N_URL"].replace("{lang}", lang)
     from .. import __version__, is_release
     ref = f"v{__version__}" if is_release() else "main"
     return f"https://raw.githubusercontent.com/{REPO}/{ref}/translations/{lang}.json"
@@ -96,7 +106,7 @@ def download(lang="es", source=None, timeout=20):
     if lang not in LANGS or lang == "en":
         return False, "unknown language"
     src = source or url(lang)
-    if not src.startswith(("https://", "file://")) and not os.environ.get("DLLM_I18N_DIR"):
+    if not src.startswith(("https://", "file://")):
         return False, "the translation must come from HTTPS"
     try:
         with urllib.request.urlopen(urllib.request.Request(src, headers={"User-Agent": "dllm"}), timeout=timeout) as r:

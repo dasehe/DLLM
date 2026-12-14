@@ -485,7 +485,7 @@ def make_handler(cfg, cl):
                     self.client_address = (real, self.client_address[1])
             try:
                 if path == "/":
-                    html, gz, etag = _ui_page()
+                    html, gz, etag = _ui_page()[:3]
                     if self.headers.get("If-None-Match") == etag:
                         self.send_response(304)
                         self.send_header("ETag", etag)
@@ -1170,8 +1170,9 @@ _UI = []
 
 
 def _ui_page():
-    """Panel (90 KB) read, compressed and given an ETag only once; the browser revalidates it with 304."""
-    if not _UI:
+    """Panel (90 KB) read, compressed and given an ETag only once (again if the installed translation changes); the browser revalidates it with 304."""
+    sig = i18n.signature()
+    if not _UI or _UI[3] != sig:
         html = i18n.inject(pkgutil.get_data("dllm", "ui.html").decode("utf-8")).encode("utf-8")  # also inside a .pyz
-        _UI.extend([html, gzip.compress(html, 9), '"%s"' % hashlib.sha256(html).hexdigest()[:16]])
+        _UI[:] = [html, gzip.compress(html, 9), '"%s"' % hashlib.sha256(html).hexdigest()[:16], sig]
     return _UI
