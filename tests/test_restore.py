@@ -162,7 +162,7 @@ class Restore(Cluster):
         got = {(s["model"], s["ctx"]) for s in self.slots().values() if s["model"]}
         self.assertEqual(got, {("small.gguf", 2048), ("other.gguf", 3072)})
         ev = self.api("GET", "/api/events?q=recuperando")[1]["events"]
-        self.assertTrue(any("2 modelo(s)" in e["msg"] for e in ev), ev)
+        self.assertTrue(any("2 model(s)" in e["msg"] for e in ev), ev)
 
     def test_1b_apagar_con_muchos_modelos_no_pierde_ninguno(self):
         """0.47.1: al parar el servicio mueren a la vez el orquestador y los llama-server; los vigilantes no deben

@@ -85,15 +85,15 @@ def parse_networks(nets):
     if nets is None:
         return []
     if not isinstance(nets, list) or len(nets) > 32:
-        raise ValueError("las redes de confianza son una lista (máximo 32)")
+        raise ValueError("trusted networks are a list (at most 32)")
     out = []
     for n in nets:
         try:
             net = ipaddress.ip_network(str(n).strip(), strict=False)
         except ValueError:
-            raise ValueError(f"red no válida: {n} (usa p. ej. 192.168.1.0/24 o una IP)")
+            raise ValueError(f"invalid network: {n} (use e.g. 192.168.1.0/24 or an IP)")
         if net.prefixlen == 0:
-            raise ValueError("0.0.0.0/0 abriría a todo el mundo: usa la casilla «desde cualquier red» si es lo que quieres")
+            raise ValueError("0.0.0.0/0 would open it to everyone: use the «from any network» checkbox if that is what you want")
         if str(net) not in out:
             out.append(str(net))
     return out
@@ -256,7 +256,7 @@ def _bench_http(secret, node, size):
             r.read()
             dt = time.perf_counter() - t
             if r.status != 200:
-                raise RuntimeError(f"HTTP {r.status} en {path}")
+                raise RuntimeError(f"HTTP {r.status} on {path}")
             return dt
 
         rtts = [req("GET", "/ping") for _ in range(6)]
@@ -306,7 +306,7 @@ class Registry:
                 if cur:       # ese equipo ya está, con otro id (cambió de IP y ahora se añade por su dirección nueva)
                     return cur
                 self.nodes[nid] = Node(host, http_port, static)
-                log(f"nodo nuevo: {nid}")
+                log(f"new node: {nid}")
             return self.nodes[nid]
 
     def by_uid(self, uid):
@@ -352,7 +352,7 @@ class Registry:
             a, b = n.info.get("started"), info.get("started")
             if up and a is not None and b is not None and a != b:
                 # las dos direcciones responden y son procesos distintos con el mismo uid (equipo clonado): son dos nodos
-                log(f"AVISO: {host}:{port} y {n.host}:{n.http_port} tienen el mismo identificador de nodo (¿equipo clonado?): se tratan como nodos distintos")
+                log(f"WARNING: {host}:{port} and {n.host}:{n.http_port} have the same node identifier (cloned computer?): they are treated as different nodes")
                 m = self.add(host, port)
                 m.uid = uid
                 return
@@ -373,7 +373,7 @@ class Registry:
             n.net, n.last_seen, n.last_error = None, 0.0, ""      # se vuelve a medir el enlace y a comprobar por la dirección nueva
             if n.uid:
                 self.last_move[n.uid] = time.time()
-            log(f"nodo {n.name}: cambió de dirección {old} → {n.host}:{n.http_port}")
+            log(f"node {n.name}: changed address {old} → {n.host}:{n.http_port}")
 
     def all(self):
         with self.lock:
@@ -405,7 +405,7 @@ class Registry:
         try:
             s.bind(("0.0.0.0", port))
         except OSError as e:
-            log(f"no puedo escuchar beacons UDP en {port}: {e} (usa --node para añadir nodos a mano)")
+            log(f"cannot listen for UDP beacons on {port}: {e} (use --node to add nodes manually)")
             return
         while True:
             data, addr = s.recvfrom(4096)
@@ -421,7 +421,7 @@ class Registry:
                 self.handle_beacon(addr[0], d)
                 self.pending.pop(addr[0], None)
             else:
-                log(f"beacon inválido/firma incorrecta desde {addr[0]} (ignorado)")
+                log(f"invalid beacon/wrong signature from {addr[0]} (ignored)")
 
     def probe(self, n):
         try:
@@ -453,7 +453,7 @@ class Registry:
                 self.nodes.pop(n.id, None)
         for n in drop:
             keep = seen[(n.uid, n.info.get("started"))]
-            log(f"nodo {n.name}: {n.host}:{n.http_port} es el mismo equipo que {keep.host}:{keep.http_port} (dos tarjetas de red): se cuenta una sola vez")
+            log(f"node {n.name}: {n.host}:{n.http_port} is the same computer as {keep.host}:{keep.http_port} (two network cards): counted only once")
             hook = getattr(self, "on_duplicate", None)
             if hook:
                 try:

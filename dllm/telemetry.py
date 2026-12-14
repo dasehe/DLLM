@@ -323,7 +323,7 @@ class _Pdh:
         for path, h in ((r"\GPU Engine(*)\Utilization Percentage", self.engine),
                         (r"\GPU Adapter Memory(*)\Dedicated Usage", self.memory)):
             if self.pdh.PdhAddEnglishCounterW(self.query, path, 0, ctypes.byref(h)) != 0:
-                raise OSError(f"contador no disponible: {path}")
+                raise OSError(f"counter not available: {path}")
         self.shared = ctypes.c_void_p()   # opcional: no en todas las versiones de Windows
         if self.pdh.PdhAddEnglishCounterW(self.query, r"\GPU Adapter Memory(*)\Shared Usage", 0,
                                           ctypes.byref(self.shared)) != 0:

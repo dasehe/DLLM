@@ -55,28 +55,28 @@ class Templates:
         with self.lock:
             t = self.data.get(str(name or ""))
         if t is None:
-            raise TemplateError("plantilla no encontrada")
+            raise TemplateError("template not found")
         return dict(t)
 
     def save(self, req, validate_targets=None):
         """Crea o sustituye una plantilla. `validate_targets` comprueba el formato de los destinos."""
         if not isinstance(req, dict):
-            raise TemplateError("petición no válida")
+            raise TemplateError("invalid request")
         name = str(req.get("name") or "").strip()
         if not _NAME.match(name):
-            raise TemplateError("nombre de plantilla no válido (máx. 64: letras, números, espacio . _ @ ( ) + -)")
+            raise TemplateError("invalid template name (max. 64: letters, digits, space . _ @ ( ) + -)")
         model = req.get("model")
         if not isinstance(model, str) or not model.strip() or len(model) > 300:
-            raise TemplateError("indica el modelo de la plantilla")
+            raise TemplateError("give the template's model")
         try:
             ctx = int(req.get("ctx") or 0) or None
         except (TypeError, ValueError):
-            raise TemplateError("contexto no válido")
+            raise TemplateError("invalid context")
         if ctx is not None and not 256 <= ctx <= 1 << 21:
-            raise TemplateError("contexto no válido (entre 256 y 2097152)")
+            raise TemplateError("invalid context (between 256 and 2097152)")
         slot = req.get("slot", "new")
         if slot not in ("new", 0, "0"):
-            raise TemplateError("destino no válido: «new» (añadir) o 0 (sustituir el principal)")
+            raise TemplateError("invalid target: «new» (add) or 0 (replace the main one)")
         targets = req.get("targets") or []
         if validate_targets:
             validate_targets(targets)
@@ -85,7 +85,7 @@ class Templates:
              "note": str(req.get("note") or "")[:200], "updated": int(time.time())}
         with self.lock:
             if name not in self.data and len(self.data) >= MAX_TEMPLATES:
-                raise TemplateError(f"máximo {MAX_TEMPLATES} plantillas")
+                raise TemplateError(f"maximum {MAX_TEMPLATES} templates")
             self.data[name] = t
             self._save()
         return name, t
@@ -93,5 +93,5 @@ class Templates:
     def delete(self, name):
         with self.lock:
             if self.data.pop(str(name or ""), None) is None:
-                raise TemplateError("plantilla no encontrada")
+                raise TemplateError("template not found")
             self._save()

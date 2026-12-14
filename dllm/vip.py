@@ -68,17 +68,17 @@ def install_linux_helper(user=None, interactive=False):
     """Instala el ayudante y su regla de sudo (necesita sudo una vez). (ok, detalle)"""
     from .firewall import _sudo
     if _osn() != "linux":
-        return False, "solo en Linux"
+        return False, "Linux only"
     if not shutil.which("sudo"):
-        return False, "sudo no está instalado"
+        return False, "sudo is not installed"
     user = user or os.environ.get("USER") or os.environ.get("LOGNAME")
     if not user or not user.replace("-", "").replace("_", "").replace(".", "").isalnum():
-        return False, "no se pudo saber el usuario"
+        return False, "could not determine the user"
     with tempfile.TemporaryDirectory() as d:
         h, s = Path(d) / "dllm-vip", Path(d) / "sudoers"
         h.write_text(helper_source(), encoding="utf-8")
-        s.write_text(f"# DLLM: el usuario {user} puede poner y quitar SOLO la IP flotante del clúster (ver {HELPER})\n"
-                     f"{user} ALL=(root) NOPASSWD: {HELPER}\n", encoding="utf-8")
+        s.write_text(f"# DLLM: user {user} can add and remove ONLY "
+                     f"the cluster's floating IP (see {HELPER}) {user} ALL=(root) NOPASSWD: {HELPER}\n", encoding="utf-8")
         steps = [["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(HELPER)],
                  ["install", "-o", "root", "-g", "root", "-m", "0755", str(h), HELPER],
                  ["visudo", "-cf", str(s)],
@@ -86,8 +86,8 @@ def install_linux_helper(user=None, interactive=False):
         for st in steps:
             ok, out = _sudo(st, interactive)
             if not ok:
-                return False, f"{' '.join(st[:2])}: {out or 'sin permiso de administrador'}"
-    return True, f"ayudante instalado ({HELPER}, regla de sudo para {user})"
+                return False, f"{' '.join(st[:2])}: {out or 'no administrator permission'}"
+    return True, f"helper installed ({HELPER}, sudo rule for {user})"
 
 
 # ------------------------------------------------------------------ red local
@@ -144,14 +144,14 @@ def validate(ip, lan_ip=None, prefix=None, taken=()):
     try:
         a = ipaddress.IPv4Address(str(ip).strip())
     except ValueError:
-        raise ValueError("la IP fija no es una dirección IPv4 válida")
+        raise ValueError("the fixed IP is not a valid IPv4 address")
     net = network_of(lan_ip, prefix)
     if net is None or a not in net:
-        raise ValueError(f"la IP fija debe estar en la misma red que los orquestadores ({net or 'red desconocida'})")
+        raise ValueError(f"the fixed IP must be on the same network as the orchestrators ({net or 'unknown network'})")
     if a in (net.network_address, net.broadcast_address):
-        raise ValueError("esa dirección es la de la red o la de difusión")
+        raise ValueError("that address is the network or broadcast address")
     if str(a) in {str(t) for t in taken if t}:
-        raise ValueError("esa IP ya la usa un orquestador o un nodo del clúster")
+        raise ValueError("that IP is already used by an orchestrator or a node of the cluster")
     return str(a)
 
 
@@ -226,9 +226,9 @@ def up(ip, prefix=None, iface=None, ttl=TTL):
         s = _dry_read()
         s.add(ip)
         _dry_write(s)
-        return True, "simulado"
+        return True, "simulated"
     if not iface:
-        return False, "no se pudo saber la tarjeta de red de este equipo"
+        return False, "could not determine this computer's network card"
     if _osn() == "windows":
         life = f"[TimeSpan]::FromSeconds({int(ttl)})"
         if present(ip):
@@ -239,9 +239,9 @@ def up(ip, prefix=None, iface=None, ttl=TTL):
         rc, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], timeout=30)
         return rc == 0, out[:200]
     if _osn() != "linux":
-        return False, "sistema no soportado"
+        return False, "unsupported system"
     if not (hasattr(os, "geteuid") and os.geteuid() == 0) and not helper_installed():
-        return False, "falta el permiso para poner la IP fija: ejecuta «dllm vip setup» una vez (pide sudo)"
+        return False, "permission to set the fixed IP is missing: run “dllm vip setup” once (asks for sudo)"
     rc, out = _run(_linux_cmd("add", ip, prefix, iface, ttl), timeout=30)
     return rc == 0, out[:200]
 
@@ -252,17 +252,17 @@ def down(ip, prefix=None, iface=None):
         s = _dry_read()
         s.discard(ip)
         _dry_write(s)
-        return True, "simulado"
+        return True, "simulated"
     if not present(ip):
-        return True, "no estaba puesta"
+        return True, "was not set"
     ni, np = iface_of() if not (iface and prefix) else (iface, prefix)
     iface, prefix = iface or ni, prefix or np or 24
     if _osn() == "windows":
         rc, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", f"Remove-NetIPAddress -IPAddress {ip} -Confirm:$false -ErrorAction Stop"], timeout=30)
         return rc == 0, out[:200]
     if _osn() != "linux" or not iface:
-        return False, "no se pudo saber la tarjeta de red"
+        return False, "could not determine the network card"
     if not (hasattr(os, "geteuid") and os.geteuid() == 0) and not helper_installed():
-        return False, "falta el permiso para quitar la IP fija: ejecuta «dllm vip setup»"
+        return False, "permission to remove the fixed IP is missing: run “dllm vip setup”"
     rc, out = _run(_linux_cmd("del", ip, prefix, iface), timeout=30)
     return rc == 0, out[:200]

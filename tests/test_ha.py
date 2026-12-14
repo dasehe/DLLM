@@ -141,7 +141,7 @@ class Conf(unittest.TestCase):
         with mock.patch.object(ha, "peer_request", return_value={"role": "active"}):
             self.assertEqual(ha.decide_role(SECRET, sleep=lambda s: None), "standby")
         t = [0.0]
-        with mock.patch.object(ha, "peer_request", side_effect=OSError("sin respuesta")):
+        with mock.patch.object(ha, "peer_request", side_effect=OSError("no response")):
             self.assertEqual(ha.decide_role(SECRET, sleep=lambda s: t.__setitem__(0, t[0] + 1), now=lambda: t[0]), "active")   # nadie más: asume tras su espera
         with mock.patch.dict(os.environ, {ha.ENV_ROLE: "standby"}), mock.patch.object(ha, "peer_request", side_effect=OSError):
             self.assertEqual(ha.decide_role(SECRET), "standby")                                                            # rol forzado una vez

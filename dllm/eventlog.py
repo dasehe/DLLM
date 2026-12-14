@@ -13,8 +13,8 @@ import threading
 import time
 
 LEVELS = {"info": 0, "warn": 1, "error": 2}
-_ERR = re.compile(r"^(\[slot \d+\] )?(error|fallo)\b|terminó \(código|no cabe|no se pudo", re.I)
-_WARN = re.compile(r"^(\[slot \d+\] )?aviso\b|caído|sin respuesta|reintentando|replanificando|no disponible", re.I)
+_ERR = re.compile(r"^(\[slot \d+\] )?(error|fail(ed|ure)?)\b|exited \(code|does not fit|could not", re.I)
+_WARN = re.compile(r"^(\[slot \d+\] )?warning\b|down|no response|no answer|retrying|replanning|not available", re.I)
 
 
 def classify(msg):

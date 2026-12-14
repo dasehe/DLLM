@@ -40,10 +40,10 @@ def _chat_content(content):
             url = p.get("image_url")
             url = url.get("url") if isinstance(url, dict) else url
             if not url:
-                raise ResponsesError("input_image necesita image_url (una URL o un data: base64)")
+                raise ResponsesError("input_image needs image_url (a URL or a base64 data: URI)")
             parts.append({"type": "image_url", "image_url": {"url": url}})
         else:
-            raise ResponsesError(f"tipo de contenido no admitido: {t}")
+            raise ResponsesError(f"unsupported content type: {t}")
     if all(p["type"] == "text" for p in parts):
         return "".join(p["text"] for p in parts)
     return parts
@@ -52,10 +52,10 @@ def _chat_content(content):
 def to_chat(req):
     """Petición de Responses → petición de /v1/chat/completions."""
     if not isinstance(req, dict):
-        raise ResponsesError("el cuerpo debe ser un objeto JSON")
+        raise ResponsesError("the body must be a JSON object")
     if req.get("previous_response_id"):
-        raise ResponsesError("previous_response_id no está admitido: DLLM no guarda respuestas; envía la conversación "
-                             "completa en input")
+        raise ResponsesError("previous_response_id is not supported: DLLM does not "
+                             "store responses; send the whole conversation in input")
     msgs = []
     if req.get("instructions"):
         msgs.append({"role": "system", "content": str(req["instructions"])})
@@ -68,7 +68,7 @@ def to_chat(req):
                 msgs.append({"role": "user", "content": it})
                 continue
             if not isinstance(it, dict):
-                raise ResponsesError("cada elemento de input debe ser un texto o un objeto")
+                raise ResponsesError("each element of input must be a text or an object")
             t = it.get("type") or ("message" if it.get("role") else None)
             if t == "message":
                 role = it.get("role", "user")
@@ -84,9 +84,9 @@ def to_chat(req):
             elif t == "function_call_output":
                 msgs.append({"role": "tool", "tool_call_id": it.get("call_id", ""), "content": str(it.get("output", ""))})
             else:
-                raise ResponsesError(f"elemento de input no admitido: {t}")
+                raise ResponsesError(f"unsupported input element: {t}")
     else:
-        raise ResponsesError("falta input (un texto o una lista de mensajes)")
+        raise ResponsesError("input is missing (a text or a list of messages)")
     out = {"model": req.get("model"), "messages": msgs, "stream": bool(req.get("stream"))}
     for src, dst in (("max_output_tokens", "max_tokens"), ("temperature", "temperature"), ("top_p", "top_p"),
                      ("seed", "seed"), ("parallel_tool_calls", "parallel_tool_calls")):
@@ -95,7 +95,7 @@ def to_chat(req):
     tools = []
     for t in req.get("tools") or []:
         if not isinstance(t, dict) or t.get("type") != "function":
-            raise ResponsesError("solo se admiten herramientas de tipo function")
+            raise ResponsesError("only tools of type function are supported")
         tools.append({"type": "function", "function": {k: t[k] for k in ("name", "description", "parameters") if k in t}})
     if tools:
         out["tools"] = tools
@@ -107,7 +107,7 @@ def to_chat(req):
     fmt = (req.get("text") or {}).get("format") if isinstance(req.get("text"), dict) else None
     if isinstance(fmt, dict) and fmt.get("type") == "json_schema":
         out["response_format"] = {"type": "json_schema", "json_schema": {
-            "name": fmt.get("name", "respuesta"), "schema": fmt.get("schema") or {}, "strict": bool(fmt.get("strict"))}}
+            "name": fmt.get("name", "response"), "schema": fmt.get("schema") or {}, "strict": bool(fmt.get("strict"))}}
     elif isinstance(fmt, dict) and fmt.get("type") == "json_object":
         out["response_format"] = {"type": "json_object"}
     if out["stream"]:

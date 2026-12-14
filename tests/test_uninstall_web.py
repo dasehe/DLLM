@@ -60,7 +60,7 @@ class UninstallWeb(unittest.TestCase):
         self.out.mkdir()
         self.env = mock.patch.dict(os.environ, {"DLLM_HOME": str(self.home)})
         self.env.start()
-        self.fake = mock.patch.object(installer, "uninstall_all", return_value=["simulado"])
+        self.fake = mock.patch.object(installer, "uninstall_all", return_value=["simulated"])
         self.web = None
 
     def tearDown(self):
@@ -93,7 +93,7 @@ class UninstallWeb(unittest.TestCase):
             code, r = self.web.call("/api/inspect")
         self.assertTrue(r["installed"] and r["can_backup"] and r["models_own"])
         self.assertEqual((r["models_count"], r["models_bytes"]), (1, 10))
-        self.assertEqual(r["plan_all"], ["simulado"])
+        self.assertEqual(r["plan_all"], ["simulated"])
 
     def test_copia_previa_cifrada_y_restauracion(self):
         make_home(self.home, dict(CFG, install_dir=str(self.out)))
@@ -102,7 +102,7 @@ class UninstallWeb(unittest.TestCase):
             code, r = self.web.call("/api/uninstall", {"purge": True, "backup": True, "backup_dir": str(self.out),
                                                        "backup_pass": "clave-larga-123"})
         self.assertEqual(code, 200, r)
-        self.assertEqual(r["done"], ["simulado"])
+        self.assertEqual(r["done"], ["simulated"])
         f.assert_called_once()
         p = Path(r["backup"])
         self.assertTrue(p.exists() and p.parent == self.out)

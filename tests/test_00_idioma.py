@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Los tests comprueban los mensajes en su idioma fuente (español): se fija DLLM_LANG=es para toda la ejecución
-(este módulo se importa el primero). Las salidas en inglés, idioma por defecto, se prueban en test_i18n.py."""
+"""Tests check messages in the source language (English): DLLM_LANG=en is fixed for the whole run (this module is imported first)."""
 import os
-os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
-os.environ["DLLM_POWER_DRYRUN"] = "1"  # ni los ajustes de energía (suspensión, adaptadores de red…)
+os.environ["DLLM_NO_FIREWALL"] = "1"  # tests never touch the computer's firewall
+os.environ["DLLM_POWER_DRYRUN"] = "1"  # nor the power settings (suspend, network adapters…)
 import unittest
 
-os.environ["DLLM_LANG"] = "es"
+os.environ["DLLM_LANG"] = "en"
 
 
 class Idioma(unittest.TestCase):
     def test_idioma_de_los_tests(self):
-        self.assertEqual(os.environ["DLLM_LANG"], "es")
+        self.assertEqual(os.environ["DLLM_LANG"], "en")
 
-# Los tests anteriores a los usuarios hablan con el panel sin iniciar sesión: se desactiva el login solo para ellos
-# (la variable solo surte efecto con el orquestador en loopback). test_users.py prueba el login de verdad.
+# Tests before the users ones talk to the panel without signing in: login is disabled only for them
+# (the variable only works with the orchestrator on loopback). test_users.py tests the real login.
 os.environ["DLLM_INSECURE_NO_LOGIN"] = "1"

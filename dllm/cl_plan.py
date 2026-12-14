@@ -58,8 +58,8 @@ class PlanMixin:
         out = []
         for a in sug["added"]:
             dev = "GPU" if a["device"] == "gpu" else "RAM"
-            out.append(f"añadir {a['node']} ({dev}, {a['gb']} GiB)" if a.get("gb") else
-                       f"añadir {a['node']} ({dev}, toda la que aporta)")
+            out.append(f"add {a['node']} ({dev}, {a['gb']} GiB)" if a.get("gb") else
+                       f"add {a['node']} ({dev}, all it contributes)")
         return ", ".join(out)
 
 
@@ -75,7 +75,7 @@ class PlanMixin:
         margin = int((self.cluster_opts().get("vram_margin") or {}).get(getattr(n, "name", None)) or 0)  # aprendido al faltar VRAM
         if i.get("igpu"):   # GPU integrada: lo que aporta es RAM del equipo, ya calculada por el agente
             return max(0, cap - margin)
-        if not str(i.get("mem_source") or "").startswith("recomendado"):
+        if not str(i.get("mem_source") or "").startswith("recommended"):
             return max(0, cap - margin)
         g = i.get("gpu") or {}
         if g.get("clean"):  # 0.37.5: VRAM libre medida sin modelos de DLLM cargados: ya es lo que aporta
@@ -141,15 +141,15 @@ class PlanMixin:
         why = []
         gpus = [d for d in (i.get("devices") or []) if not d.get("name", "").upper().startswith("CPU")]
         if len({d.get("desc") for d in gpus}) > 1:
-            why.append("tiene varias GPU distintas (p. ej. dedicada e integrada)")
+            why.append("has several different GPUs (e.g. dedicated and integrated)")
         if i.get("igpu"):
-            why.append("su GPU integrada comparte la RAM con la CPU")
+            why.append("its integrated GPU shares the RAM with the CPU")
         if i.get("gpu_old"):
-            why.append(f"{i['gpu_old']}: puede ir más lenta que la CPU")
+            why.append(f"{i['gpu_old']}: it may be slower than the CPU")
         b = ns.get("igpu_bench") or {}
         lost = bool(ns.get("gpu_lost"))
         if lost:
-            why.append("su GPU se perdió (ErrorDeviceLost) con los lotes normales: hay que medirla con lotes pequeños, más lentos")
+            why.append("its GPU was lost (ErrorDeviceLost) with the normal batches: it has to be measured with small, slower batches")
         done = bool(b.get("cpu")) and (b.get("sig") in (None, self.bench_signature(i))) and (not lost or bool(b.get("ub")))
         if not why:
             return None
@@ -237,7 +237,7 @@ class PlanMixin:
                         continue   # la memoria de una iGPU ya está en la RAM del total
                     tot[k] += row[k]
         total_h, avail_h = hw.mem_info()
-        host = {"name": "orquestador", "ram_total": total_h, "ram_free": avail_h,
+        host = {"name": "orchestrator", "ram_total": total_h, "ram_free": avail_h,
                 "ram_reserved": self.ledger.reserved(HOST, "ram", skip),
                 "ram_after": self.ledger.reserved(HOST, "ram", skip) + int(exr.get(HOST, 0)),
                 "cores": os.cpu_count() or 0, "shared_with_node": local}
@@ -261,21 +261,21 @@ class PlanMixin:
         if not targets:
             return {}
         if not isinstance(targets, list) or len(targets) > 32:
-            raise ValueError("targets debe ser una lista de {node, device}")
+            raise ValueError("targets must be a list of {node, device}")
         out = {}
         for t in targets:
             if not isinstance(t, dict) or not isinstance(t.get("node"), str) or not t["node"]:
-                raise ValueError("cada destino necesita «node»")
+                raise ValueError("each target needs “node”")
             dev = str(t.get("device") or "gpu").lower()
             if dev not in ("gpu", "cpu", "both"):
-                raise ValueError(f"dispositivo no válido para {t['node']}: use gpu, cpu o both")
+                raise ValueError(f"invalid device for {t['node']}: use gpu, cpu or both")
             for k in ("vram_gb", "ram_gb"):
                 v = t.get(k)
                 if v not in (None, "") and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 4096):
-                    raise ValueError(f"{k} de {t['node']}: GiB entre 0 y 4096")
+                    raise ValueError(f"{k} of {t['node']}: GiB between 0 and 4096")
             v = t.get("priority")
             if v not in (None, "") and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10):
-                raise ValueError(f"prioridad de {t['node']}: número entero entre 0 y 10")
+                raise ValueError(f"priority of {t['node']}: integer between 0 and 10")
             prev = out.get(t["node"])
             if prev and prev != dev:
                 dev = "both" if {prev, dev} <= {"gpu", "cpu", "both"} else dev  # GPU y CPU del mismo nodo: las dos
@@ -313,8 +313,8 @@ class PlanMixin:
         if HOST in tmap:
             if len(tmap) > 1:
                 p = scheduler.plan(m, [], ctx, self.cfg.min_mbps, kt, vt)
-                p["reason"] = ("el orquestador (@host) no se puede combinar con nodos; para repartir entre GPU y la RAM "
-                               "del orquestador usa la política «gpu_with_cpu_fallback»")
+                p["reason"] = ("the orchestrator (@host) cannot be combined with nodes; to split "
+                               "between GPU and the orchestrator's RAM use the «gpu_with_cpu_fallback» policy")
                 return m, p
             policy = "cpu_only"
         if policy == "cpu_only":  # sin nodos remotos: todo en RAM del orquestador
@@ -325,14 +325,14 @@ class PlanMixin:
         nodes, excluded, ok_nodes, excluded_note = self.reg.all(), [], [], []
         igpu_notes = []
         up = [n for n in nodes if self.reg.is_up(n)]
-        excluded += [{"node": n.name, "reason": "sin respuesta"} for n in nodes if n not in up]
+        excluded += [{"node": n.name, "reason": "no response"} for n in nodes if n not in up]
         if tmap:
             known = {n.name for n in nodes}
             excluded += [{"node": nm, "reason": "no existe"} for nm in tmap if nm not in known]
-            excluded += [{"node": n.name, "reason": "no seleccionado"} for n in up if n.name not in tmap]
+            excluded += [{"node": n.name, "reason": "not selected"} for n in up if n.name not in tmap]
             up = [n for n in up if n.name in tmap]
         off = [n for n in up if self.node_settings(n.name).get("enabled") is False]
-        excluded += [{"node": n.name, "reason": "desactivado en el panel"} for n in off]
+        excluded += [{"node": n.name, "reason": "disabled in the panel"} for n in off]
         up = [n for n in up if n not in off]
         self.bench_all(up, force_bench)
         for n in up:
@@ -347,40 +347,40 @@ class PlanMixin:
                     and self.igpu_choice(n) == "cpu":
                 dev = "cpu"                  # antigua sin medir, o la CPU salió mejor al medir: se usa como nodo de CPU
                 if (self.node_settings(n.name).get("igpu_bench") or {}).get("cpu"):
-                    igpu_notes.append(f"{n.name}: GPU integrada usada como CPU según la medida CPU/GPU del nodo" if igpu
-                                      else f"{n.name}: GPU antigua usada como CPU según la medida CPU/GPU del nodo")
+                    igpu_notes.append(f"{n.name}: integrated GPU used as a CPU according to the node's CPU/GPU measurement" if igpu
+                                      else f"{n.name}: old GPU used as a CPU according to the node's CPU/GPU measurement")
                 elif i.get("gpu_old"):
-                    igpu_notes.append(f"{n.name}: {i['gpu_old']}, usada como CPU; mide CPU y GPU en Nodos para decidir")
+                    igpu_notes.append(f"{n.name}: {i['gpu_old']}, used as a CPU; measure CPU and GPU in Nodes to decide")
                 else:
-                    igpu_notes.append(f"{n.name}: GPU integrada usada como CPU; mide CPU y GPU en Nodos para decidir")
+                    igpu_notes.append(f"{n.name}: integrated GPU used as a CPU; measure CPU and GPU in Nodes to decide")
             gpu = gpu_native and dev != "cpu"
             if dev == "both" and not gpu_native:
                 dev = "cpu"                  # «GPU + RAM» en un nodo sin GPU: su RAM
             if dev in ("gpu", "both") and not gpu_native:
-                excluded.append({"node": n.name, "reason": "se pidió GPU y el nodo no tiene"})
+                excluded.append({"node": n.name, "reason": "GPU was requested and the node has none"})
             elif dev == "cpu" and gpu_native and not i.get("cpu_device"):
-                excluded.append({"node": n.name, "reason": "se pidió CPU y su agente no la ofrece (actualízalo)"})
+                excluded.append({"node": n.name, "reason": "CPU was requested and its agent does not offer it (update it)"})
             elif not i.get("rpc_bin"):
-                excluded.append({"node": n.name, "reason": "rpc-server no instalado"})
+                excluded.append({"node": n.name, "reason": "rpc-server not installed"})
             elif self.llama_build and i.get("rpc_build") and not same_build(i["rpc_build"], self.llama_build):
                 up_ = i.get("update") or {}
-                if up_.get("state") == "descargando":
-                    why = f"actualizando llama.cpp a {up_.get('tag')} ({up_.get('progress', 0)} %)"
+                if up_.get("state") == "downloading":
+                    why = f"updating llama.cpp to {up_.get('tag')} ({up_.get('progress', 0)} %)"
                 elif up_.get("state") == "error":
-                    why = f"build distinta y la actualización falló: {up_.get('error')}"
+                    why = f"different build and the update failed: {up_.get('error')}"
                 else:
-                    why = (f"build distinta ({i['rpc_build']} ≠ {self.llama_build})"
-                           + ("; se le pedirá actualizar" if i.get("auto_update") and self.cfg_auto_sync()
-                              else ": reinstala el nodo con el código de unión actual"))
+                    why = (f"different build ({i['rpc_build']} ≠ {self.llama_build})"
+                           + ("; it will be asked to update" if i.get("auto_update") and self.cfg_auto_sync()
+                              else ": reinstall the node with the current join code"))
                 excluded.append({"node": n.name, "reason": why})
             elif self.slot and "rpc_slots" not in i:
-                excluded.append({"node": n.name, "reason": "su agente es anterior a 0.5.0 y no admite varios "
-                                                           "modelos a la vez: actualízalo"})
+                excluded.append({"node": n.name, "reason": "its agent is older than 0.5.0 and does "
+                                                           "not support several models at once: update it"})
             elif policy in ("gpu_strict", "gpu_with_cpu_fallback") and not gpu:
-                excluded.append({"node": n.name, "reason": f"{policy}: el nodo no tiene GPU"})
+                excluded.append({"node": n.name, "reason": f"{policy}: the node has no GPU"})
             elif gpu and self.ledger.available_ram(n.id, i.get("ram_total") or 0, i.get("ram_free"), skip) \
                     < scheduler.IO_RAM and i.get("ram_total"):
-                excluded.append({"node": n.name, "reason": "queda muy poca RAM libre en el nodo (margen de seguridad)"})
+                excluded.append({"node": n.name, "reason": "very little free RAM left on the node (safety margin)"})
             else:
                 ns = self.node_settings(n.name)
                 cpu_on_gpu = gpu_native and not gpu  # GPU del nodo libre: el modelo usa su RAM
@@ -391,7 +391,7 @@ class PlanMixin:
                     cap = min(cap, max(0, int(i["ram_free"]) - self.ledger.ram_margin))
                 held = self.ledger.reserved(n.id, dim, skip)
                 if held:
-                    excluded_note.append(f"{n.name}: {held / hw.GiB:.1f} GiB reservados por otros modelos")
+                    excluded_note.append(f"{n.name}: {held / hw.GiB:.1f} GiB reserved by other models")
                 caps = tcaps.get(n.name) or {}
                 if caps.get("vram" if gpu else "ram") is not None and not (gpu and self.extra_gpus(n)):
                     cap = min(cap, caps["vram" if gpu else "ram"] + scheduler.OVERHEAD_NODE)  # tope del deslizante
@@ -413,7 +413,7 @@ class PlanMixin:
                         gcap = self.ledger.available_pool(key, self.vram_cap_extra(n, g, k), "vram", skip)
                         held_g = self.ledger.reserved(key, "vram", skip)
                         if held_g:
-                            excluded_note.append(f"{n.name} GPU {k + 1}: {held_g / hw.GiB:.1f} GiB reservados por otros modelos")
+                            excluded_note.append(f"{n.name} GPU {k + 1}: {held_g / hw.GiB:.1f} GiB reserved by other models")
                         ok_nodes.append(dict(first, id=key, host=n.id, cap_bytes=gcap, gx=True, gidx=k,
                                              gpu_label=g.get("desc"),
                                              bw_gbps=ns.get("bw_gbps") or g.get("bw_gbps") or first["bw_gbps"],
@@ -433,15 +433,15 @@ class PlanMixin:
                 if igpu and gpu:
                     ok_nodes[-1]["igpu"] = True
                     if i.get("gpu_old"):
-                        igpu_notes.append(f"{n.name}: {i['gpu_old']}; si va lenta, mide CPU y GPU en Nodos o usa solo la CPU")
+                        igpu_notes.append(f"{n.name}: {i['gpu_old']}; if it is slow, measure CPU and GPU in Nodes or use the CPU only")
                     elif not (ns.get("igpu_bench") or ns.get("igpu_mode")):
-                        igpu_notes.append(f"{n.name}: GPU integrada (memoria compartida con la RAM); mide CPU y GPU en Nodos "
-                                          "para comprobar que compensa")
+                        igpu_notes.append(f"{n.name}: integrated GPU (memory shared with RAM); measure CPU "
+                                          "and GPU in Nodes to check it pays off")
                 if gpu and want_ram and not igpu:
                     if not (i.get("multi_device") and i.get("cpu_device")):
                         if dev == "both":
-                            excluded_note.append(f"{n.name}: solo su GPU (su rpc-server no admite GPU y RAM a la vez: "
-                                                 "actualiza llama.cpp o el agente del nodo)")
+                            excluded_note.append(f"{n.name}: only its GPU (its rpc-server does not support GPU "
+                                                 "and RAM at once: update llama.cpp or the node's agent)")
                     else:
                         rcap = self.ledger.available_ram(n.id, int(i.get("ram_total") or 0), i.get("ram_free"), skip)
                         rcap = max(0, rcap - scheduler.IO_RAM)
@@ -464,7 +464,7 @@ class PlanMixin:
         p = None
         mm = self.mmproj_need(mpath, ms)
         if mm and not MMPROJ_REMOTE and not self._local_gpu():
-            mm["why"] = ("el orquestador no tiene GPU y llama.cpp no admite el proyector en la GPU de un nodo (RPC)")
+            mm["why"] = ("the orchestrator has no GPU and llama.cpp does not support the projector on a node's GPU (RPC)")
         if mm and policy not in ("cpu_only",) and not mm.get("why"):
             # proyector de visión en GPU: se le reserva su memoria en una GPU ANTES de repartir las capas (primero la del
             # orquestador, si no la de un nodo); si en ninguna cabe con el modelo, va a la CPU como antes
@@ -483,11 +483,11 @@ class PlanMixin:
                                strategy=self.plan_strategy(ms))
             if mm:
                 local_gpu = any(n.get("gpu") and n.get("local") for n in ok_nodes)
-                why = mm.get("why") or ("política solo CPU" if policy == "cpu_only" else
-                                        "la GPU del orquestador no tiene sitio para el proyector junto al modelo"
+                why = mm.get("why") or ("CPU-only policy" if policy == "cpu_only" else
+                                        "the orchestrator GPU has no room for the projector next to the model"
                                         if local_gpu or MMPROJ_REMOTE else
-                                        "la GPU del orquestador no entra en este reparto y llama.cpp no admite el "
-                                        "proyector en la GPU de un nodo (RPC)")
+                                        "the orchestrator GPU is not part of this split and "
+                                        "llama.cpp does not support the projector on a node's GPU (RPC)")
                 p["mmproj"] = {"device": "cpu", "bytes": mm["bytes"], "file": mm["file"], "why": why}
         p["policy"] = policy
         if not p["ok"] and policy == "gpu_with_cpu_fallback":
@@ -498,7 +498,7 @@ class PlanMixin:
             p["warnings"] = p.get("warnings", []) + [t for t in igpu_notes if t.split(":", 1)[0] in used]
         p["excluded"] = excluded + p["excluded"]
         if excluded_note:
-            p["warnings"] = p.get("warnings", []) + ["memoria ya reservada: " + "; ".join(excluded_note)]
+            p["warnings"] = p.get("warnings", []) + ["memory already reserved: " + "; ".join(excluded_note)]
         if p["ok"]:
             by = {n["id"]: n for n in ok_nodes}
             vr, rr, io_done = {}, {}, set()
@@ -565,13 +565,13 @@ class PlanMixin:
                 if host <= free:
                     p2.update(ngl=n_gpu, host_ram=host, policy="gpu_with_cpu_fallback", model=m["name"],
                               n_layers_total=m.get("n_layers"), model_bytes=m["size"])
-                    p2["warnings"].append(f"solo {n_gpu} de {m['n_layers']} capas caben en GPU: el resto "
-                                          f"({host / hw.GiB:.1f} GiB) corre en la CPU del equipo del orquestador")
+                    p2["warnings"].append(f"only {n_gpu} of {m['n_layers']} layers fit in GPU: the "
+                                          f"rest ({host / hw.GiB:.1f} GiB) runs on the orchestrator computer's CPU")
                     return p2
         hp = scheduler.host_plan(m, ctx, free, kt, vt, "gpu_with_cpu_fallback")
         if hp["ok"]:
-            hp["warnings"].insert(0, f"no cabe en GPU ({full['reason']}): se ejecuta entero en CPU (-ngl 0)")
+            hp["warnings"].insert(0, f"does not fit in GPU ({full['reason']}): runs entirely on CPU (-ngl 0)")
             hp["excluded"] = full.get("excluded", [])
             return hp
-        full["reason"] += f" · alternativa en CPU: {hp['reason']}"
+        full["reason"] += f" · CPU alternative: {hp['reason']}"
         return full

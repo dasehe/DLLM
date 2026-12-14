@@ -47,36 +47,36 @@ class OptsMixin:
         cur = self.cluster_opts()
         if "auto_rebalance" in req:
             if not isinstance(req["auto_rebalance"], bool):
-                raise ValueError("'auto_rebalance' debe ser true o false")
+                raise ValueError("'auto_rebalance' must be true or false")
             cur["auto_rebalance"] = req["auto_rebalance"]
-            self.event("redistribución automática activada" if cur.get("auto_rebalance") else
-                       "redistribución automática desactivada", kind="load")
+            self.event("automatic redistribution enabled" if cur.get("auto_rebalance") else
+                       "automatic redistribution disabled", kind="load")
         if req.get("vram_margin_reset"):
             cur.pop("vram_margin", None)
-            self.event("margen de VRAM aprendido borrado", kind="load")
+            self.event("learned VRAM margin cleared", kind="load")
         if "rebalance_min_gain_pct" in req:
             v = req["rebalance_min_gain_pct"]
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not 15 <= v <= 500:
-                raise ValueError("'rebalance_min_gain_pct' debe estar entre 15 y 500")
+                raise ValueError("'rebalance_min_gain_pct' must be between 15 and 500")
             cur["rebalance_min_gain_pct"] = v
-            self.event(f"redistribución automática: solo si gana al menos un {v:g} %", kind="load")
+            self.event(f"automatic redistribution: only if it gains at least {v:g} %", kind="load")
         if "rebalance_idle_s" in req:
             v = req["rebalance_idle_s"]
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 86400:
-                raise ValueError("'rebalance_idle_s' debe estar entre 0 y 86400")
+                raise ValueError("'rebalance_idle_s' must be between 0 and 86400")
             cur["rebalance_idle_s"] = v
-            self.event(f"redistribución automática: solo tras {v:g} s sin actividad", kind="load")
+            self.event(f"automatic redistribution: only after {v:g} s without activity", kind="load")
         if "restore_on_start" in req:
             if not isinstance(req["restore_on_start"], bool):
-                raise ValueError("'restore_on_start' debe ser true o false")
+                raise ValueError("'restore_on_start' must be true or false")
             cur["restore_on_start"] = req["restore_on_start"]
-            self.event("recarga de los modelos al reiniciar activada" if cur["restore_on_start"] else
-                       "recarga de los modelos al reiniciar desactivada", kind="load")
+            self.event("reloading the models on restart enabled" if cur["restore_on_start"] else
+                       "reloading the models on restart disabled", kind="load")
         if "plan_strategy" in req:
             if req["plan_strategy"] not in scheduler.STRATEGIES:
-                raise ValueError("'plan_strategy' debe ser speed o compact")
+                raise ValueError("'plan_strategy' must be speed or compact")
             cur["plan_strategy"] = req["plan_strategy"]
-            self.event(f"estrategia de reparto: {cur['plan_strategy']}", kind="load")
+            self.event(f"split strategy: {cur['plan_strategy']}", kind="load")
         self._save_cluster_opts(cur)
         return cur
 
@@ -100,7 +100,7 @@ class OptsMixin:
                 except OSError as e:
                     err = err or e
             if not new and not fallback:
-                raise ValueError(f"no se puede abrir el puerto {oport}: {err}")
+                raise ValueError(f"cannot open the port {oport}: {err}")
         if old:  # el servidor anterior se cierra solo cuando el nuevo ya está abierto
             old.shutdown()
             old.server_close()
@@ -110,14 +110,14 @@ class OptsMixin:
             new.ssl_ctx = ssl_ctx
             root._osrv = new
             threading.Thread(target=new.serve_forever, daemon=True).start()
-            log(f"API compatible con Ollama en {scheme}://{cfg.host}:{used}")
+            log(f"Ollama-compatible API on {scheme}://{cfg.host}:{used}")
             if used != oport:
-                root.ollama_note = (f"el puerto {oport} lo usa otro programa (¿un Ollama instalado en este equipo?): "
-                                    f"la API compatible con Ollama de DLLM está en el {used}")
+                root.ollama_note = (f"port {oport} is used by another program (an Ollama "
+                                    f"installed on this computer?): DLLM's Ollama-compatible API is on {used}")
                 self.event(root.ollama_note, level="warn")
         elif oport:
-            root.ollama_note = (f"API compatible con Ollama desactivada: no se puede abrir el puerto {oport} ni los "
-                                f"siguientes ({err}); usa --ollama-port con otro puerto")
+            root.ollama_note = (f"Ollama-compatible API disabled: cannot open port {oport} nor "
+                                f"the next ones ({err}); use --ollama-port with another port")
             self.event(root.ollama_note, level="warn")
         return used
 
@@ -126,12 +126,12 @@ class OptsMixin:
         """Cambia el puerto de la API compatible con Ollama en caliente y lo guarda en config.json (0 = desactivada)."""
         port = req.get("port")
         if isinstance(port, bool) or not isinstance(port, int) or not (port == 0 or 1024 <= port <= 65535):
-            raise ValueError("puerto no válido: 0 (desactivada) o entre 1024 y 65535")
+            raise ValueError("invalid port: 0 (disabled) or between 1024 and 65535")
         root = self.parent or self
         cfg = root._ollama_net[0]
-        taken = {cfg.port: "el del panel y la API"}
+        taken = {cfg.port: "the panel and API one"}
         if port in taken:
-            raise ValueError(f"el puerto {port} es {taken[port]}")
+            raise ValueError(f"port {port} is {taken[port]}")
         used = self.start_ollama_api(port)
         cfg.ollama_port = port
         try:
@@ -139,8 +139,8 @@ class OptsMixin:
             c.setdefault("orchestrator", {})["ollama_port"] = port
             config.save(c)
         except Exception as e:  # sin config.json (arrancado a mano): vale hasta el próximo arranque
-            log("no se pudo guardar el puerto de Ollama:", e)
-        self.event(f"API compatible con Ollama {'en el puerto ' + str(used) if used else 'desactivada'}", kind="security")
+            log("could not save the Ollama port:", e)
+        self.event(f"Ollama-compatible API {'on port ' + str(used) if used else 'disabled'}", kind="security")
         out = {"ollama_port": used, "ollama_note": root.ollama_note}
         fw = self.firewall_sync()  # abre el puerto nuevo y cierra el viejo (Linux: ayudante; Windows: por programa)
         out["firewall"] = fw
@@ -158,10 +158,10 @@ class OptsMixin:
         except Exception:
             c = {}
         if not c:
-            return {"ok": False, "auto": False, "detail": "sin config.json: cortafuegos sin tocar"}
+            return {"ok": False, "auto": False, "detail": "no config.json: firewall left untouched"}
         r = firewall.sync(c, {"ollama_port": getattr(root, "ollama_port", 0)})
         if r.get("auto") and not r.get("ok"):
-            self.event(f"cortafuegos: {r.get('detail')}", level="warn", kind="security")
+            self.event(f"firewall: {r.get('detail')}", level="warn", kind="security")
         return r
 
 
@@ -180,7 +180,7 @@ class OptsMixin:
         cur = self.open_inference()
         if "any" in req:
             if not isinstance(req["any"], bool):
-                raise ValueError("'any' debe ser true o false")
+                raise ValueError("'any' must be true or false")
             cur["any"] = req["any"]
         if "networks" in req:
             cur["networks"] = parse_networks(req["networks"])
@@ -189,13 +189,13 @@ class OptsMixin:
         root._save_cluster_opts(opts)
         root._open_inf = dict(cur)
         if cur["any"]:
-            self.event("inferencia SIN API key desde cualquier red: cualquiera que llegue al orquestador puede usar los "
-                       "modelos", level="warn", kind="security")
+            self.event("inference WITHOUT an API key from any network: "
+                       "anyone who reaches the orchestrator can use the models", level="warn", kind="security")
         elif cur["networks"]:
-            self.event("inferencia sin API key desde las redes de confianza: " + ", ".join(cur["networks"]),
+            self.event("inference without an API key from the trusted networks: " + ", ".join(cur["networks"]),
                        level="warn", kind="security")
         else:
-            self.event("inferencia sin API key desactivada (solo desde este equipo)", kind="security")
+            self.event("inference without an API key disabled (only from this computer)", kind="security")
         return cur
 
 
@@ -243,18 +243,18 @@ class OptsMixin:
     def set_calibration(self, req):
         if "enabled" in req:
             if not isinstance(req["enabled"], bool):
-                raise ValueError("'enabled' debe ser true o false")
+                raise ValueError("'enabled' must be true or false")
             root = self.parent or self
             cur = root.cluster_opts()
             cur["auto_calibrate"] = req["enabled"]
             root._save_cluster_opts(cur)
-            self.event("autocalibración activada" if req["enabled"] else "autocalibración desactivada", kind="load")
+            self.event("auto-calibration enabled" if req["enabled"] else "auto-calibration disabled", kind="load")
         if req.get("reset"):
             node = req.get("node")
             if node is not None and not isinstance(node, str):
-                raise ValueError("'node' debe ser el nombre de un nodo")
+                raise ValueError("'node' must be the name of a node")
             self.calib().reset(node or None)
-            self.event(f"autocalibración restablecida ({node})" if node else "autocalibración restablecida", kind="load")
+            self.event(f"auto-calibration reset ({node})" if node else "auto-calibration reset", kind="load")
         return self.calib_view()
 
 
@@ -316,17 +316,17 @@ class OptsMixin:
                 if v is None or v == "":
                     continue
                 if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
-                    raise ValueError(f"{k}: número entre {lo:g} y {hi:g}")
+                    raise ValueError(f"{k}: a number between {lo:g} and {hi:g}")
                 t[k] = float(v)
             t1r = t.get("t1_rtt_ms", scheduler.TIER_DEFAULTS["t1_rtt_ms"])
             t3r = t.get("t3_rtt_ms", scheduler.TIER_DEFAULTS["t3_rtt_ms"])
             if t3r <= t1r:
-                raise ValueError("el RTT de T3 debe ser mayor que el de T1")
+                raise ValueError("the T3 RTT must be greater than the T1 one")
             cur["tiers"] = t
         self._save_cluster_opts(cur)
         self.apply_tiers(cur.get("tiers"))
-        self.event("clasificación de red restablecida a los valores por defecto" if req.get("reset") else
-                   "clasificación de red cambiada", kind="node")
+        self.event("network classification reset to the default values" if req.get("reset") else
+                   "network classification changed", kind="node")
         return self.tiers_view()
 
 
@@ -355,7 +355,7 @@ class OptsMixin:
             if n.host in ("127.0.0.1", "localhost", "::1"):
                 continue                                   # los agentes de este equipo no se mueven con él
             if not self.reg.is_up(n):
-                out.append({"node": n.name, "ok": False, "error": "sin conexión: no se le pudo avisar"})
+                out.append({"node": n.name, "ok": False, "error": "offline: it could not be told"})
                 continue
             try:
                 body = {"orch_ip": orch_ip, "keep_old": bool(keep_old)}
@@ -365,7 +365,7 @@ class OptsMixin:
                 out.append({"node": n.name, "ok": True})
             except AgentError as e:
                 out.append({"node": n.name, "ok": False, "error": str(e)[:160]})
-        self.event(f"traspaso de nodos al orquestador {orch_ip}: {sum(1 for o in out if o['ok'])} de {len(out)}", kind="security")
+        self.event(f"handover of nodes to orchestrator {orch_ip}: {sum(1 for o in out if o['ok'])} of {len(out)}", kind="security")
         return {"orch_ip": orch_ip, "results": out}
 
     def rename_node(self, node, name):
@@ -373,20 +373,20 @@ class OptsMixin:
         configuración, y aquí se trasladan sus ajustes, las plantillas y los repartos que lo nombran."""
         n = self.reg.get(node or "")
         if not n or not self.reg.is_up(n):
-            raise ValueError("nodo desconocido o sin conexión")
+            raise ValueError("unknown or offline node")
         name = str(name or "").strip()
         if not re.fullmatch(r"[\w.\-]{1,40}", name):
-            raise ValueError("nombre no válido: hasta 40 letras, números, «.», «_» o «-»")
+            raise ValueError("invalid name: up to 40 letters, digits, \".\", \"_\" or \"-\"")
         old = n.name
         if name == old:
             return {"ok": True, "name": name}
         if name == HOST or any(o.name == name for o in self.reg.all() if o is not n):
-            raise ValueError(f"ya hay un nodo llamado {name}")
+            raise ValueError(f"there is already a node called {name}")
         try:
             call_agent(self.reg.secret, n, "POST", "/name", {"name": name}, timeout=15)
         except AgentError as e:
             if "404" in str(e):
-                raise ValueError(f"{old}: su versión de DLLM no permite cambiar el nombre desde aquí; actualízalo")
+                raise ValueError(f"{old}: its DLLM version does not allow renaming from here; update it")
             raise ValueError(f"{old}: {e}")
         n.info["name"] = name
         allns = self.all_node_settings()
@@ -403,43 +403,43 @@ class OptsMixin:
                 for t in self.templates.data.values():
                     t["targets"] = ren(t.get("targets"))
                 self.templates._save()
-        self.event(f"nodo {old} renombrado a {name}", node=name, kind="node")
+        self.event(f"node {old} renamed to {name}", node=name, kind="node")
         return {"ok": True, "name": name, "old": old}
 
 
     def set_node_settings(self, req):
         n = self.reg.get(req.get("node") or "")
         if not n:
-            raise ValueError("nodo desconocido")
+            raise ValueError("unknown node")
         cur = self.node_settings(n.name)
         if "enabled" in req:
             if not isinstance(req["enabled"], bool):
-                raise ValueError("'enabled' debe ser true o false")
+                raise ValueError("'enabled' must be true or false")
             cur["enabled"] = req["enabled"]
         if "direct_local" in req:  # True = valor por defecto (se puede ejecutar directo en este equipo)
             if req["direct_local"] not in (True, False, None):
-                raise ValueError("'direct_local' debe ser true o false")
+                raise ValueError("'direct_local' must be true or false")
             if req["direct_local"] is False:
                 cur["direct_local"] = False
             else:
                 cur.pop("direct_local", None)
         if "dllm_update" in req:  # permitir actualizar DLLM en este nodo desde el panel (por defecto sí)
             if req["dllm_update"] not in (True, False, None):
-                raise ValueError("'dllm_update' debe ser true o false")
+                raise ValueError("'dllm_update' must be true or false")
             if req["dllm_update"] is False:
                 cur["dllm_update"] = False
             else:
                 cur.pop("dllm_update", None)
         if "use_ram" in req:  # nodo con GPU: usar también su RAM cuando el modelo no cabe en la VRAM (por defecto sí)
             if req["use_ram"] not in (True, False, None):
-                raise ValueError("'use_ram' debe ser true o false")
+                raise ValueError("'use_ram' must be true or false")
             if req["use_ram"] is False:
                 cur["use_ram"] = False
             else:
                 cur.pop("use_ram", None)
         if "bench_ignore" in req:  # no volver a recomendar medir CPU y GPU en este nodo
             if req["bench_ignore"] not in (True, False, None):
-                raise ValueError("'bench_ignore' debe ser true o false")
+                raise ValueError("'bench_ignore' must be true or false")
             if req["bench_ignore"] is True:
                 cur["bench_ignore"] = True
             else:
@@ -450,17 +450,17 @@ class OptsMixin:
             elif req["igpu_mode"] in ("gpu", "cpu"):
                 cur["igpu_mode"] = req["igpu_mode"]
             else:
-                raise ValueError("'igpu_mode' debe ser auto, gpu o cpu")
+                raise ValueError("'igpu_mode' must be auto, gpu or cpu")
         if "cpu_cores" in req:  # CPU híbrida: all (por defecto), perf (potentes) o eff (eficientes)
             mode = req["cpu_cores"] or "all"
             if mode not in ("all", "perf", "eff"):
-                raise ValueError("'cpu_cores' debe ser all, perf o eff")
+                raise ValueError("'cpu_cores' must be all, perf or eff")
             if self.reg.is_up(n):
                 try:
                     call_agent(self.reg.secret, n, "POST", "/cpu-cores", {"mode": mode}, timeout=30)
                 except AgentError as e:
                     if "404" in str(e):
-                        raise ValueError(f"{n.name}: su versión de DLLM no permite elegir núcleos; actualízalo")
+                        raise ValueError(f"{n.name}: its DLLM version cannot choose cores; update it")
                     raise ValueError(f"{n.name}: {e}")
             if mode == "all":
                 cur.pop("cpu_cores", None)
@@ -468,30 +468,30 @@ class OptsMixin:
                 cur["cpu_cores"] = mode
         if "power_tweaks" in req:  # evitar suspensión y ahorro de energía de red/USB en el equipo del nodo (por defecto sí)
             if req["power_tweaks"] not in (True, False, None):
-                raise ValueError("'power_tweaks' debe ser true o false")
+                raise ValueError("'power_tweaks' must be true or false")
             want = req["power_tweaks"] is not False
             if self.reg.is_up(n):
                 try:
                     call_agent(self.reg.secret, n, "POST", "/power", {"enabled": want}, timeout=120)
                 except AgentError as e:
                     if "404" not in str(e):   # un agente anterior a la 0.49 no lo conoce: solo se recuerda el ajuste
-                        raise ValueError(f"{n.name}: no se pudo cambiar los ajustes de energía ({e})")
+                        raise ValueError(f"{n.name}: could not change the power settings ({e})")
             if want:
                 cur.pop("power_tweaks", None)
             else:
                 cur["power_tweaks"] = False
         if "cpu_aware" in req:  # en automático, descontar de la CPU la carga que le ponen otros programas (por defecto no: manda la velocidad)
             if req["cpu_aware"] not in (True, False, None):
-                raise ValueError("'cpu_aware' debe ser true o false")
+                raise ValueError("'cpu_aware' must be true or false")
             if req["cpu_aware"] is True:
                 cur["cpu_aware"] = True
             else:
                 cur.pop("cpu_aware", None)
         if "allow_slow" in req:
             if not isinstance(req["allow_slow"], bool):
-                raise ValueError("'allow_slow' debe ser true o false")
+                raise ValueError("'allow_slow' must be true or false")
             if req["allow_slow"] and req.get("confirm") is not True:
-                raise ValueError("usar un nodo con red lenta requiere confirmación (confirm: true)")
+                raise ValueError("using a node with a slow network requires confirmation (confirm: true)")
             cur["allow_slow"] = req["allow_slow"]
             if not req["allow_slow"]:
                 cur.pop("allow_slow", None)
@@ -505,16 +505,16 @@ class OptsMixin:
                 try:
                     f = float(v)
                 except (TypeError, ValueError):
-                    raise ValueError(f"'{k}' debe ser un número")
+                    raise ValueError(f"'{k}' must be a number")
                 if typ is int and f != int(f) or not lo <= f <= hi:
-                    raise ValueError(f"'{k}' debe ser {'un entero ' if typ is int else ''}entre {lo:g} y {hi:g}")
+                    raise ValueError(f"'{k}' must be {'an integer ' if typ is int else ''}between {lo:g} and {hi:g}")
                 cur[k] = typ(f)
         allns = self.all_node_settings()
         allns[n.name] = cur
         self._node_file().parent.mkdir(parents=True, exist_ok=True)
         self._node_file().write_text(json.dumps(allns, indent=2))
-        self.event(f"ajustes de {n.name}: {cur or 'automático'}"
-                   + (" (se aplican al recargar el modelo)" if n.id in self.used else ""))
+        self.event(f"settings of {n.name}: {cur or 'automatic'}"
+                   + (" (applied when the model is reloaded)" if n.id in self.used else ""))
         return {"ok": True, "settings": cur, "in_use": n.id in self.used}
 
 
@@ -522,7 +522,7 @@ class OptsMixin:
     def set_node_limits(self, req):
         n = self.reg.get(req.get("node") or "")
         if not n:
-            raise ValueError("nodo desconocido")
+            raise ValueError("unknown node")
         body = {k: req.get(k) for k in ("share", "mem_gb", "threads", "reset", "device") if k in req}
         try:
             r = call_agent(self.reg.secret, n, "POST", "/limits", body, timeout=5)
@@ -532,6 +532,6 @@ class OptsMixin:
             raise
         self.reg.probe(n)  # refresca el panel al momento
         in_use = n.id in self.used
-        self.event(f"límites de {n.name}: {r['cap_bytes'] / hw.GiB:.1f} GiB · {r['threads']} hilos"
-                   + (" (se aplican al recargar el modelo)" if in_use else ""))
+        self.event(f"limits of {n.name}: {r['cap_bytes'] / hw.GiB:.1f} GiB · {r['threads']} threads"
+                   + (" (applied when the model is reloaded)" if in_use else ""))
         return {"ok": True, "cap_bytes": r["cap_bytes"], "threads": r["threads"], "in_use": in_use}

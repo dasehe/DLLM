@@ -21,7 +21,7 @@ class GateTimeout(Exception):
     """La petición esperó en la cola más de lo permitido."""
 
     def __init__(self, waited, ahead):
-        super().__init__(f"{waited:.0f} s en cola")
+        super().__init__(f"{waited:.0f} s in the queue")
         self.waited, self.ahead = waited, ahead
 
 

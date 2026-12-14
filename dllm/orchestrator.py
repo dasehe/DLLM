@@ -119,7 +119,7 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         """Progreso de la carga para el panel: fase y, al cargar los pesos, el porcentaje."""
         old, now = self.progress or {}, time.time()
         self.progress = {"phase": phase, "pct": pct, "t": now, "t0": old.get("t0") or now,
-                         "tw": old.get("tw") or (now if phase == "cargando pesos" else None)}
+                         "tw": old.get("tw") or (now if phase == "loading weights" else None)}
 
 
     @staticmethod
@@ -143,7 +143,7 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         root = Path(self.cfg.models_dir).resolve()
         p = (root / name).resolve()
         if root not in p.parents or p.suffix != ".gguf" or not p.is_file():
-            raise ValueError(f"modelo no válido o fuera de {root}: {name}")
+            raise ValueError(f"invalid model or outside {root}: {name}")
         return str(p)
 
 
@@ -168,9 +168,9 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
 
     def delete_model(self, name):
         if self._in_use(str(name or ""), self.models_in_use()):
-            raise Busy("ese modelo está cargado (o cargándose) en algún slot: descárgalo antes de eliminarlo")
+            raise Busy("that model is loaded (or loading) in a slot: unload it before deleting it")
         self.models.delete(name)
-        self.event(f"modelo eliminado: {name}")
+        self.event(f"model deleted: {name}")
 
 
     # ---------------------------------------------------------- planificación
@@ -197,14 +197,15 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
 def run(cfg):
     secret = cfg.secret
     if not secret:
-        sys.exit("falta el secreto del clúster: ejecuta `dllm init` o usa --secret / DLLM_SECRET")
+        sys.exit("cluster secret missing: run `dllm init` or use --secret / DLLM_SECRET")
     from . import ha
     cfgd = config.load() or {}
     if (ha.conf()["enabled"] or cfgd.get("secret_override")) and cfgd.get("secret") and cfgd["secret"] != secret:
         # al unirse a un grupo (o al salir de él / limpiar el clúster) el secreto de verdad es el de config.json; un --secret antiguo de la línea de órdenes ya no vale
-        log("HA: se usa el secreto de la configuración (el de la línea de órdenes es el anterior)")
+        log("HA: using the configuration's secret (the command-line one is the old one)")
         secret = cfg.secret = cfgd["secret"]
-    from . import clock
+    from . import clock, i18n
+    i18n.refresh_in_background()   # after an update, a downloaded translation is refreshed
     clock.set_strict((cfgd.get("orchestrator") or {}).get("strict_clock"))
     role = ha.decide_role(secret)     # alta disponibilidad: «off», «active» o «standby»
     if role == "standby":
@@ -212,11 +213,11 @@ def run(cfg):
     loopback = cfg.host in ("127.0.0.1", "localhost", "::1")
     if cfg.api_key == "auto":
         cfg.api_key = auth.new_secret()[:24]
-        log(f"API key generada: {cfg.api_key}")
+        log(f"API key generated: {cfg.api_key}")
     if not loopback and not cfg.api_key:
-        sys.exit("escuchar fuera de loopback exige --api-key (o --api-key auto)")
+        sys.exit("listening outside loopback requires --api-key (or --api-key auto)")
     if not cfg.llama_bin:
-        log("AVISO: llama-server no encontrado; podrás ver nodos pero no cargar modelos")
+        log("WARNING: llama-server not found; you will see nodes but not be able to load models")
 
     cfg.events_file = str(config.home() / "events.jsonl")  # registro persistente (rota por tamaño)
     cfg.audit_file = str(config.home() / "audit.jsonl")    # registro de auditoría (600, rota por tamaño)
@@ -235,7 +236,7 @@ def run(cfg):
     reg.busy = lambda n: any(n.id in (getattr(c, "used", None) or []) for c in list(cl.slots.values()) if c.state != IDLE)
     cl.users = users.Users(config.home() / "users.json")
     if cfg.api_key and not cl.users.key_user(cfg.api_key)[0]:  # la API key de siempre pasa a ser de admin
-        cl.users.create_key(users.ADMIN, "clave de config.json", key=cfg.api_key)
+        cl.users.create_key(users.ADMIN, "key from config.json", key=cfg.api_key)
     cl.local_token = users.write_local_token(config.home())
     host = socket.gethostname()
     cl.bsched = backup_schedule.BackupScheduler(
@@ -272,15 +273,15 @@ def run(cfg):
     else:
         cl.ollama_port, cl.ollama_note = 0, None
     threading.Thread(target=cl.firewall_sync, daemon=True).start()  # con el puerto de Ollama real
-    srv = bind_retry(lambda: tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl)), f"puerto {cfg.port}")
+    srv = bind_retry(lambda: tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl)), f"port {cfg.port}")
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True
     log(f"DLLM {version_label()} · " + short_notice())
     if not is_release():
-        log("AVISO: versión Dev (no es una release): puede tener fallos")
-    log(f"DLLM {__version__} · UI y API en {scheme}://{cfg.host}:{cfg.port} · modelos: {cfg.models_dir}")
+        log("WARNING: Dev version (not a release): it may have bugs")
+    log(f"DLLM {__version__} · UI and API on {scheme}://{cfg.host}:{cfg.port} · models: {cfg.models_dir}")
     if cl.tls:
-        log(f"HTTPS ({cl.tls['mode']}) · huella SHA-256 del certificado: {cl.tls['fingerprint']}")
+        log(f"HTTPS ({cl.tls['mode']}) · certificate SHA-256 fingerprint: {cl.tls['fingerprint']}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -290,6 +291,6 @@ def run(cfg):
             try:
                 cl.ha.hand_over()
             except Exception as e:
-                log(f"HA: no se pudo traspasar el control al cerrar: {e}")
-        log("cerrando: deteniendo llama-server y rpc-servers")
+                log(f"HA: could not hand over control when closing: {e}")
+        log("closing: stopping llama-server and rpc-servers")
         cl.shutdown()

@@ -31,8 +31,8 @@ from .util import FastHTTPServer
 
 ROLES = ("orchestrator", "node", "both")
 BACKENDS = ("auto", "cpu", "vulkan", "cuda", "rocm", "sycl")
-STEPS = ["Preparación", "Instalar llama.cpp", "Guardar configuración", "Copiar programa",
-         "Arranque automático", "Comprobación"]
+STEPS = ["Preparation", "Install llama.cpp", "Save configuration", "Copy program",
+         "Autostart", "Verification"]
 NEED = {"orchestrator": ["llama-server"], "node": ["rpc-server"], "both": ["llama-server", "rpc-server"]}
 
 
@@ -40,9 +40,9 @@ def _port(v, default, what):
     try:
         p = int(v if v not in (None, "") else default)
     except (TypeError, ValueError):
-        raise ValueError(f"puerto de {what} no válido")
+        raise ValueError(f"invalid {what} port")
     if not 1 <= p <= 65535:
-        raise ValueError(f"puerto de {what} fuera de rango")
+        raise ValueError(f"{what} port out of range")
     return p
 
 
@@ -52,7 +52,7 @@ def _num(v, what):
     try:
         return float(v)
     except (TypeError, ValueError):
-        raise ValueError(f"{what} debe ser un número")
+        raise ValueError(f"{what} must be a number")
 
 
 
@@ -101,9 +101,9 @@ class Setup:
     def normalize(self, o):
         role = o.get("role")
         if role not in ROLES:
-            raise ValueError("elige qué quieres instalar: orquestador, nodo o ambos")
+            raise ValueError("choose what to install: orchestrator, node or both")
         n = {"role": role, "join": None}
-        n["name"] = re.sub(r"[^\w.\-]", "-", (o.get("name") or socket.gethostname()).strip())[:40] or "nodo"
+        n["name"] = re.sub(r"[^\w.\-]", "-", (o.get("name") or socket.gethostname()).strip())[:40] or "node"
         if role == "node" and (o.get("join_code") or "").strip():
             n["join"] = config.decode_join(o.get("join_code"))
         # nodo sin código: se instala igual y espera a que un orquestador lo reclame (pairing.py)
@@ -111,13 +111,13 @@ class Setup:
         n["models_dir"] = os.path.abspath(os.path.expanduser(o.get("models_dir")
                                                              or os.path.join(n["install_dir"], "models")))
         n["firewall"] = bool(o.get("firewall", True))
-        n["agent_port"] = _port(o.get("agent_port"), 8765, "agente")
+        n["agent_port"] = _port(o.get("agent_port"), 8765, "agent")
         n["rpc_port"] = _port(o.get("rpc_port"), 50051, "RPC")
         n["api_port"] = _port(o.get("api_port"), 8080, "API")
-        n["beacon_port"] = _port(o.get("beacon_port"), 50999, "descubrimiento")
+        n["beacon_port"] = _port(o.get("beacon_port"), 50999, "discovery")
         n["backend"] = o.get("backend") or "auto"
         if n["backend"] not in BACKENDS:
-            raise ValueError(f"backend desconocido: {n['backend']}")
+            raise ValueError(f"unknown backend: {n['backend']}")
         n["bin_dir"] = o.get("bin_dir") or None  # carpeta con llama.cpp ya instalado
         n["expose"] = bool(o.get("expose"))
         n["autostart"] = bool(o.get("autostart", True))
@@ -129,29 +129,29 @@ class Setup:
             # IP del orquestador ya activo: el nodo se anuncia directamente a él (sin depender del broadcast)
             host, _, port = o["orch_ip"].strip().partition(":")
             n["orch_ip"] = f"{discovery.valid_host(host)}:{discovery.valid_port(port, n['beacon_port'])}"
-        n["mem_gb"] = _num(o.get("mem_gb"), "la memoria")
-        n["share"] = _num(o.get("share"), "el porcentaje")
+        n["mem_gb"] = _num(o.get("mem_gb"), "the memory")
+        n["share"] = _num(o.get("share"), "the percentage")
         if n["share"] is not None and not 1 <= n["share"] <= 100:
-            raise ValueError("el porcentaje a compartir debe estar entre 1 y 100")
-        t = _num(o.get("threads"), "los hilos")
+            raise ValueError("the share percentage must be between 1 and 100")
+        t = _num(o.get("threads"), "the threads")
         if t is not None and (t != int(t) or t < 1):
-            raise ValueError("los hilos deben ser un entero mayor que 0")
+            raise ValueError("threads must be an integer greater than 0")
         n["threads"] = int(t) if t is not None else None
         mode = o.get("limits_mode")
         if mode not in (None, "", "auto", "manual"):
-            raise ValueError("modo de contribución desconocido (auto o manual)")
+            raise ValueError("unknown contribution mode (auto or manual)")
         # si se fija algún límite sin decir el modo, se entiende que se quiere controlar desde este equipo
         n["limits_mode"] = mode or ("manual" if any(n[k] is not None for k in ("share", "mem_gb", "threads"))
                                     else "auto")
-        n["bw_gbps"] = _num(o.get("bw_gbps"), "el ancho de banda")
-        n["reserve_gb"] = _num(o.get("reserve_gb"), "la reserva") or 1.0
+        n["bw_gbps"] = _num(o.get("bw_gbps"), "the bandwidth")
+        n["reserve_gb"] = _num(o.get("reserve_gb"), "the reserve") or 1.0
         return n
 
     # ------------------------------------------------------------ instalación
     def start(self, o):
         with self.lock:
             if self.running:
-                raise RuntimeError("ya hay una instalación en curso")
+                raise RuntimeError("an installation is already in progress")
             self.running, self.done, self.error, self.result, self.events = True, False, None, None, []
         threading.Thread(target=self._thread, args=(o,), daemon=True).start()
 
@@ -171,10 +171,10 @@ class Setup:
             self.emit(0, "run")
             cfg = config.load()
             if not cfg:
-                raise ValueError("no hay ninguna instalación que actualizar")
+                raise ValueError("there is no installation to update")
             old = installer.installed_version(cfg) or "?"
-            self.emit(0, "ok", f"{old} → {__version__} · rol {cfg['role']} · se conserva la configuración")
-            self.emit(1, "ok", "se conserva el llama.cpp instalado")
+            self.emit(0, "ok", f"{old} → {__version__} · role {cfg['role']} · the configuration is kept")
+            self.emit(1, "ok", "the installed llama.cpp is kept")
             step = 2
             cfg["version"] = __version__
             if (o or {}).get("lang") in i18n.LANGS:
@@ -185,7 +185,7 @@ class Setup:
             step = 3
             self.emit(3, "run")
             pyz = None if self.dry else installer.install_program()
-            self.emit(3, "ok", str(pyz) if pyz else "ejecutándose desde el código fuente")
+            self.emit(3, "ok", str(pyz) if pyz else "running from source")
             step = 4
             self.emit(4, "run")
             cmd, env = installer.entry_cmd(pyz)
@@ -193,14 +193,14 @@ class Setup:
                 env = dict(env, DLLM_HOME=os.environ["DLLM_HOME"])
             svc = installer.install_service(cmd, env, dry_run=self.dry)
             self.emit(4, "ok" if svc["ok"] else "warn",
-                      svc["path"] or svc["note"] if svc["ok"] else f"{svc['note']}. Arranque manual: {svc['manual']}")
+                      svc["path"] or svc["note"] if svc["ok"] else f"{svc['note']}. Manual start: {svc['manual']}")
             step = 5
             self.emit(5, "run")
             if svc["ok"] and not self.dry:
                 ok, d = installer.check_local(cfg, 25)
                 self.emit(5, "ok" if ok else "warn", d)
             else:
-                self.emit(5, "ok", "arranca el programa con `dllm run` y vuelve a comprobar con `dllm doctor`")
+                self.emit(5, "ok", "start the program with `dllm run` and check again with `dllm doctor`")
             o_ = cfg.get("orchestrator") or {}
             res = {"role": cfg["role"], "name": cfg.get("name"), "updated": True, "from": old, "to": __version__,
                    "autostart": bool(svc["ok"]), "manual_start": svc.get("manual"), "firewall": [],
@@ -225,7 +225,7 @@ class Setup:
             role, info = n["role"], installer.platform_info()
             rest = self.open_restore(o.get("restore")) if o.get("restore") else None
             if rest and role == "node":
-                raise ValueError("una copia de un orquestador no se restaura en un nodo")
+                raise ValueError("an orchestrator backup cannot be restored on a node")
             old = config.load()
             cfg = config.default(role)
             cfg["name"], cfg["models_dir"], cfg["install_dir"] = n["name"], n["models_dir"], n["install_dir"]
@@ -271,8 +271,8 @@ class Setup:
                 try:
                     Path(n["install_dir"]).mkdir(parents=True, exist_ok=True)
                 except OSError as e:
-                    raise RuntimeError(f"no se pudo crear la carpeta de DLLM {n['install_dir']}: {e}")
-            self.emit(0, "ok", f"rol {role} · {info['os']}/{info['arch']} · carpeta {n['install_dir']}")
+                    raise RuntimeError(f"could not create the DLLM folder {n['install_dir']}: {e}")
+            self.emit(0, "ok", f"role {role} · {info['os']}/{info['arch']} · folder {n['install_dir']}")
 
             # 1 · llama.cpp
             step = 1
@@ -281,19 +281,19 @@ class Setup:
                 try:
                     done = installer.ensure_vcredist(lambda pct, msg: self.emit(1, "run", f"{msg} · {pct}%"))
                     if done:
-                        self.emit(1, "ok", done, label="Dependencias")
+                        self.emit(1, "ok", done, label="Dependencies")
                 except installer.InstallError as e:
-                    self.emit(1, "warn", str(e), label="Dependencias")   # sigue: si de verdad hace falta, el error de después lo explica
+                    self.emit(1, "warn", str(e), label="Dependencies")   # sigue: si de verdad hace falta, el error de después lo explica
             gpu_pending = False
             if (os.name == "nt" or sys.platform.startswith("linux")) and not self.dry and not n["bin_dir"]:
                 # requisitos del sistema (Linux: red, disco, libgomp, Vulkan, permiso sobre la GPU; Windows: red, disco, vulkan-1.dll):
                 # se miden y se corrige lo que se pueda
                 try:
                     for c in installer.preflight(info, backend, n["install_dir"]):
-                        self.emit(1, "ok" if c["level"] in ("ok", "fixed") else "warn", c["msg"], label="Requisitos")
-                        gpu_pending = gpu_pending or (c["id"] == "gpu-acceso" and c["level"] == "fixed")
+                        self.emit(1, "ok" if c["level"] in ("ok", "fixed") else "warn", c["msg"], label="Requirements")
+                        gpu_pending = gpu_pending or (c["id"] == "gpu-access" and c["level"] == "fixed")
                 except Exception as e:   # el comprobador nunca debe impedir instalar
-                    self.emit(1, "warn", f"no se pudieron comprobar los requisitos del sistema ({e})", label="Requisitos")
+                    self.emit(1, "warn", f"could not check the system requirements ({e})", label="Requirements")
             if os.name == "nt" and not self.dry and role != "node":
                 # Windows recién instalado: pide ya las raíces de confianza de los servidores de modelos para que el servicio, que arranca
                 # después, las vea desde el primer momento (un proceso en marcha no ve las que Windows incorpora luego)
@@ -303,10 +303,10 @@ class Setup:
             if n["bin_dir"]:
                 build = installer.verify_bins(n["bin_dir"], need)
                 cfg["bin_dir"], cfg["llama_tag"] = n["bin_dir"], installer.tag_from_build(build)
-                self.emit(1, "ok", f"usando {n['bin_dir']} (build {build})")
+                self.emit(1, "ok", f"using {n['bin_dir']} (build {build})")
             elif self.dry:
-                cfg["bin_dir"] = "(simulado)"
-                self.emit(1, "ok", "simulado")
+                cfg["bin_dir"] = "(simulated)"
+                self.emit(1, "ok", "simulated")
             else:
                 tag = (n["join"] or {}).get("tag") if role == "node" else None
                 # con «auto», si el mejor backend no arranca (driver, runtime…) se prueba el siguiente
@@ -322,10 +322,10 @@ class Setup:
                         # bloqueo de Windows por directiva: los demás backends llevan las mismas DLL, no se prueban
                         if k == len(tries) - 1 or isinstance(e, installer.PolicyBlocked):
                             raise
-                        self.emit(1, "warn", f"{b} no disponible ({str(e)[:160]}); se prueba {tries[k + 1]}",
+                        self.emit(1, "warn", f"{b} not available ({str(e)[:160]}); trying {tries[k + 1]}",
                                   label=f"Backend {b}")
                 cfg["bin_dir"], cfg["llama_tag"] = res["bin_dir"], res["tag"]
-                v = "sha256 verificado" if res["verified"] else "sin sha256 publicado"
+                v = "sha256 verified" if res["verified"] else "no published sha256"
                 self.emit(1, "ok", f"llama.cpp {res['tag']} ({backend}) · {v}")
             cfg["llama_backend"] = backend  # el agente lo usa si el orquestador le pide otra versión
             # backend del agente: 'gpu' solo para CUDA; el resto en auto (el dispositivo lo detecta llama.cpp)
@@ -335,11 +335,11 @@ class Setup:
                 try:
                     devs = devices.probe_rpc_server(hw.find_bin("rpc-server", cfg["bin_dir"]))
                     d = devices.choose(devs)
-                    self.emit(1, "ok", f"GPU detectada: {d['desc']} ({d['name']}, {d['total'] / hw.GiB:.1f} GiB)"
-                              if d else ("sin GPU utilizable ahora (se acaba de dar permiso sobre la GPU: se detectará al reiniciar el servicio)"
-                                         if gpu_pending else "sin GPU utilizable: prestará CPU y RAM"), label="Dispositivo")
+                    self.emit(1, "ok", f"GPU detected: {d['desc']} ({d['name']}, {d['total'] / hw.GiB:.1f} GiB)"
+                              if d else ("no usable GPU right now (GPU permission was just granted: it will be detected when the service restarts)"
+                                         if gpu_pending else "no usable GPU: it will lend CPU and RAM"), label="Device")
                 except (RuntimeError, ValueError, TypeError) as e:
-                    self.emit(1, "warn", f"no se pudo detectar el dispositivo ({e})", label="Dispositivo")
+                    self.emit(1, "warn", f"could not detect the device ({e})", label="Device")
 
             # 2 · configuración
             step = 2
@@ -349,11 +349,11 @@ class Setup:
                     try:
                         Path(cfg["models_dir"]).mkdir(parents=True, exist_ok=True)
                     except OSError as e:
-                        raise RuntimeError(f"no se pudo crear la carpeta de modelos {cfg['models_dir']}: {e}")
+                        raise RuntimeError(f"could not create the models folder {cfg['models_dir']}: {e}")
                 config.save(cfg)
                 if rest:  # recuperación: secreto, API key, modelos y nodos de la copia; rutas y nombre de esta máquina
                     acts, _ = backup.restore(rest[1], config.home(), safety=False)
-                    self.emit(2, "ok", "copia restaurada: " + ", ".join(acts), label="Restauración")
+                    self.emit(2, "ok", "backup restored: " + ", ".join(acts), label="Restore")
                     cfg = config.load() or cfg
                     o_ = cfg["orchestrator"]
                 if role != "node":  # usuarios: contraseña de admin tras restaurar (vacía = admin/admin o la de la copia)
@@ -370,7 +370,7 @@ class Setup:
             step = 3
             self.emit(3, "run")
             pyz = None if self.dry else installer.install_program()
-            self.emit(3, "ok", str(pyz) if pyz else "ejecutándose desde el código fuente")
+            self.emit(3, "ok", str(pyz) if pyz else "running from source")
 
             # 4 · servicio
             step = 4
@@ -383,13 +383,13 @@ class Setup:
                     if pw.is_admin():
                         st = pw.apply()
                         pw._release_awake()
-                        self.emit(2, "ok", "; ".join(x for x in st["items"] if "sin suspensión del sistema" not in x) or "sin cambios necesarios",
-                                  label="Energía")
+                        self.emit(2, "ok", "; ".join(x for x in st["items"] if "no system suspend" not in x) or "no changes needed",
+                                  label="Power")
                     else:
-                        self.emit(2, "warn", "para evitar caídas por ahorro de energía de la red/USB ejecuta `dllm power on` como "
-                                  "administrador/root; el agente ya impide la suspensión del equipo", label="Energía")
+                        self.emit(2, "warn", "to avoid drops caused by network/USB power saving run `dllm power "
+                                  "on` as administrator/root; the agent already prevents the computer from suspending", label="Power")
                 except Exception as e:   # nunca impide instalar
-                    self.emit(2, "warn", f"no se pudieron aplicar los ajustes de energía ({e})", label="Energía")
+                    self.emit(2, "warn", f"could not apply the power settings ({e})", label="Power")
             if n["autostart"]:
                 self.emit(4, "run")
                 cmd, env = installer.entry_cmd(pyz)
@@ -397,17 +397,17 @@ class Setup:
                     env = dict(env, DLLM_HOME=os.environ["DLLM_HOME"])
                 svc = installer.install_service(cmd, env, dry_run=self.dry)
                 self.emit(4, "ok" if svc["ok"] else "warn",
-                          svc["path"] or svc["note"] if svc["ok"] else f"{svc['note']}. Arranque manual: {svc['manual']}")
+                          svc["path"] or svc["note"] if svc["ok"] else f"{svc['note']}. Manual start: {svc['manual']}")
             else:
-                self.emit(4, "ok", "omitido (arranca con `dllm run`)")
+                self.emit(4, "ok", "skipped (start with `dllm run`)")
             shortcuts = []
             if role != "node" and pyz and not self.dry:
                 try:  # acceso directo «DLLM» que abre el panel (y arranca DLLM si estaba parado)
                     shortcuts = installer.install_shortcuts(pyz)
                 except Exception as e:
-                    self.emit(4, "warn", f"no se pudo crear el acceso directo ({e})", label="Acceso directo")
+                    self.emit(4, "warn", f"could not create the shortcut ({e})", label="Shortcut")
                 if shortcuts:
-                    self.emit(4, "ok", " · ".join(shortcuts), label="Acceso directo")
+                    self.emit(4, "ok", " · ".join(shortcuts), label="Shortcut")
 
             # cortafuegos automático (Windows: una confirmación de administrador; Linux: ayudante con sudo una vez)
             fw = {"ok": False, "auto": False}
@@ -415,8 +415,8 @@ class Setup:
                 fw = installer.open_firewall(cfg, dry_run=self.dry, interactive=_tty())
                 if fw["auto"]:
                     self.emit(4, "ok" if fw["ok"] else "warn",
-                              (fw["detail"] or "no hace falta abrir nada") if fw["ok"] else f"{fw['detail']} · ábrelo a mano con los comandos de abajo",
-                              label="Cortafuegos")
+                              (fw["detail"] or "nothing needs to be opened") if fw["ok"] else f"{fw['detail']} · open it manually with the commands below",
+                              label="Firewall")
 
             # 5 · comprobación
             step = 5
@@ -425,7 +425,7 @@ class Setup:
                 ok, d = installer.check_local(cfg, 25)
                 self.emit(5, "ok" if ok else "warn", d)
             else:
-                self.emit(5, "ok", "arranca el programa con `dllm run` y vuelve a comprobar con `dllm doctor`")
+                self.emit(5, "ok", "start the program with `dllm run` and check again with `dllm doctor`")
 
             res = {"role": role, "name": cfg["name"], "autostart": bool(svc and svc["ok"]),
                    "manual_start": (svc or {}).get("manual") or " ".join(installer.entry_cmd(pyz)[0]),
@@ -453,7 +453,7 @@ class Setup:
             blob = base64.b64decode((r or {}).get("data") or "", validate=True)
             return backup.open_backup(blob, (r or {}).get("pass") or None)
         except (binascii.Error, ValueError) as e:  # BackupError hereda de ValueError
-            raise ValueError(str(e) or "la copia no es válida")
+            raise ValueError(str(e) or "the backup is not valid")
 
     def restore_preview(self, r):
         man, files = self.open_restore(r)
@@ -494,7 +494,7 @@ _WIN_PICK = ";".join([
 ])
 
 
-def native_pick_dir(initial=None, title="Carpeta de modelos de DLLM"):
+def native_pick_dir(initial=None, title="DLLM models folder"):
     """Abre el diálogo de carpetas del sistema (el asistente corre en este mismo equipo).
     Devuelve {'native': True, 'path': ruta | None si se canceló} o {'native': False} si no hay diálogo disponible."""
     init = str(Path(initial).expanduser()) if initial else str(Path.home())
@@ -545,7 +545,7 @@ def browse_dir(path=None):
             if len(dirs) >= 500:
                 break
     except OSError as e:
-        error = f"no se puede leer: {e.strerror or e}"
+        error = f"cannot read: {e.strerror or e}"
     roots = []
     if os.name == "nt":
         import string
@@ -561,7 +561,7 @@ def browse_dir(path=None):
 def make_dir(path, name):
     name = (name or "").strip()
     if not name or name in (".", "..") or any(c in name for c in '/\\:*?"<>|'):
-        raise ValueError("nombre de carpeta no válido")
+        raise ValueError("invalid folder name")
     d = Path(path).expanduser() / name
     d.mkdir(parents=False, exist_ok=True)
     return browse_dir(str(d))
@@ -583,10 +583,9 @@ def _ask(q, default=None, validate=None):
 
 
 def _yn(q, default=True):
-    en = i18n.lang() == "en"
-    hint = ("Y/n" if default else "y/N") if en else ("S/n" if default else "s/N")
+    hint = ("Y/n" if default else "y/N") if i18n.lang() == "en" else ("S/n" if default else "s/N")
     s = input(f"{i18n.tr(q)} [{hint}]: ").strip().lower()
-    return default if not s else s in ("s", "si", "sí", "y", "yes")
+    return default if not s else s in ("y", "yes", "s", "si", "sí")
 
 
 def _ask_lang(a):
@@ -595,9 +594,14 @@ def _ask_lang(a):
         return i18n.lang()
     print("\nLanguage / Idioma:\n  1) English\n  2) Español (España)")
     while True:
-        s = input("Choose / Elige 1 o 2 [1]: ").strip() or "1"
+        s = input("Choose / Elige 1 or 2 [1]: ").strip() or "1"
         if s in ("1", "2"):
             break
+    if s == "2":
+        ok, msg = i18n.ensure("es", ask=lambda q: input(q + " [y/N]: ").strip().lower() in ("y", "yes", "s", "si", "sí"))
+        if not ok:
+            print(msg + (f" ({i18n.LANGS['es']})" if msg else ""))
+            s = "1"
     os.environ["DLLM_LANG"] = "en" if s == "1" else "es"
     return os.environ["DLLM_LANG"]
 
@@ -605,21 +609,21 @@ def _ask_lang(a):
 def _existing_menu(d):
     """Ya hay una instalación: actualizar conservando todo, reconfigurar, reinstalar de cero o desinstalar."""
     e, old = d["existing"], d.get("existing_version") or "?"
-    print(f"\nYa hay una instalación de DLLM en este equipo: versión {old} · rol {e['role']}"
-          + (f" · nombre {e['name']}" if e.get("name") else "")
-          + (f" · carpeta {e['install_dir']}" if e.get("install_dir") else ""))
+    print(f"\nDLLM is already installed on this computer: version {old} · role {e['role']}"
+          + (f" · name {e['name']}" if e.get("name") else "")
+          + (f" · folder {e['install_dir']}" if e.get("install_dir") else ""))
     same = old == __version__
-    print(("  1) Reparar: reinstalar " if same else "  1) Actualizar a ") + f"{__version__} conservando toda la configuración "
-          "(recomendado)\n"
-          "  2) Reconfigurar: volver a responder las preguntas (se conservan secreto, usuarios, modelos y llama.cpp)\n"
-          "  3) Reinstalar de cero (avanzado): borra la configuración, usuarios y claves (antes guarda una copia)\n"
-          "  4) Desinstalar DLLM de este equipo")
+    print(("  1) Repair: reinstall " if same else "  1) Update to ") + f"{__version__} keeping the whole configuration (recommended) 2) Reconfigure: "
+          "answer the questions again (secret, users, models and "
+          "llama.cpp are kept) 3) Reinstall from scratch (advanced): "
+          "deletes the configuration, users and keys (a backup "
+          "is saved first) 4) Uninstall DLLM from this computer")
 
     def v(x):
         if x not in ("1", "2", "3", "4"):
-            raise ValueError("elige 1, 2, 3 o 4")
+            raise ValueError("choose 1, 2, 3 or 4")
         return {"1": "update", "2": "reconfigure", "3": "fresh", "4": "uninstall"}[x]
-    return _ask("Elige 1, 2, 3 o 4", "1", v)
+    return _ask("Choose 1, 2, 3 or 4", "1", v)
 
 
 def _gib(b):
@@ -638,17 +642,17 @@ def _print_event(ev):
 
 
 def _choose_role(existing=False):
-    print("\nPaso 1/4 · ¿Qué quieres hacer con este equipo?\n  1) Orquestador  (reparte el modelo y ofrece la API)"
-          "\n  2) Nodo         (presta su CPU/GPU a un orquestador)\n  3) Ambos"
-          + ("\n  4) Desinstalar DLLM de este equipo" if existing else ""))
+    print("\nStep 1/4 · What do you want to do with this computer?\n  1) Orchestrator  (splits the model and offers the API)"
+          "\n  2) Node          (lends its CPU/GPU to an orchestrator)\n  3) Both"
+          + ("\n  4) Uninstall DLLM from this computer" if existing else ""))
     opts = ("1", "2", "3", "4") if existing else ("1", "2", "3")
 
     def v(s):
         if s not in opts:
-            raise ValueError("elige " + ", ".join(opts))
+            raise ValueError("choose " + ", ".join(opts))
         return "uninstall" if s == "4" else ROLES[int(s) - 1]
 
-    return _ask("Elige " + ", ".join(opts), "2", v)
+    return _ask("Choose " + ", ".join(opts), "2", v)
 
 
 def local_pairing(agent_port, decide=None):
@@ -663,8 +667,8 @@ def local_pairing(agent_port, decide=None):
         c.close()
     except (OSError, ValueError):
         return None
-    if r.status == 404 and "emparejado" in str(data.get("error", "")):
-        return {"state": "completada"}
+    if r.status == 404 and ("already paired" in str(data.get("error", "")) or "emparejado" in str(data.get("error", ""))):  # the second one: nodes older than 0.49.0 answered in Spanish
+        return {"state": "completed"}
     if r.status != 200:
         raise RuntimeError(data.get("error") or f"HTTP {r.status}")
     return data
@@ -672,58 +676,58 @@ def local_pairing(agent_port, decide=None):
 
 def pair_console(agent_port, ask=input, out=print, poll=2.0):
     """`dllm pair`: espera la solicitud del orquestador, muestra el código de verificación y pide confirmarlo."""
-    out("Esperando a que el orquestador reclame este equipo (panel → Nodos → Equipos esperando unirse)…  Ctrl+C sale")
+    out("Waiting for the orchestrator to claim this computer (panel → Nodes → Computers waiting to join)…  Ctrl+C exits")
     shown = None
     try:
         while True:
             v = local_pairing(agent_port)
             if v is None:
-                out("El agente de este equipo no responde: ¿está DLLM en marcha? (dllm open / dllm run)")
+                out("This computer's agent does not respond: is DLLM running? (dllm open / dllm run)")
                 return 1
-            if v["state"] == "completada":
-                out("✓ Equipo unido al clúster. Ya puedes cerrar esta ventana.")
+            if v["state"] == "completed":
+                out("✓ Computer joined to the cluster. You can close this window now.")
                 return 0
-            if v["state"] == "pendiente" and v.get("id") != shown:
+            if v["state"] == "pending" and v.get("id") != shown:
                 shown = v["id"]
-                out(f"\nEl orquestador «{v['orch']}» ({v['ip']}) quiere usar este equipo.")
-                out(f"Código de verificación:  {v['sas']}")
-                ok = ask("¿Es el mismo código que muestra su panel? [s/N] ").strip().lower() in ("s", "si", "sí", "y")
+                out(f"\nThe orchestrator «{v['orch']}» ({v['ip']}) wants to use this computer.")
+                out(f"Verification code:  {v['sas']}")
+                ok = ask("Is it the same code its panel shows? [y/N] ").strip().lower() in ("y", "yes")
                 local_pairing(agent_port, {"id": v["id"], "accept": ok})
-                out("Aceptado: terminando de unir…" if ok else "Rechazado. Sigue esperando otra solicitud…")
+                out("Accepted: finishing joining…" if ok else "Rejected. Still waiting for another request…")
             time.sleep(poll)
     except KeyboardInterrupt:
         return 1
 
 
 def _print_result(r):
-    print("\n=== Listo ===")
+    print("\n=== Done ===")
     if r["role"] != "node":
-        print(f"Panel y API:  {r['ui_url']}   (API OpenAI-compatible en {r['ui_url']}/v1)")
+        print(f"Panel and API:  {r['ui_url']}   (OpenAI-compatible API at {r['ui_url']}/v1)")
         if r.get("api_key"):
             print(f"API key:      {r['api_key']}")
-        print("\nPara añadir nodos, ejecuta el asistente en cada uno y pega este código de unión.\n"
-              "Es una CONTRASEÑA del clúster: no lo compartas fuera de tu red.\n")
+        print("\nTo add nodes, run the wizard on each one and paste this join "
+              "code. It is a cluster PASSWORD: do not share it outside your network.\n")
         print(r["join_code"])
     elif r.get("pairing"):
-        print("Este nodo aún no pertenece a ningún clúster. En el panel del orquestador: Nodos → Equipos esperando\n"
-              "unirse → Reclamar. Después confirma aquí el código de verificación.")
+        print("This node does not belong to any cluster yet. In the orchestrator's panel: "
+              "Nodes → Computers waiting to join → Claim. Then confirm the verification code here.")
     else:
-        print("Este nodo se anunciará solo al orquestador; deberías verlo en su panel en unos segundos.")
+        print("This node will announce itself to the orchestrator; you should see it in its panel in a few seconds.")
     if not r["autostart"]:
-        print(f"\nArranque manual: {r['manual_start']}")
+        print(f"\nManual start: {r['manual_start']}")
     if r.get("service_note"):
-        print(f"Nota: {r['service_note']}")
+        print(f"Note: {r['service_note']}")
     if r["firewall"]:
-        print("\nSi tienes cortafuegos activo, abre solo lo necesario:")
+        print("\nIf you have a firewall enabled, open only what is needed:")
         for c in r["firewall"]:
             print("  " + c)
 
 
 def _fresh_reset(d):
     """Reinstalar de cero: copia de seguridad sin cifrar (permisos 600) y borrado de la configuración."""
-    if not _yn("Se borrarán la configuración, los usuarios, las claves y el secreto del clúster (los nodos tendrán "
-               "que volver a unirse). ¿Seguir?", False):
-        print("Cancelado.")
+    if not _yn("The configuration, users, keys and cluster secret will be "
+               "deleted (the nodes will have to join again). Continue?", False):
+        print("Cancelled.")
         return False
     if config.load() and config.load().get("role") != "node":
         try:
@@ -732,31 +736,31 @@ def _fresh_reset(d):
             fd = os.open(str(dst), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(blob)
-            print(f"  Copia de seguridad guardada en {dst} (sin cifrar, permisos 600: guárdala en lugar seguro)")
+            print(f"  Backup saved in {dst} (unencrypted, permissions 600: keep it somewhere safe)")
         except Exception as e:
-            if not _yn(f"No se pudo hacer la copia de seguridad ({e}). ¿Seguir sin copia?", False):
+            if not _yn(f"The backup could not be made ({e}). Continue without a backup?", False):
                 return False
-    models = d["existing"].get("role") != "node" and _yn("¿Borrar también los modelos descargados?", False)
+    models = d["existing"].get("role") != "node" and _yn("Also delete the downloaded models?", False)
     for line in installer.uninstall_all(purge=True, models=models):
         print("·", line)
-    print("  llama.cpp se volverá a descargar durante la instalación.")
+    print("  llama.cpp will be downloaded again during the installation.")
     return True
 
 
 def _ask_contribution(o, d):
     p, r = d["platform"], d["recommended"]
-    print(f"\n¿Cuánto comparte este equipo? (tiene {_gib(p['ram_total'])} de RAM y {p['cores']} hilos)\n"
-          f"  1) Automático: lo gestiona el orquestador y se puede cambiar desde su panel web (recomendado:\n"
-          f"     ~{r['mem_gb']} GiB y {r['threads']} hilos)\n"
-          f"  2) Limitar desde este equipo (el orquestador no podrá cambiarlo)")
-    if _ask("Elige 1 o 2", "1") != "2":
+    print(f"\nHow much does this computer share? (it has {_gib(p['ram_total'])} of RAM and {p['cores']} threads)\n"
+          f"  1) Automatic: the orchestrator manages it and it can be changed from its web panel (recommended:\n"
+          f"     ~{r['mem_gb']} GiB and {r['threads']} threads)\n"
+          f"  2) Limit it from this computer (the orchestrator will not be able to change it)")
+    if _ask("Choose 1 or 2", "1") != "2":
         o["limits_mode"] = "auto"
         return
     o["limits_mode"] = "manual"
-    o["share"] = _ask("Porcentaje del equipo a compartir (1-100)", "50")
-    print("  Opcional: valores exactos (tienen prioridad sobre el porcentaje). Deja vacío para usar el %.")
-    o["mem_gb"] = _ask("  Memoria en GiB", "") or None
-    o["threads"] = _ask("  Hilos de CPU", "") or None
+    o["share"] = _ask("Share of the computer (1-100)", "50")
+    print("  Optional: exact values (they override the percentage). Leave empty to use the %.")
+    o["mem_gb"] = _ask("  Memory in GiB", "") or None
+    o["threads"] = _ask("  CPU threads", "") or None
 
 
 def run_tui(a):
@@ -764,30 +768,30 @@ def run_tui(a):
     sp = Setup(emit=_print_event, dry_run=a.dry_run)
     d = sp.detect()
     p = d["platform"]
-    print(f"\n=== DLLM {__version__} · asistente de instalación ===")
+    print(f"\n=== DLLM {__version__} · installation wizard ===")
     print(short_notice())
-    gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "sin GPU detectada"
-    print(f"Equipo: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
+    gpu = ", ".join(g["name"] for g in p["nvidia"]) or ", ".join(p["other_gpu"]) or "no GPU detected"
+    print(f"Computer: {d['hostname']} · {p['os']}/{p['arch']} · {_gib(p['ram_total'])} RAM · {gpu}")
     if d.get("vcredist_warning"):  # lo arregla el propio instalador: solo se avisa de que va a hacerlo
         print("\nℹ️  " + i18n.tr(d["vcredist_warning"]))
     if d.get("sac_warning"):  # no se puede arreglar sin tocar la seguridad del usuario: se avisa ANTES de descargar nada
         print("\n⚠️  " + i18n.tr(d["sac_warning"]))
-        if not a.yes and not _yn("¿Continuar igualmente con la instalación?", False):
+        if not a.yes and not _yn("Continue with the installation anyway?", False):
             return 1
     if d["existing"] and not a.role and not a.yes:
         what = _existing_menu(d)
         if what == "update":
-            print("\nActualizando (se conserva la configuración)")
+            print("\nUpdating (the configuration is kept)")
             try:
                 r = sp.update({"lang": lang})
             except Exception as e:
-                print(f"\n✗ No se pudo completar: {e}")
+                print(f"\n✗ Could not complete: {e}")
                 return 1
-            print(f"\n=== Listo: DLLM {r['from']} → {r['to']} ===")
+            print(f"\n=== Done: DLLM {r['from']} → {r['to']} ===")
             if r.get("ui_url"):
-                print(f"Panel y API:  {r['ui_url']}")
+                print(f"Panel and API:  {r['ui_url']}")
             if not r["autostart"]:
-                print(f"Arranque manual: {r['manual_start']}")
+                print(f"Manual start: {r['manual_start']}")
             return 0
         if what == "uninstall":
             a.role = "uninstall"
@@ -796,7 +800,7 @@ def run_tui(a):
                 return 1
             d["existing"] = None
     elif d["existing"]:
-        print(f"Aviso: ya hay una configuración (rol {d['existing']['role']}); se sustituirá.")
+        print(f"Warning: there is already a configuration (role {d['existing']['role']}); it will be replaced.")
     o = {"role": a.role, "join_code": a.join, "models_dir": a.models_dir, "backend": a.backend,
          "install_dir": a.install_dir, "firewall": not a.no_firewall,
          "bin_dir": a.bin_dir, "name": a.name, "expose": a.expose, "autostart": not a.no_service,
@@ -807,61 +811,61 @@ def run_tui(a):
          "restrict_ip": not getattr(a, "no_restrict_ip", False)}
     o["role"] = o["role"] or _choose_role(bool(d["existing"]))
     if o["role"] in ("node", "both") and o["power_tweaks"]:
-        print("\nℹ️  " + i18n.tr("Mientras el nodo esté activo, DLLM evitará que el equipo se suspenda y desactivará el ahorro de energía del "
-                              "adaptador de red y de USB (en Windows hace falta administrador). Lo puedes desactivar después en los ajustes del "
-                              "nodo desde el orquestador, o ahora con --no-power-tweaks."))
+        print("\nℹ️  " + i18n.tr("While the node is active, DLLM will keep the computer from suspending and turn "
+                              "off the network and USB adapters' power saving (on Windows it needs administrator). You "
+                              "can turn it off later in the node settings from the orchestrator, or now with --no-power-tweaks."))
     if o["role"] == "uninstall":
-        purge = _yn("¿Borrar también llama.cpp y la configuración?", True)
-        models = purge and d["existing"]["role"] != "node" and _yn("¿Borrar también los modelos descargados?", False)
+        purge = _yn("Also delete llama.cpp and the configuration?", True)
+        models = purge and d["existing"]["role"] != "node" and _yn("Also delete the downloaded models?", False)
         for line in installer.uninstall_all(purge=purge, models=models):
             print("·", line)
         return
     if o["role"] == "node":
         if not o["join_code"] and not a.yes:   # --yes: sin preguntas (sin código el nodo espera a que el orquestador lo reclame)
-            print("\nPaso 2/4 · Pega el código de unión que te dio el orquestador (empieza por DLLM1-).\n"
-                  "         Déjalo vacío para que el orquestador reclame este equipo desde su panel.")
-            o["join_code"] = _ask("Código (opcional)", "",
+            print("\nStep 2/4 · Paste the join code the orchestrator gave you (starts with "
+                  "DLLM1-). Leave it empty so the orchestrator claims this computer from its panel.")
+            o["join_code"] = _ask("Code (optional)", "",
                                   validate=lambda s: (config.decode_join(s), s)[1] if s.strip() else s)
         if not o["join_code"] and not o["orch_ip"] and not a.yes:
-            print("\n         Si el orquestador ya está activo y no lo encuentra por la red, indica su IP (o IP:puerto).")
-            o["orch_ip"] = _ask("IP del orquestador (opcional)", "",
+            print("\n         If the orchestrator is already running and it cannot be found on the network, enter its IP (or IP:port).")
+            o["orch_ip"] = _ask("Orchestrator IP (optional)", "",
                                 validate=lambda s: (discovery.valid_host(s.partition(':')[0]), s)[1] if s.strip() else s)
     if not o["install_dir"] and not a.yes:
-        print("\nCarpeta de DLLM: aquí se guardan llama.cpp" + ("" if o["role"] == "node" else " y los modelos (models)"))
-        o["install_dir"] = _ask("Carpeta", d["default_install_dir"])
+        print("\nDLLM folder: llama.cpp is stored here" + ("" if o["role"] == "node" else " and the models (models)"))
+        o["install_dir"] = _ask("Folder", d["default_install_dir"])
     if o["role"] != "node":
         if os.environ.get("DLLM_ADMIN_PASSWORD"):  # instalación desatendida
             o["admin_password"] = os.environ["DLLM_ADMIN_PASSWORD"]
         elif not a.yes:
             import getpass
-            pw = getpass.getpass(i18n.tr("Contraseña del administrador del panel (usuario admin; vacía = admin/admin): "))
+            pw = getpass.getpass(i18n.tr("Panel administrator password (user admin; empty = admin/admin): "))
             if pw:
                 if len(pw) < 8:
-                    sys.exit("la contraseña debe tener al menos 8 caracteres")
-                if getpass.getpass(i18n.tr("Repite la contraseña: ")) != pw:
-                    sys.exit("las contraseñas no coinciden")
+                    sys.exit("the password must be at least 8 characters")
+                if getpass.getpass(i18n.tr("Repeat the password: ")) != pw:
+                    sys.exit("the passwords do not match")
                 o["admin_password"] = pw
         if not a.yes and not o["expose"]:
-            o["expose"] = _yn("¿Permitir usar la API desde otros equipos de la red? (se creará una API key)", False)
+            o["expose"] = _yn("Allow using the API from other computers on the network? (an API key will be created)", False)
     o["backend"] = o["backend"] or d["suggested_backend"]
     if o["role"] in ("node", "both") and not a.yes and not o["limits_mode"] \
             and all(o[k] is None for k in ("share", "mem_gb", "threads")):
         _ask_contribution(o, d)
-    print(f"\nPaso 3/4 · Resumen\n  rol: {o['role']} · llama.cpp: {o['backend']} "
-          f"· arranque automático: {'sí' if o['autostart'] else 'no'}")
+    print(f"\nStep 3/4 · Summary rol: {o['role']} "
+          f"· llama.cpp: {o['backend']} · autostart: {'sí' if o['autostart'] else 'no'}")
     if not a.yes:
-        if _yn("¿Cambiar opciones avanzadas (nombre, backend)?", False):
-            o["name"] = _ask("Nombre del equipo", d["hostname"])
+        if _yn("Change advanced options (name, backend)?", False):
+            o["name"] = _ask("Computer name", d["hostname"])
             o["backend"] = _ask(f"Backend {d['backends']}", o["backend"])
-        o["autostart"] = _yn("¿Arrancar automáticamente al iniciar sesión?", o["autostart"])
-        if not _yn("¿Instalar ahora?", True):
-            print("Cancelado.")
+        o["autostart"] = _yn("Start automatically at login?", o["autostart"])
+        if not _yn("Install now?", True):
+            print("Cancelled.")
             return 1
-    print("\nPaso 4/4 · Instalando")
+    print("\nStep 4/4 · Installing")
     try:
         r = sp.install(o)
     except Exception as e:
-        print(f"\n✗ No se pudo completar: {e}")
+        print(f"\n✗ Could not complete: {e}")
         return 1
     _print_result(r)
     if r.get("pairing") and not a.dry_run:
@@ -910,16 +914,16 @@ def uninstall_run(body, dry=False):
     out = {"done": [], "backup": None}
     if body.get("backup"):
         if not cfg or cfg.get("role") == "node":
-            raise ValueError("los nodos no tienen configuración de clúster que guardar")
+            raise ValueError("nodes have no cluster configuration to save")
         d = Path(os.path.expanduser(body.get("backup_dir") or "~")).resolve()
         if not d.is_dir():
-            raise ValueError(f"la carpeta de la copia no existe: {d}")
+            raise ValueError(f"the backup folder does not exist: {d}")
         home = config.home()
         try:
             d.relative_to(home.resolve())
-            raise ValueError("guarda la copia fuera de la carpeta de configuración: se borraría con ella")
+            raise ValueError("save the backup outside the configuration folder: it would be deleted with it")
         except ValueError as e:
-            if "guarda la copia" in str(e):
+            if "save the backup" in str(e):
                 raise
         blob = backup.build(home, host=cfg.get("name") or "", passphrase=body.get("backup_pass") or None)
         f = d / backup.filename(cfg.get("name") or "")
@@ -991,7 +995,7 @@ def _make_web_handler(st):
         def _route(self):
             if not self._guard():
                 self.close_connection = True
-                return self._send(403, {"error": "acceso denegado"})
+                return self._send(403, {"error": "access denied"})
             st.last = time.time()
             path = urlparse(self.path).path
             n = int(self.headers.get("Content-Length") or 0)
@@ -1002,6 +1006,9 @@ def _make_web_handler(st):
                     page = "uninstall.html" if st.mode == "uninstall" else "setup.html"
                     html = i18n.inject(pkgutil.get_data("dllm", page).decode("utf-8")).replace("__TOKEN__", st.token)
                     return self._send(200, raw=html.encode(), ctype="text/html; charset=utf-8")
+                if path == "/api/i18n/download" and self.command == "POST":
+                    ok, msg = i18n.download(str(body.get("lang") or "es"))
+                    return self._send(200 if ok else 502, {"ok": True, "message": msg} if ok else {"ok": False, "error": msg})
                 if path == "/api/detect":
                     return self._send(200, sp.detect())
                 if path == "/api/install" and self.command == "POST":
@@ -1025,9 +1032,9 @@ def _make_web_handler(st):
                     return self._send(200, uninstall_inspect())
                 if path == "/api/uninstall" and self.command == "POST":
                     if st.mode != "uninstall":
-                        raise RuntimeError("la desinstalación está en su propio programa: ejecuta Uninstall-DLLM")
+                        raise RuntimeError("uninstalling is a separate program: run Uninstall-DLLM")
                     if sp.running:
-                        raise RuntimeError("hay una instalación en curso")
+                        raise RuntimeError("an installation is in progress")
                     return self._send(200, uninstall_run(body, dry=sp.dry))
                 if path == "/api/restore/preview" and self.command == "POST":
                     return self._send(200, sp.restore_preview(body))
@@ -1036,7 +1043,7 @@ def _make_web_handler(st):
                     port = (cfg.get("agent") or {}).get("port", 8765)
                     v = local_pairing(port, {"id": body.get("id"), "accept": bool(body.get("accept"))}
                                       if self.command == "POST" else None)
-                    return self._send(200, v or {"state": "sin agente"})
+                    return self._send(200, v or {"state": "no agent"})
                 if path in ("/api/ui/ping", "/api/ui/bye") and self.command == "POST":
                     cid = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
                     (st.presence.touch if path.endswith("ping") else st.presence.bye)(cid)
@@ -1045,7 +1052,7 @@ def _make_web_handler(st):
                     self._send(200, {"ok": True})
                     threading.Thread(target=self.server.shutdown, daemon=True).start()
                     return
-                self._send(404, {"error": "no encontrado"})
+                self._send(404, {"error": "not found"})
             except (ValueError, RuntimeError) as e:
                 self._send(400, {"error": str(e)})
             except Exception as e:
@@ -1069,7 +1076,7 @@ def run_web(a, mode="install"):
     srv.daemon_threads = True
     url = f"http://127.0.0.1:{port}/?t={token}"
     closed = threading.Event()
-    print(f"{'Desinstalador' if mode == 'uninstall' else 'Asistente'} de DLLM en: {url}\n(solo accesible desde este equipo; ciérralo desde la propia página o con Ctrl+C)", flush=True)
+    print(f"DLLM {'uninstaller' if mode == 'uninstall' else 'wizard'} at: {url}\n(only reachable from this computer; close it from the page itself or with Ctrl+C)", flush=True)
     if not a.no_browser:
         try:
             webbrowser.open(url)
@@ -1098,8 +1105,8 @@ def run_web(a, mode="install"):
     threading.Thread(target=serve, daemon=True).start()
     presence.hide_console()
     res = presence.watch(lambda: None if closed.is_set() else st.presence.view(), lambda: webbrowser.open(url),
-                         "el asistente", running="el asistente de instalación")
-    if res == "salir":
+                         "the wizard", running="the installation wizard")
+    if res == "quit":
         srv.shutdown()
     return 0
 

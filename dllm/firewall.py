@@ -92,17 +92,17 @@ def _sudo(args, interactive, timeout=60, input_text=None):
 def install_linux_helper(user=None, interactive=False):
     """Instala el ayudante y la regla de sudo (necesita sudo: pide la contraseña si `interactive`). (ok, detalle)"""
     if platform.system().lower() != "linux":
-        return False, "solo en Linux"
+        return False, "Linux only"
     if not shutil.which("sudo"):
-        return False, "sudo no está instalado"
+        return False, "sudo is not installed"
     user = user or os.environ.get("USER") or os.environ.get("LOGNAME")
     if not user or not user.replace("-", "").replace("_", "").replace(".", "").isalnum():
-        return False, "no se pudo saber el usuario"
+        return False, "could not determine the user"
     with tempfile.TemporaryDirectory() as d:
         h, s = Path(d) / "dllm-firewall", Path(d) / "sudoers"
         h.write_text(helper_source(), encoding="utf-8")
-        s.write_text(f"# DLLM: el usuario {user} puede abrir y cerrar SOLO los puertos de DLLM (ver {HELPER})\n"
-                     f"{user} ALL=(root) NOPASSWD: {HELPER}\n", encoding="utf-8")
+        s.write_text(f"# DLLM: user {user} can open and close "
+                     f"ONLY DLLM's ports (see {HELPER}) {user} ALL=(root) NOPASSWD: {HELPER}\n", encoding="utf-8")
         steps = [["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(HELPER)],
                  ["install", "-o", "root", "-g", "root", "-m", "0755", str(h), HELPER],
                  ["visudo", "-cf", str(s)],
@@ -110,19 +110,19 @@ def install_linux_helper(user=None, interactive=False):
         for st in steps:
             ok, out = _sudo(st, interactive)
             if not ok:
-                return False, f"{' '.join(st[:2])}: {out or 'sin permiso de administrador'}"
-    return True, f"ayudante instalado ({HELPER}, regla de sudo para {user})"
+                return False, f"{' '.join(st[:2])}: {out or 'no administrator permission'}"
+    return True, f"helper installed ({HELPER}, sudo rule for {user})"
 
 
 def remove_linux_helper(interactive=False):
     """Cierra lo que abrió el ayudante y lo desinstala junto a su regla de sudo. (ok, detalle)"""
     if not os.path.exists(HELPER) and not os.path.exists(SUDOERS):
-        return True, "no estaba instalado"
+        return True, "was not installed"
     if os.path.exists(HELPER):
         _sudo([HELPER, "remove"], interactive)
     ok, out = _sudo(["rm", "-f", SUDOERS, HELPER], interactive)
     _sudo(["rm", "-rf", "/var/lib/dllm-firewall"], interactive)
-    return ok, "ayudante y reglas eliminados" if ok else (out or "sin permiso de administrador")
+    return ok, "helper and rules removed" if ok else (out or "no administrator permission")
 
 
 def disabled():
@@ -133,13 +133,13 @@ def disabled():
 def sync(cfg, overrides=None, interactive=False):
     """Deja el cortafuegos como pide la configuración. {ok, auto, detail}. Nunca lanza excepciones."""
     if disabled():
-        return {"ok": True, "auto": False, "detail": "cortafuegos desactivado (DLLM_NO_FIREWALL)"}
+        return {"ok": True, "auto": False, "detail": "firewall disabled (DLLM_NO_FIREWALL)"}
     osn = platform.system().lower()
     try:
         if osn == "linux":
             if not helper_installed():
                 return {"ok": False, "auto": False,
-                        "detail": "ayudante de cortafuegos no instalado: ejecuta «dllm firewall setup» (pide sudo una vez)"}
+                        "detail": "firewall helper not installed: run «dllm firewall setup» (asks for sudo once)"}
             ok, out = _sudo([HELPER, "sync"] + linux_specs(cfg, overrides), interactive)
             return {"ok": ok, "auto": True, "detail": out}
         if osn == "windows":
@@ -149,11 +149,11 @@ def sync(cfg, overrides=None, interactive=False):
                 r = subprocess.run(["netsh", "advfirewall", "firewall", "set", "rule", f"name={WIN_RULE}", "new", f"remoteip={win_remote(cfg)}"],
                                    capture_output=True, text=True, timeout=30)
                 if r.returncode != 0:
-                    return {"ok": False, "auto": False, "detail": f"no se pudo actualizar la regla DLLM (¿se ejecuta como administrador?): {(r.stdout or r.stderr).strip()[:120]}"}
-                return {"ok": True, "auto": True, "detail": f"regla DLLM: origen permitido {win_remote(cfg)}"}
-            return {"ok": ok, "auto": ok, "detail": "reglas por programa: los puertos nuevos no necesitan cambios" if ok
-                    else "falta la regla DLLM: vuelve a ejecutar el instalador como administrador"}
-        return {"ok": False, "auto": False, "detail": "sistema no soportado (solo Linux y Windows)"}
+                    return {"ok": False, "auto": False, "detail": f"could not update the DLLM rule (is it running as administrator?): {(r.stdout or r.stderr).strip()[:120]}"}
+                return {"ok": True, "auto": True, "detail": f"DLLM rule: allowed source {win_remote(cfg)}"}
+            return {"ok": ok, "auto": ok, "detail": "per-program rules: new ports need no changes" if ok
+                    else "the DLLM rule is missing: run the installer again as administrator"}
+        return {"ok": False, "auto": False, "detail": "unsupported system (Linux and Windows only)"}
     except Exception as e:  # el cortafuegos nunca debe tumbar DLLM
         return {"ok": False, "auto": False, "detail": str(e)}
 

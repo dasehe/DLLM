@@ -126,7 +126,7 @@ class UpdaterTest(unittest.TestCase):
 
     def test_sin_versiones_publicadas(self):
         def nf(url, **k):
-            raise updater.UpdateError("no se pudo consultar GitHub (api.github.com): HTTP Error 404: Not Found")
+            raise updater.UpdateError("GitHub could not be reached (api.github.com): HTTP Error 404: Not Found")
         with self.assertRaisesRegex(updater.UpdateError, "Rama main"):
             updater.Updater(get=nf).check("release")
 
