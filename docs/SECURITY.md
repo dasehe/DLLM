@@ -1,6 +1,5 @@
 # Security
 
-**English** · [Español](es/SEGURIDAD.md)
 
 ## Why it matters
 

@@ -1,55 +1,53 @@
-# Cómo contribuir
+# How to contribute
 
-¡Gracias por querer mejorar DLLM! Este documento explica cómo enviar cambios y en qué condiciones.
+Thank you for wanting to improve DLLM! This document explains how to send changes and under which conditions.
 
-## Licencia de las contribuciones
+## License of contributions
 
-DLLM es software libre bajo la **GNU AGPL-3.0-or-later** con los términos adicionales de atribución
-descritos en [`NOTICE`](NOTICE). Al contribuir:
+DLLM is free software under the **GNU AGPL-3.0-or-later** with the additional attribution terms described in
+[`NOTICE`](NOTICE). By contributing:
 
-- Tu aportación se publica bajo **esa misma licencia**. No hay cesión de derechos ni CLA: **conservas la
-  autoría** de lo que escribas, igual que el creador del proyecto conserva la suya.
-- Como ninguna persona concentra todos los derechos, **nadie puede cerrar el proyecto ni cambiarle la licencia
-  en solitario**: DLLM seguirá siendo libre lo continúe quien lo continúe.
-- Debes mantener intactos los avisos de copyright, las cabeceras `SPDX` y el fichero `NOTICE`.
+- Your contribution is published under **that same license**. There is no copyright assignment and no CLA: **you keep
+  the authorship** of what you write, just as the creator of the project keeps theirs.
+- Since no single person holds all the rights, **nobody can close the project or change its license alone**: DLLM will
+  stay free whoever continues it.
+- You must keep the copyright notices, the `SPDX` headers and the `NOTICE` file intact.
 
-### Firma DCO (obligatoria)
+### DCO sign-off (mandatory)
 
-Usamos el [Developer Certificate of Origin 1.1](https://developercertificate.org/). Firmando un commit
-certificas, en resumen, que tienes derecho a enviar ese código y que aceptas que se publique bajo la licencia
-del proyecto. Se firma añadiendo `-s` al hacer commit:
+We use the [Developer Certificate of Origin 1.1](https://developercertificate.org/). By signing a commit you certify,
+in short, that you have the right to submit that code and that you agree to it being published under the project's
+license. Sign by adding `-s` when committing:
 
 ```bash
-git commit -s -m "Describe el cambio"
-# añade la línea: Signed-off-by: Tu Nombre <tu@correo>
+git commit -s -m "Describe the change"
+# adds the line: Signed-off-by: Your Name <you@example.com>
 ```
 
-No se aceptan commits sin `Signed-off-by` ni código copiado de proyectos con licencias incompatibles.
+Commits without `Signed-off-by`, or code copied from projects with incompatible licenses, are not accepted.
 
-## Flujo de trabajo
+## Workflow
 
-1. Abre un *issue* describiendo el problema o la propuesta antes de cambios grandes.
-2. Crea una rama desde `main`, haz tus cambios y abre un *pull request* hacia `main`.
-3. Requisitos del PR:
-   - `python scripts/run_tests.py` en verde (toda la suite, en paralelo; `--fast` para iterar), ejecutado en local (no hay CI automática).
-   - Tests nuevos para el comportamiento nuevo.
-   - Documentación actualizada en el mismo PR: `README.md`, el documento afectado de `docs/` y la sección
-     `[Sin publicar]` de `CHANGELOG.md`.
-   - Ficheros nuevos de código con la cabecera:
+1. Open an *issue* describing the problem or proposal before big changes.
+2. Create a branch from `main`, make your changes and open a *pull request* to `main`.
+3. PR requirements:
+   - `python scripts/run_tests.py` green (the whole suite, in parallel; `--fast` to iterate), run locally (there is no automatic CI).
+   - New tests for the new behavior.
+   - Documentation updated in the same PR: `README.md`, the affected document in `docs/` and the `[Unreleased]` section of `CHANGELOG.md`.
+   - New code files start with the header:
      ```python
      # SPDX-License-Identifier: AGPL-3.0-or-later
      # Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
      ```
-   - Añádete a [`AUTHORS.md`](AUTHORS.md).
+   - Add yourself to [`AUTHORS.md`](AUTHORS.md).
 
-## Normas técnicas
+## Technical rules
 
-- `dllm/` usa **solo la biblioteca estándar** de Python ≥ 3.9: sin dependencias externas.
-- Seguridad primero: nada escucha fuera de loopback sin autenticación; `rpc-server` nunca se expone.
-- Mensajes al usuario y documentación en **español**, claros y con la acción a tomar.
-- Más detalles en [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) ([español](docs/es/DESARROLLO.md)).
+- `dllm/` uses **only the Python standard library** (Python >= 3.9): no external dependencies.
+- Security first: nothing listens outside loopback without authentication; `rpc-server` is never exposed.
+- Code, messages and documentation are written in **English**, clear and with the action to take. Spanish is only the downloadable interface translation.
+- More details in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Seguridad
+## Security
 
-No publiques vulnerabilidades en *issues*: contacta directamente con el propietario del repositorio
-(ver [docs/SECURITY.md](docs/SECURITY.md)).
+Do not publish vulnerabilities in *issues*: contact the repository owner directly (see [docs/SECURITY.md](docs/SECURITY.md)).

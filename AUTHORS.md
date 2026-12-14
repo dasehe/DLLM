@@ -1,12 +1,12 @@
-# Autores
+# Authors
 
-## Creador
+## Creator
 
-- **David Serrano Hernando** — idea original, diseño y desarrollo inicial de DLLM (2026).
+- **David Serrano Hernando** — original idea, design and initial development of DLLM (2026).
 
-## Colaboradores
+## Contributors
 
-Cada persona que contribuye conserva la autoría de su aportación, publicada bajo la misma licencia
-(GNU AGPL-3.0-or-later). Añádete aquí en tu primera contribución aceptada.
+Each person who contributes keeps the authorship of their contribution, published under the same license
+(GNU AGPL-3.0-or-later). Add yourself here with your first accepted contribution.
 
-<!-- - Nombre Apellido (@usuario) — qué aportó -->
+<!-- - First Last (@user) — what they contributed -->
