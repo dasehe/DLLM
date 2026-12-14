@@ -46,12 +46,12 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 def valid_url(url):
     if not isinstance(url, str) or len(url) > 500 or any(c in url for c in "\r\n \t"):
-        raise WebhookError("URL no válida")
+        raise WebhookError("invalid URL")
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
-        raise WebhookError("la URL debe empezar por http:// o https:// y tener un servidor")
+        raise WebhookError("the URL must start with http:// or https:// and have a host")
     if u.username or u.password:
-        raise WebhookError("la URL no puede llevar usuario ni contraseña: usa el secreto de firma")
+        raise WebhookError("the URL cannot contain a user or password: use the signing secret")
     return url
 
 
@@ -124,35 +124,35 @@ class Webhooks:
     def set(self, req):
         """Crea (sin id) o modifica un webhook. Devuelve (id, secreto si es nuevo o se regenera, si no None)."""
         if not isinstance(req, dict):
-            raise WebhookError("petición no válida")
+            raise WebhookError("invalid request")
         with self.lock:
             hid = req.get("id")
             if hid is not None and hid not in self.hooks:
-                raise WebhookError("webhook no encontrado")
+                raise WebhookError("webhook not found")
             if hid is None and len(self.hooks) >= MAX_HOOKS:
-                raise WebhookError(f"máximo {MAX_HOOKS} webhooks")
+                raise WebhookError(f"maximum {MAX_HOOKS} webhooks")
             h = dict(self.hooks.get(hid) or {"enabled": True, "format": "generic", "min_level": "warn", "kinds": []})
             if "name" in req or hid is None:
                 name = str(req.get("name") or "").strip() or "webhook"
                 if not _NAME.match(name):
-                    raise WebhookError("nombre no válido (máx. 64: letras, números, espacio . _ @ -)")
+                    raise WebhookError("invalid name (max. 64: letters, digits, space . _ @ -)")
                 h["name"] = name
             if "url" in req or hid is None:
                 h["url"] = valid_url(req.get("url"))
             if "format" in req:
                 if req["format"] not in FORMATS:
-                    raise WebhookError("formato no válido: " + ", ".join(FORMATS))
+                    raise WebhookError("invalid format: " + ", ".join(FORMATS))
                 h["format"] = req["format"]
             if "min_level" in req:
                 if req["min_level"] not in LEVELS:
-                    raise WebhookError("nivel no válido: " + ", ".join(LEVELS))
+                    raise WebhookError("invalid level: " + ", ".join(LEVELS))
                 h["min_level"] = req["min_level"]
             if "kinds" in req:
                 ks = req["kinds"]
                 if isinstance(ks, str):
                     ks = [k.strip() for k in ks.split(",") if k.strip()]
                 if not isinstance(ks, list) or any(k not in KINDS for k in ks):
-                    raise WebhookError("tipos no válidos: " + ", ".join(KINDS))
+                    raise WebhookError("invalid types: " + ", ".join(KINDS))
                 h["kinds"] = sorted(set(ks))
             if "enabled" in req:
                 h["enabled"] = bool(req["enabled"])
@@ -167,7 +167,7 @@ class Webhooks:
     def delete(self, hid):
         with self.lock:
             if self.hooks.pop(hid, None) is None:
-                raise WebhookError("webhook no encontrado")
+                raise WebhookError("webhook not found")
             self.status.pop(hid, None)
             self.save()
 
@@ -225,7 +225,7 @@ class Webhooks:
         with self.lock:
             h = dict(self.hooks.get(hid) or {})
         if not h:
-            raise WebhookError("webhook no encontrado")
+            raise WebhookError("webhook not found")
         body = json.dumps(payload(h, ev, self.origin), ensure_ascii=False).encode()
         ts = str(int(time.time()))
         req = urllib.request.Request(h["url"], data=body, method="POST", headers={
@@ -250,4 +250,4 @@ class Webhooks:
 
     def test(self, hid):
         return self.send(hid, {"t": round(time.time(), 3), "level": "info", "kind": "test",
-                               "msg": "prueba de webhook desde DLLM"})
+                               "msg": "webhook test from DLLM"})

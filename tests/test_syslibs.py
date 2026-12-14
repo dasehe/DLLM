@@ -21,13 +21,13 @@ class SystemLibs(unittest.TestCase):
     def test_como_root_con_apt(self):
         calls = []
         r = installer.install_system_libs(OUT, which=which_only("apt-get"), run=lambda c: calls.append(c) or 0, euid=0)
-        self.assertEqual(r, "instalado libgomp1")
+        self.assertEqual(r, "installed libgomp1")
         self.assertEqual(calls, [["apt-get", "update", "-qq"], ["apt-get", "install", "-y", "libgomp1"]])
 
     def test_sin_root_usa_sudo_sin_contrasena(self):
         calls = []
         r = installer.install_system_libs(OUT, which=which_only("apt-get", "sudo"), run=lambda c: calls.append(c) or 0, euid=1000, interactive=False)
-        self.assertEqual(r, "instalado libgomp1")
+        self.assertEqual(r, "installed libgomp1")
         self.assertEqual(calls[0], ["sudo", "-n", "true"])
         self.assertEqual(calls[-1], ["sudo", "apt-get", "install", "-y", "libgomp1"])
 
@@ -42,7 +42,7 @@ class SystemLibs(unittest.TestCase):
         for mgr, pkg in (("dnf", "vulkan-loader"), ("pacman", "vulkan-icd-loader"), ("zypper", "libvulkan1"), ("apk", "vulkan-loader")):
             calls = []
             r = installer.install_system_libs("libvulkan.so.1: cannot open shared object file", which=which_only(mgr), run=lambda c: calls.append(c) or 0, euid=0)
-            self.assertEqual(r, f"instalado {pkg}")
+            self.assertEqual(r, f"installed {pkg}")
             self.assertIn(pkg, calls[-1])
 
     def test_otra_salida_o_fallo_del_gestor(self):
@@ -100,7 +100,7 @@ class Preflight(unittest.TestCase):
         with unittest.mock.patch("os.access", return_value=False), unittest.mock.patch("os.getuid", return_value=1000):
             res, calls = self.run_pf(ldconfig=lambda lib: True, icd_dirs=("/usr/share/vulkan/icd.d",) if os.path.isdir("/usr/share/vulkan/icd.d") else ("/no",))
         r = self.by_id(res)
-        self.assertEqual(r["gpu-acceso"]["level"], "fixed")
+        self.assertEqual(r["gpu-access"]["level"], "fixed")
         self.assertIn(["usermod", "-aG", "render,video", "ana"], calls)
         self.assertIn(["systemctl", "restart", "user@1000.service"], calls)
 
@@ -108,8 +108,8 @@ class Preflight(unittest.TestCase):
         with unittest.mock.patch("os.access", return_value=False):
             res, calls = self.run_pf(euid=1000, interactive=False, run=lambda c: calls_.append(c) or (1 if c[:2] == ["sudo", "-n"] else 0))
         r = self.by_id(res)
-        self.assertEqual(r["gpu-acceso"]["level"], "warn")
-        self.assertIn("usermod -aG render,video ana", r["gpu-acceso"]["msg"])
+        self.assertEqual(r["gpu-access"]["level"], "warn")
+        self.assertIn("usermod -aG render,video ana", r["gpu-access"]["msg"])
 
     def test_en_cpu_no_pide_gpu_ni_vulkan(self):
         installer_res = installer.linux_preflight(self.INFO, "cpu", "/tmp", fix=False, which=which_only(), euid=0, free_bytes=50 << 30,
@@ -198,9 +198,9 @@ class RootsWindows(unittest.TestCase):
                 calls.append(1)
                 if len(calls) == 1:
                     raise urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
-                return "respuesta"
+                return "response"
         r = util.urlopen_roots("https://huggingface.co/x", opener=Op(), prime=lambda u: primed.append(u) or True, sleep=lambda s: None)
-        self.assertEqual((r, len(calls), primed), ("respuesta", 2, ["https://huggingface.co/x"]))
+        self.assertEqual((r, len(calls), primed), ("response", 2, ["https://huggingface.co/x"]))
 
     def test_windows_tarda_en_incorporar_la_raiz_se_reintenta_con_esperas(self):
         import ssl

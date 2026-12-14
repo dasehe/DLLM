@@ -78,7 +78,7 @@ def _utf8_json(name, data):
 
 def encrypt(data, passphrase):
     if len(passphrase or "") < 8:
-        raise BackupError("la contraseña debe tener al menos 8 caracteres")
+        raise BackupError("the password must be at least 8 characters")
     salt, nonce = secrets.token_bytes(16), secrets.token_bytes(16)
     ek, mk = _keys(passphrase, salt, ITERATIONS)
     ct = bytes(a ^ b for a, b in zip(data, _stream(ek, nonce, len(data))))
@@ -92,14 +92,14 @@ def is_encrypted(blob):
 
 def decrypt(blob, passphrase):
     if len(blob) < 8 + 4 + 32 + 32 or blob[:8] != MAGIC_ENC:
-        raise BackupError("no es una copia de DLLM cifrada")
+        raise BackupError("is not an encrypted DLLM backup")
     iters = struct.unpack(">I", blob[8:12])[0]
     if not 100_000 <= iters <= 5_000_000:
-        raise BackupError("parámetros de cifrado no válidos")
+        raise BackupError("invalid encryption parameters")
     salt, nonce, ct, tag = blob[12:28], blob[28:44], blob[44:-32], blob[-32:]
     ek, mk = _keys(passphrase or "", salt, iters)
     if not hmac.compare_digest(hmac.new(mk, blob[:44] + ct, hashlib.sha256).digest(), tag):
-        raise BackupError("contraseña incorrecta o fichero dañado")
+        raise BackupError("wrong password or damaged file")
     return bytes(a ^ b for a, b in zip(ct, _stream(ek, nonce, len(ct))))
 
 
@@ -123,7 +123,7 @@ def build(home, inventory=None, version="", host="", include_logs=False, passphr
         cur.update(config_extra)
         files["config.json"] = json.dumps(cur, indent=2, ensure_ascii=False).encode()
     if "config.json" not in files and "cluster.json" not in files:
-        raise BackupError("no hay configuración que copiar (¿está instalado DLLM en este equipo?)")
+        raise BackupError("there is no configuration to copy (is DLLM installed on this computer?)")
     manifest = {"format": FORMAT, "app": "dllm", "version": version, "created": int(time.time()), "host": host,
                 "encrypted": bool(passphrase), "contains_secrets": True,
                 "files": {n: {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in files.items()},
@@ -140,41 +140,41 @@ def build(home, inventory=None, version="", host="", include_logs=False, passphr
 def open_backup(blob, passphrase=None):
     """Valida y abre una copia. Devuelve (manifest, {nombre: bytes}). Lanza BackupError si algo no cuadra."""
     if not blob or len(blob) > MAX_BACKUP:
-        raise BackupError("fichero vacío o demasiado grande para ser una copia de DLLM")
+        raise BackupError("empty file or too large to be a DLLM backup")
     if is_encrypted(blob):
         if not passphrase:
-            raise BackupError("la copia está cifrada: indica la contraseña")
+            raise BackupError("the backup is encrypted: enter the password")
         blob = decrypt(blob, passphrase)
     if blob[:4] != MAGIC_ZIP:
-        raise BackupError("no es una copia de DLLM")
+        raise BackupError("is not a DLLM backup")
     try:
         z = zipfile.ZipFile(io.BytesIO(blob))
         man = json.loads(z.read("manifest.json"))
     except (zipfile.BadZipFile, KeyError, ValueError):
-        raise BackupError("la copia está dañada")
+        raise BackupError("the backup is damaged")
     if man.get("app") != "dllm" or man.get("format") != FORMAT:
-        raise BackupError(f"formato de copia no soportado ({man.get('app')} v{man.get('format')})")
+        raise BackupError(f"unsupported backup format ({man.get('app')} v{man.get('format')})")
     files, total = {}, 0
     for name, meta in (man.get("files") or {}).items():
         if name not in ALLOWED:           # lista cerrada: nada de rutas arbitrarias (zip-slip)
-            raise BackupError(f"la copia contiene un fichero no permitido: {name}")
+            raise BackupError(f"the backup contains a file that is not allowed: {name}")
         try:
             info = z.getinfo("files/" + name)
         except KeyError:
-            raise BackupError(f"falta {name} en la copia")
+            raise BackupError(f"{name} in the backup is missing")
         if info.file_size > MAX_MEMBER:
-            raise BackupError(f"{name} es demasiado grande")
+            raise BackupError(f"{name} is too large")
         total += info.file_size
         if total > 2 * MAX_MEMBER:
-            raise BackupError("la copia descomprimida es demasiado grande")
+            raise BackupError("the decompressed backup is too large")
         b = z.read(info)
         if hashlib.sha256(b).hexdigest() != meta.get("sha256"):
-            raise BackupError(f"{name}: la suma de comprobación no coincide (copia modificada o dañada)")
+            raise BackupError(f"{name}: the checksum does not match (modified or damaged backup)")
         if name.endswith(".json"):
             try:
                 json.loads(b)
             except ValueError:
-                raise BackupError(f"{name}: no es JSON válido")
+                raise BackupError(f"{name}: is not valid JSON")
         files[name] = b
     return man, files
 
@@ -272,10 +272,10 @@ def restore(files, home, safety=True, keep_local=False):
                 local = None
             cfg = merge_config(json.loads(data), local, keep_local)
             _write(home / name, json.dumps(cfg, indent=2, ensure_ascii=False).encode())
-            actions.append("config.json: secreto, API key y ajustes del clúster")
+            actions.append("config.json: secret, API key and cluster settings")
         elif name == "events.jsonl":
             _write(home / name, data)
-            actions.append("registros históricos")
+            actions.append("historical logs")
         else:
             _write(home / name, data)
             actions.append(name)
@@ -292,12 +292,12 @@ def restore(files, home, safety=True, keep_local=False):
 def make_safety(home):
     """Copia del estado actual (sin cifrar, permisos 600) antes de pisarlo."""
     home = Path(home)
-    blob = build(home, version="pre-restauración", host="", include_logs=False)
+    blob = build(home, version="pre-restore", host="", include_logs=False)
     out = home / "backups"
     out.mkdir(parents=True, exist_ok=True)
-    p = out / (time.strftime("antes-de-restaurar-%Y%m%d-%H%M%S") + ".zip")
+    p = out / (time.strftime("before-restore-%Y%m%d-%H%M%S") + ".zip")
     _write(p, blob)
-    for old in sorted(out.glob("antes-de-restaurar-*.zip"))[:-5]:   # conserva las 5 últimas
+    for old in sorted(out.glob("before-restore-*.zip"))[:-5]:   # conserva las 5 últimas
         try:
             old.unlink()
         except OSError:

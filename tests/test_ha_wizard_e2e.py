@@ -164,7 +164,7 @@ class HAwizard(unittest.TestCase):
         self.assertEqual(bad[0], 400)
         r = self.ok(self.Y, "POST", "/api/ha/accept", {"code": self.code, "name": "Reserva"})
         self.assertEqual(r["priority"], 2)
-        self.wait(lambda: self.role(self.Y) == "standby", 60, "Y en espera")
+        self.wait(lambda: self.role(self.Y) == "standby", 60, "Y on standby")
         self.wait(lambda: self.role(self.X) == "active", 60, "X pasa a activo al unirse el segundo (ya hay clúster)")
         type(self).cur_secret = json.loads((self.Y["home"] / "config.json").read_text())["secret"]
         st = self.ok(self.X, "GET", "/api/ha/status")
@@ -194,7 +194,7 @@ class HAwizard(unittest.TestCase):
         r = c.getresponse()
         body = r.read().decode()
         self.assertEqual(r.status, 200)
-        self.assertIn("en espera", body)
+        self.assertIn("on standby", body)
         self.assertIn("Principal", body)
 
     def test_5_cambiar_prioridad_y_traspasar_a_un_miembro_concreto(self):
@@ -207,7 +207,7 @@ class HAwizard(unittest.TestCase):
         self.assertGreater(self.ok(self.X, "GET", "/api/ha/status")["gen"], gen0)         # cambiar la lista sube la generación
         self.ok(self.X, "POST", "/api/ha/stepdown", {"to": yid})
         self.wait(lambda: self.role(self.Y) == "active", 60, "Y asume el control")
-        self.wait(lambda: self.role(self.X) == "standby", 60, "X queda en espera")
+        self.wait(lambda: self.role(self.X) == "standby", 60, "X queda on standby")
         self.wait(lambda: all(self.lease(i) == yid for i in (0, 1)), 40, "los nodos obedecen a Y")
         self.wait(lambda: sum(n["up"] for n in self.api(self.Y, "GET", "/api/state")[1].get("nodes", [])) == 2, 40, "Y ve y controla sus dos nodos")
 
@@ -229,7 +229,7 @@ class HAwizard(unittest.TestCase):
         r = self.ok(self.Y, "POST", "/api/ha/create", {"cluster_name": "Casa2", "name": "Y2"})
         self.wait(lambda: self.api(self.X, "GET", "/api/ha/status")[0] == 200, 20, "X responde")
         self.ok(self.X, "POST", "/api/ha/accept", {"code": r["invite"]["code"], "name": "X2"})
-        self.wait(lambda: self.role(self.X) == "standby", 60, "X2 en espera")
+        self.wait(lambda: self.role(self.X) == "standby", 60, "X2 on standby")
         self.wait(lambda: self.role(self.Y) == "active", 60, "Y2 activo")
         self.wait(lambda: all(self.info(i)["cluster_name"] == "Casa2" for i in (0, 1)), 40, "los nodos conocen el clúster nuevo")
         cmd = self.cmds[1]
@@ -251,9 +251,9 @@ class HAwizard(unittest.TestCase):
         self.wait(lambda: self.api(self.Y, "GET", "/api/ha/status")[0] == 200, 20, "Y responde")
         users_before = (self.Y["home"] / "users.json").exists()
         self.assertEqual(self.api(self.Y, "POST", "/api/ha/reset", {"confirm": "no", "password": "x"})[0], 400)         # nombre de confirmación
-        self.assertEqual(self.api(self.Y, "POST", "/api/ha/reset", {"confirm": "ELIMINAR", "password": "mal"})[0], 403)  # contraseña de admin
+        self.assertEqual(self.api(self.Y, "POST", "/api/ha/reset", {"confirm": "DELETE", "password": "mal"})[0], 403)  # contraseña de admin
         old = json.loads((self.Y["home"] / "config.json").read_text())["secret"]
-        out = self.ok(self.Y, "POST", "/api/ha/reset", {"confirm": "ELIMINAR", "password": "admin"})
+        out = self.ok(self.Y, "POST", "/api/ha/reset", {"confirm": "DELETE", "password": "admin"})
         self.assertEqual(out["released"], 2)
         self.wait(lambda: json.loads((self.Y["home"] / "config.json").read_text())["secret"] != old, 20, "secreto nuevo")
         self.assertEqual((self.Y["home"] / "users.json").exists(), users_before)           # conserva usuarios y claves

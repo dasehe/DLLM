@@ -120,7 +120,7 @@ def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kil
 CLOSING = threading.Event()   # el proceso se está apagando (SIGTERM): nadie debe «recuperar» lo que se está parando
 
 
-def bind_retry(make, what="puerto", timeout=None, every=2.0):
+def bind_retry(make, what="port", timeout=None, every=2.0):
     """Crea un servidor (make()) reintentando mientras el puerto siga ocupado: al reiniciar tras una actualización, el
     proceso anterior puede tardar unos segundos en liberarlo, y salir de golpe dejaba el servicio parado hasta que el
     gestor de servicios lo reintentaba (hasta un minuto en Windows). Tras `timeout` s (20 por defecto; DLLM_BIND_WAIT)
@@ -139,7 +139,7 @@ def bind_retry(make, what="puerto", timeout=None, every=2.0):
             if time.time() >= end:
                 raise
             if not warned:
-                log(f"{what} ocupado ({e}): se reintenta durante {int(timeout)} s")
+                log(f"{what} busy ({e}): retrying for {int(timeout)} s")
                 warned = True
             time.sleep(every)
 
@@ -207,7 +207,7 @@ def probe_link(host, port, secret, size=4 << 20, timeout=15):
             while left > 0:
                 chunk = s.recv(min(left, 1 << 20))
                 if not chunk:
-                    raise ConnectionError("la sonda se cortó")
+                    raise ConnectionError("the probe was cut off")
                 left -= len(chunk)
             return t_ack, time.perf_counter() - t
 
@@ -258,7 +258,7 @@ class Tunnel:
             r.settimeout(None)
         except Exception as e:
             self.failures += 1
-            log(f"túnel → {self.host}:{self.remote_port} falló: {e}")
+            log(f"tunnel → {self.host}:{self.remote_port} failed: {e}")
             c.close()
             return
         pipe(c, r, count=self._count)

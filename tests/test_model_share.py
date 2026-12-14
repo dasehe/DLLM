@@ -30,7 +30,7 @@ def wait_job(mm, jid, timeout=60):
     end = time.time() + timeout
     while time.time() < end:
         j = next(x for x in mm.views() if x["id"] == jid)
-        if j["status"] in ("completada", "error", "cancelada"):
+        if j["status"] in ("completed", "error", "cancelled"):
             return j
         time.sleep(0.2)
     raise AssertionError("la tarea no terminó")
@@ -75,10 +75,10 @@ class Local(unittest.TestCase):
 
     def test_verificar_detecta_un_fichero_danado(self):
         j = wait_job(self.mm, self.mm.verify("a.gguf")["id"])
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         self.assertIn("sin huella guardada", j["note"])             # primera vez: se guarda como referencia
         j = wait_job(self.mm, self.mm.verify("a.gguf")["id"])
-        self.assertEqual((j["status"], j["note"]), ("completada", "1 fichero(s) correcto(s)"))
+        self.assertEqual((j["status"], j["note"]), ("completed", "1 file(s) correct"))
         self.assertTrue(self.mm.verified_at(self.f))
         st = self.f.stat()
         with open(self.f, "r+b") as fh:                              # corrupción silenciosa: mismo tamaño y fecha
@@ -139,7 +139,7 @@ class EntreDllm(Cluster):
     def test_2_copiar_un_modelo_con_su_proyector(self):
         job = self.mm2.add_dllm(self.url, None, "vis.gguf")
         j = wait_job(self.mm2, job["id"], 90)
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         found = sorted(p for p in (self.tmp2 / "m").rglob("*.gguf"))
         self.assertEqual([p.name for p in found], ["vis-mmproj.gguf", "vis.gguf"])
         self.assertEqual(sha(next(p for p in found if p.name == "vis.gguf")), sha(Path(self.models, "vis.gguf")))
@@ -167,10 +167,10 @@ class EntreDllm(Cluster):
         end = time.time() + 60
         while time.time() < end:
             j = next(x for x in self.api("GET", "/api/downloads")[1] if x["id"] == r["id"])
-            if j["status"] != "descargando" and j["status"] != "en cola":
+            if j["status"] != "downloading" and j["status"] != "queued":
                 break
             time.sleep(0.3)
-        self.assertEqual(j["status"], "completada", j)
+        self.assertEqual(j["status"], "completed", j)
         st, r = self.api("POST", "/api/downloads", {"source": "dllm", "url": "ftp://x", "name": "a"})
         self.assertEqual(st, 400)
         st, r = self.api("POST", "/api/models/remote", {"url": self.url})

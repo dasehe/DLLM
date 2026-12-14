@@ -42,8 +42,8 @@ class TuiTest(unittest.TestCase):
         os.environ["DLLM_LANG"] = "en"
         out = io.StringIO()
         st = i18n._TrStream(out)
-        st.write("\nPaso 1/4 · ¿Qué quieres hacer con este equipo?\n  1) Orquestador  (reparte el modelo y ofrece "
-                 "la API)\n  2) Nodo         (presta su CPU/GPU a un orquestador)\n  3) Ambos\n")
+        st.write("\nStep 1/4 · What do you want to do with this computer?\n  1) Orchestrator  (splits the model and serves the "
+                 "API)\n  2) Node          (lends its CPU/GPU to an orchestrator)\n  3) Ambos\n")
         lines = out.getvalue().splitlines()
         self.assertGreaterEqual(len(lines), 5)
         self.assertTrue(any("Orchestrator" in x for x in lines), lines)

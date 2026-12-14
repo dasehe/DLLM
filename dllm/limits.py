@@ -61,21 +61,21 @@ def resolve(limits, hw):
     ceiling = max(0, total - reserve_for(hw))
     share = limits.get("share")
     if limits.get("mem_gb") is not None:
-        mem, mem_src = int(float(limits["mem_gb"]) * GiB), "fijo"
+        mem, mem_src = int(float(limits["mem_gb"]) * GiB), "fixed"
     elif share:
         mem, mem_src = int(total * share / 100), f"{share:g} %"
     else:
-        mem, mem_src = rec["mem_bytes"], "recomendado"
+        mem, mem_src = rec["mem_bytes"], "recommended"
     if limits.get("threads"):
-        threads, thr_src = int(limits["threads"]), "fijo"
+        threads, thr_src = int(limits["threads"]), "fixed"
     elif share:
         threads, thr_src = round(hw["cores"] * share / 100), f"{share:g} %"
     else:
-        threads, thr_src = rec["threads"], "recomendado"
+        threads, thr_src = rec["threads"], "recommended"
     if mem > ceiling:
-        mem_src += " (recortado al máximo)"
+        mem_src += " (clamped to the maximum)"
     if threads > hw["cores"]:
-        thr_src += " (recortado al máximo)"
+        thr_src += " (clamped to the maximum)"
     return {"cap_bytes": max(0, min(mem, ceiling)), "threads": max(1, min(threads, hw["cores"])),
             "mem_source": mem_src, "threads_source": thr_src, "recommended": rec, "ceiling": ceiling}
 
@@ -95,14 +95,14 @@ def validate(body, hw):
         try:
             v = float(v)
         except (TypeError, ValueError):
-            raise ValueError(f"'{k}' debe ser un número")
+            raise ValueError(f"'{k}' must be a number")
         if k == "share" and not 1 <= v <= 100:
-            raise ValueError("el porcentaje debe estar entre 1 y 100")
+            raise ValueError("the percentage must be between 1 and 100")
         if k == "mem_gb" and not 0.25 <= v <= ceiling_gb + 1e-9:
-            raise ValueError(f"la memoria debe estar entre 0,25 y {ceiling_gb:.1f} GiB (total menos la reserva)")
+            raise ValueError(f"the memory must be between 0.25 and {ceiling_gb:.1f} GiB (total minus the reserve)")
         if k == "threads":
             if v != int(v) or not 1 <= v <= hw["cores"]:
-                raise ValueError(f"los hilos deben ser un entero entre 1 y {hw['cores']}")
+                raise ValueError(f"threads must be an integer between 1 and {hw['cores']}")
             v = int(v)
         out[k] = v
     return out

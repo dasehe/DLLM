@@ -210,7 +210,7 @@ class E2E(unittest.TestCase):
         self.assertEqual((got["temperature"], got["max_tokens"]), (0.3, 50))
         self.assertEqual(got["messages"][0]["role"], "system")
         self.assertTrue(got["messages"][0]["content"].startswith("Sé breve\n\nFecha actual"))
-        self.assertIn("(hora del servidor: ", got["messages"][-1]["content"])
+        self.assertIn("(server time: ", got["messages"][-1]["content"])
         st, r = self.req("POST", "/v1/chat/completions", {"temperature": 1.1, "messages": [{"role": "user", "content": "x"}]})
         self.assertEqual(r["mock"]["received"]["temperature"], 1.1)  # lo que pide el cliente manda
         st, r = self.req("POST", "/v1/chat/completions", {"chat_template_kwargs": {"enable_thinking": False},
@@ -275,11 +275,11 @@ class E2E(unittest.TestCase):
         self.assertEqual(st, 200, r)
         self.assertEqual((r["cap_bytes"], r["threads"]), (int(1.5 * GiB), 2))
         n1 = next(n for n in self.state()["nodes"] if n["name"] == "n1")
-        self.assertEqual((n1["cap_bytes"], n1["threads"], n1["mem_source"]), (int(1.5 * GiB), 2, "fijo"))
+        self.assertEqual((n1["cap_bytes"], n1["threads"], n1["mem_source"]), (int(1.5 * GiB), 2, "fixed"))
         # validación con mensaje claro
         st, r = self.req("POST", "/api/node/limits", {"node": n1["id"], "threads": 99999})
         self.assertEqual(st, 400)
-        self.assertIn("hilos", r["error"])
+        self.assertIn("threads", r["error"])
         # nodo en modo manual: el orquestador no puede cambiarlo
         st, r = self.req("POST", "/api/node/limits", {"node": n2["id"], "mem_gb": 1})
         self.assertEqual(st, 400)
@@ -288,7 +288,7 @@ class E2E(unittest.TestCase):
         st, r = self.req("POST", "/api/node/limits", {"node": n1["id"], "reset": True})
         self.assertEqual(st, 200)
         n1 = next(n for n in self.state()["nodes"] if n["name"] == "n1")
-        self.assertEqual(n1["mem_source"], "recomendado")
+        self.assertEqual(n1["mem_source"], "recommended")
         # sin API key no se puede tocar
         if not LAN.startswith("127."):
             self.assertEqual(self.req("POST", "/api/node/limits", {"node": n1["id"], "reset": True}, key=None,
@@ -337,7 +337,7 @@ class E2E(unittest.TestCase):
         self.assertEqual(p["assignments"][0]["name"], "n2")  # el ancho de banda fijado lo pone primero
         self.assertEqual(self.req("POST", "/api/node/settings", {"node": n1["id"], "enabled": False})[0], 200)
         st, p = self.req("POST", "/api/plan", {"model": "mock.gguf", "ctx": 2048})
-        self.assertIn({"node": "n1", "reason": "desactivado en el panel"}, p["excluded"])
+        self.assertIn({"node": "n1", "reason": "disabled in the panel"}, p["excluded"])
         for n in (n1, n2):
             self.req("POST", "/api/node/settings", {"node": n["id"], "enabled": True, "layers": None, "bw_gbps": None})
         # opciones de carga del modelo → llama-server

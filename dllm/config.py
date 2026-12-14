@@ -195,15 +195,15 @@ def encode_join(d):
 def decode_join(code):
     code = "".join((code or "").split())  # tolera espacios y saltos de línea al copiar
     if not code.startswith(PREFIX):
-        raise ValueError(f"el código de unión debe empezar por {PREFIX}")
+        raise ValueError(f"the join code must start with {PREFIX}")
     raw, _, crc = code[len(PREFIX):].rpartition("-")
     if not raw or _crc(raw) != crc.lower():
-        raise ValueError("código incompleto o con errores: cópialo de nuevo entero")
+        raise ValueError("incomplete or corrupted code: copy it again in full")
     try:
         d = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
     except Exception:
-        raise ValueError("código ilegible")
+        raise ValueError("unreadable code")
     for k in ("secret", "orch", "beacon"):
         if not d.get(k):
-            raise ValueError(f"al código le falta '{k}'")
+            raise ValueError(f"the code is missing '{k}'")
     return d

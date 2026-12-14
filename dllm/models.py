@@ -83,12 +83,12 @@ def _open(url, headers=None, timeout=30):
     except urllib.error.HTTPError as e:
         hint = ""
         if e.code in (401, 403):
-            hint = " (modelo con acceso restringido: acepta sus condiciones en su página y configura tu token de Hugging Face)"
+            hint = " (gated model: accept its terms on its page and set your Hugging Face token)"
         elif e.code == 404:
-            hint = " (no existe: revisa el nombre)"
-        raise ModelError(f"HTTP {e.code} en {urllib.parse.urlsplit(url).path}{hint}")
+            hint = " (does not exist: check the name)"
+        raise ModelError(f"HTTP {e.code} on {urllib.parse.urlsplit(url).path}{hint}")
     except (urllib.error.URLError, OSError) as e:
-        raise ModelError(f"no se pudo conectar con {urllib.parse.urlsplit(url).netloc}: {getattr(e, 'reason', e)}")
+        raise ModelError(f"could not connect to {urllib.parse.urlsplit(url).netloc}: {getattr(e, 'reason', e)}")
 
 
 def _json(url, headers=None):
@@ -141,7 +141,7 @@ def pick_mmproj(names):
 
 
 def _safe_component(s):
-    return re.sub(r"[^\w.-]", "-", s).strip(".-") or "modelo"
+    return re.sub(r"[^\w.-]", "-", s).strip(".-") or "model"
 
 
 def _inside(root, p):
@@ -153,7 +153,7 @@ def _inside(root, p):
 def hf_search(query, token=None, limit=25):
     q = (query or "").strip()
     if not q or len(q) > 100:
-        raise ModelError("escribe qué buscar (máx. 100 caracteres)")
+        raise ModelError("type what to search for (max. 100 characters)")
     params = urllib.parse.urlencode({"search": q, "filter": "gguf", "sort": "downloads", "direction": "-1",
                                      "limit": str(limit)})
     data = _json(f"{hf_base()}/api/models?{params}", _hf_auth(token))
@@ -167,7 +167,7 @@ def _hf_auth(token):
 
 def _check_repo(repo):
     if not RE_REPO.match(repo or "") or ".." in repo:
-        raise ModelError("repositorio no válido: usa el formato propietario/nombre")
+        raise ModelError("invalid repository: use the owner/name format")
 
 
 def hf_files(repo, token=None):
@@ -195,7 +195,7 @@ def _hf_plan(repo, file, token):
     """Lista de descargas [(url, nombre_destino, size, sha256)] para un fichero (todas sus partes si está troceado)."""
     _check_repo(repo)
     if not file or ".." in file.split("/") or file.startswith("/") or not file.endswith(".gguf"):
-        raise ModelError("fichero no válido: debe ser un .gguf del repositorio")
+        raise ModelError("invalid file: must be a .gguf from the repository")
     url = f"{hf_base()}/api/models/{urllib.parse.quote(repo)}/tree/main?recursive=true"
     entries = {e["path"]: e for e in _json(url, _hf_auth(token)) if e.get("type") == "file"}
     m = RE_SPLIT.match(file)
@@ -204,7 +204,7 @@ def _hf_plan(repo, file, token):
     else:
         wanted = [file]
     if not wanted or any(w not in entries for w in wanted):
-        raise ModelError(f"{file} no está en {repo}")
+        raise ModelError(f"{file} is not in {repo}")
     if not is_mmproj(file):
         # modelo multimodal: su proyector (visión/audio) se descarga con él automáticamente
         proj = pick_mmproj([p for p in entries if p.endswith(".gguf") and os.path.dirname(p) == os.path.dirname(file)])
@@ -224,7 +224,7 @@ def _hf_plan(repo, file, token):
 def parse_ollama(name):
     m = RE_OLLAMA.match((name or "").strip().lower())
     if not m:
-        raise ModelError("nombre de Ollama no válido: usa nombre o nombre:etiqueta (p. ej. qwen2.5:7b)")
+        raise ModelError("invalid Ollama name: use name or name:tag (e.g. qwen2.5:7b)")
     return m.group(1) or "library", m.group(2), m.group(3) or "latest"
 
 
@@ -241,7 +241,7 @@ def _layer(manifest, media):
 def _digest_hex(d):
     m = re.fullmatch(r"sha256:([0-9a-f]{64})", d or "")
     if not m:
-        raise ModelError("digest de capa no válido en el manifiesto")
+        raise ModelError("invalid layer digest in the manifest")
     return m.group(1)
 
 
@@ -345,11 +345,11 @@ def validate_settings(s):
     out = _validate_settings(s)
     # combinaciones que llama.cpp no admite
     if out.get("cache_type_v", "f16") not in ("f16", "bf16", "f32") and out.get("flash_attn") == "off":
-        raise ModelError("la caché V cuantizada requiere flash attention (on o auto)")
+        raise ModelError("the quantized V cache requires flash attention (on or auto)")
     if out.get("ubatch_size") and out.get("batch_size") and out["ubatch_size"] > out["batch_size"]:
-        raise ModelError("el lote físico (ubatch) no puede ser mayor que el lógico (batch)")
+        raise ModelError("the physical batch (ubatch) cannot be larger than the logical one (batch)")
     if out.get("draft_min") is not None and out.get("draft_max") is not None and out["draft_min"] > out["draft_max"]:
-        raise ModelError("draft_min no puede ser mayor que draft_max")
+        raise ModelError("draft_min cannot be greater than draft_max")
     return out
 
 
@@ -363,49 +363,44 @@ def _validate_settings(s):
             try:
                 f = float(v)
             except (TypeError, ValueError):
-                raise ModelError(f"'{k}' debe ser un número")
+                raise ModelError(f"'{k}' must be a number")
             if typ is int:
                 if f != int(f):
-                    raise ModelError(f"'{k}' debe ser un entero")
+                    raise ModelError(f"'{k}' must be an integer")
                 f = int(f)
             if not lo <= f <= hi:
-                raise ModelError(f"'{k}' debe estar entre {lo} y {hi}")
+                raise ModelError(f"'{k}' must be between {lo} and {hi}")
             out[k] = f
         elif k in ENUMS:
             if v not in ENUMS[k]:
-                raise ModelError(f"'{k}' debe ser uno de: {', '.join(ENUMS[k])}")
+                raise ModelError(f"'{k}' must be one of: {', '.join(ENUMS[k])}")
             out[k] = v
         elif k in BOOLS:
             if not isinstance(v, bool):
-                raise ModelError(f"'{k}' debe ser verdadero o falso")
+                raise ModelError(f"'{k}' must be true or false")
             out[k] = v
         elif k == "mmproj":
             if not isinstance(v, str) or (v and (not v.endswith(".gguf") or ".." in v.split("/") or v.startswith("/"))):
-                raise ModelError("proyector multimodal no válido")
+                raise ModelError("invalid multimodal projector")
             out[k] = v
         elif k == "draft_model":
             if not isinstance(v, str) or not v.endswith(".gguf") or ".." in v.split("/") or v.startswith("/") \
                     or "\\" in v:
-                raise ModelError("modelo borrador no válido (un .gguf de la carpeta de modelos)")
+                raise ModelError("invalid draft model (a .gguf from the models folder)")
             out[k] = v
         elif k == "system_prompt":
             if not isinstance(v, str) or len(v) > 20000:
-                raise ModelError("el prompt de sistema debe ser texto (máx. 20000 caracteres)")
+                raise ModelError("the system prompt must be text (max. 20000 characters)")
             out[k] = v
         elif k == "stop":
             if isinstance(v, str):
                 v = [x for x in (t.strip() for t in v.split(",")) if x]
             if not isinstance(v, list) or len(v) > 8 or not all(isinstance(x, str) and 0 < len(x) <= 64 for x in v):
-                raise ModelError("'stop' admite hasta 8 secuencias de texto de 1 a 64 caracteres")
+                raise ModelError("'stop' accepts up to 8 text sequences of 1 to 64 characters")
             out[k] = v
         else:
-            raise ModelError(f"parámetro desconocido: {k}")
+            raise ModelError(f"unknown parameter: {k}")
     return out
-
-
-_DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-          "noviembre", "diciembre")
 
 
 _DAYS_EN = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -423,30 +418,19 @@ def _tz(t):
     return utc if not zone or zone in ("UTC", "GMT") else f"{zone}, {utc}"
 
 
-def _en():
-    from . import i18n
-    return i18n.lang() == "en"
-
-
 def time_text(now=None):
     t = now or time.localtime()
-    return (f"server time: {t.tm_hour:02d}:{t.tm_min:02d} ({_tz(t)})" if _en() else
-            f"hora del servidor: {t.tm_hour:02d}:{t.tm_min:02d} ({_tz(t)})")
+    return f"server time: {t.tm_hour:02d}:{t.tm_min:02d} ({_tz(t)})"
 
 
 def now_text(mode="datetime", now=None):
-    """«Fecha y hora actuales (reloj del servidor): domingo, 15 de noviembre de 2026, 10:32 (CET, UTC+01:00).»
-    Independiente del idioma del sistema. Los modelos no saben la fecha: sin esto suelen inventarla."""
+    """«Current date and time (server clock): Sunday, November 15, 2026, 10:32 (CET, UTC+01:00).»
+    Independent of the system language. Models do not know the date: without this they tend to make it up."""
     t = now or time.localtime()
-    if _en():
-        s = f"{_DAYS_EN[t.tm_wday]}, {_MONTHS_EN[t.tm_mon - 1]} {t.tm_mday}, {t.tm_year}"
-        if mode == "date":
-            return f"Current date (server clock): {s}."
-        return f"Current date and time (server clock): {s}, {t.tm_hour:02d}:{t.tm_min:02d} ({_tz(t)})."
-    s = f"{_DIAS[t.tm_wday]}, {t.tm_mday} de {_MESES[t.tm_mon - 1]} de {t.tm_year}"
+    s = f"{_DAYS_EN[t.tm_wday]}, {_MONTHS_EN[t.tm_mon - 1]} {t.tm_mday}, {t.tm_year}"
     if mode == "date":
-        return f"Fecha actual (reloj del servidor): {s}."
-    return f"Fecha y hora actuales (reloj del servidor): {s}, {t.tm_hour:02d}:{t.tm_min:02d} ({_tz(t)})."
+        return f"Current date (server clock): {s}."
+    return f"Current date and time (server clock): {s}, {t.tm_hour:02d}:{t.tm_min:02d} ({_tz(t)})."
 
 
 def _append_time(msgs, mode, now):
@@ -508,7 +492,7 @@ class Job:
         self.mmproj = next((st["name"] for st in steps if is_mmproj(st["name"])), None)
         self.total = sum(s["size"] for s in steps)
         self.done = 0
-        self.status, self.error, self.result = "en cola", "", None
+        self.status, self.error, self.result = "queued", "", None
         self.note = ""
         self.t0 = self.t_end = None
         self.cancel = threading.Event()
@@ -548,7 +532,7 @@ class Manager(_ShareBase):
     def set_hf_token(self, token):
         token = (token or "").strip()
         if token and not re.fullmatch(r"hf_[A-Za-z0-9]{20,}", token):
-            raise ModelError("el token de Hugging Face empieza por hf_ (créalo en huggingface.co/settings/tokens)")
+            raise ModelError("the Hugging Face token starts with hf_ (create it at huggingface.co/settings/tokens)")
         self.secrets_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.secrets_file.with_suffix(".tmp")
         tmp.write_text(json.dumps({"hf_token": token or None}))
@@ -592,7 +576,7 @@ class Manager(_ShareBase):
     def resolve(self, name):
         p = (self.root / (name or "")).resolve()
         if not _inside(self.root, p) or p.suffix != ".gguf" or not p.is_file():
-            raise ModelError(f"modelo no válido o fuera de {self.root}: {name}")
+            raise ModelError(f"invalid model or outside {self.root}: {name}")
         return p
 
     def _meta(self, p):
@@ -606,7 +590,7 @@ class Manager(_ShareBase):
                                          "pooling": m.get("pooling"),
                                          "thinking_toggle": m.get("thinking_toggle", False)}
             except Exception as e:
-                self._meta_cache[key] = {"error": f"no se pudo leer: {e}", "size": p.stat().st_size, "parts": 1}
+                self._meta_cache[key] = {"error": f"could not read: {e}", "size": p.stat().st_size, "parts": 1}
         return self._meta_cache[key]
 
     def mmproj_candidates(self, name):
@@ -692,14 +676,14 @@ class Manager(_ShareBase):
         token = self.hf_token()
         steps = [{"url": u, "name": n, "size": s, "sha256": h, "auth": True} for u, n, s, h in _hf_plan(repo, file, token)]
         d = self.root / "hf" / _safe_component(repo.replace("/", "__"))
-        extra = " + proyector multimodal" if any(is_mmproj(st["name"]) for st in steps[1:]) else ""
+        extra = " + multimodal projector" if any(is_mmproj(st["name"]) for st in steps[1:]) else ""
         return self._enqueue(Job(f"{repo} · {os.path.basename(file)}{extra}", "hf", steps, d))
 
     def add_ollama(self, name):
         (ns, model, tag), man = ollama_manifest(name)
         layer = _layer(man, OLLAMA_MODEL)
         if not layer:
-            raise ModelError("ese modelo de Ollama no tiene una capa de modelo GGUF")
+            raise ModelError("that Ollama model has no GGUF model layer")
         blob = lambda l: f"{ollama_base()}/v2/{ns}/{urllib.parse.quote(model)}/blobs/{l['digest']}"
         params, system = None, None
         for media in (OLLAMA_PARAMS, OLLAMA_SYSTEM):
@@ -721,14 +705,14 @@ class Manager(_ShareBase):
         if proj:
             steps.append({"url": blob(proj), "name": fname[:-5] + "-mmproj.gguf", "size": int(proj.get("size") or 0),
                           "sha256": _digest_hex(proj["digest"]), "auth": False})
-        return self._enqueue(Job(f"ollama {model}:{tag}" + (" + proyector multimodal" if proj else ""), "ollama",
+        return self._enqueue(Job(f"ollama {model}:{tag}" + (" + multimodal projector" if proj else ""), "ollama",
                                  steps, self.root / "ollama",
                                  ollama_params_to_settings(params, system)))
 
     def add_ollama_local(self, name):
         item = next((m for m in ollama_local_list() if m["name"] == name), None)
         if not item:
-            raise ModelError(f"{name} no está en la instalación local de Ollama ({ollama_local_dir()})")
+            raise ModelError(f"{name} is not in the local Ollama installation ({ollama_local_dir()})")
         settings = {}
         try:
             man = json.loads(Path(item["manifest"]).read_text())
@@ -755,8 +739,8 @@ class Manager(_ShareBase):
     def _enqueue(self, job):
         with self.queue:
             for j in self.jobs:
-                if j.status in ("en cola", "descargando") and j.label == job.label:
-                    raise ModelError("esa descarga ya está en curso")
+                if j.status in ("queued", "downloading") and j.label == job.label:
+                    raise ModelError("that download is already in progress")
             self.jobs.append(job)
             self.jobs = self.jobs[-50:]
             self.queue.notify()
@@ -764,12 +748,12 @@ class Manager(_ShareBase):
 
     def cancel(self, jid):
         for j in self.jobs:
-            if j.id == jid and j.status in ("en cola", "descargando"):
+            if j.id == jid and j.status in ("queued", "downloading"):
                 j.cancel.set()
-                if j.status == "en cola":
-                    j.status = "cancelada"
+                if j.status == "queued":
+                    j.status = "cancelled"
                 return True
-        raise ModelError("descarga no encontrada o ya terminada")
+        raise ModelError("download not found or already finished")
 
     def views(self):
         return [j.view() for j in reversed(self.jobs)]
@@ -778,13 +762,13 @@ class Manager(_ShareBase):
         """Borra del historial las descargas terminadas (completadas, canceladas o con error): una (`jid`) o todas.
         No toca ficheros (un .part de una descarga cancelada sigue sirviendo para reanudar) ni las activas."""
         with self.lock:
-            fin = lambda j: j.status not in ("en cola", "descargando")
+            fin = lambda j: j.status not in ("queued", "downloading")
             if jid is not None:
                 j = next((x for x in self.jobs if x.id == jid), None)
                 if j is None:
-                    raise ModelError("descarga no encontrada")
+                    raise ModelError("download not found")
                 if not fin(j):
-                    raise ModelError("esa descarga sigue activa: cancélala antes de borrarla")
+                    raise ModelError("that download is still active: cancel it before deleting it")
             before = len(self.jobs)
             self.jobs = [j for j in self.jobs if not fin(j) or (jid is not None and j.id != jid)]
             return before - len(self.jobs)
@@ -793,14 +777,14 @@ class Manager(_ShareBase):
     def _worker(self):
         while True:
             with self.queue:
-                job = next((j for j in self.jobs if j.status == "en cola"), None)
+                job = next((j for j in self.jobs if j.status == "queued"), None)
                 while job is None:
                     self.queue.wait()
-                    job = next((j for j in self.jobs if j.status == "en cola"), None)
-                job.status, job.t0 = "descargando", time.time()
+                    job = next((j for j in self.jobs if j.status == "queued"), None)
+                job.status, job.t0 = "downloading", time.time()
             try:
                 self._run(job)
-                job.status = "completada"
+                job.status = "completed"
                 if job.result and (job.settings or job.mmproj):
                     cur = self.settings(job.result)
                     new = dict(job.settings or {}, **cur)  # lo que ya configuró el usuario manda
@@ -812,7 +796,7 @@ class Manager(_ShareBase):
                         except ModelError:
                             pass
             except _Cancelled:
-                job.status = "cancelada"
+                job.status = "cancelled"
             except Exception as e:
                 job.status, job.error = "error", str(e)
             job.t_end = time.time()
@@ -822,7 +806,7 @@ class Manager(_ShareBase):
             return self._run_verify(job)
         job.dir.mkdir(parents=True, exist_ok=True)
         if not _inside(self.root, job.dir):
-            raise ModelError("destino fuera de la carpeta de modelos")
+            raise ModelError("target outside the models folder")
         pending = 0
         for s in job.steps:
             dest = job.dir / s["name"]
@@ -831,14 +815,14 @@ class Manager(_ShareBase):
                 pending += s["size"] - (part.stat().st_size if part.exists() else 0)
         free = shutil.disk_usage(job.dir).free
         if pending + FREE_MARGIN > free:
-            raise ModelError(f"no hay espacio: hacen falta {pending / GiB:.1f} GiB (+1 GiB de margen) y quedan "
-                             f"{free / GiB:.1f} GiB en {job.dir}")
+            raise ModelError(f"not enough space: needed {pending / GiB:.1f} GiB (+1 GiB "
+                             f"margin) and there remain {free / GiB:.1f} GiB in {job.dir}")
         token = self.hf_token()
         base_done = 0
         for s in job.steps:
             dest = job.dir / s["name"]
             if not (_inside(self.root, dest)):
-                raise ModelError("nombre de destino no válido")
+                raise ModelError("invalid target name")
             if dest.exists():
                 base_done += dest.stat().st_size
                 job.done = base_done
@@ -855,12 +839,12 @@ class Manager(_ShareBase):
         want = s["sha256"] or (self._remote_hash(s) if s.get("hash_url") else None)  # copiando de otro DLLM
         if want and h.hexdigest() != want:
             part.unlink(missing_ok=True)
-            raise ModelError(f"{s['name']}: el sha256 no coincide con el publicado; descarga descartada")
+            raise ModelError(f"{s['name']}: the sha256 does not match the published one; download discarded")
         with open(part, "rb") as f:
             magic = f.read(4)
         if magic != b"GGUF":  # (fuera del with: Windows no deja borrar un fichero abierto)
             part.unlink(missing_ok=True)
-            raise ModelError(f"{s['name']}: no es un fichero GGUF; descartado")
+            raise ModelError(f"{s['name']}: is not a GGUF file; discarded")
         os.replace(part, dest)
         self.remember_hash(dest, h.hexdigest(), verified=bool(want))  # para verificar más adelante si se dañó
 
@@ -895,8 +879,8 @@ class Manager(_ShareBase):
                     have += len(chunk)
                     job.done = base_done + have
         if s["size"] and have != s["size"]:
-            raise ModelError(f"{s['name']}: descarga incompleta ({have} de {s['size']} bytes); vuelve a intentarlo "
-                             "para reanudar")
+            raise ModelError(f"{s['name']}: incomplete download ({have} of "
+                             f"{s['size']} bytes); try again to resume")
         self._verify_and_commit(part, dest, h, s)
 
     def _copy_local(self, job, s, dest, base_done):
@@ -907,7 +891,7 @@ class Manager(_ShareBase):
                 ok = f.read(4) == b"GGUF"
             if not ok:
                 dest.unlink()
-                raise ModelError(f"{s['name']}: el blob de Ollama no es un GGUF compatible con llama.cpp")
+                raise ModelError(f"{s['name']}: the Ollama blob is not a GGUF compatible with llama.cpp")
             job.done = base_done + s["size"]
             return
         except OSError:

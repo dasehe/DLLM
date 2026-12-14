@@ -124,7 +124,7 @@ class ShareMixin:
         """Ruta de un .gguf de la carpeta de modelos para servirlo a otro DLLM (nunca fuera de ella)."""
         p = (self.root / str(rel or "")).resolve()
         if not M._inside(self.root, p) or p.suffix != ".gguf" or not p.is_file():
-            raise M.ModelError("modelo no encontrado")
+            raise M.ModelError("model not found")
         return p
 
     # ---------------------------------------------------------- uso (qué modelos hace tiempo que no se cargan)
@@ -153,7 +153,7 @@ class ShareMixin:
     def check_remote(url):
         u = urllib.parse.urlsplit(str(url or "").strip())
         if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
-            raise M.ModelError("la dirección del otro DLLM debe ser http(s)://equipo:puerto, sin usuario ni clave")
+            raise M.ModelError("the address of the other DLLM must be http(s)://host:port, without user or password")
         return f"{u.scheme}://{u.netloc}"
 
     def _remote_json(self, base, key, path):
@@ -178,7 +178,7 @@ class ShareMixin:
         info = self._remote_json(base, key, "/api/models/info?hash=1&name=" + urllib.parse.quote(str(name)))
         files = info.get("files") or []
         if not files:
-            raise M.ModelError("el otro DLLM no devolvió ficheros para ese modelo")
+            raise M.ModelError("the other DLLM returned no files for that model")
         host = M._safe_component(urllib.parse.urlsplit(base).netloc.replace(":", "_"))
         stem = M._safe_component(os.path.basename(str(name))[:-5] if str(name).endswith(".gguf") else str(name))
         hdr = {"Authorization": f"Bearer {key}"} if key else {}
@@ -212,9 +212,9 @@ class ShareMixin:
     def verify(self, name):
         files = self.files_of(name)
         if not files:
-            raise M.ModelError("modelo no encontrado")
+            raise M.ModelError("model not found")
         steps = [{"name": f.name, "size": f.stat().st_size, "local": str(f), "sha256": None, "auth": False} for f in files]
-        job = M.Job(f"verificar {name}", "verify", steps, files[0].parent)
+        job = M.Job(f"verify {name}", "verify", steps, files[0].parent)
         job.mmproj = None
         return self._enqueue(job)
 
@@ -235,6 +235,6 @@ class ShareMixin:
             else:
                 bad.append(p.name)
         if bad:
-            raise M.ModelError("la huella NO coincide con la guardada: " + ", ".join(bad) + " (fichero dañado o modificado)")
-        job.note = (f"{ok} fichero(s) correcto(s)" if ok else "") + (" · " if ok and baseline else "") + \
-                   (f"{baseline} sin huella guardada: se guardó la actual como referencia" if baseline else "")
+            raise M.ModelError("the fingerprint does NOT match the saved one: " + ", ".join(bad) + " (damaged or modified file)")
+        job.note = (f"{ok} file(s) correct" if ok else "") + (" · " if ok and baseline else "") + \
+                   (f"{baseline} without a saved fingerprint: the current one was saved as a reference" if baseline else "")

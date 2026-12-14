@@ -70,7 +70,7 @@ def forward(handler, active_url, secret, client_ip, body_len, timeout=3600):
             left -= len(chunk)
         r = c.getresponse()
     except (OSError, http.client.HTTPException) as e:
-        return 502, f"no se pudo reenviar al orquestador activo ({e})"
+        return 502, f"could not forward to the active orchestrator ({e})"
     try:
         handler.send_response(r.status)
         for k, v in r.getheaders():

@@ -126,7 +126,7 @@ class RelojesDistintos(unittest.TestCase):
 
     def test_2_la_reserva_con_otro_reloj_copia_y_reenvia(self):
         self._orch("B")
-        self.wait(lambda: self.role("B") == "standby", 40, "B en espera")
+        self.wait(lambda: self.role("B") == "standby", 40, "B on standby")
         self.wait(lambda: ha.peer_request(SECRET, self.m["B"]["url"], "GET", "/api/ha/peer/status")["synced"], 30, "B ha copiado la configuración (1500 s de desfase)")
         code, r = self.api("B", "/api/state")                                               # y reenvía al activo (la IP real viaja firmada con la hora del activo)
         self.assertEqual(code, 200)

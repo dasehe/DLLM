@@ -41,15 +41,15 @@ def _value(f, t):
             for _ in range(n):
                 _value(f, et)
         return None
-    raise ValueError(f"tipo GGUF desconocido: {t}")
+    raise ValueError(f"unknown GGUF type: {t}")
 
 
 def _header(f, path):
     if f.read(4) != b"GGUF":
-        raise ValueError(f"{os.path.basename(path)} no es un fichero GGUF")
+        raise ValueError(f"{os.path.basename(path)} is not a GGUF file")
     version = _u32(f)
     if version < 2:
-        raise ValueError(f"versión GGUF {version} no soportada")
+        raise ValueError(f"GGUF version {version} not supported")
     n_tensors = _u64(f)
     meta = {}
     for _ in range(_u64(f)):

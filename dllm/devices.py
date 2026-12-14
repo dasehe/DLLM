@@ -64,7 +64,7 @@ def old_gpu_reason(d):
         return None
     if is_igpu(d):
         if _OLD_IGPU.search(desc):
-            return "GPU integrada antigua"
+            return "old integrated GPU"
         return None
     if _OLD_GPU.search(desc):
         return "GPU antigua"
@@ -76,7 +76,7 @@ def _run(cmd, timeout):
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return r.stdout + "\n" + r.stderr
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise RuntimeError(f"no se pudieron listar los dispositivos con {cmd[0]}: {e}")
+        raise RuntimeError(f"devices could not be listed with {cmd[0]}: {e}")
 
 
 def probe_rpc_server(rpc_bin, timeout=60):
@@ -109,8 +109,8 @@ def choose(devs, preferred=None):
         for d in accel:
             if p in d["desc"].lower():
                 return d
-        avail = ", ".join(f"{d['name']} ({d['desc']})" for d in devs) or "ninguno"
-        raise ValueError(f"dispositivo '{preferred}' no encontrado; disponibles: {avail}")
+        avail = ", ".join(f"{d['name']} ({d['desc']})" for d in devs) or "none"
+        raise ValueError(f"device '{preferred}' not found; available: {avail}")
     return max(accel, key=lambda d: (d["total"], d["free"])) if accel else None
 
 

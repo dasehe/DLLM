@@ -126,7 +126,7 @@ def peer_request(secret, url, method, path, body=None, timeout=4.0, raw=False, _
                 msg = json.loads(payload).get("error") or ""
             except ValueError:
                 msg = payload[:120].decode("utf-8", "replace")
-            hint = " (¿secreto distinto entre equipos?)" if r.status == 401 else ""
+            hint = " (different secret between computers?)" if r.status == 401 else ""
             raise AgentError(r.status, f"{url}{path}: HTTP {r.status} {msg}{hint}")
         return payload if raw else json.loads(payload or b"{}")
     finally:
@@ -168,7 +168,7 @@ def peer_route(ctx, method, path, body):
             return ctx.register(json.loads(body or b"{}"), remove=p.endswith("unregister"))
         except (ValueError, KeyError, TypeError) as e:
             return 400, {"error": str(e)}
-    return 404, {"error": "ruta HA desconocida"}
+    return 404, {"error": "unknown HA route"}
 
 
 # ------------------------------------------------------------------ orquestador ACTIVO
@@ -200,7 +200,7 @@ class HAActive:
             try:
                 self.tick()
             except Exception as e:                      # nunca debe caerse el hilo: un fallo puntual no puede dejar el clúster sin arrendamiento
-                log(f"HA: error en el ciclo: {e}")
+                log(f"HA: error in the cycle: {e}")
             time.sleep(self.c["tick_s"])
 
     def remote_nodes(self):
@@ -217,7 +217,7 @@ class HAActive:
             self.c["dissolve_pending"] = False
             save_conf(self.c)
             ha_admin.dissolve(self, None)
-            log("HA: clúster disuelto a petición del activo anterior (se reinicia sin HA)")
+            log("HA: cluster dissolved at the previous active one's request (restarting without HA)")
             restart_soon_as("off", self.cl, delay=1.0)
             return
         grp = group(self.c)
@@ -242,11 +242,11 @@ class HAActive:
                 except AgentError as e:
                     if e.status == 409:                          # el nodo ya tiene una lista más nueva que la de este orquestador
                         self.pushed[n.id] = sig
-                        log(f"HA: el nodo {n.name} tiene una lista de orquestadores más reciente que la de este: {e}")
+                        log(f"HA: node {n.name} has a more recent list of orchestrators than this one: {e}")
                     else:
-                        log(f"HA: no se pudo dar a {n.name} la lista de orquestadores ({e})")
+                        log(f"HA: could not give {n.name} the list of orchestrators ({e})")
                 except OSError as e:
-                    log(f"HA: no se pudo dar a {n.name} la lista de orquestadores ({e})")
+                    log(f"HA: could not give {n.name} the list of orchestrators ({e})")
         self.held, self.lost, self.held_hosts = held, lost, held_hosts
         if lost and not held:
             self.lost_ticks += 1
@@ -273,14 +273,14 @@ class HAActive:
             if want and not self.stopping and not self.degraded() and not self.c.get("maintenance"):
                 if not vipmod.present(want):
                     if vipmod.in_use(want):
-                        st.update(ip=want, present=False, ok=False, waiting=True, detail="otra máquina responde a la IP fija: se espera a que la suelte")
+                        st.update(ip=want, present=False, ok=False, waiting=True, detail="another machine answers on the fixed IP: waiting for it to let go")
                         return
                     ok, detail = vipmod.up(want)
                     st.update(ip=want, present=ok and vipmod.present(want), ok=ok, waiting=False, detail=detail)
                     if ok:
-                        log(f"HA: IP fija del clúster {want} puesta en este equipo (manda este orquestador)")
+                        log(f"HA: fixed cluster IP {want} set on this computer (this orchestrator is in charge)")
                     else:
-                        log(f"HA: no se pudo poner la IP fija {want}: {detail}")
+                        log(f"HA: could not set the fixed IP {want}: {detail}")
                 else:
                     ok, detail = vipmod.up(want)               # renueva la caducidad: si este proceso muere, la IP desaparece sola en unos segundos
                     st.update(ip=want, present=True, ok=ok, waiting=False, detail="" if ok else detail)
@@ -294,14 +294,14 @@ class HAActive:
             try:
                 if vipmod.present(ip):
                     ok, detail = vipmod.down(ip)
-                    log(f"HA: IP fija del clúster {ip} quitada de este equipo" if ok else f"HA: no se pudo quitar la IP fija {ip}: {detail}")
+                    log(f"HA: fixed cluster IP {ip} removed from this computer" if ok else f"HA: could not remove the fixed IP {ip}: {detail}")
             except Exception as e:
-                log(f"HA: no se pudo quitar la IP fija {ip}: {e}")
+                log(f"HA: could not remove the fixed IP {ip}: {e}")
         self.vip_state.update(present=False, waiting=False)
 
     def fenced(self):
         """Otro orquestador tiene ya todos nuestros nodos: dejamos de mandar y pasamos a esperar."""
-        log("HA: otro orquestador tiene el control de los nodos: este pasa a modo en espera")
+        log("HA: another orchestrator controls the nodes: this one goes to standby")
         self.stopping = True
         self.release_vip()
         os.environ[ENV_ROLE] = "standby"
@@ -353,38 +353,38 @@ class HAActive:
         return 200, blob
 
     def takeover(self, opts=None):
-        return 409, {"error": "este orquestador ya es el activo"}
+        return 409, {"error": "this orchestrator is already the active one"}
 
     def stepdown(self, to=None, dissolve=False):
         if to and not any(m["id"] == to for m in group(conf()) if m["id"] != self.id):
-            raise ValueError("ese orquestador no está en el grupo")
+            raise ValueError("that orchestrator is not in the group")
         if to and any(m["id"] == to and m.get("maintenance") for m in group(conf())):
-            raise ValueError("ese orquestador está en mantenimiento: sácalo de él antes de pasarle el control")
+            raise ValueError("that orchestrator is in maintenance: take it out of maintenance before handing it control")
         threading.Thread(target=self.step_down, args=(to, dissolve), daemon=True).start()
-        return 200, {"ok": True, "message": "se aparta: libera los nodos y avisa al siguiente"}
+        return 200, {"ok": True, "message": "it steps aside: releases the nodes and tells the next one"}
 
     def leave(self):
-        return 409, {"error": "el orquestador activo no puede salir del grupo: traspasa antes el control"}
+        return 409, {"error": "the active orchestrator cannot leave the group: hand over control first"}
 
     def register(self, m, remove=False):
         """Un orquestador nuevo se une al grupo (o se va). Solo el activo lleva la lista; los demás la reciben con su estado."""
         c = conf()
         mid = str(m.get("id") or "")
         if not mid or mid == c["id"]:
-            raise ValueError("identificador de orquestador no válido")
+            raise ValueError("invalid orchestrator identifier")
         peers = [p for p in c["peers"] if p["id"] != mid]
         if not remove:
             url = str(m.get("url") or "")
             host = urllib.parse.urlsplit(url).hostname
             if not host:
-                raise ValueError("url del orquestador no válida")
+                raise ValueError("invalid orchestrator url")
             discovery.valid_host(host)
             peers.append({"id": mid, "name": str(m.get("name") or "")[:40], "url": url, "host": host, "port": int(m.get("port") or 8080),
                           "beacon_port": int(m.get("beacon_port") or 50999), "priority": int(m.get("priority") or 2)})
         c["peers"] = sorted(peers, key=lambda p: p["priority"])
         bump_gen(c)
         save_conf(c)
-        log(f"HA: {'se va' if remove else 'se une'} el orquestador {m.get('name') or mid}")
+        log(f"HA: orchestrator {m.get('name') or mid} {'leaves' if remove else 'joins'}")
         return 200, {"ok": True, "group": group(c)}
 
     def release_all(self):
@@ -421,15 +421,15 @@ class HAActive:
                     body["dissolve"] = True
                 peer_request(self.secret, best["url"], "POST", "/api/ha/peer/takeover", body, timeout=3)
             except (AgentError, OSError) as e:
-                log(f"HA: no se pudo avisar a {best.get('name')}: {e}")
+                log(f"HA: could not tell {best.get('name')}: {e}")
         if best:
-            log(f"HA: parada ordenada: el control pasa a {best['name']}")
+            log(f"HA: orderly stop: control passes to {best['name']}")
         return best["name"] if best else None
 
     def step_down(self, to=None, dissolve=False):
         """Apagado planificado: traspasa el control y este orquestador se reinicia en espera."""
         nxt = self.hand_over(to, dissolve)
-        log(f"HA: traspaso de control a {nxt or 'nadie (no hay ninguno en espera)'}")
+        log(f"HA: handing control over to {nxt or 'nobody (none is on standby)'}")
         os.environ[ENV_ROLE] = "standby"
         try:
             self.cl.shutdown()
@@ -453,7 +453,7 @@ class Standby:
         self.blind_since = None       # desde cuándo el activo responde pero no controla ninguno de sus nodos
         self.left = False             # el activo me ha quitado del grupo: la vigilancia no debe volver a guardar la configuración antigua
         self.then_dissolve = False
-        self.state = "esperando"
+        self.state = "waiting"
         self.lock = threading.Lock()
 
     # -- servidor de mensajes del grupo
@@ -464,26 +464,26 @@ class Standby:
                     maintenance=bool(self.c.get("maintenance")), models=dict(getattr(self, "models_view", None) or {}))
 
     def snapshot(self):
-        return 409, {"error": "este orquestador está en espera"}
+        return 409, {"error": "this orchestrator is on standby"}
 
     def takeover(self, opts=None):
         if conf().get("maintenance"):
-            return 409, {"error": "este orquestador está en mantenimiento: no toma el control"}
+            return 409, {"error": "this orchestrator is in maintenance: it does not take control"}
         self.requested = True
         if (opts or {}).get("group"):
             self.merge_group(opts["group"], opts.get("gen"), opts.get("cluster_name"), opts.get("vip"))
         if (opts or {}).get("dissolve"):
             self.then_dissolve = True            # el activo que se aparta quiere que quien le releve disuelva el clúster y se quede con los nodos
-        return 200, {"ok": True, "message": "relevo pedido"}
+        return 200, {"ok": True, "message": "takeover requested"}
 
     def stepdown(self, to=None):
-        return 409, {"error": "este orquestador no es el activo"}
+        return 409, {"error": "this orchestrator is not the active one"}
 
     def register(self, m, remove=False):
-        return 409, {"error": "solo el orquestador activo gestiona el grupo"}
+        return 409, {"error": "only the active orchestrator manages the group"}
 
     def confirm_join(self, mid):
-        return 409, {"error": "solo el orquestador activo gestiona el grupo"}
+        return 409, {"error": "only the active orchestrator manages the group"}
 
     def leave(self):
         """El activo lo ha quitado del grupo: desactiva la alta disponibilidad aquí y arranca como orquestador normal (sin mandar a los nodos
@@ -504,7 +504,7 @@ class Standby:
             (config.home() / "nodes_added.json").unlink()
         except OSError:
             pass
-        log("HA: el activo me ha quitado del grupo: alta disponibilidad desactivada aquí (secreto propio nuevo)")
+        log("HA: the active one removed me from the group: high availability disabled here (new own secret)")
         threading.Thread(target=lambda: (time.sleep(1), restart_as("off")), daemon=True).start()
         return 200, {"ok": True}
 
@@ -540,34 +540,34 @@ class Standby:
         if isinstance(vip, dict) and vip != (self.c.get("vip") or {}):
             self.c["vip"] = vip                      # la IP fija del clúster la conocen todos los miembros (la pone solo el que manda)
             save_conf(self.c)
-            log(f"HA: IP fija del clúster: {vip.get('ip') or 'ninguna'}")
+            log(f"HA: fixed cluster IP: {vip.get('ip') or 'none'}")
         if me is not None and bool(me.get("maintenance")) != bool(self.c.get("maintenance")):
             self.c["maintenance"] = bool(me.get("maintenance"))
             save_conf(self.c)
-            log(f"HA: {'este orquestador pasa a mantenimiento (no tomará el control)' if self.c['maintenance'] else 'este orquestador sale de mantenimiento'}")
+            log(f"HA: {'this orchestrator enters maintenance (it will not take control)' if self.c['maintenance'] else 'this orchestrator leaves maintenance'}")
         if me and me.get("priority") != self.c["priority"]:
             self.c["priority"] = int(me["priority"])
             peers = peers or self.c["peers"]
             self.c["peers"] = peers
             save_conf(self.c)
-            log(f"HA: mi prioridad es ahora {self.c['priority']}")
+            log(f"HA: my priority is now {self.c['priority']}")
         if peers and sorted(json.dumps(m, sort_keys=True) for m in peers) != sorted(json.dumps(m, sort_keys=True) for m in self.c["peers"]):
             self.c["peers"] = peers
             save_conf(self.c)
-            log("HA: lista de orquestadores actualizada: " + ", ".join(m.get("name") or m["id"] for m in peers))
+            log("HA: list of orchestrators updated: " + ", ".join(m.get("name") or m["id"] for m in peers))
 
     def sync(self, peer):
         try:
             blob = peer_request(self.secret, peer["url"], "GET", "/api/ha/peer/snapshot", timeout=8, raw=True)
         except (AgentError, OSError) as e:
-            self.state = f"sin copia ({e})"[:80]
+            self.state = f"no copy ({e})"[:80]
             return
         self.snap_blob = blob
         self.snap_t = time.monotonic()
         d = config.home() / "ha"
         d.mkdir(parents=True, exist_ok=True)
         (d / "snapshot.dllmbak").write_bytes(blob)
-        self.state = "sincronizado"
+        self.state = "synced"
 
     def tick(self):
         if self.left:
@@ -586,7 +586,7 @@ class Standby:
             self.requested = False
             return
         if self.c.get("maintenance"):
-            self.state = "en mantenimiento: no toma el control"
+            self.state = "in maintenance: does not take control"
             return
         if self.requested or now - self.last_active >= self.c["failover_s"] + self.rank_delay():
             self.try_takeover()
@@ -600,9 +600,9 @@ class Standby:
         try:
             if ip and vipmod.present(ip):
                 ok, detail = vipmod.down(ip)
-                log(f"HA: IP fija {ip} quitada de esta reserva" if ok else f"HA: no se pudo quitar la IP fija {ip}: {detail}")
+                log(f"HA: fixed IP {ip} removed from this standby" if ok else f"HA: could not remove the fixed IP {ip}: {detail}")
         except Exception as e:
-            log(f"HA: no se pudo comprobar la IP fija: {e}")
+            log(f"HA: could not check the fixed IP: {e}")
 
     def watch_blind(self, st, now):
         """Un activo que contesta pero no tiene arrendado NINGUNO de sus nodos (se quedó sin red hacia ellos, p. ej.) no sirve de nada: si esta reserva
@@ -620,9 +620,9 @@ class Standby:
         if self.blind_since is None:
             self.blind_since = now
         if now - self.blind_since < self.c["failover_s"] + self.rank_delay() + self.c["lease_ttl"]:
-            self.state = "el activo no alcanza a ninguno de sus nodos: vigilando"
+            self.state = "the active one reaches none of its nodes: watching"
             return False
-        log("HA: el activo responde pero no controla ninguno de sus nodos: se intenta el relevo")
+        log("HA: the active one answers but controls none of its nodes: attempting a takeover")
         self.blind_since = now
         return self.try_takeover()
 
@@ -642,7 +642,7 @@ class Standby:
                             call_agent(self.secret, g, "POST", "/lease", {"action": "release", "holder": self.id}, timeout=3)
                         except (AgentError, OSError):
                             pass
-                    self.state = "otro orquestador manda en un nodo: sigo esperando"
+                    self.state = "another orchestrator controls a node: still waiting"
                     self.requested = False
                     # el arrendamiento del activo caído puede no haber caducado aún (tarda hasta lease_ttl): se reintenta en el siguiente ciclo, no tras
                     # otra espera completa; si no, una reserva de menor prioridad que llega más tarde pero con los arrendamientos ya libres se le adelanta
@@ -651,7 +651,7 @@ class Standby:
             except OSError:
                 continue                                  # nodo caído: no se puede (ni hace falta) arrendarlo
         if self.nodes and not got:
-            self.state = "no alcanzo ningún nodo: sigo esperando"
+            self.state = "I cannot reach any node: still waiting"
             return False
         self.promote()
         return True
@@ -680,17 +680,17 @@ class Standby:
         try:
             f.write_text(json.dumps(cur, indent=2))
         except OSError as e:
-            log(f"HA: no se pudo recordar los nodos del activo: {e}")
+            log(f"HA: could not remember the active one's nodes: {e}")
 
     def promote(self):
-        log("HA: este orquestador asume el control")
-        self.state = "asumiendo el control"
+        log("HA: this orchestrator takes over")
+        self.state = "taking over"
         if self.snap_blob:
             try:
                 _man, files = backup.open_backup(self.snap_blob, None)
                 backup.restore(files, config.home(), safety=False, keep_local=True)   # config.json conserva lo propio (HA, agente, puertos)
             except Exception as e:                        # sin copia o dañada: se asume el control con lo que haya
-                log(f"HA: no se pudo aplicar la copia del activo ({e})")
+                log(f"HA: could not apply the active one's copy ({e})")
         c = conf()
         c["peers"] = self.c["peers"]
         c["gen"] = max(int(c.get("gen") or 0), int(self.c.get("gen") or 0))
@@ -707,8 +707,8 @@ def standby_main(cfg):
     from . import ha_models, ha_proxy
     secret = cfg.secret
     st = Standby(secret)
-    log(f"HA: orquestador «{st.c['name']}» en ESPERA (prioridad {st.c['priority']}); pares: "
-        + (", ".join(m.get("name") or m["id"] for m in st.c["peers"]) or "ninguno"))
+    log(f"HA: orchestrator «{st.c['name']}» on STANDBY (priority {st.c['priority']}); peers: "
+        + (", ".join(m.get("name") or m["id"] for m in st.c["peers"]) or "none"))
     sync = ha_models.ModelSync(st, getattr(cfg, "models_dir", None) or (config.home() / "models"))
     st.models_view = sync.view
     sync.start()
@@ -746,7 +746,7 @@ def standby_main(cfg):
             if path.startswith("/api/ha/peer/"):
                 body = self.rfile.read(n) if n else b""
                 if not verify_peer(secret, self.command, self.path, self.headers, body):
-                    return self._send(401, {"error": "firma inválida"}, headers={clock.HEADER: clock.server_stamp(secret, self.headers.get("X-DLLM-Sig"))})
+                    return self._send(401, {"error": "invalid signature"}, headers={clock.HEADER: clock.server_stamp(secret, self.headers.get("X-DLLM-Sig"))})
                 code, out = peer_route(st, self.command, self.path, body)
                 return self._send(code, raw=out) if isinstance(out, bytes) else self._send(code, out)
             if path == "/api/ha/active":
@@ -772,7 +772,7 @@ def standby_main(cfg):
                 a = st.active or {}
                 return self._send(200, {"role": "standby", "name": st.c["name"], "state": st.state, "active": a.get("name"),
                                         "active_url": next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), None)})
-            return self._send(503, {"error": "este orquestador está en espera y no hay activo al que reenviar: vuelve a intentarlo en unos segundos",
+            return self._send(503, {"error": "this orchestrator is on standby and there is no active one to forward to: try again in a few seconds",
                                     "active": (st.active or {}).get("name")})
 
         def _page(self):
@@ -780,12 +780,12 @@ def standby_main(cfg):
             a = st.active or {}
             url = next((m["url"] for m in st.c["peers"] if m["id"] == a.get("id")), "")
             link = f'<p><a href="{_h.escape(url)}">{_h.escape(url)}</a></p>' if url.startswith(("http://", "https://")) else ""
-            page = ("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=5><title>DLLM · en espera</title>"
-                    "<body style='font:16px system-ui;max-width:34em;margin:4em auto;padding:0 1em'>"
-                    f"<h2>Orquestador «{_h.escape(st.c['name'])}» en espera</h2>"
-                    f"<p>Alta disponibilidad: el que manda ahora es <b>{_h.escape(a.get('name') or '(buscando…)')}</b>. "
-                    "Este equipo copia su configuración y tomará el control si el activo cae.</p>"
-                    f"{link}<p style='color:#666'>Estado: {_h.escape(st.state)} · prioridad {st.c['priority']}</p></body>").encode()
+            page = ("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=5><title>DLLM · on "
+                    f"standby</title><body style='font:16px system-ui;max-width:34em;margin:4em auto;padding:0 1em'><h2>Orchestrator “{_h.escape(st.c['name'])}” on "
+                    "standby</h2><p>High availability: the one in charge now "
+                    f"is <b>{_h.escape(a.get('name') or '(searching…)')}</b>. This machine copies its configuration "
+                    "and will take over if the active "
+                    f"one goes down.</p>{link}<p style='color:#666'>State: {_h.escape(st.state)} · priority {st.c['priority']}</p></body>").encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
@@ -802,7 +802,7 @@ def standby_main(cfg):
             try:
                 st.tick()
             except Exception as e:
-                log(f"HA: error en la vigilancia: {e}")
+                log(f"HA: error while watching: {e}")
             time.sleep(st.c["tick_s"])
     except KeyboardInterrupt:
         sync.stop = True
@@ -835,7 +835,7 @@ def enable(name=None, priority=1, url=None, port=8080, beacon_port=None):
     """Activa la alta disponibilidad en este orquestador (será el primero del grupo). Hay que reiniciar para que empiece a arrendar los nodos."""
     c = conf()
     if c["enabled"] and c["id"]:
-        raise ValueError(f"la alta disponibilidad ya está activa en este orquestador («{c['name']}»)")
+        raise ValueError(f"high availability is already active on this orchestrator («{c['name']}»)")
     o = (config.load() or {}).get("orchestrator") or {}
     new = new_identity(name, priority, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     save_conf(dict(DEFAULTS, **new))
@@ -849,15 +849,15 @@ def encode_code(url, token):
 def decode_code(code):
     code = (code or "").strip()
     if not code.startswith(CODE_PREFIX):
-        raise ValueError("no es un código de invitación de alta disponibilidad (empieza por «%s»)" % CODE_PREFIX)
+        raise ValueError("not a high-availability invitation code (it starts with “%s”)" % CODE_PREFIX)
     raw = code[len(CODE_PREFIX):]
     try:
         d = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
         url, token = str(d["u"]), str(d["t"])
     except (ValueError, KeyError, TypeError):
-        raise ValueError("el código de invitación está dañado: cópialo entero")
+        raise ValueError("the invitation code is damaged: copy it whole")
     if not url.startswith(("http://", "https://")) or len(token) < 16:
-        raise ValueError("el código de invitación no es válido")
+        raise ValueError("the invitation code is not valid")
     return url, token
 
 
@@ -873,7 +873,7 @@ def join_route(act, body):
     """`POST /api/ha/peer/join` del activo (sin firma de clúster: quien se une aún no tiene el secreto). El código de invitación nunca viaja:
     se demuestra conocerlo con un MAC y la copia de la configuración se cifra con una clave derivada de él."""
     if not act:
-        return 409, {"error": "la alta disponibilidad no está activa en este orquestador"}
+        return 409, {"error": "high availability is not active on this orchestrator"}
     return act.join_accept(body)
 
 
@@ -883,7 +883,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     base, token = decode_code(code)
     cur = conf()
     if (cur["enabled"] and cur["id"]) or cur.get("pending"):
-        raise ValueError("este orquestador ya forma parte de un grupo de alta disponibilidad, o tiene uno pendiente (sal de él antes)")
+        raise ValueError("this orchestrator is already part of a high-availability group, or has one pending (leave it first)")
     o = (config.load() or {}).get("orchestrator") or {}
     me = new_identity(name, priority or 2, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     nonce = secrets.token_hex(12)
@@ -900,7 +900,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
         r = conn.getresponse()
         payload = r.read()
     except OSError as e:
-        raise ValueError(f"no se pudo conectar con el orquestador activo ({base}): {e}")
+        raise ValueError(f"could not connect to the active orchestrator ({base}): {e}")
     finally:
         conn.close()
     if r.status != 200:
@@ -908,7 +908,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
             msg = json.loads(payload).get("error") or ""
         except ValueError:
             msg = payload[:100].decode("utf-8", "replace")
-        raise ValueError(f"el orquestador activo rechazó la unión ({r.status}): {msg}")
+        raise ValueError(f"the active orchestrator rejected the join ({r.status}): {msg}")
     resp = json.loads(payload)
     man, files = backup.open_backup(base64.b64decode(resp["backup"]), _mac(token, "key", nonce))
     backup.restore(files, config.home(), safety=True, keep_local=True)
@@ -917,7 +917,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
     config.save(cfg)
     meta = resp.get("meta") or {}
     if meta.get("cluster_id") and meta["cluster_id"] != cluster_id((config.load() or {}).get("secret")):
-        raise ValueError("el ID del clúster no coincide con el de la copia recibida: unión cancelada")
+        raise ValueError("the cluster ID does not match the received copy: join cancelled")
     me["peers"] = [m for m in resp["group"] if m["id"] != me["id"]]
     me["priority"] = int(next((m["priority"] for m in resp["group"] if m["id"] == me["id"]), me["priority"]))
     me["cluster_name"], me["gen"] = meta.get("cluster_name") or "", int(meta.get("gen") or 0)
@@ -927,7 +927,7 @@ def join_group(code, name=None, priority=None, url=None, port=None, beacon_port=
         peer_request((config.load() or {}).get("secret"), base, "POST", "/api/ha/peer/joined", {"id": me["id"]}, timeout=15)
     except (AgentError, OSError) as e:
         save_conf(dict(DEFAULTS))                       # sin confirmación no hay unión: no se queda a medias
-        raise ValueError(f"el orquestador activo no confirmó la unión ({e})")
+        raise ValueError(f"the active orchestrator did not confirm the join ({e})")
     return me
 
 
@@ -935,7 +935,7 @@ def _join_accept(self, req):
     now = time.time()
     self.join_fails = [t for t in self.join_fails if now - t < 300]
     if len(self.join_fails) >= 5:
-        return 429, {"error": "demasiados intentos fallidos: espera unos minutos"}
+        return 429, {"error": "too many failed attempts: wait a few minutes"}
     self.invites = {k: v for k, v in self.invites.items() if v[1] > now}
     try:
         req = json.loads(req or b"{}")
@@ -946,7 +946,7 @@ def _join_accept(self, req):
         ok, inv = False, None
     if not ok:
         self.join_fails.append(now)
-        return 403, {"error": "invitación no válida, caducada o ya usada"}
+        return 403, {"error": "invitation not valid, expired or already used"}
     try:
         from . import ha_admin
         ha_admin.probe_orchestrator(str(m.get("url") or ""))   # ¿es de verdad un orquestador DLLM, libre y alcanzable desde aquí?
@@ -975,7 +975,7 @@ def _confirm_join(self, mid):
     """El miembro nuevo avisa (firmado con el secreto del clúster) de que ya tiene la copia y se ha guardado: ahora sí forma parte del grupo."""
     ent = getattr(self, "joining", {}).pop(str(mid), None)
     if not ent or ent[1] < time.time():
-        return 409, {"error": "no hay ninguna unión en curso con ese identificador (o caducó)"}
+        return 409, {"error": "there is no join in progress with that identifier (or it expired)"}
     code, out = self.register(ent[0])
     if hasattr(self, "on_joined"):
         self.on_joined()                                   # clúster pendiente: con el segundo orquestador ya hay clúster y se activa la HA
@@ -1028,16 +1028,16 @@ def _members(self):
 def _set_priority(self, mid, prio):
     prio = int(prio)
     if not 1 <= prio <= 99:
-        raise ValueError("la prioridad va de 1 (preferido) a 99")
+        raise ValueError("priority goes from 1 (preferred) to 99")
     c = conf()
     if any(m["id"] != mid and m["priority"] == prio for m in group(c)):
-        raise ValueError(f"la prioridad {prio} ya la tiene otro orquestador")
+        raise ValueError(f"priority {prio} is already taken by another orchestrator")
     if mid == c["id"]:
         c["priority"] = prio
     else:
         hit = [p for p in c["peers"] if p["id"] == mid]
         if not hit:
-            raise ValueError("ese orquestador no está en el grupo")
+            raise ValueError("that orchestrator is not in the group")
         hit[0]["priority"] = prio
         c["peers"] = sorted(c["peers"], key=lambda p: p["priority"])
     bump_gen(c)
@@ -1050,7 +1050,7 @@ def _remove_member(self, mid):
     c = conf()
     hit = next((p for p in c["peers"] if p["id"] == mid), None)
     if not hit:
-        raise ValueError("ese orquestador no está en el grupo (o es este: usa «traspasar» y luego quítalo desde el nuevo activo)")
+        raise ValueError("that orchestrator is not in the group (or it is this one: hand over first, then remove it from the new active)")
     try:
         peer_request(self.secret, hit["url"], "POST", "/api/ha/peer/leave", {}, timeout=4)
     except (AgentError, OSError):
@@ -1081,7 +1081,7 @@ def _disable(self):
             call_agent(self.secret, n, "POST", "/ha/peers", {"enabled": False, "peers": nodes_payload([member(self.c)])}, timeout=5)
             call_agent(self.secret, n, "POST", "/lease", {"action": "release", "holder": self.id}, timeout=3)
         except (AgentError, OSError) as e:
-            log(f"HA: no se pudo desactivar en el nodo {n.name or n.host}: {e}")
+            log(f"HA: could not disable it on node {n.name or n.host}: {e}")
     c = conf()
     c.update(enabled=False, peers=[])
     save_conf(c)
@@ -1095,7 +1095,7 @@ def _set_maintenance(self, mid, on):
         if on:
             self.c = c
             if self.best_standby() is None:
-                raise ValueError("no hay otra reserva disponible a la que pasar el control: añade una o espera a que alguna esté conectada")
+                raise ValueError("there is no other standby available to hand control to: add one or wait for one to be connected")
             c["maintenance"] = True
             bump_gen(c)
             save_conf(c)
@@ -1106,7 +1106,7 @@ def _set_maintenance(self, mid, on):
         return {"ok": True}
     hit = [p for p in c["peers"] if p["id"] == mid]
     if not hit:
-        raise ValueError("ese orquestador no está en el grupo")
+        raise ValueError("that orchestrator is not in the group")
     hit[0]["maintenance"] = on
     bump_gen(c)
     save_conf(c)
@@ -1126,11 +1126,11 @@ def _set_vip(self, value):
     elif v in ("", "auto"):
         new = ha_admin.designate_vip(None, None, taken - {old})
         if not new["ip"]:
-            raise ValueError("no se ha encontrado una IP libre en la red: indica una a mano")
+            raise ValueError("no free IP was found on the network: enter one by hand")
     else:
         new = {"ip": vipmod.validate(v, None, None, taken - {old}), "off": False}
         if new["ip"] != old and not vipmod.present(new["ip"]) and vipmod.in_use(new["ip"]):
-            raise ValueError("esa IP ya responde en la red: elige otra")
+            raise ValueError("that IP already answers on the network: choose another")
     if new["ip"] != old and old:
         self.release_vip(old=old)
     c["vip"] = new

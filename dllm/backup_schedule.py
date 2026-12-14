@@ -103,7 +103,7 @@ class BackupScheduler:
 
     def configure(self, upd):
         if not isinstance(upd, dict):
-            raise ScheduleError("petición no válida")
+            raise ScheduleError("invalid request")
         with self.lock:
             d = dict(self.data)
             for k, v in upd.items():
@@ -114,25 +114,25 @@ class BackupScheduler:
                     try:
                         v = int(v)
                     except (TypeError, ValueError):
-                        raise ScheduleError(f"{k}: debe ser un número entero")
+                        raise ScheduleError(f"{k}: must be an integer")
                     if not lo <= v <= hi:
-                        raise ScheduleError(f"{k}: debe estar entre {lo} y {hi}")
+                        raise ScheduleError(f"{k}: must be between {lo} and {hi}")
                     d[k] = v
                 elif k == "dir":
                     v = str(v or "").strip()
                     if v and (len(v) > 500 or "\0" in v or not os.path.isabs(os.path.expanduser(v))):
-                        raise ScheduleError("la carpeta debe ser una ruta absoluta")
+                        raise ScheduleError("the folder must be an absolute path")
                     d[k] = os.path.expanduser(v) if v else ""
                 elif k == "passphrase":
                     if v in (None, ""):
                         continue  # vacío = conservar la actual
                     if not isinstance(v, str) or not 8 <= len(v) <= 256:
-                        raise ScheduleError("la contraseña de cifrado debe tener entre 8 y 256 caracteres")
+                        raise ScheduleError("the encryption password must be 8 to 256 characters long")
                     d[k] = v
                 else:
-                    raise ScheduleError(f"ajuste desconocido: {k}")
+                    raise ScheduleError(f"unknown setting: {k}")
             if d["enabled"] and not d.get("passphrase"):
-                raise ScheduleError("las copias programadas van siempre cifradas: indica una contraseña de cifrado")
+                raise ScheduleError("scheduled backups are always encrypted: set an encryption password")
             if d["enabled"]:
                 try:
                     p = Path(d.get("dir") or self.default_dir())
@@ -141,7 +141,7 @@ class BackupScheduler:
                     probe.write_bytes(b"")
                     probe.unlink()
                 except OSError as e:
-                    raise ScheduleError(f"no se puede escribir en la carpeta: {e}")
+                    raise ScheduleError(f"cannot write to the folder: {e}")
             self.data = d
             self._save()
         return self.view()
@@ -157,9 +157,9 @@ class BackupScheduler:
         """Crea una copia ahora (programada o con «Hacer copia ahora»). Devuelve el resultado."""
         with self.lock:
             if self.running:
-                raise ScheduleError("ya se está haciendo una copia")
+                raise ScheduleError("a backup is already in progress")
             if not self.data.get("passphrase"):
-                raise ScheduleError("las copias programadas van siempre cifradas: indica una contraseña de cifrado")
+                raise ScheduleError("scheduled backups are always encrypted: set an encryption password")
             self.running = True
             pw, logs, keep, folder = self.data["passphrase"], self.data["include_logs"], self.data["keep"], self._dir()
         res = {"t": time.time(), "ok": False}
@@ -181,10 +181,10 @@ class BackupScheduler:
                 except OSError:
                     pass
             res["removed"] = removed
-            self.event(f"copia programada creada (cifrada): {target} ({len(blob) // 1024} KiB)", "info")
+            self.event(f"scheduled backup created (encrypted): {target} ({len(blob) // 1024} KiB)", "info")
         except Exception as e:  # cualquier fallo queda registrado (y llega a las alertas)
             res["error"] = str(e)[:300]
-            self.event(f"error en la copia programada: {res['error']}", "error")
+            self.event(f"scheduled backup error: {res['error']}", "error")
         finally:
             with self.lock:
                 self.running = False

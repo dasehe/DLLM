@@ -91,7 +91,7 @@ def recv_exact(sock, n):
     while len(buf) < n:
         chunk = sock.recv(n - len(buf))
         if not chunk:
-            raise ConnectionError("conexión cerrada durante el handshake")
+            raise ConnectionError("connection closed during the handshake")
         buf += chunk
     return buf
 
@@ -121,7 +121,7 @@ def server_handshake(sock, secret):
                 mode = f"rpc:{slot}"
                 break
         if mode is None:
-            raise PermissionError("MAC de cliente inválido")
+            raise PermissionError("Invalid client MAC")
     sock.sendall(_mac(secret, b"s", ns, nc))
     return mode
 
@@ -133,7 +133,7 @@ def client_handshake(sock, secret, probe=False, slot=0):
     sock.sendall(nc + _mac(secret, b"p" if probe else (b"c" if not slot else b"c" + bytes([slot])), ns, nc))
     resp = recv_exact(sock, 32)
     if not hmac.compare_digest(resp, _mac(secret, b"s", ns, nc)):
-        raise PermissionError("el agente no se autenticó")
+        raise PermissionError("the agent did not authenticate")
 
 
 # ---------------------------------------------------------------- sonda de enlace (tras el handshake)
@@ -151,12 +151,12 @@ def serve_probe(sock):
             return
         n_up, n_down = struct.unpack(">II", hdr)
         if n_up > PROBE_MAX or n_down > PROBE_MAX:
-            raise ValueError("sonda: tamaño no permitido")
+            raise ValueError("probe: size not allowed")
         left = n_up
         while left > 0:
             chunk = sock.recv(min(left, 1 << 20))
             if not chunk:
-                raise ConnectionError("sonda: conexión cerrada")
+                raise ConnectionError("probe: connection closed")
             left -= len(chunk)
         sock.sendall(b"\x01")
         sent, block = 0, bytes(1 << 16)

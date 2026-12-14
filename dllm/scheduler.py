@@ -41,7 +41,7 @@ HOST_MS = 1.0              # coste fijo por token en el orquestador (muestreo, H
 TIER1_MBPS = 2000.0
 TIER1_RTT_MS = 1.0
 TIER3_RTT_MS = 10.0
-TIER_NAMES = {0: "local", 1: "LAN rápida", 2: "LAN", 3: "Wi-Fi/VPN/WAN"}
+TIER_NAMES = {0: "local", 1: "Fast LAN", 2: "LAN", 3: "Wi-Fi/VPN/WAN"}
 TIER_DEFAULTS = {"t1_mbps": TIER1_MBPS, "t1_rtt_ms": TIER1_RTT_MS, "t3_rtt_ms": TIER3_RTT_MS}
 
 
@@ -139,11 +139,11 @@ def host_plan(model, ctx, free_bytes, k_type="f16", v_type="f16", label="cpu_onl
            "host_ram": need, "ctx_train": model.get("ctx_train"), "max_ctx": None,
            "kv_types": [k_type or "f16", v_type or "f16"], "max_tier": 0}
     if need > free_bytes:
-        res["reason"] = (f"{label}: necesita {need / GiB:.1f} GiB de RAM en el equipo del orquestador y hay "
-                         f"{max(0, free_bytes) / GiB:.1f} GiB disponibles (tras el margen de seguridad y las reservas)")
+        res["reason"] = (f"{label}: needs {need / GiB:.1f} GiB of RAM on the orchestrator's computer "
+                         f"and {max(0, free_bytes) / GiB:.1f} GiB are available (after the safety margin and reservations)")
         return res
     res["ok"] = True
-    res["warnings"].append("el modelo corre en la CPU del equipo del orquestador: más lento que en GPU")
+    res["warnings"].append("the model runs on the orchestrator computer's CPU: slower than on GPU")
     return res
 
 
@@ -380,7 +380,7 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
     «compact» (todas las GPU antes que cualquier RAM y menos saltos). Con capas fijas o `max_nodes` se usa «compact».
     Devuelve dict JSON."""
     if strategy not in STRATEGIES:
-        raise ValueError(f"estrategia no válida: {strategy} (use {' o '.join(STRATEGIES)})")
+        raise ValueError(f"invalid strategy: {strategy} (use {' o '.join(STRATEGIES)})")
     kv = kv_bytes(model, ctx, k_type, v_type)
     need = int((model["size"] + kv) * (1 + COMPUTE_FRAC))
     res = {"ok": False, "reason": "", "model": model["name"], "ctx": ctx, "model_bytes": model["size"],
@@ -392,14 +392,14 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
     elig = []
     for n in nodes:
         if n.get("mbps") is None:
-            res["excluded"].append({"node": n["name"], "reason": "red no medida"})
+            res["excluded"].append({"node": n["name"], "reason": "network not measured"})
         elif n["mbps"] < min_mbps and not n.get("allow_slow"):
             res["excluded"].append({"node": n["name"],
-                                    "reason": f"red {n['mbps']:.0f} Mbps < mínimo {min_mbps:.0f} Mbps "
-                                              "(en Nodos puedes usarlo igualmente, modo forzado)"})
+                                    "reason": f"network {n['mbps']:.0f} Mbps < minimum {min_mbps:.0f} Mbps (in "
+                                              "Nodes you can use it anyway, forced mode)"})
         elif n["cap_bytes"] - overhead(n) < 256 << 20:
             if not n.get("aux") and not n.get("gx"):  # la RAM extra o una GPU más de un equipo: si no hay, no se ofrece
-                res["excluded"].append({"node": n["name"], "reason": "memoria libre insuficiente"})
+                res["excluded"].append({"node": n["name"], "reason": "not enough free memory"})
         else:
             elig.append(n)
     elig.sort(key=lambda n: (-prio(n), is_ram(n), node_tier(n), -n["bw_gbps"], -n["cap_bytes"]))
@@ -408,25 +408,25 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
     total_usable = sum((n["cap_bytes"] - overhead(n)) * HEADROOM for n in elig)
     res["max_ctx"] = max_context(model, total_usable, k_type=k_type, v_type=v_type)
     if model.get("ctx_train") and ctx > model["ctx_train"]:
-        res["warnings"].append(f"contexto {ctx} mayor que el de entrenamiento del modelo ({model['ctx_train']}): "
-                               "la calidad empeora más allá de ese punto")
+        res["warnings"].append(f"context {ctx} larger than the model's training "
+                               f"context ({model['ctx_train']}): quality degrades beyond that point")
     usable = lambda n: int((n["cap_bytes"] - overhead(n)) * HEADROOM)
     n_layers = model.get("n_layers")
     fixed = [n for n in elig if n.get("layers")]
     if fixed and not n_layers:
-        res["warnings"].append("capas fijas ignoradas: el modelo no indica su número de capas")
+        res["warnings"].append("fixed layers ignored: the model does not state its number of layers")
         fixed = []
     fixed_layers = {}
     if fixed:
         per_layer = need / n_layers
         if sum(n["layers"] for n in fixed) > n_layers:
-            res["reason"] = f"las capas fijadas ({sum(n['layers'] for n in fixed)}) superan las del modelo ({n_layers})"
+            res["reason"] = f"the pinned layers ({sum(n['layers'] for n in fixed)}) exceed the model's ({n_layers})"
             return res
         for n in fixed:
             b = int(n["layers"] * per_layer)
             if b > usable(n):
-                res["reason"] = (f"{n['name']}: {n['layers']} capas necesitan {b / GiB:.1f} GiB y aporta "
-                                 f"{usable(n) / GiB:.1f} GiB; baja sus capas fijas o súbele la memoria")
+                res["reason"] = (f"{n['name']}: {n['layers']} layers need {b / GiB:.1f} GiB and it contributes {usable(n) / GiB:.1f} "
+                                 "GiB; lower its fixed layers or give it more memory")
                 return res
             fixed_layers[n["id"]] = n["layers"]
             picks.append((n, b))
@@ -443,15 +443,15 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
             picks += chosen
             remaining -= sum(t for _, t in chosen)
     if remaining > 0:
-        res["reason"] = (f"no cabe: necesito {need / GiB:.1f} GiB (modelo {model['size'] / GiB:.1f} + "
-                         f"KV {kv / GiB:.1f} + margen) y los nodos elegibles aportan {total_usable / GiB:.1f} GiB"
-                         + ("; libre por nodo: " + ", ".join(
+        res["reason"] = (f"does not fit: I need {need / GiB:.1f} GiB (model {model['size'] / GiB:.1f} + "
+                         f"KV {kv / GiB:.1f} + margin) and the eligible nodes contribute {total_usable / GiB:.1f} GiB"
+                         + ("; free per node: " + ", ".join(
                              f"{label(n)} {max(0, usable(n)) / GiB:.1f} GiB" for n in elig) if elig else "")
-                         + ("; excluidos: " + ", ".join(f"{e['node']} ({e['reason']})" for e in res["excluded"])
+                         + ("; excluded: " + ", ".join(f"{e['node']} ({e['reason']})" for e in res["excluded"])
                             if res["excluded"] else "")
-                         + (f"; con esta memoria cabe un contexto de hasta {res['max_ctx']} tokens"
+                         + (f"; with this memory a context of up to {res['max_ctx']} tokens"
                             if res["max_ctx"] else "")
-                         + ("; el modelo va fijado a un único nodo (placement=node) y ninguno tiene sitio"
+                         + ("; the model is pinned to a single node (placement=node) and none has room"
                             if max_nodes == 1 else ""))
         return res
 
@@ -511,20 +511,20 @@ def plan(model, nodes, ctx=4096, min_mbps=800.0, k_type="f16", v_type="f16", max
     used_ids = {host_of(n) for n, _ in picks}
     forced_slow = [n["name"] for n, _ in picks if n["mbps"] < min_mbps]
     if forced_slow:
-        res["warnings"].append(f"modo forzado: {', '.join(forced_slow)} tiene una red por debajo de {min_mbps:.0f} Mbps; "
-                               "vale para pruebas, la velocidad será baja")
+        res["warnings"].append(f"forced mode: {', '.join(forced_slow)} has a network below {min_mbps:.0f} "
+                               "Mbps; fine for testing, speed will be low")
     res["unused"] = list({n["name"]: {"node": n["name"], "tier": node_tier(n)}
                           for n in elig if host_of(n) not in used_ids}.values())
     top = max(node_tier(n) for n, _ in picks)
     res["max_tier"] = top
     if top >= 3:
         slow = [n["name"] for n, _ in picks if node_tier(n) == 3]
-        res["warnings"].append(f"usa un enlace de tier 3 ({', '.join(slow)}: RTT > {TIER3_RTT_MS:.0f} ms): cada token "
-                               "cruza ese enlace y la velocidad cae; el modelo no cabe solo en nodos de tier 0-2")
+        res["warnings"].append(f"uses a tier 3 link ({', '.join(slow)}: RTT > {TIER3_RTT_MS:.0f} ms): each token crosses that "
+                               "link and speed drops; the model does not fit in tier 0-2 nodes alone")
     if len(used_ids) == 1 and len(picks) == 1:
-        res["warnings"].append("el modelo cabe en un solo nodo: repartirlo no daría más velocidad")
+        res["warnings"].append("the model fits in a single node: splitting it would not be faster")
     if len(used_ids) >= 4:
-        res["warnings"].append("4+ nodos: cada nodo añade un salto de red por token")
+        res["warnings"].append("4+ nodes: each node adds a network hop per token")
     if res["est_tok_s"] < 1:
-        res["warnings"].append("estimación < 1 token/s: usable solo para pruebas")
+        res["warnings"].append("estimate < 1 token/s: usable for testing only")
     return res

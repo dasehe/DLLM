@@ -28,10 +28,10 @@ def create(cluster_name, name=None, url=None, port=8080, beacon_port=None, vip_i
     """Prepara el clúster en este orquestador. No hay HA todavía: hace falta que se una un segundo orquestador."""
     c = ha.conf()
     if c["enabled"] or c.get("pending"):
-        raise ValueError("este orquestador ya tiene un clúster de alta disponibilidad (o uno pendiente)")
+        raise ValueError("this orchestrator already has a high-availability cluster (or a pending one)")
     cluster_name = (cluster_name or "").strip()[:40]
     if not cluster_name:
-        raise ValueError("indica un nombre para el clúster")
+        raise ValueError("enter a name for the cluster")
     o = (config.load() or {}).get("orchestrator") or {}
     me = ha.new_identity(name, 1, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     conf = dict(ha.DEFAULTS, **me)
@@ -59,7 +59,7 @@ def designate_vip(wanted, lan_ip=None, taken=()):
 def cancel_pending():
     c = ha.conf()
     if not c.get("pending"):
-        raise ValueError("no hay ningún clúster pendiente")
+        raise ValueError("there is no pending cluster")
     ha.save_conf(dict(ha.DEFAULTS, gen=int(c.get("gen") or 0), tombstone=c.get("tombstone")))
 
 
@@ -88,7 +88,7 @@ class Pending:
             return
         c.update(enabled=True, pending=False)
         ha.save_conf(c)
-        self.cl.event(f"clúster «{c['cluster_name']}» creado: se ha unido {c['peers'][0]['name']} (se reinicia como activo)", kind="system")
+        self.cl.event(f"cluster “{c['cluster_name']}” created: {c['peers'][0]['name']} joined (restarting as active)", kind="system")
         ha.restart_soon_as("active", self.cl, delay=1.5)
 
     def status(self):
@@ -103,7 +103,7 @@ def probe_orchestrator(url, timeout=4.0):
     import http.client
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not u.hostname:
-        raise ValueError("dirección del orquestador no válida")
+        raise ValueError("invalid orchestrator address")
     try:
         discovery.valid_host(u.hostname)
         if u.scheme == "https":
@@ -118,11 +118,11 @@ def probe_orchestrator(url, timeout=4.0):
         finally:
             c.close()
     except (OSError, ValueError) as e:
-        raise ValueError(f"no se puede comprobar el orquestador {url}: {e}")
+        raise ValueError(f"cannot check the orchestrator {url}: {e}")
     if not data.get("dllm") or data.get("kind") != "orchestrator":
-        raise ValueError(f"{url} no responde como un orquestador DLLM")
+        raise ValueError(f"{url} does not answer like a DLLM orchestrator")
     if data.get("ha"):
-        raise ValueError(f"{url} ya forma parte de un grupo de alta disponibilidad")
+        raise ValueError(f"{url} is already part of a high-availability group")
     return data
 
 
@@ -139,7 +139,7 @@ def dissolve(act, keep=None):
     if keep and keep != me["id"]:
         target = next((m for m in grp if m["id"] == keep), None)
         if not target:
-            raise ValueError("ese orquestador no está en el grupo")
+            raise ValueError("that orchestrator is not in the group")
         # el que se queda con los nodos es otro: se le pasa el control y es él quien disuelve al asumirlo
         act.stepdown(keep, dissolve=True)
         return {"pending": None, "keep": target["name"], "handover": True}
@@ -169,7 +169,7 @@ def dissolve(act, keep=None):
     if pending:
         tomb = {"mode": "dissolved", "gen": gen, "owner": _owner_payload(me)[0], "pending": pending, "created": int(time.time()), "holder": me["id"]}
     ha.save_conf(dict(ha.DEFAULTS, gen=gen, tombstone=tomb))
-    log(f"HA: clúster disuelto: este orquestador se queda con los nodos ({len(nodes) - len(pending)} avisados, {len(pending)} pendientes)")
+    log(f"HA: cluster dissolved: this orchestrator keeps the nodes ({len(nodes) - len(pending)} notified, {len(pending)} pending)")
     return {"pending": len(pending), "keep": me["name"]}
 
 
@@ -225,7 +225,7 @@ def reset_cluster(cl, act):
     if pending:
         tomb = {"mode": "release", "gen": gen, "secret": old, "owner": None, "pending": pending, "created": int(time.time()), "holder": me["id"] or "reset"}
     ha.save_conf(dict(ha.DEFAULTS, tombstone=tomb))
-    log(f"clúster eliminado y orquestador limpio: {released} nodos liberados, {len(pending)} pendientes (copia previa: {safety})")
+    log(f"cluster deleted and orchestrator cleaned: {released} nodes released, {len(pending)} pending (previous copy: {safety})")
     return {"released": released, "pending": len(pending), "safety_backup": safety}
 
 
@@ -241,7 +241,7 @@ def tombstone_view():
 def tombstone_delete():
     c = ha.conf()
     if not c.get("tombstone"):
-        raise ValueError("no hay ninguna lápida")
+        raise ValueError("there is no tombstone")
     c["tombstone"] = None
     ha.save_conf(c)
 
@@ -292,14 +292,14 @@ class TombstoneWorker(threading.Thread):
             if not self.serve(t, item):
                 left.append(item)
             else:
-                self.cl.event(f"lápida: el nodo {item.get('name')} ya sabe que el clúster se {'disolvió' if t.get('mode') != 'release' else 'eliminó'}", kind="system")
+                self.cl.event(f"tombstone: node {item.get('name')} now knows the cluster was {'dissolved' if t.get('mode') != 'release' else 'deleted'}", kind="system")
         if len(left) != len(t.get("pending", [])):
             c = ha.conf()
             if left:
                 c["tombstone"] = dict(t, pending=left)
             else:
                 c["tombstone"] = None
-                self.cl.event("lápida del clúster completada: no quedan nodos pendientes", kind="system")
+                self.cl.event("cluster tombstone completed: no nodes pending", kind="system")
             ha.save_conf(c)
 
     def run(self):
@@ -307,7 +307,7 @@ class TombstoneWorker(threading.Thread):
             try:
                 self.tick()
             except Exception as e:
-                log(f"HA: error en la lápida: {e}")
+                log(f"HA: error in the tombstone: {e}")
             time.sleep(self.period)
 
 
@@ -318,13 +318,13 @@ def release_node(cl, node_id):
     if n is None:
         n = next((x for x in cl.reg.all() if x.id == node_id or x.name == node_id), None)
     if n is None or ha.is_local(n.host):
-        raise ValueError("nodo desconocido (los nodos de este mismo equipo no se liberan)")
+        raise ValueError("unknown node (nodes on this same computer cannot be released)")
     try:
         call_agent(cl.reg.secret, n, "POST", "/release", {}, timeout=10)
     except AgentError as e:
-        raise ValueError(f"el nodo no pudo liberarse: {e}")
+        raise ValueError(f"the node could not be released: {e}")
     except OSError as e:
-        raise ValueError(f"no se pudo contactar con el nodo: {e}")
+        raise ValueError(f"could not contact the node: {e}")
     cl.reg.remove(n.id, ban_s=600)
-    cl.event(f"nodo «{n.name}» liberado: queda sin emparejar", kind="system")
+    cl.event(f"node “{n.name}” released: it is now unpaired", kind="system")
     return {"ok": True, "node": n.name}

@@ -45,10 +45,10 @@ def keypair():
 def shared_key(x, peer_pub):
     peer = int(peer_pub)
     if not 2 <= peer <= P - 2:
-        raise ValueError("clave pública no válida")
+        raise ValueError("invalid public key")
     s = pow(peer, x, P)
     if s in (1, P - 1):
-        raise ValueError("clave compartida débil")
+        raise ValueError("weak shared key")
     return hashlib.sha256(b"dllm-pair-v1" + s.to_bytes(256, "big")).digest()
 
 
@@ -80,9 +80,9 @@ def open_sealed(key, box):
         nonce, ct = bytes.fromhex(box["nonce"]), bytes.fromhex(box["ct"])
         tag = hmac.new(key, b"mac" + nonce + ct, hashlib.sha256).hexdigest()
     except (KeyError, TypeError, ValueError):
-        raise ValueError("mensaje de emparejamiento mal formado")
+        raise ValueError("malformed pairing message")
     if not hmac.compare_digest(tag, str(box.get("tag", ""))):
-        raise ValueError("mensaje de emparejamiento manipulado o con otra clave")
+        raise ValueError("pairing message tampered with or with another key")
     return json.loads(bytes(a ^ b for a, b in zip(ct, _stream(key, nonce, len(ct)))))
 
 
@@ -126,44 +126,44 @@ class NodePairing:
         """POST /pair/request desde el orquestador: {orch, pub}. Devuelve {id, pub}."""
         with self.lock:
             if not self._rate_ok():
-                raise PermissionError("demasiadas solicitudes; espera un minuto")
+                raise PermissionError("too many requests; wait a minute")
             cur = self.req
-            if cur and cur["state"] in ("pendiente", "aceptada") and time.time() - cur["t"] < REQUEST_TTL \
+            if cur and cur["state"] in ("pending", "accepted") and time.time() - cur["t"] < REQUEST_TTL \
                     and cur["ip"] != ip:
-                raise PermissionError("ya hay otra solicitud de emparejamiento en curso")
-            orch = str(body.get("orch") or "orquestador")[:64]
+                raise PermissionError("another pairing request is already in progress")
+            orch = str(body.get("orch") or "orchestrator")[:64]
             x, pub = keypair()
             key = shared_key(x, body.get("pub"))
             self.req = {"id": secrets.token_hex(8), "ip": ip, "orch": orch, "key": key, "t": time.time(),
-                        "sas": sas(key, body.get("pub"), pub), "state": "pendiente"}
+                        "sas": sas(key, body.get("pub"), pub), "state": "pending"}
             return {"id": self.req["id"], "pub": str(pub)}
 
     def _current(self, rid=None):
         r = self.req
         if not r or (rid is not None and r["id"] != rid):
             return None
-        if r["state"] in ("pendiente", "aceptada") and time.time() - r["t"] > REQUEST_TTL:
-            r["state"] = "caducada"
+        if r["state"] in ("pending", "accepted") and time.time() - r["t"] > REQUEST_TTL:
+            r["state"] = "expired"
         return r
 
     def status(self, rid):
         r = self._current(rid)
-        return {"state": r["state"] if r else "desconocida"}
+        return {"state": r["state"] if r else "unknown"}
 
     def local_view(self):
         """Para el asistente o `dllm pair` en el propio nodo (solo desde 127.0.0.1)."""
         r = self._current()
         if not r:
-            return {"state": "esperando", "pid": self.pid}
+            return {"state": "waiting", "pid": self.pid}
         return {"state": r["state"], "id": r["id"], "orch": r["orch"], "ip": r["ip"], "sas": r["sas"],
                 "expires_in": max(0, int(REQUEST_TTL - (time.time() - r["t"])))}
 
     def decide(self, rid, accept):
         with self.lock:
             r = self._current(rid)
-            if not r or r["state"] != "pendiente":
-                raise ValueError("no hay ninguna solicitud pendiente con ese identificador")
-            r["state"] = "aceptada" if accept else "rechazada"
+            if not r or r["state"] != "pending":
+                raise ValueError("there is no pending request with that identifier")
+            r["state"] = "accepted" if accept else "rejected"
             return {"state": r["state"]}
 
     def complete(self, ip, body):
@@ -171,12 +171,12 @@ class NodePairing:
         with self.lock:
             r = self._current(body.get("id"))
             if not r or r["ip"] != ip:
-                raise PermissionError("solicitud desconocida")
-            if r["state"] != "aceptada":
-                raise PermissionError("el emparejamiento no se ha aceptado en el nodo")
+                raise PermissionError("unknown request")
+            if r["state"] != "accepted":
+                raise PermissionError("pairing has not been accepted on the node")
             data = open_sealed(r["key"], body.get("box") or {})
             if not isinstance(data.get("secret"), str) or len(data["secret"]) < 16:
-                raise ValueError("secreto no válido")
-            r["state"] = "completada"
+                raise ValueError("invalid secret")
+            r["state"] = "completed"
         self.on_paired(dict(data, orch_ip=data.get("orch_ip") or ip))
         return {"ok": True}

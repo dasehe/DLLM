@@ -65,23 +65,23 @@ def validate(pyz, expected, timeout=60):
         r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout, env=dict(os.environ, DLLM_LANG="en"))
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise UpdateError(f"el paquete nuevo no arranca: {e}")
+        raise UpdateError(f"the new package does not start: {e}")
     out = (r.stdout + r.stderr).strip()
     if f"dllm {expected}" not in out:
-        raise UpdateError("el paquete nuevo no es la versión esperada: " + (out.splitlines() or ["(sin salida)"])[0][:120])
+        raise UpdateError("the new package is not the expected version: " + (out.splitlines() or ["(no output)"])[0][:120])
 
 
 def install(data, sha256, version, home, current_version, pyz=None):
     """Instala `data` (un dllm.pyz) en lugar del actual. Devuelve la ruta. No reinicia (ver restart_soon)."""
     pyz = Path(pyz) if pyz else current_pyz()
     if pyz is None:
-        raise UpdateError("este nodo ejecuta DLLM desde el código fuente: actualízalo con git o reinstálalo")
+        raise UpdateError("this node runs DLLM from source code: update it with git or reinstall it")
     if not isinstance(version, str) or not _VER.match(version):
-        raise UpdateError("versión no válida")
+        raise UpdateError("invalid version")
     if not data or len(data) > MAX_PYZ or data[:2] not in (b"#!", b"PK"):
-        raise UpdateError("el paquete recibido no parece un dllm.pyz")
+        raise UpdateError("the received package does not look like a dllm.pyz")
     if hashlib.sha256(data).hexdigest() != (sha256 or "").lower():
-        raise UpdateError("el sha256 del paquete recibido no coincide: descartado")
+        raise UpdateError("the sha256 of the received package does not match: discarded")
     new = pyz.with_name(pyz.name + ".new")
     new.write_bytes(data)
     try:
@@ -107,10 +107,10 @@ def rollback(home, pyz=None):
     m = read_marker(home) or {}
     pyz = Path(m.get("pyz") or pyz or current_pyz() or "")
     if not pyz or not str(pyz).endswith(".pyz"):
-        raise UpdateError("este nodo no ejecuta DLLM desde un dllm.pyz")
+        raise UpdateError("this node does not run DLLM from a dllm.pyz")
     bak = pyz.with_name(pyz.name + ".bak")
     if not bak.is_file():
-        raise UpdateError("no hay versión anterior guardada")
+        raise UpdateError("no previous version saved")
     failed = pyz.with_name(pyz.name + ".failed")
     if pyz.exists():
         os.replace(pyz, failed)
@@ -141,12 +141,12 @@ def startup_guard(home, log=print):
         return
     m["attempts"] = int(m.get("attempts", 0)) + 1
     if m["attempts"] > MAX_ATTEMPTS:
-        log(f"la actualización a DLLM {m.get('to')} no arranca bien: se vuelve a {m.get('from')}")
+        log(f"the update to DLLM {m.get('to')} does not start properly: going back to {m.get('from')}")
         try:
             rollback(home)
             restart()
         except (UpdateError, OSError) as e:
-            log(f"no se pudo volver a la versión anterior: {e}")
+            log(f"could not go back to the previous version: {e}")
         return
     _write_marker(home, m)
 
@@ -158,7 +158,7 @@ def startup_guard(home, log=print):
                 marker_path(home).unlink()
             except OSError:
                 pass
-            log(f"DLLM {m.get('to')} funciona: actualización confirmada (la anterior queda en dllm.pyz.bak)")
+            log(f"DLLM {m.get('to')} works: update confirmed (the previous one stays in dllm.pyz.bak)")
     threading.Thread(target=healthy, daemon=True).start()
 
 
@@ -193,7 +193,7 @@ def restart_soon(delay=1.0, log=print):
     def go():
         time.sleep(delay)
         try:
-            log("reiniciando con la nueva versión de DLLM…")
+            log("restarting with the new DLLM version…")
             restart()
         except BaseException as e:  # un fallo aquí dejaba el nodo en la versión antigua sin rastro
             try:
@@ -202,7 +202,7 @@ def restart_soon(delay=1.0, log=print):
             except Exception:
                 pass
             try:
-                log(f"no se pudo reiniciar: {e!r}")
+                log(f"could not restart: {e!r}")
             except Exception:
                 pass
     threading.Thread(target=go, daemon=True).start()

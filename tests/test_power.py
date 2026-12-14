@@ -46,11 +46,11 @@ class Windows(unittest.TestCase):
         st = p.apply()
         self.assertTrue(st["enabled"])
         txt = " | ".join(st["items"])
-        for frag in ("sin suspensión del sistema", "Ethernet 2: sin suspensión selectiva", "«Green Ethernet» desactivado",
+        for frag in ("no system suspend", "Ethernet 2: no selective suspend", "«Green Ethernet» desactivado",
                      "desactivado en 2 dispositivo(s)",
-                     "suspensión selectiva de USB con corriente", "suspender el equipo con corriente"):
+                     "USB selective suspend on AC power", "suspending the computer on AC power"):
             self.assertIn(frag, txt)
-        self.assertNotIn("suspender el equipo con batería", txt)           # con batería no se toca el reposo
+        self.assertNotIn("suspending the computer on battery", txt)           # con batería no se toca el reposo
         sets = [c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")]
         self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "0"], sets)
         self.assertIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "0"], sets)
@@ -159,7 +159,7 @@ class Linux(unittest.TestCase):
         p = power.Power(home=self.tmp, run=lambda *a, **k: (1, ""), system="linux", sysfs=self.net)
         st = p.apply()
         self.assertEqual(self.ctl.read_text().strip(), "on")
-        self.assertIn("adaptador USB enx1: siempre encendido", st["items"])
+        self.assertIn("USB adapter enx1: always on", st["items"])
         self.assertFalse(any("eth0" in i for i in st["items"]))             # el PCI no se toca
         p.revert()
         self.assertEqual(self.ctl.read_text().strip(), "auto")
@@ -172,7 +172,7 @@ class Linux(unittest.TestCase):
             if os.geteuid() == 0:
                 self.skipTest("root puede escribir igualmente")
             st = p.apply()
-            self.assertTrue(any("requiere root" in s for s in st["skipped"]))
+            self.assertTrue(any("requires root" in s for s in st["skipped"]))
         finally:
             os.chmod(self.ctl, 0o644)
             p.revert()
@@ -233,7 +233,7 @@ class DesdeElOrquestador(Cluster):
         self.assertEqual(st, 200, r)
         self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is True, 20, "ajuste encendido")
         self.assertNotIn("power_tweaks", self.api("GET", "/api/state")[1]["nodes"][0]["settings"])
-        self.assertEqual(self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": "sí"})[0], 400)
+        self.assertEqual(self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": "yes"})[0], 400)
 
 
 if __name__ == "__main__":

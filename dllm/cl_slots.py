@@ -24,12 +24,12 @@ class SlotsMixin:
         self.parse_targets(targets)  # valida antes de tocar nada
         for k, c in list(self.slots.items()):
             if k != self.slot and c.model == name and c.state in (LOADING, READY, RECOVERING):
-                raise Busy(f"{name} ya está cargado en el slot {k}")
+                raise Busy(f"{name} is already loaded in slot {k}")
         if pinned is not None:
             self.pinned = bool(pinned)
         with self.lock:
             if self.state == LOADING:
-                raise Busy("ya hay una carga en curso")
+                raise Busy("a load is already in progress")
             self.gen += 1
             gen = self.gen
             self.desired = (name, ctx)
@@ -48,7 +48,7 @@ class SlotsMixin:
         with self.lock:
             free = [i for i in range(1, auth.MAX_SLOTS) if i not in self.slots]
             if not free:
-                raise Busy(f"máximo de {auth.MAX_SLOTS} modelos simultáneos")
+                raise Busy(f"maximum of {auth.MAX_SLOTS} concurrent models")
             c = type(self)(self.cfg, self.reg, slot=free[0], parent=self, pinned=pinned)
             self.slots[free[0]] = c
         for fn in (c.watchdog,):  # las métricas de todos los huecos las lee el bucle del principal
@@ -74,7 +74,7 @@ class SlotsMixin:
             return c.slot
         c = self.slots.get(int(slot))
         if c is None:
-            raise ValueError(f"el slot {slot} no existe")
+            raise ValueError(f"slot {slot} does not exist")
         c.request_load(name, ctx, pinned, targets)
         return c.slot
 
@@ -91,13 +91,13 @@ class SlotsMixin:
             self.parse_targets(targets)  # valida antes de tocar nada
         c = self.slots.get(int(slot))
         if c is None:
-            raise ValueError(f"el slot {slot} no existe")
+            raise ValueError(f"slot {slot} does not exist")
         with c.lock:
             if c.reloading or c.state in (LOADING, RECOVERING):
-                raise Busy("ya hay una carga o recarga en curso en ese slot")
+                raise Busy("a load or reload is already in progress in that slot")
             name = (c.desired or (None, None))[0] or c.model
             if not name or c.state not in (READY, ERROR):
-                raise ValueError("no hay ningún modelo cargado en ese slot")
+                raise ValueError("there is no model loaded in that slot")
             c.reloading = True
         ctx = int(self.models.settings(name).get("ctx") or (c.desired or (None, 0))[1] or c.ctx or 4096)
         old_targets = c.targets
@@ -109,15 +109,15 @@ class SlotsMixin:
                     _, p = c.make_plan(path, ctx, force_bench=False, targets=targets or [], own=True)
             except Exception as e:
                 c.reloading = False
-                raise ValueError(f"no se pudo simular el reparto nuevo: {e}")
+                raise ValueError(f"could not simulate the new split: {e}")
             if not p.get("ok"):
                 c.reloading = False
                 sug = self.suggest_targets(c, path, ctx, targets) if targets else None
-                raise ValueError(f"el reparto nuevo no cabe, no se ha cambiado nada: {p.get('reason')}"
-                                 + (f". Sugerencia: {self.describe_suggestion(sug)}" if sug else ""))
+                raise ValueError(f"the new split does not fit, nothing has been changed: {p.get('reason')}"
+                                 + (f". Suggestion: {self.describe_suggestion(sug)}" if sug else ""))
             c.targets = targets or None
             c.rebalance = None
-        c.event((why or (f"redistribución de {name}" if targets is not self._KEEP else f"recarga en caliente de {name}")) + f" (ctx {ctx}): las peticiones nuevas esperan en cola")
+        c.event((why or (f"redistribution of {name}" if targets is not self._KEEP else f"hot reload of {name}")) + f" (ctx {ctx}): new requests wait in the queue")
 
         def run():
             try:
@@ -125,7 +125,7 @@ class SlotsMixin:
                 while c.inflight > 0 and time.time() < end:
                     time.sleep(0.1)
                 if c.inflight:
-                    c.event(f"recarga: {c.inflight} peticiones seguían en curso tras {drain_timeout:.0f} s y se cortan",
+                    c.event(f"reload: {c.inflight} requests were still running after {drain_timeout:.0f} s and are cut off",
                             level="warn")
                 c.request_load(name, ctx, c.pinned, c.targets)
                 time.sleep(0.5)
@@ -134,7 +134,7 @@ class SlotsMixin:
                     time.sleep(0.2)
                 if targets is not self._KEEP and c.state == ERROR:
                     # el reparto nuevo falló al cargar: se vuelve al anterior para no dejar el modelo caído
-                    c.event(f"la redistribución de {name} falló ({c.error}): se vuelve al reparto anterior",
+                    c.event(f"the redistribution of {name} failed ({c.error}): going back to the previous split",
                             level="warn")
                     c.targets = old_targets
                     c.request_load(name, ctx, c.pinned, old_targets)
@@ -143,7 +143,7 @@ class SlotsMixin:
                     while c.state in (LOADING, RECOVERING) and time.time() < end:
                         time.sleep(0.2)
             except Exception as e:
-                c.event(f"error en la recarga de {name}: {e}", level="error")
+                c.event(f"reload error for {name}: {e}", level="error")
             finally:
                 c.reloading = False
         threading.Thread(target=run, daemon=True).start()
@@ -163,11 +163,11 @@ class SlotsMixin:
             again = getattr(c, "safe_batch_for", None) == c.model
         c.safe_batch_for = c.model
         self.mark_gpu_lost(c)
-        c.event(f"la GPU dejó de responder en {c.model} (ErrorDeviceLost: el temporizador de Windows o el driver la reiniciaron)"
-                + (": ya iba con lotes pequeños, se recarga igualmente" if again else ": se recarga con lotes pequeños"),
+        c.event(f"the GPU stopped responding on {c.model} (ErrorDeviceLost: Windows' timer or the driver reset it)"
+                + (": it was already using small batches, reloading anyway" if again else ": reloading with small batches"),
                 level="warn", kind="load")
         try:
-            self.reload_slot(c.slot, drain_timeout=2.0, why=f"recarga de {c.model} tras perder la GPU")
+            self.reload_slot(c.slot, drain_timeout=2.0, why=f"reload of {c.model} after losing the GPU")
         except (Busy, ValueError):
             return c.reloading
         return True
@@ -197,18 +197,18 @@ class SlotsMixin:
             if not c.reloading and c.state == READY:
                 return c
             if not c.reloading and c.state != READY:
-                raise RouteError(503, f"la recarga de {c.model} falló: {c.error or c.state}")
+                raise RouteError(503, f"the reload of {c.model} failed: {c.error or c.state}")
             if on_wait:
                 on_wait(c, time.time() - t0)
             time.sleep(0.2)
-        raise RouteError(504, f"{c.model} no terminó de recargarse a tiempo", retry_after=10)
+        raise RouteError(504, f"{c.model} did not finish reloading in time", retry_after=10)
 
 
     def drop_slot(self, slot):
         """Descarga el slot; los secundarios además desaparecen (el 0 queda vacío)."""
         c = self.slots.get(int(slot))
         if c is None:
-            raise ValueError(f"el slot {slot} no existe")
+            raise ValueError(f"slot {slot} does not exist")
         t = c.unload()
         self.rebalance_soon()
         if c.slot:
@@ -287,9 +287,9 @@ class SlotsMixin:
         if c is None:
             m = (model or "").lower()
             sl = next((x for x in self.slots.values() if m and x.model and m in self._names(x)), None) or self.slots[0]
-            raise RouteError(503, f"modelo no listo (estado {sl.state})")
+            raise RouteError(503, f"model not ready (state {sl.state})")
         if cap and cap not in c.driver.capabilities():
-            raise RouteError(400, f"el modelo {c.model} no admite {cap} (admite: {', '.join(sorted(c.driver.capabilities()))})")
+            raise RouteError(400, f"the model {c.model} does not support {cap} (supports: {', '.join(sorted(c.driver.capabilities()))})")
         return c
 
 
@@ -300,9 +300,9 @@ class SlotsMixin:
             if c:
                 return c
             if not self.find_slot(name, (LOADING, RECOVERING)):
-                raise RouteError(503, f"no se pudo cargar {name}")
+                raise RouteError(503, f"could not load {name}")
             time.sleep(0.3)
-        raise RouteError(504, f"{name} no estuvo listo a tiempo")
+        raise RouteError(504, f"{name} was not ready in time")
 
 
     def lru_victim(self, exclude=None):
@@ -322,7 +322,7 @@ class SlotsMixin:
           vencido el plazo, 429 con Retry-After. La cola es el propio cerrojo: una carga a la vez."""
         deadline = deadline or time.time() + getattr(self.cfg, "queue_timeout", 30.0)
         if not self.ondemand_lock.acquire(timeout=max(0.0, deadline - time.time())):
-            raise RouteError(429, "hay otra carga de modelo en curso y se agotó el tiempo de espera de la cola",
+            raise RouteError(429, "another model load is in progress and the queue wait timed out",
                              retry_after=5)
         slot = None
         try:
@@ -341,23 +341,23 @@ class SlotsMixin:
                 # rechazo previo: si no cabe ni sin ningún modelo no fijado, no se expulsa nada en vano
                 _, p2 = slot.make_plan(path, ctx, force_bench=False, ignore={c.slot for c in movable})
                 if not p2["ok"]:
-                    raise RouteError(503, f"{name} no cabe ni descontando los modelos fijados: {p2['reason']}")
+                    raise RouteError(503, f"{name} does not fit even excluding pinned models: {p2['reason']}")
                 victim = self.lru_victim(exclude=slot)
                 if victim is not None:
-                    self.event(f"memoria insuficiente para {name}: se expulsa {victim.model} (LRU)")
+                    self.event(f"not enough memory for {name}: evicting {victim.model} (LRU)")
                     self.drop_slot(victim.slot)
                     continue
                 if time.time() >= deadline:
-                    raise RouteError(429, f"todos los recursos están ocupados por modelos en uso; {name} espera "
-                                          "a que alguno quede libre", retry_after=max(5, int(self.cfg.queue_timeout)))
+                    raise RouteError(429, "all resources are taken by models in "
+                                          f"use; {name} wait until one is free", retry_after=max(5, int(self.cfg.queue_timeout)))
                 time.sleep(0.3)  # cola: reintenta cuando algún slot pase a IDLE
-            self.event(f"carga bajo demanda: {name}")
+            self.event(f"on-demand load: {name}")
             slot.request_load(name, ctx, False)
             end = time.time() + self.cfg.load_timeout + 60
             while slot.state in (IDLE, LOADING, RECOVERING) and time.time() < end:
                 time.sleep(0.3)
             if slot.state != READY:
-                raise RouteError(503, f"no se pudo cargar {name}: {slot.error or slot.state}")
+                raise RouteError(503, f"could not load {name}: {slot.error or slot.state}")
             return slot
         except Exception:
             if slot is not None and slot.slot in self.slots and slot.state != READY:
@@ -371,13 +371,13 @@ class SlotsMixin:
         """Prueba real de function calling contra un modelo cargado: le pide usar una herramienta de ejemplo."""
         c = self.slots.get(int(slot))
         if not c or c.state != READY or not c.llama_port:
-            raise ValueError("el modelo no está listo")
+            raise ValueError("the model is not ready")
         if {"embeddings", "rerank"} & c.driver.capabilities():
-            raise ValueError("un modelo de embeddings o de reranking no usa herramientas")
+            raise ValueError("an embeddings or reranking model does not use tools")
         body = {"model": c.model, "temperature": 0, "max_tokens": 200, "stream": False,
-                "messages": [{"role": "user", "content": "¿Qué tiempo hace ahora mismo en Madrid? Usa la herramienta."}],
+                "messages": [{"role": "user", "content": "What is the weather right now in Madrid? Use the tool."}],
                 "tools": [{"type": "function", "function": {
-                    "name": "get_weather", "description": "Devuelve el tiempo actual de una ciudad",
+                    "name": "get_weather", "description": "Returns the current weather of a city",
                     "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}],
                 "tool_choice": "auto"}
         t0 = time.time()
@@ -387,7 +387,7 @@ class SlotsMixin:
             r = cn.getresponse()
             raw = r.read()
         except OSError as e:
-            raise ValueError(f"el modelo no respondió: {e}")
+            raise ValueError(f"the model did not respond: {e}")
         finally:
             cn.close()
         out = {"slot": c.slot, "model": c.model, "jinja": c.tools, "tool_template": c.tool_template,
@@ -395,7 +395,7 @@ class SlotsMixin:
         try:
             msg = json.loads(raw)["choices"][0]["message"]
         except (ValueError, KeyError, IndexError, TypeError):
-            out.update(ok=False, detail=f"respuesta no válida ({r.status}): {raw[:200].decode('utf-8', 'replace')}")
+            out.update(ok=False, detail=f"invalid response ({r.status}): {raw[:200].decode('utf-8', 'replace')}")
             return out
         calls = msg.get("tool_calls") or []
         if calls and calls[0].get("function", {}).get("name") == "get_weather":
@@ -404,13 +404,13 @@ class SlotsMixin:
             except ValueError:
                 args = None
             out.update(ok=args is not None, arguments=args,
-                       detail="el modelo llamó a la herramienta" + ("" if args is not None else " con argumentos no válidos"))
+                       detail="the model called the tool" + ("" if args is not None else " with invalid arguments"))
         else:
-            out.update(ok=False, detail="el modelo respondió con texto en vez de llamar a la herramienta: "
-                       + ("su plantilla no admite herramientas" if not c.tool_template else
-                          "prueba con un modelo/cuantización mayor o revisa el prompt de sistema"),
+            out.update(ok=False, detail="the model answered with text instead of calling the tool: "
+                       + ("its template does not support tools" if not c.tool_template else
+                          "try a larger model/quantization or review the system prompt"),
                        sample=str(msg.get("content") or "")[:200])
-        self.event(f"prueba de herramientas en {c.model}: {'correcta' if out['ok'] else 'sin llamada a herramienta'}",
+        self.event(f"tool test on {c.model}: {'OK' if out['ok'] else 'no tool call'}",
                    level="info" if out["ok"] else "warn", kind="tools", detail={"slot": c.slot})
         return out
 
@@ -432,7 +432,7 @@ class SlotsMixin:
             for it in self.list_models():
                 if it["name"] not in loaded and not it["name"].startswith("mmproj"):
                     data.append({"id": it["name"], "object": "model", "owned_by": "dllm",
-                                 "dllm": {"state": "bajo demanda"}})
+                                 "dllm": {"state": "on demand"}})
         return {"object": "list", "data": data}
 
 
@@ -485,7 +485,7 @@ class SlotsMixin:
                 self._teardown()
                 self.model, self.plan = None, None
                 self._set(IDLE)
-            self.event("carga cancelada" if busy else "modelo descargado", kind="unload")
+            self.event("load cancelled" if busy else "model unloaded", kind="unload")
         if busy:
             t = threading.Thread(target=finish, daemon=True)
             t.start()

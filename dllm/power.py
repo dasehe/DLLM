@@ -136,7 +136,7 @@ class Power:
             self.items, self.skipped = [], []
             backup = self._load()
             if self.sys == "dry":
-                self.items.append("simulado")
+                self.items.append("simulated")
             else:
                 (self._apply_windows if self.sys == "windows" else self._apply_linux)(backup)
             self._save(backup)
@@ -148,8 +148,8 @@ class Power:
             backup = self._load()
             self._release_awake()
             if self.sys == "windows" and backup.get("windows") and not self.is_admin():
-                self.skipped.append("el ahorro de energía de la red y de USB sigue desactivado: deshacerlo necesita permisos de "
-                                    "administrador (`dllm power off` en una consola de administrador)")
+                self.skipped.append("network and USB power saving is still off: undoing it "
+                                    "needs administrator rights (`dllm power off` in an administrator console)")
                 self.enabled, self.items = False, []
                 return self.status()   # se conserva la copia para poder deshacerlo luego
             if self.sys != "dry":
@@ -166,17 +166,17 @@ class Power:
 
     def _apply_windows(self, backup):
         self._hold_awake_windows()
-        self.items.append("sin suspensión del sistema mientras el nodo esté activo")
+        self.items.append("no system suspend while the node is active")
         if not self.is_admin():
             if backup.get("windows"):
-                self.items.append("ahorro de energía de la red y de USB: ya desactivado (con permisos de administrador)")
+                self.items.append("network and USB power saving: already turned off (with administrator rights)")
             else:
-                self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador: "
-                                    "ejecuta `dllm power on` en una consola de administrador")
+                self.skipped.append("network and USB power saving can only be turned off "
+                                    "with administrator rights: run `dllm power on` in an administrator console")
             return
         w = backup.setdefault("windows", {})
         if "wmi" in w or "adapters" in w:   # la parte de red ya está hecha: no se vuelve a leer (lo «actual» ya sería lo cambiado y se perdería el original)
-            self.items.append("ahorro de energía de la red y de USB: ya desactivado")
+            self.items.append("network and USB power saving: already turned off")
         else:
             rc, out = self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_APPLY])
             try:
@@ -184,17 +184,17 @@ class Power:
             except ValueError:
                 res = None
             if not res:
-                self.skipped.append("no se pudo consultar a los adaptadores de red")
+                self.skipped.append("could not query the network adapters")
             elif not res.get("admin"):
-                self.skipped.append("el ahorro de energía de la red y de USB se desactiva solo con permisos de administrador")
+                self.skipped.append("network and USB power saving can only be turned off with administrator rights")
             else:
                 w["adapters"], w["adv"], w["wmi"] = res.get("adapters") or [], res.get("adv") or [], res.get("wmi") or []
                 for a in w["adapters"]:
-                    self.items.append(f"adaptador {a['name']}: sin suspensión selectiva")
+                    self.items.append(f"adapter {a['name']}: no selective suspend")
                 for p in w["adv"]:
-                    self.items.append(f"adaptador {p['name']}: «{p['prop']}» desactivado")
+                    self.items.append(f"adapter {p['name']}: “{p['prop']}” disabled")
                 if w["wmi"]:
-                    self.items.append(f"«permitir que el equipo apague este dispositivo» desactivado en {len(w['wmi'])} dispositivo(s) (adaptador, concentradores y controlador USB)")
+                    self.items.append(f"«allow the computer to turn off this device» turned off on {len(w['wmi'])} device(s) (adapter, hubs and USB controller)")
         # «display»: los portátiles con espera moderna (S0) entran en ella al apagarse la pantalla y entonces Windows apaga el
         # adaptador de red USB (visto en un Latitude 5330): con corriente la pantalla no se apaga mientras el nodo esté activo
         pc, changed = w.setdefault("powercfg", {}), False
@@ -213,11 +213,11 @@ class Power:
                 if val != 0 and (both or kind == "ac"):
                     self.run(["powercfg", f"/set{kind}valueindex", "SCHEME_CURRENT", sub, setting, "0"])
                     changed = True
-                    self.items.append({"usb": "suspensión selectiva de USB", "standby": "suspender el equipo",
-                                       "display": "apagar la pantalla (evita la espera moderna, que apaga el adaptador de red USB)",
-                                       "lockdisplay": "apagar la pantalla con la sesión bloqueada",
-                                       "lid": "suspender al cerrar la tapa"}[key]
-                                      + (" con corriente" if kind == "ac" else " con batería") + " desactivada")
+                    self.items.append({"usb": "USB selective suspend", "standby": "suspending the computer",
+                                       "display": "turning off the screen (avoids modern standby, which powers off the USB network adapter)",
+                                       "lockdisplay": "turning off the screen while the session is locked",
+                                       "lid": "suspending when the lid is closed"}[key]
+                                      + (" on AC power" if kind == "ac" else " on battery") + " disabled")
         if changed:
             self.run(["powercfg", "/setactive", "SCHEME_CURRENT"])
         if not (w.get("adapters") or w.get("adv") or w.get("wmi") or pc):
@@ -273,7 +273,7 @@ class Power:
         if shutil.which("systemd-inhibit"):
             try:
                 self._inhibit = subprocess.Popen(
-                    ["systemd-inhibit", "--what=sleep:idle:handle-lid-switch", "--who=DLLM", "--why=Nodo de DLLM activo",
+                    ["systemd-inhibit", "--what=sleep:idle:handle-lid-switch", "--who=DLLM", "--why=DLLM node active",
                      "--mode=block", "sh", "-c", f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 5; done"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
                 try:
@@ -281,15 +281,15 @@ class Power:
                     why = (self._inhibit.stderr.read() or "").strip().splitlines()
                     self._inhibit.stderr.close()
                     self._inhibit = None
-                    self.skipped.append("systemd no deja bloquear la suspensión sin una sesión iniciada o permisos de root"
+                    self.skipped.append("systemd does not allow blocking suspend without a logged-in session or root permissions"
                                         + (f" ({why[0][:80]})" if why else "")
-                                        + ": si hace falta, desactiva la suspensión con `sudo systemctl mask sleep.target suspend.target`")
+                                        + ": if needed, turn suspend off with `sudo systemctl mask sleep.target suspend.target`")
                 except subprocess.TimeoutExpired:
-                    self.items.append("sin suspensión del sistema mientras el nodo esté activo")
+                    self.items.append("no system suspend while the node is active")
             except OSError as e:
-                self.skipped.append(f"no se pudo impedir la suspensión ({e})")
+                self.skipped.append(f"could not prevent suspend ({e})")
         else:
-            self.skipped.append("no hay systemd-inhibit: no se impide la suspensión del sistema")
+            self.skipped.append("there is no systemd-inhibit: system suspend is not prevented")
         usb, wifi = lx.setdefault("usb", {}), lx.setdefault("wifi", [])
         try:
             names = sorted(os.listdir(self.sysfs))
@@ -306,18 +306,18 @@ class Power:
                     if cur != "on":
                         ctl.write_text("on")
                         usb[str(ctl)] = cur
-                        self.items.append(f"adaptador USB {n}: siempre encendido")
+                        self.items.append(f"USB adapter {n}: always on")
                 except OSError as e:
-                    self.skipped.append(f"adaptador USB {n}: {'requiere root' if isinstance(e, PermissionError) else e}")
+                    self.skipped.append(f"USB adapter {n}: {'requires root' if isinstance(e, PermissionError) else e}")
             if os.path.isdir(os.path.join(self.sysfs, n, "wireless")) and shutil.which("iw"):
                 rc, out = self.run(["iw", "dev", n, "get", "power_save"])
                 if rc == 0 and re.search(r"power save:\s*on", out, re.I):
                     rc2, _ = self.run(["iw", "dev", n, "set", "power_save", "off"])
                     if rc2 == 0:
                         wifi.append(n)
-                        self.items.append(f"Wi-Fi {n}: sin ahorro de energía")
+                        self.items.append(f"Wi-Fi {n}: no power saving")
                     else:
-                        self.skipped.append(f"Wi-Fi {n}: requiere root")
+                        self.skipped.append(f"Wi-Fi {n}: needs root")
 
     def _revert_linux(self, backup):
         lx = backup.get("linux") or {}
@@ -349,13 +349,13 @@ def cli(action):
     p = Power()
     if action == "status":
         b = p._load()
-        return 0, ["Ajustes de energía aplicados: " + ("sí" if b.get("windows") or b.get("linux", {}).get("usb") or b.get("linux", {}).get("wifi") else "no (o solo la suspensión mientras el nodo corre)"),
-                   "Permisos de administrador/root: " + ("sí" if p.is_admin() else "no")]
+        return 0, ["Power settings applied: " + ("yes" if b.get("windows") or b.get("linux", {}).get("usb") or b.get("linux", {}).get("wifi") else "no (or only suspend prevention while the node runs)"),
+                   "Administrator/root rights: " + ("yes" if p.is_admin() else "no")]
     if action == "on":
         st = p.apply()
         p._release_awake()   # el bloqueo de suspensión es del agente, no de esta consola
     else:
         st = p.revert()
-    lines = [("Hecho: " if action == "on" else "Deshecho: ") + i for i in st["items"]] or ([] if action == "off" else ["Nada que cambiar"])
-    lines += ["No se pudo: " + x for x in st["skipped"]]
+    lines = [("Done: " if action == "on" else "Undone: ") + i for i in st["items"]] or ([] if action == "off" else ["Nothing to change"])
+    lines += ["Could not: " + x for x in st["skipped"]]
     return (1 if st["skipped"] and action != "status" and not st["items"] else 0), lines

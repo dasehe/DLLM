@@ -66,9 +66,9 @@ class RebalanceMixin:
                     c.last_rebalance = time.time()
                     try:
                         self.reload_slot(c.slot, targets=[],
-                                         why=f"redistribución automática de {c.model}: ≈ {cur_t} → ≈ {new_t} tok/s")
+                                         why=f"automatic redistribution of {c.model}: ≈ {cur_t} → ≈ {new_t} tok/s")
                     except (Busy, ValueError) as e:
-                        c.event(f"redistribución automática aplazada: {e}", level="warn")
+                        c.event(f"automatic redistribution postponed: {e}", level="warn")
             else:
                 c.rebalance = None
 

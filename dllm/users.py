@@ -19,10 +19,10 @@ import time
 from pathlib import Path
 
 PERMS = ("view", "chat", "models", "nodes", "system", "users", "audit")
-PERM_INFO = {"view": "ver el panel, el monitor y los registros", "chat": "chat del panel y API (/v1, Ollama)",
-             "models": "cargar, descargar y configurar modelos", "nodes": "añadir, reclamar, medir y configurar nodos",
-             "system": "copias de seguridad, código de unión y ajustes del sistema",
-             "users": "gestionar usuarios, grupos, roles y API keys", "audit": "ver el registro de auditoría"}
+PERM_INFO = {"view": "view the panel, the monitor and the logs", "chat": "panel chat and API (/v1, Ollama)",
+             "models": "load, download and configure models", "nodes": "add, claim, measure and configure nodes",
+             "system": "backups, join code and system settings",
+             "users": "manage users, groups, roles and API keys", "audit": "view the audit log"}
 DEFAULT_ROLES = {"administrator": list(PERMS), "operator": ["view", "chat", "models", "nodes"],
                  "user": ["view", "chat"], "viewer": ["view"]}
 DEFAULT_GROUPS = {"administrators": ["administrator"], "operators": ["operator"], "users": ["user"]}
@@ -59,15 +59,15 @@ def key_hash(key):
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
-def _name(n, what="nombre"):
+def _name(n, what="name"):
     if not isinstance(n, str) or not NAME_RE.match(n):
-        raise UserError(f"{what} no válido (letras, números, . _ @ -; máx. 64)")
+        raise UserError(f"{what} invalid (letters, numbers, . _ @ -; max. 64)")
     return n
 
 
 def _password(pw):
     if not isinstance(pw, str) or len(pw) < 8 or len(pw) > 256:
-        raise UserError("la contraseña debe tener entre 8 y 256 caracteres")
+        raise UserError("the password must be between 8 and 256 characters")
     return pw
 
 
@@ -217,12 +217,12 @@ class Users:
         try:
             rpm = int(rpm or 0)
         except (TypeError, ValueError):
-            raise UserError("límite no válido: número de peticiones por minuto (0 = sin límite)")
+            raise UserError("invalid limit: number of requests per minute (0 = no limit)")
         if not 0 <= rpm <= MAX_RPM:
-            raise UserError(f"el límite debe estar entre 0 y {MAX_RPM} peticiones por minuto")
+            raise UserError(f"the limit must be between 0 and {MAX_RPM} requests per minute")
         with self.lock:
             if kid not in self.data["keys"]:
-                raise UserError("clave no encontrada")
+                raise UserError("key not found")
             self.data["keys"][kid]["rpm"] = rpm
             self.hits.pop(kid, None)
             self.save()
@@ -237,14 +237,14 @@ class Users:
                     try:
                         v = int(v)
                     except (TypeError, ValueError):
-                        raise UserError(f"{k}: debe ser un número entero")
+                        raise UserError(f"{k}: must be an integer")
                     if not lo <= v <= hi:
-                        raise UserError(f"{k}: debe estar entre {lo} y {hi}")
+                        raise UserError(f"{k}: must be between {lo} and {hi}")
                     sec[k] = v
                 elif k == "user_lockout":
                     sec[k] = bool(v)
                 else:
-                    raise UserError(f"ajuste desconocido: {k}")
+                    raise UserError(f"unknown setting: {k}")
             self.data["security"] = sec
             self.save()
             return dict(sec)
@@ -284,7 +284,7 @@ class Users:
         with self.lock:
             u = self.data["users"].get(user)
             if not u:
-                raise UserError("usuario no encontrado")
+                raise UserError("user not found")
             u["pw"] = hash_password(pw if default else _password(pw), self.iterations)
             u["default_pw"] = bool(default)
             self.save()
@@ -298,9 +298,9 @@ class Users:
 
     def create_user(self, name, pw, groups=()):
         with self.lock:
-            _name(name, "nombre de usuario")
+            _name(name, "user name")
             if name in self.data["users"]:
-                raise UserError("ese usuario ya existe")
+                raise UserError("that user already exists")
             groups = self._check_groups(groups)
             self.data["users"][name] = {"pw": hash_password(_password(pw), self.iterations), "groups": groups,
                                         "default_pw": False, "disabled": False, "created": int(time.time())}
@@ -318,10 +318,10 @@ class Users:
         with self.lock:
             u = self.data["users"].get(user)
             if not u:
-                raise UserError("usuario no encontrado")
+                raise UserError("user not found")
             if isinstance(priority, bool) or not isinstance(priority, int) \
                     or not gate.MIN_PRIORITY <= priority <= gate.MAX_PRIORITY:
-                raise UserError(f"la prioridad debe ser un número entero entre {gate.MIN_PRIORITY} y {gate.MAX_PRIORITY}")
+                raise UserError(f"the priority must be a whole number between {gate.MIN_PRIORITY} and {gate.MAX_PRIORITY}")
             u["priority"] = priority
             self.save()
 
@@ -329,15 +329,15 @@ class Users:
         with self.lock:
             u = self.data["users"].get(name)
             if not u:
-                raise UserError("usuario no encontrado")
+                raise UserError("user not found")
             if groups is not None:
                 groups = self._check_groups(groups)
                 if name == ADMIN and ADMIN_GROUP not in groups:
-                    raise UserError("admin no puede salir del grupo de administradores")
+                    raise UserError("admin cannot leave the administrators group")
                 u["groups"] = groups
             if disabled is not None:
                 if name == ADMIN and disabled:
-                    raise UserError("admin no se puede desactivar")
+                    raise UserError("admin cannot be disabled")
                 u["disabled"] = bool(disabled)
                 if disabled:
                     self._purge(name)
@@ -346,9 +346,9 @@ class Users:
     def delete_user(self, name):
         with self.lock:
             if name == ADMIN:
-                raise UserError("admin no se puede borrar")
+                raise UserError("admin cannot be deleted")
             if name not in self.data["users"]:
-                raise UserError("usuario no encontrado")
+                raise UserError("user not found")
             del self.data["users"][name]
             self.data["keys"] = {k: v for k, v in self.data["keys"].items() if v["user"] != name}
             self._purge(name)
@@ -358,27 +358,27 @@ class Users:
         groups = list(dict.fromkeys(groups or []))
         for g in groups:
             if g not in self.data["groups"]:
-                raise UserError(f"grupo desconocido: {g}")
+                raise UserError(f"unknown group: {g}")
         return groups
 
     def set_group(self, name, roles):
         with self.lock:
-            _name(name, "nombre de grupo")
+            _name(name, "group name")
             roles = list(dict.fromkeys(roles or []))
             for r in roles:
                 if r not in self.data["roles"]:
-                    raise UserError(f"rol desconocido: {r}")
+                    raise UserError(f"unknown role: {r}")
             if name == ADMIN_GROUP and ADMIN_ROLE not in roles:
-                raise UserError("el grupo de administradores debe conservar el rol de administrador")
+                raise UserError("the administrators group must keep the administrator role")
             self.data["groups"][name] = {"roles": roles}
             self.save()
 
     def delete_group(self, name):
         with self.lock:
             if name == ADMIN_GROUP:
-                raise UserError("el grupo de administradores no se puede borrar")
+                raise UserError("the administrators group cannot be deleted")
             if name not in self.data["groups"]:
-                raise UserError("grupo no encontrado")
+                raise UserError("group not found")
             del self.data["groups"][name]
             for u in self.data["users"].values():
                 u["groups"] = [g for g in u["groups"] if g != name]
@@ -386,22 +386,22 @@ class Users:
 
     def set_role(self, name, perms):
         with self.lock:
-            _name(name, "nombre de rol")
+            _name(name, "role name")
             perms = list(dict.fromkeys(perms or []))
             for p in perms:
                 if p not in PERMS:
-                    raise UserError(f"permiso desconocido: {p}")
+                    raise UserError(f"unknown permission: {p}")
             if name == ADMIN_ROLE and set(perms) != set(PERMS):
-                raise UserError("el rol de administrador tiene siempre todos los permisos")
+                raise UserError("the administrator role always has all permissions")
             self.data["roles"][name] = {"perms": perms}
             self.save()
 
     def delete_role(self, name):
         with self.lock:
             if name == ADMIN_ROLE:
-                raise UserError("el rol de administrador no se puede borrar")
+                raise UserError("the administrator role cannot be deleted")
             if name not in self.data["roles"]:
-                raise UserError("rol no encontrado")
+                raise UserError("role not found")
             del self.data["roles"][name]
             for g in self.data["groups"].values():
                 g["roles"] = [r for r in g["roles"] if r != name]
@@ -411,8 +411,8 @@ class Users:
         """Crea una API key para `user` y devuelve el texto (solo esta vez)."""
         with self.lock:
             if user not in self.data["users"]:
-                raise UserError("usuario no encontrado")
-            label = str(label or "").strip()[:64] or "clave"
+                raise UserError("user not found")
+            label = str(label or "").strip()[:64] or "key"
             key = key or KEY_PREFIX + secrets.token_urlsafe(24)
             kid = secrets.token_hex(6)
             self.data["keys"][kid] = {"user": user, "name": label, "hash": key_hash(key), "prefix": key[:10],
@@ -430,7 +430,7 @@ class Users:
         with self.lock:
             k = self.data["keys"].get(kid)
             if not k or (user and k["user"] != user):
-                raise UserError("clave no encontrada")
+                raise UserError("key not found")
             del self.data["keys"][kid]
             self.save()
 

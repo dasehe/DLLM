@@ -141,7 +141,7 @@ class OptimizeMixin:
         root = self.parent or self
         o = getattr(root, "opt", None) or {}
         if o.get("state") in ("running", "applying"):
-            raise Busy("ya hay una optimización en curso")
+            raise Busy("an optimization is already running")
         root.opt = {"state": "running", "t": time.time(), "source": source}
 
         def run():
@@ -149,13 +149,13 @@ class OptimizeMixin:
                 prop = self.optimize_compute(source)
                 root.opt = {"state": "ready" if prop else "none", "t": time.time(), "source": source, "proposal": prop}
                 if prop and prop["worth"]:
-                    self.event(f"se sugiere un reparto mejor para {prop['moved']} modelo(s): +{prop['gain_pct']} % "
-                               f"(pausa ≈ {prop['pause_s']} s); Modelos → Optimizar reparto", kind="load")
+                    self.event(f"a better placement is suggested for {prop['moved']} model(s): +{prop['gain_pct']} "
+                               f"% (pause ≈ {prop['pause_s']} s); Models → Optimize placement", kind="load")
                 elif source == "manual":
-                    self.event("el reparto actual ya es el mejor que encuentra el planificador", kind="load")
+                    self.event("the current placement is already the best the planner finds", kind="load")
             except Exception as e:
                 root.opt = {"state": "error", "t": time.time(), "source": source, "error": str(e)[:200]}
-                self.event(f"no se pudo calcular el reparto óptimo: {str(e)[:160]}", level="warn", kind="load")
+                self.event(f"could not compute the best placement: {str(e)[:160]}", level="warn", kind="load")
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True}
 
@@ -172,21 +172,21 @@ class OptimizeMixin:
         o = getattr(root, "opt", None) or {}
         prop = o.get("proposal")
         if o.get("state") != "ready" or not prop:
-            raise ValueError("no hay ninguna propuesta que aplicar: calcula primero el reparto óptimo")
+            raise ValueError("there is no proposal to apply: compute the best placement first")
         moves = [i for i in prop["items"] if i["moves"]]
         cs = []
         for i in moves:
             c = root.slots.get(i["slot"])
             if c is None or c.state != READY or not c.desired or c.desired[0] != i["model"]:
-                raise ValueError("el estado de los modelos cambió desde que se calculó: vuelve a calcular el reparto")
+                raise ValueError("the models changed since it was computed: compute the placement again")
             cs.append((c, i))
         for c, _ in cs:
             with c.lock:
                 if c.reloading:
-                    raise Busy("ya hay una recarga en curso en uno de los modelos")
+                    raise Busy("a reload is already running in one of the models")
                 c.reloading = True
         root.opt = dict(o, state="applying", progress={"done": 0, "total": len(cs)})
-        self.event(f"optimizando el reparto: se recargan {len(cs)} modelo(s)", kind="load")
+        self.event(f"optimizing the placement: reloading {len(cs)} model(s)", kind="load")
         root._no_persist = True
 
         def run():
@@ -212,7 +212,7 @@ class OptimizeMixin:
                             time.sleep(0.3)
                         if c.state == READY:
                             break
-                        c.event(f"{name}: no cargó en su sitio nuevo ({c.error or c.state}); se prueba el reparto automático",
+                        c.event(f"{name}: did not load in its new place ({c.error or c.state}); automatic placement is tried",
                                 level="warn", kind="load")
                     root.opt = dict(root.opt, progress={"done": n + 1, "total": len(cs)})
                 for rank, it in enumerate(prop["items"]):   # el orden calculado es también el de restaurar
@@ -220,10 +220,10 @@ class OptimizeMixin:
                     if cc is not None:
                         cc.restore_rank = rank
                 root.opt = {"state": "done", "t": time.time(), "applied": {"moved": len(cs), "gain_pct": prop["gain_pct"]}}
-                self.event(f"reparto optimizado: {len(cs)} modelo(s) movido(s)", kind="load")
+                self.event(f"placement optimized: {len(cs)} model(s) moved", kind="load")
             except Exception as e:
                 root.opt = {"state": "error", "t": time.time(), "error": str(e)[:200]}
-                self.event(f"error al optimizar el reparto: {e}", level="error", kind="load")
+                self.event(f"error optimizing the placement: {e}", level="error", kind="load")
             finally:
                 for c, _ in cs:
                     c.reloading = False

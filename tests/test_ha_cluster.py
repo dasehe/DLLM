@@ -145,7 +145,7 @@ class Clúster(unittest.TestCase):
         m = ha.member(dict(ha.DEFAULTS, **ha.new_identity("Reserva", 2, "http://10.0.0.2:8080")))
         req = {"tid": ha._tid(token), "nonce": "n", "member": m}
         req["mac"] = ha._mac(token, "join", "n", json.dumps(m, sort_keys=True))
-        with mock.patch.object(ha_admin, "probe_orchestrator", side_effect=ValueError("no responde como un orquestador DLLM")):
+        with mock.patch.object(ha_admin, "probe_orchestrator", side_effect=ValueError("does not answer like a DLLM orchestrator")):
             code, r = pend.join_accept(json.dumps(req).encode())
         self.assertEqual(code, 400)
         self.assertIn("orquestador", r["error"])
@@ -236,7 +236,7 @@ class Clúster(unittest.TestCase):
             w.tick()
         self.assertIsNone(ha.conf()["tombstone"])
         self.assertTrue(any(c[1] == "/ha/peers" and c[2]["state"] == "dissolved" and c[2]["gen"] == 4 for c in calls))
-        self.assertTrue(any("lápida" in e and "completada" in e for e in self.events))
+        self.assertTrue(any("lápida" in e and "completed" in e for e in self.events))
 
     def test_la_lapida_se_puede_descartar_a_mano(self):
         act = self._grupo()

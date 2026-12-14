@@ -144,7 +144,7 @@ class TestPairingE2E(unittest.TestCase):
         self.assertEqual(self.http(self.ap, "GET", "/info")[0], 503)
         code, r = self.http(self.op, "POST", "/api/pair/claim", {"host": "127.0.0.1"})
         self.assertEqual(code, 200, r)
-        v = self.wait(lambda: (lambda d: d if d.get("state") == "pendiente" else None)(
+        v = self.wait(lambda: (lambda d: d if d.get("state") == "pending" else None)(
             self.http(self.ap, "GET", "/pair/local")[1]), 10, "solicitud en el nodo")
         self.assertEqual(v["sas"], r["sas"])  # el mismo código en el panel y en el nodo
         self.assertEqual(self.http(self.ap, "POST", "/pair/local", {"id": v["id"], "accept": True})[0], 200)

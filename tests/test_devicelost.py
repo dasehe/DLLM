@@ -62,7 +62,7 @@ class Recuperacion(Cluster):
         self.assertEqual(argv[argv.index("-ub") + 1], str(SAFE_UBATCH))
         self.assertEqual(argv[argv.index("-b") + 1], str(SAFE_BATCH))
         msgs = " ".join(e["msg"] for e in self.api("GET", "/api/state")[1]["events"])
-        self.assertIn("la GPU dejó de responder", msgs)
+        self.assertIn("the GPU stopped responding", msgs)
         self.assertIn("petición reintentada", msgs)
         self.assertEqual(self.chat()[0], 200)          # y sigue funcionando
 

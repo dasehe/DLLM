@@ -42,7 +42,7 @@ class AgentBackend(unittest.TestCase):
                 mock.patch.object(ag, "detect_devices"), mock.patch.object(ag, "_kill_all"):
             ag._install_worker("b100", "cuda")
         self.assertEqual(il.call_args[0][2], "cuda")
-        self.assertEqual((ag.llama_backend, ag.a.device, ag.update["state"]), ("cuda", None, "completada"))
+        self.assertEqual((ag.llama_backend, ag.a.device, ag.update["state"]), ("cuda", None, "completed"))
 
     def test_si_el_nuevo_no_ve_la_gpu_vuelve_al_anterior(self):
         """Regresión: CUDA en Linux sin su runtime → rpc-server solo ve la CPU. No se deja el nodo peor."""

@@ -77,7 +77,7 @@ class TestScheduler(unittest.TestCase):
     def test_unmeasured_network_excluded(self):
         p = scheduler.plan(self.model, [node("a", 8, 50, mbps=None)])
         self.assertFalse(p["ok"])
-        self.assertEqual(p["excluded"][0]["reason"], "red no medida")
+        self.assertEqual(p["excluded"][0]["reason"], "network not measured")
 
 
 class TestLimits(unittest.TestCase):
@@ -91,11 +91,11 @@ class TestLimits(unittest.TestCase):
 
     def test_explicit_values_win_over_share(self):
         r = limits.resolve({"share": 50, "mem_gb": 3, "threads": 2}, self.hw)
-        self.assertEqual((r["cap_bytes"], r["threads"], r["mem_source"]), (3 * GiB, 2, "fijo"))
+        self.assertEqual((r["cap_bytes"], r["threads"], r["mem_source"]), (3 * GiB, 2, "fixed"))
 
     def test_recommended_and_ceilings(self):
         r = limits.resolve({}, self.hw)
-        self.assertEqual(r["mem_source"], "recomendado")
+        self.assertEqual(r["mem_source"], "recommended")
         self.assertEqual(r["cap_bytes"], 11 * GiB)          # min(libre - reserva, 75 % del total)
         self.assertEqual(r["threads"], 6)                  # ≈ núcleos físicos
         self.assertEqual(limits.resolve({"mem_gb": 64, "threads": 99}, self.hw)["cap_bytes"], 15 * GiB)

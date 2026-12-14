@@ -89,7 +89,7 @@ class Servidor(unittest.TestCase):
                 ok = abs(server_now - int(s.headers["X-DLLM-Time"])) <= 60 and \
                     hmac.compare_digest(auth.sign_request(SECRET, "GET", s.path, s.headers["X-DLLM-Body"], int(s.headers["X-DLLM-Time"]))[1], s.headers["X-DLLM-Sig"])
                 outer.hits.append(ok)
-                body = json.dumps({"ok": True} if ok else {"error": "firma inválida"}).encode()
+                body = json.dumps({"ok": True} if ok else {"error": "invalid signature"}).encode()
                 s.send_response(200 if ok else 401)
                 if not ok:
                     s.send_header("X-DLLM-Time", stamp(SECRET, int(server_now), s.headers["X-DLLM-Sig"]))

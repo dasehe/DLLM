@@ -89,7 +89,7 @@ class Eleccion(unittest.TestCase):
     choose = staticmethod(lambda n, ns: Cluster.igpu_choice(Cluster.__new__(Cluster), n, ns))
 
     def test_sin_medida_la_antigua_va_a_cpu_y_la_moderna_a_gpu(self):
-        self.assertEqual(self.choose(_N({"gpu_old": "GPU integrada antigua", "igpu": True}), {}), "cpu")
+        self.assertEqual(self.choose(_N({"gpu_old": "old integrated GPU", "igpu": True}), {}), "cpu")
         self.assertEqual(self.choose(_N({}), {}), "gpu")
         # una dedicada antigua (K600, GT 740M…) sigue prestando su GPU mientras nadie demuestre que va peor que la CPU
         self.assertEqual(self.choose(_N({"gpu_old": "GPU antigua"}), {}), "gpu")

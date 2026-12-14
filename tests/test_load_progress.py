@@ -16,7 +16,7 @@ def fake():
     c = orchestrator.Cluster.__new__(orchestrator.Cluster)
     c.gen, c.state, c.progress, c.proc = 1, orchestrator.LOADING, None, None
     c.lock = threading.Lock()
-    c._phase("cargando pesos")
+    c._phase("loading weights")
     return c
 
 

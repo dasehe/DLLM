@@ -31,7 +31,7 @@ class NodesMixin:
         if not p and port:
             p = {"host": host, "name": host, "http_port": int(port)}
         if not p:
-            raise ValueError("ese equipo ya no está esperando unirse (¿se ha apagado o ya está emparejado?)")
+            raise ValueError("that computer is no longer waiting to join (is it off or already paired?)")
         x, pub = pairing.keypair()
         c = http.client.HTTPConnection(host, p["http_port"], timeout=8)
         try:
@@ -46,9 +46,9 @@ class NodesMixin:
         key = pairing.shared_key(x, data["pub"])
         code = pairing.sas(key, str(pub), data["pub"])
         cl = {"host": host, "port": p["http_port"], "name": p["name"], "id": data["id"], "key": key, "sas": code,
-              "state": "esperando confirmación en el nodo", "detail": "", "t": time.time()}
+              "state": "waiting for confirmation on the node", "detail": "", "t": time.time()}
         self.claims[host] = cl
-        self.event(f"reclamando {p['name']} ({host}): código de verificación {code}")
+        self.event(f"claiming {p['name']} ({host}): verification code {code}")
         threading.Thread(target=self._claim_worker, args=(cl,), daemon=True).start()
         return {"sas": code, "name": p["name"]}
 
@@ -93,7 +93,7 @@ class NodesMixin:
             while time.time() < deadline:
                 st, d = get(f"/pair/status?id={cl['id']}")
                 state = d.get("state")
-                if state == "aceptada":
+                if state == "accepted":
                     box = pairing.seal(cl["key"], {
                         "secret": self.reg.secret, "orch_ip": self._orch_ip_for(cl["host"]),
                         "beacon_port": self.cfg.beacon_port, "orch_name": socket.gethostname(),
@@ -101,19 +101,19 @@ class NodesMixin:
                     st, d = get("/pair/complete", {"id": cl["id"], "box": box})
                     if st != 200:
                         raise RuntimeError(d.get("error") or f"HTTP {st}")
-                    cl["state"] = "unido"
+                    cl["state"] = "joined"
                     self.remember_node(cl["host"], cl.get("port") or d.get("port") or 8765)
-                    self.event(f"{cl['name']} ({cl['host']}) se ha unido al clúster")
+                    self.event(f"{cl['name']} ({cl['host']}) has joined the cluster")
                     return
-                if state in ("rechazada", "caducada", "desconocida"):
-                    cl["state"] = {"rechazada": "rechazado en el nodo"}.get(state, "caducado")
-                    self.event(f"{cl['name']}: emparejamiento {cl['state']}")
+                if state in ("rejected", "expired", "unknown"):
+                    cl["state"] = {"rejected": "rejected on the node"}.get(state, "expired")
+                    self.event(f"{cl['name']}: pairing {cl['state']}")
                     return
                 time.sleep(1.5)
-            cl["state"] = "caducado"
+            cl["state"] = "expired"
         except Exception as e:
             cl["state"], cl["detail"] = "error", str(e)[:200]
-            self.event(f"{cl['name']}: no se pudo completar el emparejamiento ({e})")
+            self.event(f"{cl['name']}: pairing could not be completed ({e})")
 
 
     # ------------------------------------------------------------ alta por IP, búsqueda, medición y baja de nodos
@@ -122,7 +122,7 @@ class NodesMixin:
         registra tal cual; si está libre se inicia el emparejamiento (código de verificación)."""
         host, port = discovery.valid_host(host), discovery.valid_port(port)
         if self.reg.get(f"{host}:{port}"):
-            raise ValueError("ese nodo ya está en la lista")
+            raise ValueError("that node is already in the list")
         self.reg.banned.pop(host, None)
         try:
             info = call_agent(self.reg.secret, Node(host, port), "GET", "/info", timeout=3)
@@ -132,17 +132,17 @@ class NodesMixin:
             n = self.reg.add(host, port, static=True)
             n.info, n.last_seen, n.last_error = info, time.time(), ""
             self.remember_node(host, port)
-            self.event(f"nodo {n.name} añadido a mano ({host}:{port})", node=n.name, kind="node")
-            return {"state": "añadido", "name": n.name}
+            self.event(f"node {n.name} added manually ({host}:{port})", node=n.name, kind="node")
+            return {"state": "added", "name": n.name}
         r = discovery.probe(host, port, 2.0)
         if r is None:
-            raise ValueError(f"no responde ningún agente DLLM en {host}:{port}: comprueba que está arrancado, la IP, "
-                             "el puerto y que el cortafuegos lo permite")
-        if r["state"] == "emparejado":
-            raise ValueError("ese agente ya está emparejado con otro secreto (otro orquestador o un clúster anterior): "
-                             "reinstálalo sin código de unión o desinstálalo y vuelve a instalarlo")
-        self.event(f"{host}:{port}: agente libre; iniciando emparejamiento", kind="node")
-        return dict(self.claim(host, port), state="reclamando")
+            raise ValueError(f"no DLLM agent responds at {host}:{port}: check that it is "
+                             "running, the IP, the port and that the firewall allows it")
+        if r["state"] == "paired":
+            raise ValueError("that agent is already paired with another secret (another orchestrator or a previous "
+                             "cluster): reinstall it without a join code or uninstall and install it again")
+        self.event(f"{host}:{port}: unpaired agent; starting pairing", kind="node")
+        return dict(self.claim(host, port), state="claiming")
 
 
     # -- nodos añadidos por IP: se recuerdan entre reinicios (en otra VLAN no se anunciarían solos)
@@ -173,7 +173,7 @@ class NodesMixin:
                 os.fsync(fh.fileno())
             os.replace(tmp, f)
         except OSError as e:
-            self.event(f"no se pudo guardar la lista de nodos añadidos: {e}", level="warn")
+            self.event(f"could not save the list of added nodes: {e}", level="warn")
 
 
     # ------------------------------------------------------------ copia de seguridad / restauración
@@ -190,10 +190,10 @@ class NodesMixin:
 
     def export_backup(self, passphrase, plain=False, include_logs=False):
         if not plain and len(passphrase or "") < 8:
-            raise ValueError("indica una contraseña de al menos 8 caracteres (o confirma que la quieres sin cifrar)")
+            raise ValueError("enter a password of at least 8 characters (or confirm you want it unencrypted)")
         blob = backup.build(config.home(), self.inventory(), __version__, socket.gethostname(), include_logs,
                             None if plain else passphrase)
-        self.event("copia de seguridad exportada" + (" SIN cifrar" if plain else " (cifrada)"),
+        self.event("backup exported" + (" UNENCRYPTED" if plain else " (encrypted)"),
                    level="warn" if plain else "info", kind="backup")
         return blob, backup.filename(socket.gethostname())
 
@@ -203,7 +203,7 @@ class NodesMixin:
         try:
             return base64.b64decode(data or "", validate=True)
         except ValueError:
-            raise ValueError("fichero de copia no válido")
+            raise ValueError("invalid backup file")
 
 
     def backup_preview(self, data, passphrase):
@@ -216,7 +216,7 @@ class NodesMixin:
 
     def backup_import(self, data, passphrase, confirm=False):
         if confirm is not True:
-            raise ValueError("restaurar sustituye la configuración actual: confirma la operación (confirm: true)")
+            raise ValueError("restoring replaces the current configuration: confirm the operation (confirm: true)")
         man, files = backup.open_backup(self._decode_backup(data), passphrase)
         actions, safety = backup.restore(files, config.home())
         if self.users is not None and "users.json" in files:  # usuarios restaurados: se aplican ya
@@ -238,8 +238,8 @@ class NodesMixin:
         restart = bool((new_secret and new_secret != self.reg.secret) or (new_key and new_key != self.cfg.api_key))
         have = {m["name"] for m in self.models.list()}
         missing = [m for m in man.get("models") or [] if m.get("name") not in have]
-        self.event(f"configuración restaurada desde una copia del {time.strftime('%d/%m/%Y %H:%M', time.localtime(man.get('created') or 0))}"
-                   f" ({len(actions)} elementos)" + ("; hace falta reiniciar DLLM" if restart else ""), kind="backup")
+        self.event("configuration restored from a "
+                   f"backup of {time.strftime('%d/%m/%Y %H:%M', time.localtime(man.get('created') or 0))} ({len(actions)} items)" + ("; DLLM must be restarted" if restart else ""), kind="backup")
         return {"ok": True, "actions": actions, "safety_backup": safety, "restart_required": restart,
                 "missing_models": missing}
 
@@ -268,7 +268,7 @@ class NodesMixin:
         """Busca agentes DLLM en un rango de red (por defecto, el /24 del orquestador). Trabajo en segundo plano."""
         job = self.jobs["scan"]
         if job.get("state") == "running":
-            raise Busy("ya hay una búsqueda en curso")
+            raise Busy("a search is already in progress")
         port = discovery.valid_port(port)
         cidr = (cidr or "").strip() or discovery.default_range(config.lan_ip())
         hosts = discovery.hosts_of(cidr)
@@ -280,8 +280,8 @@ class NodesMixin:
                 job["done"] += n
                 if item:
                     known = next((x for x in self.reg.all() if x.host == item["host"] and x.http_port == item["port"]), None)
-                    if item["state"] == "emparejado":
-                        item["state"] = "en_cluster" if known else "otro"
+                    if item["state"] == "paired":
+                        item["state"] = "in_cluster" if known else "other"
                     item["name"] = known.name if known else (self.reg.pending.get(item["host"]) or {}).get("name")
                     job["found"].append(item)
 
@@ -293,7 +293,7 @@ class NodesMixin:
             except Exception as e:
                 job.update(state="error", error=str(e)[:200])
             n = len(job["found"])
-            self.event(f"búsqueda en {cidr}:{port}: {n} agente(s) encontrado(s)", kind="node")
+            self.event(f"search on {cidr}:{port}: {n} agent(s) found", kind="node")
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True, "range": cidr, "total": len(hosts)}
 
@@ -304,26 +304,26 @@ class NodesMixin:
         ajustes del nodo y decide, en el reparto automático, si se usa la GPU o la CPU."""
         job = self.jobs.setdefault("devbench", {})
         if job.get("state") == "running":
-            raise Busy("ya hay una medición CPU/GPU en curso")
+            raise Busy("a CPU/GPU measurement is already running")
         n = self.reg.get(node_id or "")
         if not n or not self.reg.is_up(n):
-            raise ValueError("nodo desconocido o sin conexión")
+            raise ValueError("unknown or offline node")
         i = n.info or {}
         if i.get("backend", "cpu") == "cpu" or not i.get("cpu_device"):
-            raise ValueError(f"{n.name} no tiene una GPU y una CPU que comparar (o su agente es antiguo: actualízalo)")
+            raise ValueError(f"{n.name} has no GPU and CPU to compare (or its agent is old: update it)")
         if not i.get("rpc_bin"):
-            raise ValueError("rpc-server no instalado en el nodo")
+            raise ValueError("rpc-server is not installed on the node")
         if any(n.id in c.used for c in list(self.slots.values())):
-            raise ValueError(f"{n.name} tiene modelos cargados: descárgalos antes de medir")
+            raise ValueError(f"{n.name} has models loaded: unload them before measuring")
         bench = hw.find_bin("llama-bench", os.path.dirname(self.cfg.llama_bin or ""))
         if not bench:
-            raise ValueError("no se encuentra llama-bench junto a llama-server (instala llama.cpp completo)")
+            raise ValueError("llama-bench not found next to llama-server (install the full llama.cpp)")
         cap = min(int(i.get("cap_bytes") or 0), 8 * hw.GiB)
         cands = sorted((m for m in self.models.list() if not {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}.get("embeddings")
                         and not {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}.get("reranking") and 50 << 20 < (m.get("size") or 0) <= cap * 0.7),
                        key=lambda m: m["size"])
         if not cands:
-            raise ValueError("hace falta un modelo pequeño (menos de unos 5 GiB y que quepa en el nodo) para medir")
+            raise ValueError("a small model is needed to measure (under about 5 GiB and fitting on the node)")
         model = cands[0]
         job.clear()
         job.update(state="running", node=n.name, id=n.id, phase="", model=model["name"], t=time.time(), result=None)
@@ -351,7 +351,7 @@ class NodesMixin:
                     local = devices.probe_llama_server(self.cfg.llama_bin)
                     rem = devices.remote(local, devices.probe_llama_server(self.cfg.llama_bin, [ep]))
                     if not rem:
-                        raise RuntimeError("llama.cpp no lista el dispositivo del nodo")
+                        raise RuntimeError("llama.cpp does not list the node's device")
                     cmd = [bench, "-m", path, "--rpc", ep, "-dev", rem[0]["name"], "-ngl", "99",
                            "-p", "128", "-n", "24", "-r", "1", "-o", "json"]
                     small = key != "cpu" and bool(self.node_settings(n.name).get("gpu_lost"))
@@ -362,7 +362,7 @@ class NodesMixin:
                     pp = next((x["avg_ts"] for x in rows if x.get("n_prompt") and not x.get("n_gen")), None)
                     tg = next((x["avg_ts"] for x in rows if x.get("n_gen") and not x.get("n_prompt")), None)
                     if not tg:
-                        raise RuntimeError("llama-bench no dio resultado: " + (r.stderr or r.stdout)[-200:])
+                        raise RuntimeError("llama-bench gave no result: " + (r.stderr or r.stdout)[-200:])
                     res = {"pp": round(pp, 2) if pp else None, "tg": round(tg, 2), "desc": desc}
                     if small:
                         res["ub"] = SAFE_UBATCH
@@ -387,10 +387,10 @@ class NodesMixin:
             self._node_file().parent.mkdir(parents=True, exist_ok=True)
             self._node_file().write_text(json.dumps(allns, indent=2))
             txt = " · ".join(f"{v['desc']} {v['tg']} tok/s (prompt {v['pp']})" for v in ds.values())
-            self.event(f"{n.name}: {txt} → en automático se usa {self.igpu_choice(n)}", kind="node")
+            self.event(f"{n.name}: {txt} → in automatic mode it uses {self.igpu_choice(n)}", kind="node")
             job.update(state="done", result=result)
         except Exception as e:
-            self.event(f"{n.name}: la medición CPU/GPU falló: {str(e)[:160]}", level="warn", kind="node")
+            self.event(f"{n.name}: the CPU/GPU measurement failed: {str(e)[:160]}", level="warn", kind="node")
             job.update(state="error", error=str(e)[:200])
 
 
@@ -399,16 +399,16 @@ class NodesMixin:
         como en un trabajo real, para ver cuánto cae cuando comparten el enlace del orquestador."""
         job = self.jobs["bench"]
         if job.get("state") == "running":
-            raise Busy("ya hay una medición en curso")
+            raise Busy("a measurement is already in progress")
         if node_ids:
             nodes = [self.reg.get(i) for i in node_ids]
             if not all(nodes):
-                raise ValueError("nodo desconocido")
+                raise ValueError("unknown node")
         else:
             nodes = [n for n in self.reg.all() if self.reg.is_up(n)]
         nodes = [n for n in nodes if self.reg.is_up(n)]
         if not nodes:
-            raise ValueError("no hay nodos conectados que medir")
+            raise ValueError("there are no connected nodes to measure")
         job.clear()
         job.update(state="running", phase="uno a uno", total=len(nodes), done=0, current=None, items=[], joint=None,
                    t=time.time(), min_mbps=self.cfg.min_mbps)
@@ -433,7 +433,7 @@ class NodesMixin:
             # conjunto: todos a la vez (los locales no cruzan la red y no cuentan)
             remote = [n for n in nodes if n.net and not n.net.get("local") and n.rpc_port]
             if len(remote) >= 2:
-                job["phase"], job["current"] = "en conjunto", None
+                job["phase"], job["current"] = "combined", None
                 res = {}
 
                 def one(n):
@@ -461,21 +461,21 @@ class NodesMixin:
                 it["slow"] = bool(it.get("mbps") is not None and it["mbps"] < self.cfg.min_mbps and not it.get("local"))
                 it["allow_slow"] = bool(ns.get("allow_slow"))
                 if it["slow"]:
-                    self.event(f"{it['node']}: red de {it['mbps']} Mbps, por debajo del mínimo de "
-                               f"{self.cfg.min_mbps:g} Mbps; no se usará salvo que lo permitas (modo forzado)",
+                    self.event(f"{it['node']}: network of {it['mbps']} Mbps, below the minimum of {self.cfg.min_mbps:g} Mbps; "
+                               "it will not be used unless you allow it (forced mode)",
                                level="warn", node=it["node"], kind="net")
                 elif it.get("error"):
-                    self.event(f"{it['node']}: no se pudo medir la red ({it['error']})", level="warn", node=it["node"],
+                    self.event(f"{it['node']}: the network could not be measured ({it['error']})", level="warn", node=it["node"],
                                kind="net")
             for x in (job["joint"] or {}).get("nodes", []):
                 if x["ratio"] < 0.6:
-                    self.event(f"{x['node']}: con todos los nodos a la vez baja de {x['alone']} a {x['joint']} Mbps: "
-                               "el enlace del orquestador se reparte entre ellos", level="warn", node=x["node"],
+                    self.event(f"{x['node']}: with all nodes at once it drops from {x['alone']} "
+                               f"a {x['joint']} Mbps: the orchestrator's link is shared among them", level="warn", node=x["node"],
                                kind="net")
-            self.event("medición de red terminada: " + ", ".join(
-                f"{i['node']} {i['mbps']} Mbps" if "mbps" in i else f"{i['node']} sin medir" for i in job["items"]),
+            self.event("network measurement finished: " + ", ".join(
+                f"{i['node']} {i['mbps']} Mbps" if "mbps" in i else f"{i['node']} not measured" for i in job["items"]),
                 kind="net")
-            job.update(state="done", phase="terminado", current=None)
+            job.update(state="done", phase="finished", current=None)
         except Exception as e:
             job.update(state="error", error=str(e)[:200], current=None)
 
@@ -485,9 +485,9 @@ class NodesMixin:
         Si sigue anunciándose, se ignoran sus anuncios 10 min para que no reaparezca al instante."""
         n = self.reg.get(nid or "")
         if not n:
-            raise ValueError("nodo desconocido")
+            raise ValueError("unknown node")
         if any(n.id in c.used for c in list(self.slots.values())):
-            raise Busy(f"{n.name} está en uso por un modelo: descárgalo antes de eliminar el nodo")
+            raise Busy(f"{n.name} it is in use by a model: unload it before removing the node")
         up = self.reg.is_up(n)
         self.reg.remove(nid, 600 if block and up and not n.static else 0)
         self._node_up.pop(nid, None)
@@ -497,9 +497,9 @@ class NodesMixin:
             allns = self.all_node_settings()
             if allns.pop(n.name, None) is not None:
                 self._node_file().write_text(json.dumps(allns, indent=2))
-        self.event(f"nodo {n.name} ({n.host}) eliminado de la lista", kind="node")
+        self.event(f"node {n.name} ({n.host}) removed from the list", kind="node")
         return {"ok": True, "static": n.static, "was_up": up,
-                "note": ("sigue vivo y se anuncia: se ignora 10 min; para quitarlo del todo, desinstálalo en ese equipo"
+                "note": ("still alive and announcing: ignored for 10 min; to remove it completely, uninstall it on that computer"
                          if up and not n.static else "")}
 
 
@@ -523,12 +523,12 @@ class NodesMixin:
                     fail += sum(1 for x in r if not x["ok"])
                 except Exception as e:
                     fail += 1
-                    self.event(f"DLLM de {n.name}: no se pudo actualizar ({e})", level="warn", node=n.name, kind="node")
+                    self.event(f"DLLM of {n.name}: could not be updated ({e})", level="warn", node=n.name, kind="node")
             pending = [n for n in self.reg.all() if (n.info or {}).get("version") != __version__ and n.name not in sent]
             if not pending:
                 break
             time.sleep(poll)
-        self.event(f"actualización de los nodos tras actualizar el orquestador: {ok} enviadas, {fail} con error",
+        self.event(f"node update after updating the orchestrator: {ok} sent, {fail} with errors",
                    level="warn" if fail else "info", kind="node")
         self.nodes_upd = None
 
@@ -537,8 +537,8 @@ class NodesMixin:
         """Envía el dllm.pyz de este orquestador a un nodo (o a todos con otra versión, node="all")."""
         pyz = selfupdate.current_pyz()
         if pyz is None:
-            raise ValueError("este orquestador se ejecuta desde el código fuente: solo una instalación con dllm.pyz "
-                             "puede actualizar los nodos")
+            raise ValueError("this orchestrator runs from source code: only "
+                             "an installation with dllm.pyz can update the nodes")
         data = pyz.read_bytes()
         sha = hashlib.sha256(data).hexdigest()
         if node == "all":
@@ -547,28 +547,28 @@ class NodesMixin:
         else:
             n = self.reg.get(node or "")
             if not n:
-                raise ValueError("nodo desconocido")
+                raise ValueError("unknown node")
             targets = [n]
         out = []
         for n in targets:
             i = n.info or {}
             if self.node_settings(n.name).get("dllm_update") is False:
-                out.append({"node": n.name, "ok": False, "error": "desactivado en el panel para este nodo"})
+                out.append({"node": n.name, "ok": False, "error": "disabled in the panel for this node"})
                 continue
             if i.get("dllm_update") is False:
-                out.append({"node": n.name, "ok": False, "error": "el nodo no lo permite (--no-dllm-update)"})
+                out.append({"node": n.name, "ok": False, "error": "the node does not allow it (--no-dllm-update)"})
                 continue
             if not i.get("pyz"):
-                out.append({"node": n.name, "ok": False, "error": "el nodo ejecuta DLLM desde el código fuente"})
+                out.append({"node": n.name, "ok": False, "error": "the node runs DLLM from source code"})
                 continue
             try:
                 r = call_agent(self.reg.secret, n, "POST", "/dllm/update", raw=data, timeout=120,
                                extra_headers={"X-DLLM-Sha256": sha, "X-DLLM-Version": __version__})
-                self.event(f"DLLM de {n.name}: {i.get('version') or '?'} → {__version__} (se reinicia el agente)",
+                self.event(f"DLLM of {n.name}: {i.get('version') or '?'} → {__version__} (the agent restarts)",
                            node=n.name, kind="node")
                 out.append({"node": n.name, "ok": True, **r})
             except (AgentError, OSError) as e:
-                self.event(f"DLLM de {n.name}: no se pudo actualizar ({e})", level="warn", node=n.name, kind="node")
+                self.event(f"DLLM of {n.name}: could not be updated ({e})", level="warn", node=n.name, kind="node")
                 out.append({"node": n.name, "ok": False, "error": str(e)})
         return {"version": __version__, "sha256": sha, "results": out}
 
@@ -578,18 +578,18 @@ class NodesMixin:
         MISMA versión que el orquestador para ese backend (paquete oficial, sha256) y vuelve a detectar su GPU."""
         n = self.reg.get(node or "")
         if not n or not self.reg.is_up(n):
-            raise ValueError("nodo desconocido o sin conexión")
+            raise ValueError("unknown or offline node")
         i = n.info or {}
         if backend not in (i.get("llama_backends") or []):
-            raise ValueError(f"{n.name}: backend no disponible en ese equipo (posibles: "
-                             f"{', '.join(i.get('llama_backends') or []) or 'su agente es antiguo: actualiza DLLM'})")
+            raise ValueError(f"{n.name}: backend not available "
+                             f"on that computer (possible: {', '.join(i.get('llama_backends') or []) or 'its agent is old: update DLLM'})")
         if any(n.id in c.used for c in list(self.slots.values())):
-            raise ValueError(f"{n.name} tiene modelos cargados: descárgalos antes de cambiar de backend")
+            raise ValueError(f"{n.name} has models loaded: unload them before changing the backend")
         tag = self.cluster_tag(n)
         if not tag:
-            raise ValueError("no se conoce la versión de llama.cpp del orquestador")
+            raise ValueError("the orchestrator's llama.cpp version is unknown")
         call_agent(self.reg.secret, n, "POST", "/llama/install", {"tag": tag, "backend": backend}, timeout=15)
-        self.event(f"{n.name}: instalando llama.cpp {tag} con {backend} (antes {i.get('llama_backend') or '?'})",
+        self.event(f"{n.name}: installing llama.cpp {tag} with {backend} (before {i.get('llama_backend') or '?'})",
                    node=n.name, kind="node")
         if n.host in LOOP or n.host == "localhost":
             threading.Thread(target=self._follow_local_backend, args=(n, backend), daemon=True).start()
@@ -617,14 +617,14 @@ class NodesMixin:
         time.sleep(3)
         while time.time() < end:
             u = (n.info or {}).get("update") or {}
-            if u.get("state") == "completada" and (n.info or {}).get("llama_backend") == backend:
+            if u.get("state") == "completed" and (n.info or {}).get("llama_backend") == backend:
                 rb = (n.info or {}).get("rpc_bin")
                 ls = hw.find_bin("llama-server", os.path.dirname(rb)) if rb else None
                 if ls:
                     self.cfg.llama_bin = ls
                     for c in list(self.slots.values()):
                         c._local_devs = None
-                    self.event(f"el modo directo de este equipo usa ahora llama.cpp con {backend}", kind="node")
+                    self.event(f"this computer's direct mode now uses llama.cpp with {backend}", kind="node")
                 return
             if u.get("state") == "error":
                 return
@@ -634,12 +634,12 @@ class NodesMixin:
     def rollback_dllm_node(self, node):
         n = self.reg.get(node or "")
         if not n:
-            raise ValueError("nodo desconocido")
+            raise ValueError("unknown node")
         try:
             r = call_agent(self.reg.secret, n, "POST", "/dllm/rollback", {}, timeout=30)
         except (AgentError, OSError) as e:
             raise ValueError(f"{n.name}: {e}")
-        self.event(f"DLLM de {n.name}: vuelta a la versión anterior (se reinicia el agente)", node=n.name, kind="node")
+        self.event(f"DLLM of {n.name}: back to the previous version (the agent restarts)", node=n.name, kind="node")
         return {"node": n.name, **r}
 
 

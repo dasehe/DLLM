@@ -180,7 +180,7 @@ class TestAutoConfigE2E(unittest.TestCase):
     def test_1_agent_syncs_llama_build_by_itself(self):
         self.wait(lambda: self.node("amd")["rpc_build"] == "1 (mock)", 60, "actualización automática de llama.cpp")
         n = self.node("amd")
-        self.assertEqual(n["update"]["state"], "completada")
+        self.assertEqual(n["update"]["state"], "completed")
         self.assertEqual(n["update"]["tag"], "b1")
 
     def test_2_gpu_detected_with_real_vram(self):

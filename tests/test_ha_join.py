@@ -213,7 +213,7 @@ class Gestion(unittest.TestCase):
         def fake(secret, url, method, path, body=None, timeout=0, raw=False):
             if "10.0.0.3" in url:
                 raise AgentError(0, "caído")
-            return {"role": "standby", "version": "0.49.0", "synced": True, "state": "sincronizado"}
+            return {"role": "standby", "version": "0.49.0", "synced": True, "state": "synced"}
         with mock.patch.object(ha, "peer_request", fake):
             ms = self.act.members()
         self.assertEqual([(m["name"], m["role"]) for m in ms], [("A", "active"), ("B", "standby"), ("C", "down")])
