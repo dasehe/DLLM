@@ -20,6 +20,9 @@ dllm/                 paquete Python (solo biblioteca estándar)
   wizard.py           asistente (terminal y web)
   pairing.py          emparejamiento de nodos sin código (DH + código de verificación)
   presence.py         pestañas abiertas y consola escondida (`dllm open`, asistente)
+  ha.py ha_admin.py ha_models.py ha_proxy.py   alta disponibilidad: arrendamientos, reserva, acciones del panel, copia de modelos, reenvío
+  vip.py vip_helper.sh  IP flotante (fija) del clúster
+  clock.py            desfase de los relojes de otros equipos en los mensajes firmados (y el reloj estricto opcional)
   models.py telemetry.py devices.py limits.py   modelos, monitor, dispositivos, límites
   ui.html  setup.html panel y asistente web
 packaging/            lanzadores y LEEME del paquete distribuible
@@ -69,6 +72,7 @@ Las pruebas de extremo a extremo (arrancan agentes y orquestadores reales con bi
 | `test_model_share.py` | Copiar modelos entre equipos con DLLM: huellas, `Range`, verificación |
 | `test_api_extra.py` | `/v1/responses` (traducción, streaming, herramientas) y `/v1/rerank` |
 | `test_multigpu.py` · `test_igpu.py` · `test_llama_libs.py` | Varias GPU por nodo, GPU integradas/antiguas, la medida CPU/GPU, bibliotecas del runtime de CUDA |
+| `test_ha*.py` · `test_vip.py` · `test_clock*.py` | Alta disponibilidad (arrendamientos, unión, asistente, modelos, reenvío; varios con procesos reales), IP flotante, compensación de relojes desviados |
 | `test_firewall.py` | Ayudante de cortafuegos de Linux con ufw/firewalld simulados (abre, cierra solo sus reglas, rechaza lo que no sea un puerto) |
 
 La tabla recoge los principales; el resto están en `tests/`. Los tests se ejecutan **en local** antes de cada commit.

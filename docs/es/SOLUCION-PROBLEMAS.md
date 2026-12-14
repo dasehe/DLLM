@@ -61,7 +61,7 @@ fallo del driver de la GPU de una falta de memoria de cómputo (en ese caso prue
    código, o añádelos a mano arrancando el orquestador con `dllm up --node IP-NODO …` (modo manual).
 4. Aparece **rojo** con «HTTP 403»/«firma inválida»: el nodo tiene otro secreto o la IP del orquestador cambió
    (el nodo solo acepta la IP que venía en el código). Reinstala el nodo con el código actual.
-5. «firma inválida» intermitente: relojes desincronizados más de 60 s. Activa NTP en todos los equipos.
+5. «firma inválida» intermitente: casi siempre un secreto de clúster distinto entre dos equipos (DLLM compensa solo los desfases de reloj; únicamente con el **Reloj estricto** activado, o en un nodo anterior a la 0.49.0, un reloj desviado más de 60 s lo provoca: activa NTP o desactiva el Reloj estricto).
 6. Nodo instalado **sin código** que no sale en *Equipos esperando unirse*: los anuncios van por broadcast al puerto
    UDP 50999 y no cruzan subredes ni VPN; usa el código de unión. Si al reclamarlo «caduca», confirma en el nodo en
    menos de 5 min (página final del asistente o `dllm pair`). Si el código no coincide, **rechaza**: otro equipo de la

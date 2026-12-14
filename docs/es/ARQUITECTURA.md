@@ -326,6 +326,17 @@ un solo flujo TCP en Python; un enlace de 2,5 GbE puede quedar por debajo de `TI
   tipo elegido (bytes por elemento: f16 = 2, q8_0 = 34/32, q4_0 = 18/32…). `--mlock`/`--no-mmap` no se exponen
   porque las versiones recientes de llama.cpp los sustituyeron por `--load-mode`.
 
+## Alta disponibilidad (0.49.0)
+
+Varios orquestadores del mismo clúster, uno manda (el *activo*) y los demás esperan (*reservas*). **Los nodos son el árbitro**: cada uno concede un **arrendamiento** (`/lease`: adquirir, renovar, liberar, con época) a un solo orquestador a la vez y obedece solo a ese
+(cabecera `X-DLLM-Holder`). El activo renueva cada 3 s (ttl 15 s) y reparte a los nodos la lista de miembros versionada (`/ha/peers`, `gen`, ID de clúster = `HMAC(secreto, "dllm-cluster-id")[:16]`), así que un sustituto con otra IP no exige tocar los nodos.
+Una reserva ejecuta un servidor mínimo: sincroniza una copia de la configuración del activo (cada 10 s), copia los ficheros de los modelos cargados (`ha_models.py`, reanudable con `Range`, comprobando el espacio libre) y reenvía cualquier petición al activo (`ha_proxy.py`,
+con `X-DLLM-Fwd: ip|hora|hmac` para que el activo vea la IP real del cliente). Si el activo deja de responder durante `failover_s` (12 s) más 5 s por reserva viva de mayor prioridad, la siguiente adquiere **todos** los arrendamientos o ninguno, aplica la copia y se reinicia como activo, restaurando los modelos; un activo
+que ve que otro tiene sus nodos se aparta (vallado). Los plazos y arrendamientos usan un **reloj monotónico**. El traspaso ordenado, la marca de mantenimiento, disolver con lápida, el reset total y liberar nodo están en `ha_admin.py`; para unirse se usa una invitación cuyo código de un solo uso nunca viaja (prueba HMAC, copia cifrada).
+La **IP flotante** (`vip.py`) se pone en la tarjeta de red del orquestador activo (ayudante de Linux con una regla de sudo limitada; en Windows `New-NetIPAddress -SkipAsSource`) con una vida corta que el activo renueva, así que desaparece sola si su proceso muere.
+
+**Relojes.** Los mensajes firmados llevan la hora del *receptor*: quien envía aprende el desfase de cada equipo del `401` autenticado (`X-DLLM-Time: hora|mac`) y repite una vez (`clock.py`). El receptor no cambia (±60 s de su propio reloj). El **reloj estricto** opcional desactiva la compensación.
+
 ## Puertos
 
 | Puerto | Proto | Dónde | Quién se conecta |

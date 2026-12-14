@@ -90,6 +90,14 @@ exige demostrar que se conoce el secreto del clúster.
    secreto con cifrado de flujo HMAC-SHA256 en modo contador y MAC sobre nonce + texto cifrado.
 4. El nodo guarda el secreto, restringe `allow_ip` a la IP del orquestador y desactiva el emparejamiento.
 
+## Alta disponibilidad y relojes
+
+- Un nodo obedece a **un** orquestador a la vez (arrendamiento con época, solo se obedece al titular) y todo mensaje entre orquestadores (`/api/ha/peer/*`, copia de modelos, peticiones reenviadas) va firmado con el secreto del clúster; una reserva solo reenvía, no autentica nada ella misma.
+- Una petición reenviada lleva la IP del cliente en `X-DLLM-Fwd: ip|hora|hmac`; el activo solo se fía si viene de un miembro del grupo con firma válida, así que `allow_ip`, los límites y la auditoría siguen viendo al cliente real.
+- Unirse a un grupo usa un código de un solo uso que nunca viaja (prueba HMAC; la copia viaja cifrada). Disolver y reset piden el nombre del clúster y la contraseña del administrador.
+- La **protección contra repeticiones** se basa en la ventana de ±60 s de cada firma, comprobada con el reloj del *receptor*. Por defecto DLLM compensa los desfases entre equipos (el desfase se aprende de una respuesta autenticada con el secreto del clúster, así que nadie en medio puede falsearlo), lo que mantiene la ventana sin necesitar NTP. Si quieres que además se confíe en el reloj propio de cada equipo, marca **Reloj estricto** (Sistema → Alta disponibilidad): sin compensación y con NTP obligatorio.
+- La IP flotante se pone con un ayudante propiedad de root que valida IP, prefijo e interfaz; la regla de sudo solo permite ese script.
+
 ## Recomendaciones de despliegue
 
 1. **Red dedicada**: VLAN para el clúster, sin acceso desde Internet ni desde la Wi-Fi de invitados.
