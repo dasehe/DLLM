@@ -16,6 +16,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from . import clock
 from . import models as M
 from . import orch_base
 from .orch_base import AgentError
@@ -117,7 +118,8 @@ class ModelSync(threading.Thread):
         if free < (size - have) + MARGIN:
             raise OSError(f"sin espacio para {f['name']}: hacen falta {(size - have) / 2**30:.1f} GiB y quedan {free / 2**30:.1f} GiB")
         path = "/api/ha/peer/model?name=" + urllib.parse.quote(f["name"])
-        hdr = orch_base._headers(self.st.secret, "GET", path, b"")
+        u = urllib.parse.urlsplit(url)
+        hdr = orch_base._headers(self.st.secret, "GET", path, b"", clock.key(u.hostname, u.port or 80))
         if have:
             hdr["Range"] = f"bytes={have}-"
         c = _conn(url, 60)
