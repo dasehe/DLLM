@@ -332,6 +332,17 @@ Node `bw`: NVIDIA GPU 300 GB/s by default; CPU measured with a single-thread `me
   `--rope-scaling/--rope-freq-base/--rope-freq-scale`, `--jinja`. The split's KV cache size uses the chosen type (bytes per
   element: f16 = 2, q8_0 = 34/32, q4_0 = 18/32…).
 
+## High availability (0.49.0)
+
+Several orchestrators of one cluster, one in charge (the *active*), the rest waiting (*standbys*). **The nodes are the arbiter**: each grants a **lease** (`/lease`: acquire, renew, release, with an epoch) to a single orchestrator at a time and obeys only that holder
+(header `X-DLLM-Holder`). The active renews every 3 s (ttl 15 s) and pushes the versioned member list to the nodes (`/ha/peers`, `gen`, cluster ID = `HMAC(secret, "dllm-cluster-id")[:16]`), so a replacement with a new IP needs no change on the nodes.
+A standby runs a minimal server: it syncs a snapshot of the active's configuration (every 10 s), copies the model files of what is loaded (`ha_models.py`, resumable with `Range`, checked against free space) and forwards any request to the active (`ha_proxy.py`,
+with `X-DLLM-Fwd: ip|ts|hmac` so the active sees the real client IP). If the active stops answering for `failover_s` (12 s) plus 5 s per higher-priority live standby, the next one acquires **all** the leases or none, applies the snapshot and restarts as active, restoring the models; an active
+that sees another holding its nodes steps down (fencing). Timers and leases use a **monotonic clock**. Planned stepdown/handover, maintenance flag, dissolve with tombstone, full reset and node release are in `ha_admin.py`; joining uses an invitation whose one-time token never travels (HMAC proof, encrypted snapshot).
+The **floating IP** (`vip.py`) is put on the network card of whichever orchestrator is active (Linux helper with a limited sudo rule, Windows `New-NetIPAddress -SkipAsSource`) with a short lifetime that the active renews, so it disappears by itself if the process dies.
+
+**Clocks.** Signed messages carry the *receiver's* time: the sender learns each machine's offset from the authenticated `401` (`X-DLLM-Time: ts|mac`) and retries once (`clock.py`). The receiver is unchanged (±60 s of its own clock). The optional **strict clock** turns the compensation off.
+
 ## Ports
 
 | Port | Proto | Where | Who connects |
