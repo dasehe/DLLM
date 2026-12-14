@@ -1,6 +1,5 @@
 # Installation
 
-**English** · [Español](es/INSTALACION.md)
 
 The **same package** works for every computer; the wizard asks which role each one will have.
 
@@ -59,7 +58,7 @@ Open-DLLM.bat          open the panel on Windows (same as the DLLM shortcut)
 Uninstall-DLLM.bat     uninstaller for Windows (double-click)
 uninstall.sh           uninstaller for Linux
 build-llamacpp.sh      build llama.cpp from source (CUDA on Linux, etc.)
-README-INSTALL.md      summary of these instructions (LEEME-INSTALAR.md in Spanish)
+README-INSTALL.md      summary of these instructions
 SHA256SUMS             checksums
 ```
 

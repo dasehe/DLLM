@@ -1,6 +1,5 @@
 # Architecture
 
-**English** · [Español](es/ARQUITECTURA.md)
 
 ## Components
 

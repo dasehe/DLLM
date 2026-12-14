@@ -1,6 +1,6 @@
 # High availability in a homelab or small business
 
-> Spanish version: [es/HA-HOMELAB.md](es/HA-HOMELAB.md) · Reference: [USAGE](USAGE.md#high-availability-several-orchestrators-only-one-in-charge)
+> Reference: [USAGE](USAGE.md#high-availability-several-orchestrators-only-one-in-charge)
 
 DLLM is made to squeeze every machine of a LAN or VLAN into running big models. The orchestrator is the one piece the rest depends on: if it dies, nobody can
 load or ask anything until you notice. **High availability (HA)** keeps a second orchestrator ready so that this does not happen — with almost no extra cost.

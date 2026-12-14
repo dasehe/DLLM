@@ -1,6 +1,5 @@
 # Troubleshooting
 
-**English** · [Español](es/SOLUCION-PROBLEMAS.md)
 
 First, on the affected computer:
 

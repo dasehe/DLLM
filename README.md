@@ -1,7 +1,5 @@
 # DLLM · Distributed LLM
 
-**English** · [Español](README.es.md)
-
 **Run language models that do not fit on a single computer by splitting them across several machines on your
 network** (laptops, old desktops, mini-PCs…), with or without a GPU.
 
@@ -101,7 +99,7 @@ Then open the panel (`http://127.0.0.1:8080` on the orchestrator), check that yo
 
 The interface is shown **in English by default**; switch to **Español (España)** with the selector in the header of the
 panel, the installer or the uninstaller (remembered by the browser). In the terminal: `dllm --lang es …` or
-`DLLM_LANG=es`. Spanish documentation: [README.es.md](README.es.md) and [`docs/es/`](docs/es/).
+`DLLM_LANG=es`. The documentation is in English only.
 
 ## Quick use
 

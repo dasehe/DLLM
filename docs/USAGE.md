@@ -1,6 +1,5 @@
 # Usage
 
-**English** · [Español](es/USO.md)
 
 ## The `dllm` command
 
