@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, auth, backup, config, discovery, orch_base, selfupdate
 from . import vip as vipmod
+from . import clock
 from .orch_base import LOOP, AgentError, Node, call_agent
 
 DEFAULTS = {"enabled": False, "id": "", "name": "", "priority": 1, "url": "", "host": "", "port": 8080, "beacon_port": 50999,
@@ -103,23 +104,29 @@ def is_local(host):
 
 
 # ------------------------------------------------------------------ mensajes entre orquestadores (firmados con el secreto del clúster)
-def peer_request(secret, url, method, path, body=None, timeout=4.0, raw=False):
+def peer_request(secret, url, method, path, body=None, timeout=4.0, raw=False, _retry=True):
     u = urllib.parse.urlsplit(url)
     data = json.dumps(body).encode() if body is not None else b""
+    pk = clock.key(u.hostname, u.port or (443 if u.scheme == "https" else 80))
     if u.scheme == "https":
         c = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=timeout, context=ssl._create_unverified_context())  # la firma ya autentica
     else:
         c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
     try:
-        c.request(method, path, body=data or None, headers=orch_base._headers(secret, method, path, data))
+        hdr = orch_base._headers(secret, method, path, data, pk)
+        t0 = clock.wall()
+        c.request(method, path, body=data or None, headers=hdr)
         r = c.getresponse()
         payload = r.read()
+        if r.status == 401 and _retry and clock.learn(secret, pk, r.getheader(clock.HEADER), hdr.get("X-DLLM-Sig"), t0, clock.wall()):
+            c.close()                           # el reloj de ese orquestador no coincide con el nuestro: se aprende su hora y se repite una vez
+            return peer_request(secret, url, method, path, body, timeout, raw, _retry=False)
         if r.status != 200:
             try:
                 msg = json.loads(payload).get("error") or ""
             except ValueError:
                 msg = payload[:120].decode("utf-8", "replace")
-            hint = " (¿reloj desajustado entre equipos? las firmas solo valen ±60 s)" if r.status == 401 else ""
+            hint = " (¿secreto distinto entre equipos?)" if r.status == 401 else ""
             raise AgentError(r.status, f"{url}{path}: HTTP {r.status} {msg}{hint}")
         return payload if raw else json.loads(payload or b"{}")
     finally:
@@ -319,9 +326,12 @@ class HAActive:
         """Nodos conectados cuyo reloj difiere más de CLOCK_WARN s del de este orquestador: {nombre: desfase en s}."""
         out = {}
         for n in self.remote_nodes():
-            t = ((getattr(n, "info", None) or {}).get("telemetry") or {}).get("t")
-            if t and n.last_seen and abs(t - n.last_seen) > self.CLOCK_WARN:
-                out[n.name or n.host] = round(t - n.last_seen, 1)
+            off = clock.offset(clock.key(n.host, n.http_port))                      # el desfase que DLLM ya compensa solo en sus mensajes
+            if not off:
+                t = ((getattr(n, "info", None) or {}).get("telemetry") or {}).get("t")
+                off = (t - n.last_seen) if t and n.last_seen else 0.0
+            if abs(off) > self.CLOCK_WARN:
+                out[n.name or n.host] = round(off, 1)
         return out
 
     def pending_nodes(self):
@@ -710,9 +720,11 @@ def standby_main(cfg):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, obj=None, raw=None, ctype=None):
+        def _send(self, code, obj=None, raw=None, ctype=None, headers=None):
             body = raw if raw is not None else json.dumps(obj).encode()
             self.send_response(code)
+            for k, v in (headers or {}).items():
+                self.send_header(k, str(v))
             self.send_header("Content-Type", ctype or ("application/octet-stream" if raw is not None else "application/json"))
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -734,7 +746,7 @@ def standby_main(cfg):
             if path.startswith("/api/ha/peer/"):
                 body = self.rfile.read(n) if n else b""
                 if not verify_peer(secret, self.command, self.path, self.headers, body):
-                    return self._send(401, {"error": "firma inválida"})
+                    return self._send(401, {"error": "firma inválida"}, headers={clock.HEADER: clock.server_stamp(secret, self.headers.get("X-DLLM-Sig"))})
                 code, out = peer_route(st, self.command, self.path, body)
                 return self._send(code, raw=out) if isinstance(out, bytes) else self._send(code, out)
             if path == "/api/ha/active":
@@ -1000,7 +1012,9 @@ def _members(self):
             t0 = time.time()
             st = peer_request(self.secret, m["url"], "GET", "/api/ha/peer/status", timeout=2.5)
             t1 = time.time()
-            skew = round(float(st["t"]) - (t0 + t1) / 2, 1) if st.get("t") else None         # desfase de reloj respecto a este, descontando el viaje
+            u = urllib.parse.urlsplit(m["url"])
+            learned = clock.offset(clock.key(u.hostname, u.port or (443 if u.scheme == "https" else 80)))   # el que DLLM ya compensa solo (ver clock.py)
+            skew = round(learned, 1) if learned else (round(float(st["t"]) - (t0 + t1) / 2, 1) if st.get("t") else None)
             out[m["id"]] = dict(m, role=st.get("role"), reachable=True, version=st.get("version"), synced=st.get("synced"),
                                 state=st.get("state"), self=False, models=st.get("models") or {}, skew=skew)
         except (AgentError, OSError):

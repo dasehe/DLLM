@@ -338,7 +338,8 @@ def make_handler(cfg, cl):
             if not ctx:
                 return self._send(409, {"error": "la alta disponibilidad no está activa en este orquestador"})
             if not ha.verify_peer(cl.reg.secret, self.command, self.path, self.headers, body):
-                return self._send(401, {"error": "firma inválida"})
+                from . import clock
+                return self._send(401, {"error": "firma inválida"}, headers={clock.HEADER: clock.server_stamp(cl.reg.secret, self.headers.get("X-DLLM-Sig"))})
             sp, _, qs = self.path.partition("?")
             if sp in ("/api/ha/peer/models", "/api/ha/peer/model"):
                 if ctx is not getattr(cl, "ha", None):

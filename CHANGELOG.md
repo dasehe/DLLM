@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Añadido (reloj autónomo del clúster)
+- **El clúster ya no depende de que los relojes estén sincronizados** (`dllm/clock.py`). Las firmas llevan la hora del receptor: quien envía aprende el desfase del otro equipo del primer `401` autenticado (cabecera `X-DLLM-Time` firmada con el secreto del clúster; se ignoran desfases absurdos y cambios menores de 2 s) y repite una vez. Vale para orquestador↔nodo, orquestador↔orquestador, copia de modelos y reenvío de la reserva; las balizas de descubrimiento dejan de exigir ventana horaria (siguen firmadas). El panel avisa del desfase solo como información (NTP sigue siendo conveniente para registros y certificados). Pruebas: `tests/test_clock.py` y `tests/test_clock_e2e.py` (procesos reales con relojes desviados ±horas, relevo incluido).
+
 ## [0.49.0] - 2026-12-12
 
 ### Añadido

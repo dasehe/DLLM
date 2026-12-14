@@ -15,6 +15,8 @@ import ssl
 import time
 import urllib.parse
 
+from . import clock
+
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade", "content-length"}
 HOP_RESP = HOP - {"content-length"}      # el tamaño de la respuesta se conserva (barras de progreso de descargas)
 HEADER = "X-DLLM-Fwd"
@@ -23,7 +25,7 @@ CHUNK = 64 * 1024
 
 
 def sign_forward(secret, ip, now=None):
-    ts = str(int(now if now is not None else time.time()))
+    ts = str(int(now if now is not None else clock.wall()))
     sig = hmac.new((secret or "").encode(), f"fwd|{ip}|{ts}".encode(), hashlib.sha256).hexdigest()
     return f"{ip}|{ts}|{sig}"
 
@@ -35,7 +37,7 @@ def verify_forward(secret, value, peer_ip, member_hosts, now=None):
         t = int(ts)
     except ValueError:
         return None
-    if peer_ip not in member_hosts or abs((now if now is not None else time.time()) - t) > SKEW:
+    if peer_ip not in member_hosts or abs((now if now is not None else clock.wall()) - t) > SKEW:
         return None
     exp = hmac.new((secret or "").encode(), f"fwd|{ip}|{ts}".encode(), hashlib.sha256).hexdigest()
     return ip if hmac.compare_digest(exp, sig) else None
@@ -51,7 +53,7 @@ def forward(handler, active_url, secret, client_ip, body_len, timeout=3600):
         else:
             c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
         headers = {k: v for k, v in handler.headers.items() if k.lower() not in HOP}
-        headers[HEADER] = sign_forward(secret, client_ip)
+        headers[HEADER] = sign_forward(secret, client_ip, clock.now_for(clock.key(u.hostname, u.port or (443 if u.scheme == 'https' else 80))))
         headers["Connection"] = "close"
         if body_len:
             headers["Content-Length"] = str(body_len)

@@ -18,6 +18,8 @@ import struct
 import time
 from pathlib import Path
 
+from . import clock
+
 EMPTY_HASH = hashlib.sha256(b"").hexdigest()
 
 
@@ -67,7 +69,7 @@ def body_hash(body: bytes) -> str:
 
 
 def sign_request(secret, method, path, bhash, ts=None):
-    ts = str(int(ts if ts is not None else time.time()))
+    ts = str(int(ts if ts is not None else clock.wall()))
     msg = f"{ts}\n{method}\n{path}\n{bhash}".encode()
     return ts, hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
 
@@ -77,7 +79,7 @@ def verify_request(secret, method, path, bhash, ts, sig, skew=60):
         t = int(ts)
     except (TypeError, ValueError):
         return False
-    if abs(time.time() - t) > skew:
+    if abs(clock.wall() - t) > skew:
         return False
     _, exp = sign_request(secret, method, path, bhash, t)
     return hmac.compare_digest(exp, sig or "")
@@ -171,7 +173,7 @@ def sign_beacon(secret, payload: dict) -> bytes:
     return json.dumps({"p": p, "sig": sig}).encode()
 
 
-def verify_beacon(secret, data: bytes, skew=120):
+def verify_beacon(secret, data: bytes, skew=None):
     try:
         env = json.loads(data)
         p, sig = env["p"], env["sig"]
@@ -179,7 +181,8 @@ def verify_beacon(secret, data: bytes, skew=120):
         if not hmac.compare_digest(exp, sig):
             return None
         d = json.loads(p)
-        if abs(time.time() - float(d["ts"])) > skew:
+        float(d["ts"])                                          # debe haber hora, pero no se compara con la nuestra (los relojes pueden no estar sincronizados):
+        if skew is not None and abs(clock.wall() - float(d["ts"])) > skew:   # un anuncio repetido solo hace que se vuelva a sondear al nodo, y eso exige su firma
             return None
         return d
     except Exception:

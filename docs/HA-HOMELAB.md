@@ -65,7 +65,7 @@ Your apps must not care who is in charge. The cluster has a **fixed IP** that on
 | The active one loses its nodes (cut off) | after 30–40 s another standby that does reach them takes over; the panel warns |
 
 ## Checklist if something does not work
-- Clocks within ±60 s on all machines (NTP): the panel warns when they differ.
+- Clocks: no NTP needed (DLLM compensates differences in its own messages); syncing them is still advisable for logs and certificates.
 - Firewall: DLLM opens its own ports; a standby also needs to be reachable on the panel port from the other orchestrators.
 - Same subnet and free IP for the fixed address; `dllm vip status` tells whether this machine can set it.
 - `dllm ha status` shows who is in charge, the generation and who answers. *Nodes still to be reunited* appear if you dissolved the cluster while some node was off: they are told when they come back.
