@@ -130,7 +130,7 @@ class HAmodels(unittest.TestCase):
         self.assertFalse((self.dirs["B"] / MODEL).exists())
         code, r, _ = self.req("A", "POST", "/api/load", {"model": MODEL, "slot": 0})
         self.assertEqual(code, 202, r)
-        self.wait(lambda: any(s["state"] == "READY" for s in self.req("A", "GET", "/api/state")[1]["slots"]), 60, "modelo READY en A")
+        self.wait(lambda: any(s["state"] == "READY" for s in self.req("A", "GET", "/api/state")[1]["slots"]), 60, "model READY on A")
         self.wait(lambda: (self.dirs["B"] / MODEL).is_file() and (self.dirs["B"] / MODEL).stat().st_size == (self.dirs["A"] / MODEL).stat().st_size, 60,
                   "B has copied the loaded model")
         self.assertEqual((self.dirs["B"] / MODEL).read_bytes(), (self.dirs["A"] / MODEL).read_bytes())

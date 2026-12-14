@@ -31,13 +31,13 @@ class Identify(unittest.TestCase):
             P(13, 1, "python3", "python3 -m http.server"),                            # foreign
             P(14, 1, "python3", "python3 /home/a/dllm/script.py"),                    # it only has the name in the path
             P(20, 10, "llama-server.exe", "llama-server.exe -m x.gguf", r"C:\Users\a\DLLM\llama.cpp\b1\llama-server.exe"),
-            P(21, 10, "rpc-server", "rpc-server --port 1", "/opt/otro/rpc-server"),   # from another program
+            P(21, 10, "rpc-server", "rpc-server --port 1", "/opt/other/rpc-server"),   # from another program
             P(22, 1, "ggml-rpc-server", "ggml-rpc-server", f"/home/a/{old.upper()}/llama.cpp/b1/ggml-rpc-server"),
         ]
         got = {p["pid"] for p in cleanup.find_ours(procs, me=999)}
         self.assertEqual(got, {10, 11, 12, 20, 22})
         # an extra directory (llama.cpp folder configured by the user) counts too
-        self.assertIn(21, {p["pid"] for p in cleanup.find_ours(procs, ["/opt/otro"], me=999)})
+        self.assertIn(21, {p["pid"] for p in cleanup.find_ours(procs, ["/opt/other"], me=999)})
 
     def test_never_kills_itself_or_launcher(self):
         procs = [P(5, 1, "py.exe", "py -3 dllm.pyz uninstall"), P(6, 5, "python.exe", "python.exe dllm.pyz uninstall"),

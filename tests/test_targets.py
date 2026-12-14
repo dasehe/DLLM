@@ -152,7 +152,7 @@ class Targets(unittest.TestCase):
         # asking for a GPU on a node without one, or a nonexistent node, does not fit
         p = self.plan(targets=[{"node": "cpu1", "device": "gpu"}])
         self.assertFalse(p["ok"])
-        self.assertTrue(any("has no GPU" in e["reason"] for e in p["excluded"]), p["excluded"])
+        self.assertTrue(any("the node has none" in e["reason"] for e in p["excluded"]), p["excluded"])
         p = self.plan(targets=[{"node": "ghost", "device": "cpu"}])
         self.assertFalse(p["ok"])
         self.assertTrue(any(e["reason"] == "does not exist" for e in p["excluded"]))
