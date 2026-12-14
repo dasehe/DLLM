@@ -819,6 +819,20 @@ that only the orchestrator in charge puts on its network card, and that every me
   when it can, or run `dllm vip setup` once (asks for sudo). `dllm vip status` tells whether it can.
 - Without a fixed IP everything keeps working: every orchestrator forwards to the active one, so any member's address is valid; you just have to choose one.
 
+### Clocks: what if they do not sync
+
+Every message between orchestrators and nodes is signed with the time, and a signature older or newer than **60 s** is refused (`401`). Time-outs, leases and takeovers
+themselves do **not** depend on the clock (they use a monotonic clock): a time step (NTP, daylight saving) never lengthens or shortens a lease.
+
+| A machine whose clock drifts by more than 60 s | What happens |
+|---|---|
+| the **active orchestrator** | its nodes refuse it, so it loses them; after 30–40 s a standby with a correct clock takes over |
+| a **standby** | it cannot read the active one's state or copy its configuration (the panel shows *no copy yet*); it will not take over by mistake, because the nodes refuse it too |
+| a **node** | every orchestrator sees it as down |
+
+The panel warns from **20 s** of difference (*The clock of these computers differs…*) and a `401` between orchestrators suggests checking it. Fix it with NTP: Windows `w32tm /resync`
+(and *Set time automatically*), Linux `timedatectl set-ntp true`; virtual machines usually follow their host. Without an internet connection, point everything to one local NTP server (your router often has one).
+
 ### Dissolve, tombstone and reset
 
 - **Dissolve the cluster** (*Advanced and dangerous options*): you choose **which live orchestrator keeps the nodes** (by default the one in charge now) and type the cluster
