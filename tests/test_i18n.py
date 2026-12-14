@@ -25,7 +25,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
-        self.env = mock.patch.dict(os.environ, {"DLLM_I18N_DIR": str(self.dir / "i18n"), "DLLM_LANG": "en"})
+        self.env = mock.patch.dict(os.environ, {"DLLM_I18N_DIR": str(self.dir / "i18n"), "DLLM_LANG": "en", "DLLM_HOME": str(self.dir / "home")})
         self.env.start()
         i18n._CACHE.clear()
         i18n._TPL.clear()

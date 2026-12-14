@@ -44,7 +44,7 @@ class Hello(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
 
-@unittest.skipUnless(HAVE_OPENSSL, "hace falta openssl")
+@unittest.skipUnless(HAVE_OPENSSL, "openssl is required")
 class TLSUnit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -135,7 +135,7 @@ class TLSUnit(unittest.TestCase):
 
 
 @slow
-@unittest.skipUnless(HAVE_OPENSSL and os.name != "nt", "hace falta openssl (binarios simulados POSIX)")
+@unittest.skipUnless(HAVE_OPENSSL and os.name != "nt", "openssl is required (binarios simulados POSIX)")
 class TLSOrchestrator(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
