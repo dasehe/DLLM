@@ -701,6 +701,16 @@ def make_handler(cfg, cl):
                 if path == "/api/node/release" and self.command == "POST":
                     from . import ha_admin
                     return self._send(200, ha_admin.release_node(cl, str(req.get("node") or "")))
+                if path == "/api/cluster/clock":
+                    from . import clock, config as _cfgmod
+                    if self.command == "POST":
+                        on = bool(req.get("strict"))
+                        cfgd = _cfgmod.load() or {}
+                        cfgd.setdefault("orchestrator", {})["strict_clock"] = on
+                        _cfgmod.save(cfgd)
+                        clock.set_strict(on)
+                        cl.event("reloj estricto " + ("activado" if on else "desactivado"), kind="system")
+                    return self._send(200, {"strict": clock.STRICT})
                 if path == "/api/node/rename" and self.command == "POST":
                     return self._send(200, cl.rename_node(req.get("node"), req.get("name")))
                 if path == "/api/node/settings" and self.command == "POST":

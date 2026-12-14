@@ -204,6 +204,8 @@ def run(cfg):
         # al unirse a un grupo (o al salir de él / limpiar el clúster) el secreto de verdad es el de config.json; un --secret antiguo de la línea de órdenes ya no vale
         log("HA: se usa el secreto de la configuración (el de la línea de órdenes es el anterior)")
         secret = cfg.secret = cfgd["secret"]
+    from . import clock
+    clock.set_strict((cfgd.get("orchestrator") or {}).get("strict_clock"))
     role = ha.decide_role(secret)     # alta disponibilidad: «off», «active» o «standby»
     if role == "standby":
         return ha.standby_main(cfg)
