@@ -147,7 +147,7 @@ class ModelSync(threading.Thread):
 
     def cycle(self):
         url = self.active_url()
-        if not url or time.time() - self.st.last_active > 30:
+        if not url or time.monotonic() - self.st.last_active > 30:
             return
         mode = (self.st.active or {}).get("sync_models") or "loaded"
         self.view["mode"] = mode

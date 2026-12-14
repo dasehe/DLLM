@@ -57,6 +57,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Coste de una reserva medido**: ~33 MiB de RAM y 0,02 % de CPU (el activo ~60 MiB y 0,2 %); la copia de configuración es de unos KiB cada 10 s.
 - **Guía «Alta disponibilidad en un homelab»** (`docs/HA-HOMELAB.md` y `docs/es/HA-HOMELAB.md`): cuántos orquestadores, carpeta de modelos compartida frente a copiar, IP fija, puesta en marcha en cinco pasos, mantenimiento sin cortes, qué esperar ante un fallo y lista de comprobación.
 
+### Corregido (relojes)
+- **Los arrendamientos de los nodos y los plazos de la reserva usan ahora el reloj monotónico**: un salto del reloj de pared (NTP al arrancar una VM, cambio de hora) alargaba un arrendamiento vigente tanto como el salto hacia atrás (un activo muerto habría bloqueado el relevo hasta una hora) o lo acortaba al saltar hacia delante. Las firmas siguen siendo ±60 s (inevitable); documentado qué pasa si un reloj se desvía.
+
 ### Corregido en la batería de exploración con todos los equipos
 - **Un activo que pierde todos sus nodos pero sigue contestando no era relevado** (las reservas solo miraban si el activo respondía): ahora la reserva que sí alcanza los nodos lo releva a los 30–40 s. No cuentan como nodos los agentes de los propios orquestadores (equipos «ambos»), y un clúster formado solo por equipos «ambos» nunca se considera ciego.
 - **Un equipo con dos tarjetas de red (DSH: cobre y fibra) se contaba dos veces** (su GPU se repartía doble) y se movía de una dirección a otra cada minuto: ahora una sola entrada, y se queda la dirección que ya estaba mientras responda; la copia de nodos de una reserva tampoco duplica.

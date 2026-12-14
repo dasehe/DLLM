@@ -376,7 +376,7 @@ class Mantenimiento(unittest.TestCase):
         ha.save_conf(c)
         st = ha.Standby(SECRET)
         st.nodes = [{"host": "10.0.1.1", "port": 8765}]
-        st.last_active = time.time() - 600                                           # el activo lleva diez minutos sin dar señales
+        st.last_active = time.monotonic() - 600                                           # el activo lleva diez minutos sin dar señales
         with mock.patch.object(st, "poll", return_value=None), mock.patch.object(st, "try_takeover") as tk:
             st.tick()
         tk.assert_not_called()
@@ -415,7 +415,7 @@ class Mantenimiento(unittest.TestCase):
         c = dict(ha.DEFAULTS, **ha.new_identity("C", 3, "http://10.0.0.3:8080"))
         ha.save_conf(c)
         st = ha.Standby(SECRET)
-        now = time.time()
+        now = time.monotonic()
         st.alive = {"b": ({"role": "standby", "priority": 2, "maintenance": True}, now), "x": ({"role": "standby", "priority": 1}, now)}
         self.assertEqual(st.rank_delay(), ha.PRIORITY_DELAY)                          # solo espera por X, no por B en mantenimiento
 
@@ -484,6 +484,19 @@ class ActivoCiego(unittest.TestCase):
             self.st.watch_blind(solo, 0.0)
             self.assertFalse(self.st.watch_blind(solo, 1000.0))
             tk2.assert_not_called()
+
+    def test_un_salto_del_reloj_de_pared_no_provoca_un_relevo_ni_lo_retrasa(self):
+        """Los plazos de la reserva usan el reloj monotónico: mover el de pared una hora no cambia cuándo se considera caído al activo."""
+        self.st.last_active = time.monotonic()
+        with mock.patch.object(ha.time, "time", return_value=time.time() + 3600), mock.patch.object(self.st, "poll", return_value=None), \
+                mock.patch.object(self.st, "try_takeover") as tk:
+            self.st.tick()
+        tk.assert_not_called()                                                                # el activo se vio hace un instante: no hay relevo
+        self.st.last_active = time.monotonic() - 600
+        with mock.patch.object(ha.time, "time", return_value=time.time() - 3600), mock.patch.object(self.st, "poll", return_value=None), \
+                mock.patch.object(self.st, "try_takeover") as tk:
+            self.st.tick()
+        tk.assert_called_once()                                                               # y si lleva diez minutos sin verse, se intenta aunque el reloj de pared retroceda
 
     def test_en_mantenimiento_no_releva(self):
         c = ha.conf()

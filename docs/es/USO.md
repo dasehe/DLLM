@@ -817,6 +817,20 @@ en su tarjeta de red el orquestador que manda y que conocen todos los miembros:
   cuando puede, o ejecuta `dllm vip setup` una vez (pide sudo). `dllm vip status` dice si puede.
 - Sin IP fija todo sigue funcionando: cada orquestador reenvía al activo, así que vale la dirección de cualquier miembro; solo tienes que elegir una.
 
+### Relojes: qué pasa si no se sincronizan
+
+Cada mensaje entre orquestadores y nodos va firmado con la hora, y una firma más antigua o más nueva de **60 s** se rechaza (`401`). Los plazos, los arrendamientos y los relevos
+**no** dependen del reloj (usan un reloj monotónico): un salto de hora (NTP, cambio de horario) nunca alarga ni acorta un arrendamiento.
+
+| Una máquina cuyo reloj se desvía más de 60 s | Qué pasa |
+|---|---|
+| el **orquestador activo** | sus nodos lo rechazan, así que los pierde; a los 30–40 s una reserva con el reloj bien toma el mando |
+| una **reserva** | no puede leer el estado del activo ni copiar su configuración (el panel muestra *sin copia aún*); no tomará el control por error, porque los nodos también la rechazan |
+| un **nodo** | todos los orquestadores lo ven caído |
+
+El panel avisa desde **20 s** de diferencia (*El reloj de estos equipos difiere…*) y un `401` entre orquestadores sugiere revisarlo. Arréglalo con NTP: en Windows `w32tm /resync`
+(y *Establecer la hora automáticamente*), en Linux `timedatectl set-ntp true`; las máquinas virtuales suelen seguir a su anfitrión. Sin internet, apunta todo a un servidor NTP local (tu router suele tener uno).
+
 ### Disolver, lápida y reset
 
 - **Disolver el clúster** (*Opciones avanzadas y peligrosas*): eliges **qué orquestador vivo se queda con los nodos** (por defecto el que manda ahora) y escribes el nombre del
