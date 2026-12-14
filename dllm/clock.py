@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Reloj del clúster (0.49.x): DLLM funciona aunque los relojes de las máquinas NO estén sincronizados (redes aisladas, sin NTP, sin mantenimiento).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Cluster clock (0.49.x): DLLM works even if the machines' clocks are NOT synchronized (isolated networks, no NTP, no maintenance).
 
-Cada mensaje firmado entre máquinas lleva la hora y el receptor solo lo acepta si está a ±60 s de SU reloj (así un mensaje capturado no se puede reutilizar
-más tarde). En vez de exigir que todos los relojes coincidan, **quien firma estampa la hora del receptor**: aprende el desfase de cada máquina con la que habla
-y lo suma al firmar. El receptor no cambia: sigue comprobando ±60 s contra su propio reloj, así que la protección contra repeticiones es la misma.
+Every signed message between machines carries the time and the receiver only accepts it if it is within ±60 s of ITS clock (so a captured message cannot be reused
+later). Instead of requiring all clocks to match, **the signer stamps the receiver's time**: it learns the offset of each machine it talks to
+and adds it when signing. The receiver does not change: it still checks ±60 s against its own clock, so the replay protection is the same.
 
-- El desfase se aprende de la propia respuesta `401`: el receptor adjunta su hora con un MAC (HMAC con el secreto del clúster sobre la hora y la firma de la
-  petición), de modo que nadie en medio puede falsearla; el que firma recalcula y reintenta UNA vez. Cuesta una petición extra la primera vez (y cuando el desfase
-  cambia más de unos segundos); el resto del tiempo no hay sobrecoste.
-- **Reloj estricto** (opción del administrador, desactivada por defecto): no se compensa nada y se exige que todos los equipos tengan la hora a ±60 s (NTP o internet).
-  Es un plus de seguridad frente a mensajes capturados y reenviados.
-- No toca la hora del sistema: solo la de los mensajes de DLLM. Registros, certificados y demás siguen usando la del equipo (conviene igualmente un NTP).
-- `DLLM_TEST_CLOCK_SKEW` (segundos) desplaza el reloj que DLLM usa para firmar y verificar: solo para pruebas.
-Solo biblioteca estándar."""
+- The offset is learned from the `401` response itself: the receiver attaches its time with a MAC (HMAC with the cluster secret over the time and the
+    request signature), so nobody in between can forge it; the signer recomputes and retries ONCE. It costs one extra request the first time (and when the offset
+    changes by more than a few seconds); the rest of the time there is no overhead.
+- **Strict clock** (administrator option, off by default): nothing is compensated and all machines are required to have the time within ±60 s (NTP or internet).
+    It is an extra security measure against captured and replayed messages.
+- It does not touch the system time: only that of DLLM messages. Logs, certificates and the rest keep using the machine's (an NTP is still advisable).
+- `DLLM_TEST_CLOCK_SKEW` (seconds) shifts the clock DLLM uses to sign and verify: for tests only.
+Standard library only."""
 import hashlib
 import hmac
 import os
@@ -24,17 +24,17 @@ try:
     SKEW = float(os.environ.get("DLLM_TEST_CLOCK_SKEW") or 0.0)
 except ValueError:
     SKEW = 0.0
-MAX_OFFSET = 366 * 86400.0          # un desfase mayor de un año no se acepta (es un error, no un reloj)
-CHANGE = 2.0                        # el desfase aprendido solo se cambia (y se reintenta) si difiere más de esto
+MAX_OFFSET = 366 * 86400.0          # an offset larger than a year is not accepted (it is an error, not a clock)
+CHANGE = 2.0                        # the learned offset is only changed (and retried) if it differs by more than this
 HEADER = "X-DLLM-Time"
 
-STRICT = False                       # «reloj estricto»: no se compensa nada; todos los equipos deben tener la hora bien (NTP)
+STRICT = False                       # "strict clock": nothing is compensated; all machines must have the right time (NTP)
 _lock = threading.Lock()
-_offsets = {}                        # «host:puerto» → hora de esa máquina menos la nuestra (s)
+_offsets = {}                        # "host:port" -> that machine's time minus ours (s)
 
 
 def wall():
-    """Hora (epoch, s) que DLLM usa para firmar y verificar."""
+    """Time (epoch, s) that DLLM uses to sign and verify."""
     return time.time() + SKEW
 
 
@@ -48,7 +48,7 @@ def offset(k):
 
 
 def now_for(k):
-    """Hora de la máquina `k` según lo aprendido (la nuestra si aún no se ha aprendido nada)."""
+    """Time of machine `k` according to what has been learned (ours if nothing has been learned yet)."""
     return wall() + (offset(k) if k and not STRICT else 0.0)
 
 
@@ -68,14 +68,14 @@ def forget(k=None):
 
 
 def server_stamp(secret, req_sig):
-    """Cabecera con la hora de ESTA máquina para el que firmó una petición: `hora|mac`, el mac liga la hora a esa petición concreta."""
+    """Header with THIS machine's time for whoever signed a request: `time|mac`, the mac binds the time to that specific request."""
     ts = str(int(wall()))
     mac = hmac.new((secret or "").encode(), f"time|{ts}|{req_sig or ''}".encode(), hashlib.sha256).hexdigest()
     return f"{ts}|{mac}"
 
 
 def learn(secret, k, header, req_sig, t0, t1):
-    """Aprende el desfase de la máquina `k` de su cabecera `X-DLLM-Time` (la verifica). Devuelve True si el desfase cambió y conviene reintentar."""
+    """Learns the offset of machine `k` from its `X-DLLM-Time` header (verifying it). Returns True if the offset changed and a retry is advisable."""
     if STRICT:
         return False
     try:
@@ -85,8 +85,8 @@ def learn(secret, k, header, req_sig, t0, t1):
         return False
     exp = hmac.new((secret or "").encode(), f"time|{ts}|{req_sig or ''}".encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(exp, mac):
-        return False                                    # no lo firmó quien tiene el secreto: se ignora
-    off = t - (t0 + t1) / 2.0                           # la hora del servidor menos la media entre el envío y la respuesta (descuenta el viaje)
+        return False                                    # not signed by someone who holds the secret: ignored
+    off = t - (t0 + t1) / 2.0                           # the server's time minus the midpoint between send and response (discounts the trip)
     if abs(off) > MAX_OFFSET:
         return False
     with _lock:

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Instalación de llama.cpp (binarios oficiales), copia del programa, servicios de arranque y diagnóstico.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Installation of llama.cpp (official binaries), copy of the program, startup services and diagnostics.
 
-Notas de diseño:
-- Los binarios se descargan de las releases oficiales de ggml-org/llama.cpp y se verifican con el
-  sha256 que publica la API de GitHub (si lo da). Se extraen con comprobación anti path-traversal.
-- Todos los equipos deben usar la MISMA build: el orquestador publica la etiqueta (bNNNN) en el
-  código de unión y los nodos descargan exactamente esa.
-- Windows: se descarga el zip 'win-cpu' y encima el del backend (vulkan/cuda/rocm/sycl) en la misma carpeta.
-- CUDA (Windows y Linux): se elige el paquete de la versión de CUDA más alta que admita el driver
-  (nvidia-smi) y se añade su runtime (cudart). Si no se puede usar, el asistente prueba Vulkan y luego CPU.
+Design notes:
+- The binaries are downloaded from the official ggml-org/llama.cpp releases and verified with the
+  sha256 published by the GitHub API (if it provides one). They are extracted with an anti path-traversal check.
+- All machines must use the SAME build: the orchestrator publishes the tag (bNNNN) in the
+  join code and the nodes download exactly that one.
+- Windows: the 'win-cpu' zip is downloaded and the backend's one (vulkan/cuda/rocm/sycl) on top of it, in the same folder.
+- CUDA (Windows and Linux): the package for the highest CUDA version the driver supports is chosen
+  (nvidia-smi) and its runtime (cudart) is added. If it cannot be used, the wizard tries Vulkan and then CPU.
 """
 import hashlib
 import json
@@ -40,17 +40,17 @@ class InstallError(Exception):
 
 
 class PolicyBlocked(InstallError):
-    """Windows (Control inteligente de aplicaciones, AppLocker/WDAC) impide ejecutar llama.cpp: probar otro backend
-    no sirve, porque todos los paquetes llevan DLL sin firmar."""
+    """Windows (Smart App Control, AppLocker/WDAC) prevents running llama.cpp: trying another backend
+    is pointless, because all packages ship unsigned DLLs."""
 
 
-# ============================================================ plataforma
+# ============================================================ platform
 CUDA_RE = re.compile(r"CUDA\s+(?:UMD\s+|Driver\s+)?Version\s*:\s*([\d.]+)")
 
 
 def parse_cuda_version(text):
-    """Versión de CUDA que admite el driver según `nvidia-smi`. Los drivers recientes imprimen «CUDA UMD Version: 13.5» (con «KMD
-    Version» al lado) en vez de «CUDA Version: 12.x»: con la expresión antigua no se reconocía CUDA y el instalador caía a Vulkan (0.48.42)."""
+    """CUDA version the driver supports according to `nvidia-smi`. Recent drivers print "CUDA UMD Version: 13.5" (with "KMD
+    Version" next to it) instead of "CUDA Version: 12.x": with the old expression CUDA was not recognised and the installer fell back to Vulkan (0.48.42)."""
     m = CUDA_RE.search(text or "")
     return m.group(1) if m else None
 
@@ -89,14 +89,14 @@ def platform_info():
             "other_gpu": _other_gpus(osn), "host": platform.node()}
 
 
-# Backends con paquete oficial por sistema y arquitectura, del más rápido al más compatible
+# Backends with an official package per system and architecture, from fastest to most compatible
 BACKENDS_BY_OS = {
     ("windows", "x64"): ["cuda", "vulkan", "rocm", "sycl", "cpu"],
     ("windows", "arm64"): ["cuda", "vulkan", "cpu"],
     ("linux", "x64"): ["cuda", "vulkan", "rocm", "sycl", "cpu"],
     ("linux", "arm64"): ["cuda", "vulkan", "cpu"],
 }
-MIN_CUDA = (12, 4)  # el paquete CUDA más antiguo que publica llama.cpp
+MIN_CUDA = (12, 4)  # the oldest CUDA package llama.cpp publishes
 BACKEND_NOTES = {
     "cuda": "NVIDIA, the fastest (needs a driver with CUDA ≥ 12.4)",
     "vulkan": "any GPU (AMD, Intel, NVIDIA) with an up-to-date driver",
@@ -107,8 +107,8 @@ BACKEND_NOTES = {
 
 
 def suggest_backends(info):
-    """(sugerido, [alternativas válidas en esta plataforma, de la más rápida a la más compatible]).
-    NVIDIA con driver suficiente → CUDA; otra GPU (o NVIDIA antigua) → Vulkan; sin GPU → CPU."""
+    """(suggested, [valid alternatives on this platform, from fastest to most compatible]).
+    NVIDIA with a sufficient driver -> CUDA; another GPU (or old NVIDIA) -> Vulkan; no GPU -> CPU."""
     opts = BACKENDS_BY_OS.get((info["os"], info.get("arch", "x64")), ["cpu"])
     cuda_ok = bool(info["nvidia"]) and _ver(info["cuda"]) >= MIN_CUDA
     gpu = bool(info["nvidia"] or info["other_gpu"])
@@ -117,7 +117,7 @@ def suggest_backends(info):
 
 
 def backend_warning(backend, info):
-    """Aviso si hay una GPU NVIDIA pero no se va a usar CUDA (con el motivo), o None."""
+    """Warning if there is an NVIDIA GPU but CUDA will not be used (with the reason), or None."""
     if not info.get("nvidia") or backend == "cuda":
         return None
     cuda = info.get("cuda")
@@ -133,7 +133,7 @@ def backend_warning(backend, info):
 
 
 def fallback_backends(backend, info):
-    """Orden de reintento si el backend elegido no arranca: el elegido, luego Vulkan (si hay GPU) y CPU."""
+    """Retry order if the chosen backend does not start: the chosen one, then Vulkan (if there is a GPU) and CPU."""
     _, opts = suggest_backends(info)
     out = [backend]
     for b in ("vulkan", "cpu"):
@@ -150,8 +150,8 @@ def _ver(s):
 
 
 # ============================================================ releases
-# Paquetes que debe tener una versión para considerarla «completa»: así cualquier nodo que se una al clúster
-# (Windows CPU/Vulkan/CUDA, Linux CPU/Vulkan/CUDA) encuentra el suyo de la MISMA versión que el orquestador.
+# Packages a version must have to be considered "complete": this way any node that joins the cluster
+# (Windows CPU/Vulkan/CUDA, Linux CPU/Vulkan/CUDA) finds its own of the SAME version as the orchestrator.
 CORE_ASSETS = (r"-bin-win-cpu-x64\.zip$", r"-bin-win-vulkan-x64\.zip$", r"-bin-win-cuda-[\d.]+-x64\.zip$",
                r"-bin-ubuntu-x64\.tar\.gz$", r"-bin-ubuntu-vulkan-x64\.tar\.gz$",
                r"-bin-ubuntu-cuda-[\d.]+-x64\.tar\.gz$")
@@ -180,9 +180,9 @@ def missing_core(rel):
 
 
 def choose_release(releases):
-    """La compilación bNNNN más reciente con todos los paquetes habituales. Se ignoran borradores y etiquetas que no
-    son compilaciones (p. ej. «v1.0.0», que llama.cpp marca como Latest pero no trae binarios). Las compilaciones
-    bNNNN se aceptan aunque estén marcadas como pre-release: desde v1.0.0, llama.cpp las publica así."""
+    """The most recent bNNNN build with all the usual packages. Drafts and tags that are not
+    builds are ignored (e.g. "v1.0.0", which llama.cpp marks as Latest but has no binaries). bNNNN
+    builds are accepted even if marked as pre-release: since v1.0.0, llama.cpp publishes them that way."""
     builds = [r for r in releases if RE_BUILD_TAG.fullmatch(r.get("tag_name", "")) and not r.get("draft")]
     builds.sort(key=lambda r: int(r["tag_name"][1:]), reverse=True)
     for r in builds:
@@ -196,8 +196,8 @@ def choose_release(releases):
 
 
 def fetch_release(tag=None):
-    """Devuelve {'tag', 'assets': [{name,url,size,sha256}]}. Sin etiqueta: la compilación completa más reciente
-    (ver choose_release). DLLM_RELEASE_FILE (JSON de una release o lista de releases) permite instalar sin Internet."""
+    """Returns {'tag', 'assets': [{name,url,size,sha256}]}. Without a tag: the most recent complete build
+    (see choose_release). DLLM_RELEASE_FILE (JSON of a release or list of releases) allows installing without Internet."""
     f = os.environ.get("DLLM_RELEASE_FILE")
     if f:
         data = json.loads(Path(f).read_text())
@@ -222,7 +222,7 @@ def _find(assets, pattern):
 
 
 def _pick_cuda(assets, osp, arch, cuda):
-    """(paquete, runtime) de la versión de CUDA más alta que admite el driver. osp: 'win' o 'ubuntu'."""
+    """(package, runtime) of the highest CUDA version the driver supports. osp: 'win' or 'ubuntu'."""
     ext = r"\.zip" if osp == "win" else r"\.tar\.gz"
     cands = []
     for a in assets:
@@ -238,7 +238,7 @@ def _pick_cuda(assets, osp, arch, cuda):
 
 
 def pick_assets(assets, osn, arch, backend, cuda=None):
-    """Lista de archivos a descargar: el primero trae los ejecutables, el resto se superponen."""
+    """List of files to download: the first one has the executables, the rest are overlaid."""
     ext = r"\.(?:tar\.gz|zip)$"
     extra = []
     if osn == "linux":
@@ -273,7 +273,7 @@ def pick_assets(assets, osn, arch, backend, cuda=None):
 
 
 def download(url, dest, sha256=None, progress=None):
-    """Descarga con barra de progreso y verificación sha256. Devuelve True si se verificó el hash."""
+    """Downloads with a progress bar and sha256 verification. Returns True if the hash was verified."""
     h, got = hashlib.sha256(), 0
     req = urllib.request.Request(url, headers=UA)
     try:
@@ -299,7 +299,7 @@ def download(url, dest, sha256=None, progress=None):
 
 
 def safe_extract(archive, dest):
-    """Extrae zip/tar.gz rechazando rutas fuera de `dest` y enlaces que escapen."""
+    """Extracts zip/tar.gz rejecting paths outside `dest` and links that escape."""
     dest = Path(dest).resolve()
     dest.mkdir(parents=True, exist_ok=True)
 
@@ -335,7 +335,7 @@ def safe_extract(archive, dest):
 
 
 def locate_bin(root, need=("llama-server", "rpc-server")):
-    """Carpeta (dentro de root) que contiene los ejecutables necesarios."""
+    """Folder (inside root) that contains the required executables."""
     for d, _, files in os.walk(root):
         if all(any(a + EXE in files for a in hw.bin_names(n)) for n in need):
             return Path(d)
@@ -343,8 +343,8 @@ def locate_bin(root, need=("llama-server", "rpc-server")):
 
 
 def link_runtime_libs(root, bin_dir):
-    """Linux: el runtime de CUDA (cudart) viene en su propia carpeta junto a la de llama.cpp y el cargador solo busca en
-    la de los ejecutables ($ORIGIN): se enlazan allí sus bibliotecas .so para que `libggml-cuda.so` las encuentre."""
+    """Linux: the CUDA runtime (cudart) comes in its own folder next to llama.cpp's and the loader only looks in
+    the executables' folder ($ORIGIN): its .so libraries are linked there so that `libggml-cuda.so` finds them."""
     if os.name == "nt":
         return
     for d, _, files in os.walk(root):
@@ -360,14 +360,14 @@ def link_runtime_libs(root, bin_dir):
 
 
 def bin_path(bin_dir, name):
-    """Ruta del ejecutable `name` en bin_dir, aceptando sus nombres alternativos (ggml-rpc-server/rpc-server)."""
+    """Path of executable `name` in bin_dir, accepting its alternative names (ggml-rpc-server/rpc-server)."""
     paths = [Path(bin_dir or "") / (a + EXE) for a in hw.bin_names(name)]
     return next((p for p in paths if p.is_file()), paths[0])
 
 
-# Códigos NTSTATUS con los que Windows impide cargar un ejecutable o una DLL
+# NTSTATUS codes with which Windows prevents loading an executable or a DLL
 WIN_BLOCKED = {0xC0E90002: "sac", 0xC0000428: "signature", 0xC000007B: "image", 0xC0000135: "dll"}
-SAC_HINT = ("Windows blocked it: «Smart App Control» does not allow loading llama.cpp's unsigned DLLs "
+SAC_HINT = ("Windows blocked it: “Smart App Control” does not allow loading llama.cpp's unsigned DLLs "
             "(error 0xc0e90002). Turn it off in Windows Security → App & browser control "
             "→ Smart App Control settings → Off (it is irreversible: Windows will not "
             "let you turn it on again unless you reinstall), and install again. See docs/TROUBLESHOOTING.md")
@@ -376,14 +376,14 @@ SAC_HINT = ("Windows blocked it: «Smart App Control» does not allow loading ll
 VCREDIST_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
 VCREDIST_CMD = "winget install -e --id Microsoft.VCRedist.2015+.x64"
 VCREDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
-VCREDIST_HINT = ("a DLL is missing (0xc0000135): it is almost always the «Visual C++ Redistributable 2015-2022 (x64)», "
+VCREDIST_HINT = ("a DLL is missing (0xc0000135): it is almost always the “Visual C++ Redistributable 2015-2022 (x64)”, "
                  "which a freshly installed Windows does not include and llama.cpp needs. Install it with `" + VCREDIST_CMD + "` (or from " + VCREDIST_URL +
                  ") and install again; if you already have it, reinstall llama.cpp or your GPU runtime")
 
 
 def vcredist_missing(sysdir=None):
-    """DLL del Visual C++ Redistributable (x64) que faltan en System32 (solo Windows; [] si están o no se puede saber).
-    Python de python.org lleva las suyas en su carpeta, por eso puede haber Python sin esto en System32 y llama.cpp no arranca."""
+    """Visual C++ Redistributable (x64) DLLs missing from System32 (Windows only; [] if present or it cannot be known).
+    Python from python.org ships its own in its folder, so Python can exist without these in System32 and llama.cpp does not start."""
     if sysdir is None:
         if os.name != "nt":
             return []
@@ -395,20 +395,20 @@ def vcredist_missing(sysdir=None):
 
 
 def vcredist_warning(sysdir=None):
-    """Aviso (en español; quien lo muestra lo traduce) de que falta el Visual C++ Redistributable y el instalador lo va a instalar;
-    None si no hace falta."""
+    """Warning (in English; whoever shows it translates it) that the Visual C++ Redistributable is missing and the installer is going to install it;
+    None if not needed."""
     miss = vcredist_missing(sysdir)
     if not miss:
         return None
-    return ("The «Visual C++ Redistributable 2015-2022 (x64)» is missing (" + ", ".join(miss) + "), which llama.cpp needs: the installer will download it from Microsoft (signature "
+    return ("The “Visual C++ Redistributable 2015-2022 (x64)” is missing (" + ", ".join(miss) + "), which llama.cpp needs: the installer will download it from Microsoft (signature "
             "checked) and install it; if it cannot, do it yourself with `" + VCREDIST_CMD + "` (or from " + VCREDIST_URL + ").")
 
 
 def ensure_vcredist(progress=None, sysdir=None, download=None, run=None, is_admin=None):
-    """Instala el Visual C++ Redistributable (x64) de Microsoft si falta (0.48.15: llama.cpp no arranca sin él, 0xc0000135).
-    Descarga el instalador oficial, comprueba que tiene firma válida de Microsoft y lo ejecuta en silencio (con elevación si no
-    se es administrador). Devuelve un texto con lo hecho, o None si no hacía falta. Lanza InstallError si no se pudo.
-    `download`, `run` e `is_admin` se inyectan en las pruebas."""
+    """Installs Microsoft's Visual C++ Redistributable (x64) if missing (0.48.15: llama.cpp does not start without it, 0xc0000135).
+    Downloads the official installer, checks it has a valid Microsoft signature and runs it silently (elevated if not
+    administrator). Returns a text describing what was done, or None if it was not needed. Raises InstallError if it could not.
+    `download`, `run` and `is_admin` are injected in tests."""
     miss = vcredist_missing(sysdir)
     if not miss:
         return None
@@ -430,7 +430,7 @@ def ensure_vcredist(progress=None, sysdir=None, download=None, run=None, is_admi
         say(70, "installing the Visual C++ Redistributable")
         admin = is_admin() if is_admin else is_windows_admin()
         cmd = [exe, "/install", "/quiet", "/norestart"]
-        if not admin:  # pide elevación (aparece el aviso de Windows)
+        if not admin:  # asks for elevation (the Windows prompt appears)
             cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
                    f"$p = Start-Process -FilePath '{exe}' -ArgumentList '/install','/quiet','/norestart' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"]
         code = (run or (lambda c: subprocess.run(c, timeout=900).returncode))(cmd)
@@ -438,7 +438,7 @@ def ensure_vcredist(progress=None, sysdir=None, download=None, run=None, is_admi
         raise InstallError(f"could not install the Visual C++ Redistributable ({e}); install it with `{VCREDIST_CMD}` or from {VCREDIST_URL}")
     finally:
         shutil.rmtree(os.path.dirname(exe), ignore_errors=True)
-    if code not in (0, 1638, 3010):   # 1638: ya hay una versión más nueva; 3010: hecho, pide reiniciar
+    if code not in (0, 1638, 3010):   # 1638: a newer version is already installed; 3010: done, asks for a restart
         raise InstallError(f"the Visual C++ Redistributable installer finished with code {code}; install it with `{VCREDIST_CMD}`")
     still = vcredist_missing(sysdir)
     if still:
@@ -455,9 +455,9 @@ def _download_file(url, dest):
 
 
 def smart_app_control(read=None):
-    """Estado del «Control inteligente de aplicaciones» de Windows 11: «on», «evaluation» (se está evaluando el equipo y puede
-    activarse solo), «off», o None si no es Windows o no se puede saber. Es la causa de que Windows bloquee las DLL sin firmar de
-    llama.cpp. `read` (para pruebas): función que devuelve el valor del registro."""
+    """State of Windows 11 "Smart App Control": "on", "evaluation" (the machine is being evaluated and it may
+    turn on by itself), "off", or None if it is not Windows or it cannot be known. It is why Windows blocks llama.cpp's unsigned
+    DLLs. `read` (for tests): function that returns the registry value."""
     if read is None:
         if os.name != "nt":
             return None
@@ -482,19 +482,19 @@ SAC_WARNING_EVAL = ("This computer has Smart App Control in evaluation mode, "
 
 
 def sac_warning(read=None):
-    """Aviso (en español; quien lo muestra lo traduce) antes de instalar si el Control inteligente de aplicaciones está activo o en
-    evaluación; None si no hace falta."""
+    """Warning (in English; whoever shows it translates it) before installing if Smart App Control is on or in
+    evaluation; None if not needed."""
     st = smart_app_control(read)
     return SAC_WARNING if st == "on" else SAC_WARNING_EVAL if st == "evaluation" else None
 
 
-# Errores de Win32 (OSError.winerror) al lanzar un ejecutable que una directiva de control de aplicaciones bloquea
-WIN_POLICY_ERRORS = (4551, 1260)  # 4551: «Una directiva de Control de aplicaciones bloqueó este archivo»
+# Win32 errors (OSError.winerror) when launching an executable that an application control policy blocks
+WIN_POLICY_ERRORS = (4551, 1260)  # 4551: "An Application Control policy blocked this file"
 POLICY_HINT = "A Windows Application Control policy has blocked llama.cpp. " + SAC_HINT
 
 
 def explain_exit(code):
-    """Texto para un código de salida de Windows que indica un bloqueo de carga, o None."""
+    """Text for a Windows exit code that indicates a load block, or None."""
     kind = WIN_BLOCKED.get((code or 0) & 0xFFFFFFFF)
     if kind == "sac":
         return SAC_HINT
@@ -508,9 +508,9 @@ def explain_exit(code):
 
 
 def run_check(binary):
-    """(ok, texto) de ejecutar el binario: detecta librerías que faltan, bloqueos de Windows, etc.
-    llama-server responde a --version; rpc-server no lo admite, así que se le pide --help (carga igualmente
-    todos los backends, que es lo que puede fallar, imprime el uso y sale con 0)."""
+    """(ok, text) of running the binary: detects missing libraries, Windows blocks, etc.
+    llama-server answers --version; rpc-server does not support it, so --help is requested (it still loads
+    all the backends, which is what can fail, prints the usage and exits with 0)."""
     rpc = hw.is_rpc_server(binary)
     try:
         r = subprocess.run([str(binary), "--help" if rpc else "--version"], capture_output=True, text=True,
@@ -543,9 +543,9 @@ _CUDA_HINT = ("install the CUDA 12 runtime (e.g. \"sudo apt install nvidia-cuda-
 
 
 def gpu_backend_problem(bin_dir, backend):
-    """Motivo (texto) por el que el llama.cpp de `bin_dir` con `backend` no ve la GPU. En Linux los backends son
-    bibliotecas que llama.cpp carga al arrancar y, si les falta una dependencia, las omite sin avisar: aquí se
-    pregunta a `ldd` qué falta."""
+    """Reason (text) why the llama.cpp in `bin_dir` with `backend` does not see the GPU. On Linux the backends are
+    libraries that llama.cpp loads at startup and, if one lacks a dependency, it skips it silently: here
+    `ldd` is asked what is missing."""
     lib = _BACKEND_LIB.get(backend, backend)
     files = sorted(Path(bin_dir).glob(f"*ggml-{lib}*")) if bin_dir else []
     if not files:
@@ -566,8 +566,8 @@ def gpu_backend_problem(bin_dir, backend):
     return f"llama.cpp with {backend} does not detect the GPU: check the driver"
 
 
-# Bibliotecas del sistema que llama.cpp necesita en Linux y paquete que las trae según el gestor (0.48.28: un Ubuntu Server
-# mínimo no trae libgomp1 y el rpc-server no arrancaba; ahora el instalador la instala)
+# System libraries llama.cpp needs on Linux and the package that provides them per package manager (0.48.28: a minimal
+# Ubuntu Server has no libgomp1 and rpc-server did not start; now the installer installs it)
 _LIB_PACKAGES = {
     "libgomp": {"apt-get": "libgomp1", "dnf": "libgomp", "yum": "libgomp", "pacman": "gcc-libs", "zypper": "libgomp1", "apk": "libgomp"},
     "libvulkan": {"apt-get": "libvulkan1", "dnf": "vulkan-loader", "yum": "vulkan-loader", "pacman": "vulkan-icd-loader",
@@ -576,9 +576,9 @@ _LIB_PACKAGES = {
 
 
 def install_system_libs(out, which=shutil.which, run=None, euid=None, interactive=None):
-    """Si `out` (la salida de un ejecutable que no arranca) dice que falta libgomp o libvulkan, intenta instalarla con el gestor de
-    paquetes del sistema: como root, con `sudo` sin contraseña o con `sudo` normal si hay terminal. Devuelve el texto de lo hecho o
-    None si no se pudo o no hacía falta. Nunca lanza."""
+    """If `out` (the output of an executable that does not start) says libgomp or libvulkan is missing, tries to install it with the system
+    package manager: as root, with passwordless `sudo` or with normal `sudo` if there is a terminal. Returns the text of what was done or
+    None if it could not or was not needed. Never raises."""
     if os.name == "nt":
         return None
     libs = [k for k in _LIB_PACKAGES if k in (out or "")]
@@ -599,7 +599,7 @@ def install_system_libs(out, which=shutil.which, run=None, euid=None, interactiv
                 return None
             tty = sys.stdin.isatty() if interactive is None else interactive
             if runner(["sudo", "-n", "true"]) != 0 and not tty:
-                return None          # sin contraseña ni terminal: no se puede pedir; el mensaje explica qué instalar
+                return None          # no password or terminal: it cannot be asked for; the message explains what to install
             cmd = ["sudo"] + cmd
         if mgr == "apt-get":
             runner((["sudo"] if not root else []) + ["apt-get", "update", "-qq"])
@@ -613,8 +613,8 @@ def _pkg_manager(which=shutil.which):
 
 
 def _privileged(cmd, which=shutil.which, run=None, euid=None, interactive=None):
-    """`cmd` con los privilegios necesarios: tal cual si somos root, con `sudo` si se puede usar (sin contraseña o con terminal);
-    None si no hay forma de elevarse."""
+    """`cmd` with the necessary privileges: as is if we are root, with `sudo` if it can be used (passwordless or with a terminal);
+    None if there is no way to elevate."""
     if (os.geteuid() if hasattr(os, "geteuid") else 0) == 0 if euid is None else euid == 0:
         return list(cmd)
     if not which("sudo"):
@@ -626,7 +626,7 @@ def _privileged(cmd, which=shutil.which, run=None, euid=None, interactive=None):
     return ["sudo"] + list(cmd)
 
 
-_VK_DRIVER_PKGS = {  # controladores Vulkan de Mesa (Intel / AMD) según el gestor de paquetes
+_VK_DRIVER_PKGS = {  # Mesa Vulkan drivers (Intel / AMD) per package manager
     "intel": {"apt-get": "mesa-vulkan-drivers", "dnf": "mesa-vulkan-drivers", "yum": "mesa-vulkan-drivers", "pacman": "vulkan-intel",
               "zypper": "libvulkan_intel", "apk": "mesa-vulkan-intel"},
     "amd": {"apt-get": "mesa-vulkan-drivers", "dnf": "mesa-vulkan-drivers", "yum": "mesa-vulkan-drivers", "pacman": "vulkan-radeon",
@@ -639,12 +639,12 @@ def _ldconfig_has(lib, run=None):
     try:
         out = (run or (lambda c: subprocess.run(c, capture_output=True, text=True, timeout=20).stdout))(["ldconfig", "-p"])
     except (OSError, subprocess.SubprocessError):
-        return True      # no se puede comprobar: no se alarma
+        return True      # cannot be checked: no alarm is raised
     return lib in (out or "")
 
 
 def _common_checks(add, install_dir, free_bytes=None, reach=None):
-    """Red hacia GitHub y espacio en disco: valen igual en Linux y en Windows."""
+    """Network to GitHub and disk space: the same on Linux and Windows."""
     bad = []
     for host in ("api.github.com", "codeload.github.com"):
         try:
@@ -658,12 +658,12 @@ def _common_checks(add, install_dir, free_bytes=None, reach=None):
             ok = False
         if not ok:
             bad.append(host)
-    add("red", "error" if bad else "ok", f"no access to {', '.join(bad)} (network, proxy or firewall): needed to download llama.cpp" if bad
+    add("network", "error" if bad else "ok", f"no access to {', '.join(bad)} (network, proxy or firewall): needed to download llama.cpp" if bad
         else "GitHub access OK")
     try:
         free = free_bytes if free_bytes is not None else shutil.disk_usage(install_dir if os.path.isdir(install_dir) else os.path.dirname(install_dir) or "/").free
         need = 3 << 30
-        add("disco", "error" if free < need else "ok", f"{free / (1 << 30):.1f} GiB free in {install_dir} and llama.cpp needs about 3" if free < need
+        add("disk", "error" if free < need else "ok", f"{free / (1 << 30):.1f} GiB free in {install_dir} and llama.cpp needs about 3" if free < need
             else f"{free / (1 << 30):.0f} GiB free")
     except OSError:
         pass
@@ -672,9 +672,9 @@ def _common_checks(add, install_dir, free_bytes=None, reach=None):
 def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, run=None, euid=None, interactive=None,
                     user=None, free_bytes=None, reach=None, ldconfig=None, dri=None, icd_dirs=("/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"),
                     groups_of=None):
-    """Mide si este Linux cumple lo que DLLM necesita y, con `fix`, instala o corrige lo que pueda (0.48.29). Devuelve una lista de
-    {"id", "level": ok|fixed|warn|error, "msg"}. Cubre: red hacia GitHub, espacio en disco, bibliotecas del sistema (libgomp, cargador
-    Vulkan), controlador Vulkan de Mesa para la GPU Intel/AMD y permiso sobre /dev/dri (grupo render). Nunca lanza."""
+    """Checks whether this Linux meets what DLLM needs and, with `fix`, installs or fixes what it can (0.48.29). Returns a list of
+    {"id", "level": ok|fixed|warn|error, "msg"}. Covers: network to GitHub, disk space, system libraries (libgomp, Vulkan
+    loader), Mesa Vulkan driver for the Intel/AMD GPU and permission on /dev/dri (render group). Never raises."""
     out = []
 
     def add(i, level, msg):
@@ -698,7 +698,7 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
         except (OSError, subprocess.SubprocessError):
             return False
     _common_checks(add, install_dir, free_bytes, reach)
-    # 3 · bibliotecas del sistema
+    # 3 · system libraries
     has = ldconfig or (lambda lib: _ldconfig_has(lib))
     for key, lib, pk in (("libgomp", "libgomp.so.1", {m: v for m, v in _LIB_PACKAGES["libgomp"].items()}),) + \
             ((("libvulkan", "libvulkan.so.1", _LIB_PACKAGES["libvulkan"]),) if backend == "vulkan" else ()):
@@ -710,7 +710,7 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
             add(key, "fixed", f"installed {pk[mgr]}")
         else:
             add(key, "warn", f"{lib}: install {pk[mgr]} (sudo {mgr} install {pk[mgr]}) is missing")
-    # 4 · controlador Vulkan de Mesa de la GPU Intel/AMD
+    # 4 · Mesa Vulkan driver for the Intel/AMD GPU
     if backend == "vulkan":
         names = " ".join(str(g.get("name", g) if isinstance(g, dict) else g) for g in (info.get("other_gpu") or [])).lower()
         vendor = "intel" if "intel" in names else ("amd" if ("amd" in names or "radeon" in names or "advanced micro" in names) else None)
@@ -724,7 +724,7 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
                     add("vulkan-driver", "fixed", f"installed {pk} (Vulkan driver)")
                 else:
                     add("vulkan-driver", "warn", f"the Vulkan driver is missing for {vendor.upper()}" + (f": install {pk}" if pk else ""))
-    # 5 · permiso sobre la GPU (/dev/dri/renderD*)
+    # 5 · permission on the GPU (/dev/dri/renderD*)
     nodes = dri if dri is not None else sorted(str(p) for p in Path("/dev/dri").glob("renderD*"))
     if nodes and backend != "cpu":
         if any(os.access(n, os.R_OK | os.W_OK) for n in nodes):
@@ -743,7 +743,7 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
                         except (OSError, subprocess.SubprocessError):
                             done = False
                 else:
-                    done = True     # ya está en los grupos: solo falta una sesión nueva
+                    done = True     # already in the groups: only a new session is needed
                 if done:
                     uid = os.getuid() if hasattr(os, "getuid") else 0
                     rs = priv(["systemctl", "restart", f"user@{uid}.service"])
@@ -762,8 +762,8 @@ def linux_preflight(info, backend, install_dir, fix=True, which=shutil.which, ru
 
 
 def windows_preflight(info, backend, install_dir, free_bytes=None, reach=None, sysdir=None):
-    """Requisitos en Windows (0.48.32): red, disco y, con Vulkan, el cargador `vulkan-1.dll` que instala el driver de la GPU. El
-    Visual C++ Redistributable lo gestiona `ensure_vcredist`. Devuelve lo mismo que `linux_preflight`. Nunca lanza."""
+    """Windows requirements (0.48.32): network, disk and, with Vulkan, the `vulkan-1.dll` loader installed by the GPU driver. The
+    Visual C++ Redistributable is handled by `ensure_vcredist`. Returns the same as `linux_preflight`. Never raises."""
     out = []
 
     def add(i, level, msg):
@@ -779,7 +779,7 @@ def windows_preflight(info, backend, install_dir, free_bytes=None, reach=None, s
 
 
 def preflight(info, backend, install_dir, **kw):
-    """Mide los requisitos del sistema donde se instala (Linux o Windows) y corrige lo que pueda."""
+    """Checks the requirements of the system where it is installed (Linux or Windows) and fixes what it can."""
     if os.name == "nt":
         return windows_preflight(info, backend, install_dir, **{k: v for k, v in kw.items() if k in ("free_bytes", "reach", "sysdir")})
     return linux_preflight(info, backend, install_dir, **kw)
@@ -794,14 +794,14 @@ def _user_groups(user):
 
 
 def verify_bins(bin_dir, need):
-    """Comprueba que los ejecutables existen y arrancan; devuelve la build de llama-server o rpc-server."""
+    """Checks that the executables exist and start; returns the llama-server or rpc-server build."""
     bid = None
     for n in need:
         p = bin_path(bin_dir, n)
         if not p.is_file():
             raise InstallError(f"{' or '.join(a + EXE for a in hw.bin_names(n))} in {bin_dir} is missing")
         ok, out = run_check(p)
-        if not ok and install_system_libs(out):   # falta una biblioteca del sistema: se instala y se reintenta una vez
+        if not ok and install_system_libs(out):   # a system library is missing: it is installed and retried once
             ok, out = run_check(p)
         if not ok:
             if out in (POLICY_HINT, SAC_HINT):
@@ -817,7 +817,7 @@ def verify_bins(bin_dir, need):
 
 
 def install_llama(dest_root, tag, backend, info, progress, need=("llama-server", "rpc-server")):
-    """Descarga e instala llama.cpp. progress(pct:int, msg:str). Devuelve {bin_dir, tag, build, verified}."""
+    """Downloads and installs llama.cpp. progress(pct:int, msg:str). Returns {bin_dir, tag, build, verified}."""
     pinned = bool(tag)
     rel = fetch_release(tag)
     tag = rel["tag"]
@@ -857,14 +857,14 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
     return {"bin_dir": str(bin_dir), "tag": tag, "build": build, "backend": backend, "verified": verified}
 
 
-# ============================================================ programa y servicio
+# ============================================================ program and service
 def running_from_pyz():
     a = Path(sys.argv[0])
     return a.is_file() and zipfile.is_zipfile(a)
 
 
 def install_program():
-    """Copia el .pyz a ~/.dllm para que el servicio no dependa de la carpeta de descarga."""
+    """Copies the .pyz to ~/.dllm so the service does not depend on the download folder."""
     if not running_from_pyz():
         return None
     dst = config.home() / "dllm.pyz"
@@ -872,8 +872,8 @@ def install_program():
     src = Path(sys.argv[0]).resolve()
     if not (dst.exists() and src == dst.resolve()):
         if dst.exists():
-            # el DLLM en marcha lee su dllm.pyz mientras funciona: sustituirlo debajo provoca «bad local file header».
-            # Se para antes (servicio y procesos que queden) y se copia de forma atómica.
+            # the running DLLM reads its dllm.pyz while it works: replacing it underneath causes "bad local file header".
+            # It is stopped first (service and any leftover processes) and copied atomically.
             stop_service()
             cleanup.kill_all([config.home()])
         tmp = dst.with_name(dst.name + ".tmp")
@@ -883,7 +883,7 @@ def install_program():
 
 
 def installed_version(cfg=None):
-    """Versión de la instalación que ya hay en este equipo (o None)."""
+    """Version of the installation already on this machine (or None)."""
     cfg = cfg if cfg is not None else config.load()
     if cfg and cfg.get("version"):
         return cfg["version"]
@@ -902,7 +902,7 @@ def installed_version(cfg=None):
 
 def entry_cmd(pyz=None):
     py = sys.executable
-    if os.name == "nt":  # pythonw: sin ventana de consola
+    if os.name == "nt":  # pythonw: no console window
         pw = Path(py).with_name("pythonw.exe")
         py = str(pw) if pw.exists() else py
     return ([py, str(pyz), "run"] if pyz else [py, "-m", "dllm", "run"]), \
@@ -917,20 +917,20 @@ def systemd_unit(cmd, env=None):
 
 
 def schtasks_create(cmd):
-    """Último recurso si PowerShell falla: tarea al iniciar sesión el usuario que instala (con los límites por defecto de
-    schtasks, que paran la tarea a las 72 h; por eso se usa `windows_task_ps`)."""
+    """Last resort if PowerShell fails: task at logon of the installing user (with schtasks' default limits,
+    which stop the task after 72 h; that is why `windows_task_ps` is used)."""
     return ["schtasks", "/Create", "/TN", "DLLM", "/SC", "ONLOGON", "/TR", subprocess.list2cmdline(cmd), "/F"]
 
 
 def windows_task_ps(cmd, at_startup=False, user=None):
-    """Tarea programada de Windows con PowerShell (Register-ScheduledTask). Sin límite de tiempo (schtasks pone 72 h y
-    Windows paraba el nodo a los 3 días), también con batería y reiniciándose si falla. `at_startup` (necesita
-    administrador): arranca con el equipo como `user`, haya o no alguien con la sesión iniciada y sin guardar
-    contraseña (S4U: solo recursos locales, que es lo que usa DLLM). Si no, al iniciar sesión el usuario que instala."""
+    """Windows scheduled task with PowerShell (Register-ScheduledTask). No time limit (schtasks sets 72 h and
+    Windows stopped the node after 3 days), also on battery and restarting if it fails. `at_startup` (needs
+    administrator): starts with the machine as `user`, whether or not someone is logged on and without storing a
+    password (S4U: local resources only, which is what DLLM uses). Otherwise, at logon of the installing user."""
     q = lambda x: "'" + str(x).replace("'", "''") + "'"
     trig = "New-ScheduledTaskTrigger -AtStartup" if at_startup else "New-ScheduledTaskTrigger -AtLogOn -User $u"
     logon = "S4U" if at_startup else "Interactive"
-    # (concatenado, no f-string: es código de PowerShell, no un texto que se traduzca)
+    # (concatenated, not an f-string: it is PowerShell code, not a text to translate)
     ps = ("$u = " + q(user or "") + "; if (-not $u) { $u = [Security.Principal.WindowsIdentity]::GetCurrent().Name }; "
           "$a = New-ScheduledTaskAction -Execute " + q(cmd[0]) + " -Argument " + q(subprocess.list2cmdline(cmd[1:]))
           + "; $t = " + trig + "; "
@@ -942,7 +942,7 @@ def windows_task_ps(cmd, at_startup=False, user=None):
 
 
 def is_windows_admin():
-    """¿Proceso con permisos de administrador en Windows? (False en otros sistemas o si no se puede saber)."""
+    """Is the process running with administrator rights on Windows? (False on other systems or if it cannot be known)."""
     try:
         import ctypes
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
@@ -951,9 +951,9 @@ def is_windows_admin():
 
 
 def windows_user():
-    """DOMINIO\\usuario de quien instala (para la tarea que arranca con el equipo)."""
+    """DOMAIN\\user of whoever installs (for the task that starts with the machine)."""
     u, d = os.environ.get("USERNAME"), os.environ.get("USERDOMAIN")
-    if not d or d.upper() == "WORKGROUP":  # cuenta local (por SSH Windows da WORKGROUP): el nombre del equipo
+    if not d or d.upper() == "WORKGROUP":  # local account (over SSH Windows gives WORKGROUP): the machine name
         d = os.environ.get("COMPUTERNAME")
     return f"{d}\\{u}" if u and d else u
 
@@ -969,7 +969,7 @@ def _run(cmd, dry):
 
 
 def install_service(cmd, env=None, dry_run=False):
-    """Instala y arranca el servicio de usuario (sin permisos de administrador)."""
+    """Installs and starts the user service (without administrator rights)."""
     osn = platform.system().lower()
     notes, manual = [], " ".join(shlex.quote(c) for c in cmd)
     if osn == "linux":
@@ -980,27 +980,27 @@ def install_service(cmd, env=None, dry_run=False):
         unit.write_text(systemd_unit(cmd, env))
         ok1, o1 = _run(["systemctl", "--user", "daemon-reload"], dry_run)
         _run(["systemctl", "--user", "enable", "dllm.service"], dry_run)
-        # restart y no «enable --now»: si ya estaba en marcha (reinstalación o actualización) hay que reiniciarlo
+        # restart and not "enable --now": if it was already running (reinstall or update) it must be restarted
         ok2, o2 = _run(["systemctl", "--user", "restart", "dllm.service"], dry_run)
         if not (ok1 and ok2):
             return {"kind": "systemd", "ok": False, "path": str(unit), "manual": manual,
                     "note": f"the user service could not be enabled ({(o2 or o1)[:160]})"}
         user = os.environ.get("USER") or ""
         okl, _ = _run(["loginctl", "enable-linger", user], dry_run) if user else (False, "")
-        if user and not okl and not dry_run:   # 0.48.32: sin permiso de polkit; con sudo (credencial reciente o terminal) se activa igual
+        if user and not okl and not dry_run:   # 0.48.32: no polkit permission; with sudo (recent credential or terminal) it is enabled anyway
             priv = _privileged(["loginctl", "enable-linger", user])
             okl = bool(priv) and _run(priv, dry_run)[0]
         if not okl:
             notes.append("to start without logging in: sudo loginctl enable-linger " + user)
         return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "note": "; ".join(notes)}
     if osn == "windows":
-        _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # si ya estaba en marcha, se para antes de relanzarla
-        # con administrador: arranca con el equipo aunque nadie inicie sesión; si no se puede, al iniciar sesión
+        _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # if it was already running, it is stopped before relaunching it
+        # with administrator: starts with the machine even if nobody logs in; if not possible, at logon
         ok, out = _run(windows_task_ps(cmd, True, windows_user()), dry_run) if is_windows_admin() else (False, "")
         startup = ok
         if not ok:
             ok, out = _run(windows_task_ps(cmd), dry_run)
-            if not ok:  # sin PowerShell utilizable: schtasks (con su límite de 72 h)
+            if not ok:  # no usable PowerShell: schtasks (with its 72 h limit)
                 ok, out = _run(schtasks_create(cmd), dry_run)
             if ok:
                 notes.append("starts when this user logs on; to start it with "
@@ -1014,7 +1014,7 @@ def install_service(cmd, env=None, dry_run=False):
 
 
 def start_service(dry_run=False):
-    """Arranca el servicio de usuario ya instalado. (ok, detalle)"""
+    """Starts the already installed user service. (ok, detail)"""
     osn = platform.system().lower()
     if osn == "linux":
         return _run(["systemctl", "--user", "start", "dllm.service"], dry_run)
@@ -1024,7 +1024,7 @@ def start_service(dry_run=False):
 
 
 def stop_service(dry_run=False):
-    """Para DLLM hasta el próximo inicio de sesión (o hasta `dllm open`). (ok, detalle)"""
+    """Stops DLLM until the next logon (or until `dllm open`). (ok, detail)"""
     osn = platform.system().lower()
     if osn == "linux":
         return _run(["systemctl", "--user", "stop", "dllm.service"], dry_run)
@@ -1047,20 +1047,20 @@ def _shortcut_paths():
 
 
 def install_shortcuts(pyz, dry_run=False):
-    """Acceso directo «DLLM» (escritorio y menú Inicio en Windows; menú de aplicaciones en Linux) que abre el panel
-    con `dllm open`: arranca DLLM si está parado y esconde la consola. Devuelve las rutas creadas."""
+    """"DLLM" shortcut (desktop and Start menu on Windows; applications menu on Linux) that opens the panel
+    with `dllm open`: starts DLLM if it is stopped and hides the console. Returns the paths created."""
     osn = platform.system().lower()
     paths, made = _shortcut_paths(), []
     if not paths or dry_run or not pyz:
         return made
-    py = sys.executable  # python.exe (con consola): la consola se esconde sola y reaparece si hace falta
+    py = sys.executable  # python.exe (with console): the console hides itself and reappears if needed
     if osn == "windows":
         for p in paths:
             if not p.parent.is_dir():
                 continue
             ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);$s.TargetPath=$env:PY;"
                   "$s.Arguments=$env:ARGS;$s.WorkingDirectory=$env:WD;$s.Description='DLLM panel';"
-                  "$s.WindowStyle=7;$s.Save()")  # 7 = minimizada: ni se ve el parpadeo de la consola
+                  "$s.WindowStyle=7;$s.Save()")  # 7 = minimized: the console flicker is not even seen
             env = dict(os.environ, LNK=str(p), PY=py, ARGS=f'"{pyz}" open --hide-console', WD=str(Path(pyz).parent))
             ok, _ = (lambda r: (r.returncode == 0, r))(subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=env, capture_output=True,
@@ -1099,10 +1099,10 @@ FW_PREFIX = "DLLM"
 
 
 def firewall_plan(cfg):
-    """Lo que hay que abrir: [(nombre, protocolo, puertos, ip_remota)]. Solo lo imprescindible:
-    - nodo: API del agente y proxy RPC, aceptando solo al orquestador (o la subred local si no se restringe);
-    - orquestador: beacons UDP de los nodos y, si se expone, la API; desde la subred local (o cualquiera con VPN).
-    rpc-server nunca se abre: escucha solo en 127.0.0.1."""
+    """What has to be opened: [(name, protocol, ports, remote_ip)]. Only what is essential:
+    - node: agent API and RPC proxy, accepting only the orchestrator (or the local subnet if not restricted);
+    - orchestrator: UDP beacons from the nodes and, if exposed, the API; from the local subnet (or anyone with a VPN).
+    rpc-server is never opened: it listens only on 127.0.0.1."""
     a, o, role = cfg["agent"], cfg["orchestrator"], cfg["role"]
     remote = [ip for ip in (a.get("allow_ip") or []) if ip not in ("127.0.0.1", "::1")]
     lan = "any" if cfg.get("advertise_host") else "LocalSubnet"
@@ -1113,13 +1113,13 @@ def firewall_plan(cfg):
         out.append((f"{FW_PREFIX}-beacon", "UDP", str(o["beacon_port"]), lan))
         if o["host"] != "127.0.0.1":
             out.append((f"{FW_PREFIX}-API", "TCP", str(o["port"]), lan))
-            if o.get("ollama_port", 11434):  # API compatible con Ollama (antes no se abría: no llegaba desde la red)
+            if o.get("ollama_port", 11434):  # Ollama-compatible API (it used to not be opened: it was unreachable from the network)
                 out.append((f"{FW_PREFIX}-Ollama", "TCP", str(o.get("ollama_port", 11434)), lan))
     return out
 
 
 def _fw_programs():
-    """Ejecutables de Python que escucharán (el servicio usa pythonw.exe; `dllm run` a mano, python.exe)."""
+    """Python executables that will listen (the service uses pythonw.exe; `dllm run` by hand, python.exe)."""
     py = Path(sys.executable)
     progs = [py.with_name("pythonw.exe"), py.with_name("python.exe"), py]
     seen, out = set(), []
@@ -1131,7 +1131,7 @@ def _fw_programs():
 
 
 def netsh_rules(cfg, programs=None):
-    """Argumentos de netsh (Windows) para cada regla: por programa, puerto e IP remota, en todos los perfiles."""
+    """netsh arguments (Windows) for each rule: per program, port and remote IP, on all profiles."""
     programs = programs if programs is not None else _fw_programs()
     rules = []
     for name, proto, ports, remote in firewall_plan(cfg):
@@ -1153,8 +1153,8 @@ WIN_OLD_RULES = (f"{FW_PREFIX}-agente", f"{FW_PREFIX}-beacon", f"{FW_PREFIX}-API
 
 
 def firewall_script(cfg, programs=None):
-    """Script de PowerShell (como administrador) que borra las reglas DLLM anteriores y crea las nuevas: POR PROGRAMA,
-    sin fijar puertos (0.37.0), así cambiar un puerto no exige volver a tocar el cortafuegos."""
+    """PowerShell script (as administrator) that deletes the previous DLLM rules and creates the new ones: PER PROGRAM,
+    without fixing ports (0.37.0), so changing a port does not require touching the firewall again."""
     from . import firewall
     programs = programs if programs is not None else _fw_programs()
     lines = ["$ErrorActionPreference='Continue'"]
@@ -1166,7 +1166,7 @@ def firewall_script(cfg, programs=None):
 
 
 def _run_elevated_ps(script, timeout=180):
-    """Ejecuta un script de PowerShell como administrador (una sola confirmación de UAC). (ok, detalle)"""
+    """Runs a PowerShell script as administrator (a single UAC confirmation). (ok, detail)"""
     import base64
     enc = base64.b64encode(script.encode("utf-16-le")).decode()
     outer = ("try{$p=Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden "
@@ -1192,10 +1192,10 @@ def firewall_rule_exists(name):
 
 
 def open_firewall(cfg, dry_run=False, interactive=False):
-    """Deja el cortafuegos abierto solo para DLLM, sin comandos a mano (0.37.0). {ok, auto, detail}
-    - Windows: reglas por programa (pide permiso de administrador una vez).
-    - Linux: instala el ayudante (sudo una vez; con `interactive` puede pedir la contraseña) y sincroniza: abre lo que
-      hace falta en ufw/firewalld y nada si no hay cortafuegos activo."""
+    """Leaves the firewall open only for DLLM, without manual commands (0.37.0). {ok, auto, detail}
+    - Windows: per-program rules (asks for administrator permission once).
+    - Linux: installs the helper (sudo once; with `interactive` it may ask for the password) and syncs: opens what is
+      needed in ufw/firewalld and nothing if there is no active firewall."""
     from . import firewall
     plan = firewall_plan(cfg)
     if not plan:
@@ -1210,8 +1210,8 @@ def open_firewall(cfg, dry_run=False, interactive=False):
             ok, d = firewall.install_linux_helper(interactive=interactive)
             if not ok:
                 return {"ok": False, "auto": False,
-                        "detail": f"could not install the firewall helper ({d}): run «dllm firewall setup»"}
-        if cfg.get("role") in ("orchestrator", "both"):      # permiso (una vez) para la IP flotante del clúster de alta disponibilidad; sin él solo no se podrá poner
+                        "detail": f"could not install the firewall helper ({d}): run “dllm firewall setup”"}
+        if cfg.get("role") in ("orchestrator", "both"):      # permission (once) for the high-availability cluster's floating IP; without it, it simply cannot be set
             from . import vip
             if not vip.helper_installed() or vip.helper_outdated():
                 vip.install_linux_helper(interactive=interactive)
@@ -1227,8 +1227,8 @@ def open_firewall(cfg, dry_run=False, interactive=False):
 
 
 def close_firewall(dry_run=False, interactive=False):
-    """Quita las reglas de DLLM del cortafuegos al desinstalar (Windows: reglas DLLM; Linux: lo que abrió el
-    ayudante, el ayudante y su regla de sudo)."""
+    """Removes DLLM's firewall rules on uninstall (Windows: DLLM rules; Linux: what the
+    helper opened, the helper and its sudo rule)."""
     from . import firewall
     if dry_run or firewall.disabled():
         return
@@ -1238,27 +1238,27 @@ def close_firewall(dry_run=False, interactive=False):
     if platform.system().lower() != "windows":
         return
     names = list(WIN_OLD_RULES) + [firewall.WIN_RULE]
-    names += cleanup.legacy_firewall_names()  # reglas de la versión anterior
+    names += cleanup.legacy_firewall_names()  # rules from the previous version
     if any(firewall_rule_exists(n) for n in names):
         _run_elevated_ps("\n".join(f"& netsh advfirewall firewall delete rule {_ps_quote('name=' + n)} | Out-Null"
                                    for n in names))
 
 
 def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
-    """Desinstala DLLM de este equipo (agente, orquestador o ambos). Devuelve la lista de lo hecho.
-    - siempre: para el programa y quita el arranque automático y las reglas del cortafuegos;
-    - purge: borra llama.cpp descargado y la configuración (~/.dllm: secreto, ajustes, programa);
-    - models: borra también la carpeta de modelos, pero SOLO si es la que creó DLLM (<carpeta de DLLM>/models)."""
+    """Uninstalls DLLM from this machine (agent, orchestrator or both). Returns the list of what was done.
+    - always: stops the program and removes the automatic startup and the firewall rules;
+    - purge: deletes the downloaded llama.cpp and the configuration (~/.dllm: secret, settings, program);
+    - models: also deletes the models folder, but ONLY if it is the one DLLM created (<DLLM folder>/models)."""
     cfg = cfg if cfg is not None else (config.load() or {})
     from . import i18n
-    i18n.preload()  # se va a borrar el propio programa: después no podría traducir lo que se muestra
+    i18n.preload()  # the program itself is about to be deleted: afterwards it could not translate what is shown
     done = []
     uninstall_service(dry_run)
     if not dry_run:
         remove_shortcuts()
     done += cleanup.remove_legacy_service(dry_run)
     done.append("autostart and shortcuts removed")
-    # cierra TODO lo que quede en marcha (agente, orquestador, llama-server, rpc-server), también de la versión anterior
+    # closes EVERYTHING still running (agent, orchestrator, llama-server, rpc-server), also from the previous version
     llama = config.llama_dir(cfg)
     closed, left = cleanup.kill_all([llama, config.home()] + cleanup.legacy_dirs()[1], dry_run)
     done.append(("processes closed: " + ", ".join(closed)) if closed else "there were no running processes")
@@ -1273,7 +1273,7 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
     mdir = Path(cfg["models_dir"]).resolve() if cfg.get("models_dir") else None
     conf_old, llama_old = cleanup.legacy_dirs()
     targets = [config.llama_dir(cfg), config.home()] + llama_old + conf_old
-    # copia del código que descarga el instalador de una orden (install.sh / install.ps1): solo si de verdad es una carpeta de DLLM
+    # copy of the code the installer downloads from a command (install.sh / install.ps1): only if it really is a DLLM folder
     src = Path(os.environ.get("DLLM_SRC") or (Path.home() / "dllm-src"))
     if (src / "scripts" / "build_package.py").is_file() and (src / "dllm" / "__init__.py").is_file():
         targets.append(src)
@@ -1292,7 +1292,7 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
                         f"could NOT delete {t} completely (something is using it: restart the computer and delete it by hand)")
     if idir and idir.is_dir() and not dry_run:
         try:
-            idir.rmdir()  # solo si ha quedado vacía
+            idir.rmdir()  # only if it ended up empty
             done.append(f"deleted {idir}")
         except OSError:
             pass
@@ -1300,7 +1300,7 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
 
 
 def firewall_hints(cfg):
-    """Comandos equivalentes para abrirlo a mano (Windows: los que ejecuta open_firewall)."""
+    """Equivalent commands to open it by hand (Windows: the ones open_firewall runs)."""
     osn, out = platform.system().lower(), []
     plan = firewall_plan(cfg)
     if osn == "linux" and plan:
@@ -1311,9 +1311,9 @@ def firewall_hints(cfg):
     return out
 
 
-# ============================================================ diagnóstico
+# ============================================================ diagnostics
 def check_local(cfg, timeout=25):
-    """Espera a que el programa recién arrancado responda en este equipo. Devuelve (ok, detalle)."""
+    """Waits for the freshly started program to respond on this machine. Returns (ok, detail)."""
     import http.client
     from . import orchestrator
     deadline, last = time.time() + timeout, "no response"
@@ -1324,7 +1324,7 @@ def check_local(cfg, timeout=25):
                 c.request("GET", "/healthz")
                 if c.getresponse().status == 200:
                     return True, f"orchestrator running on port {cfg['orchestrator']['port']}"
-            elif not cfg.get("secret"):  # nodo sin emparejar: basta con que responda su emparejamiento
+            elif not cfg.get("secret"):  # unpaired node: it is enough that its pairing endpoint answers
                 c = http.client.HTTPConnection("127.0.0.1", cfg["agent"]["port"], timeout=2)
                 c.request("GET", "/pair/local")
                 if c.getresponse().status == 200:
@@ -1340,7 +1340,7 @@ def check_local(cfg, timeout=25):
 
 
 def doctor(cfg):
-    """Lista de {name, ok, detail} con comprobaciones locales."""
+    """List of {name, ok, detail} with local checks."""
     out = []
     add = lambda n, ok, d="": out.append({"name": n, "ok": ok, "detail": d})
     add("Python ≥ 3.9", sys.version_info >= (3, 9), platform.python_version())

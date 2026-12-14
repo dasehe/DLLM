@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Usuarios, grupos, roles, sesiones y API keys: lógica y orquestador real con login activado (binarios simulados)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Users, groups, roles, sessions and API keys: logic and a real orchestrator with login enabled (mock binaries)."""
 import http.client
 import json
 import os
@@ -32,7 +32,7 @@ class UsersLogic(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def test_admin_por_defecto_y_protecciones(self):
+    def test_default_admin_and_protections(self):
         self.assertTrue(self.u.authenticate("admin", "admin"))
         self.assertTrue(self.u.is_default_password("admin"))
         self.assertEqual(self.u.perms_of("admin"), set(users.PERMS))
@@ -40,75 +40,75 @@ class UsersLogic(unittest.TestCase):
                   lambda: self.u.update_user("admin", groups=["users"]),
                   lambda: self.u.delete_group("administrators"), lambda: self.u.delete_role("administrator"),
                   lambda: self.u.set_role("administrator", ["view"]),
-                  lambda: self.u.set_group("administrators", ["lectura"])):
+                  lambda: self.u.set_group("administrators", ["readonly"])):
             with self.assertRaises(users.UserError):
                 f()
-        self.u.init_admin("una-clave-larga")
+        self.u.init_admin("a-long-password")
         self.assertFalse(self.u.is_default_password("admin"))
         self.assertFalse(self.u.authenticate("admin", "admin"))
         if os.name != "nt":
             self.assertEqual(stat.S_IMODE(os.stat(self.u.path).st_mode), 0o600)
-        self.assertNotIn("una-clave-larga", self.u.path.read_text())
+        self.assertNotIn("a-long-password", self.u.path.read_text())
 
-    def test_roles_grupos_usuarios(self):
-        self.u.set_role("modelista", ["view", "models"])
-        self.u.set_group("equipo-ia", ["modelista", "user"])
-        self.u.create_user("ana", "contraseña-ana", ["equipo-ia"])
+    def test_roles_groups_users(self):
+        self.u.set_role("modeller", ["view", "models"])
+        self.u.set_group("ai-team", ["modeller", "user"])
+        self.u.create_user("ana", "password-ana", ["ai-team"])
         self.assertEqual(self.u.perms_of("ana"), {"view", "models", "chat"})
         with self.assertRaises(users.UserError):
-            self.u.create_user("ana", "otra-clave-12", [])
+            self.u.create_user("ana", "another-pass-12", [])
         with self.assertRaises(users.UserError):
-            self.u.create_user("bob", "corta", [])
+            self.u.create_user("bob", "short", [])
         with self.assertRaises(users.UserError):
-            self.u.create_user("../x", "clave-valida-1", [])
+            self.u.create_user("../x", "valid-pass-1", [])
         with self.assertRaises(users.UserError):
-            self.u.set_role("raro", ["root"])
-        self.u.delete_role("modelista")
+            self.u.set_role("weird", ["root"])
+        self.u.delete_role("modeller")
         self.assertEqual(self.u.perms_of("ana"), {"view", "chat"})
         self.u.update_user("ana", disabled=True)
         self.assertEqual(self.u.perms_of("ana"), set())
-        self.assertFalse(self.u.authenticate("ana", "contraseña-ana"))
+        self.assertFalse(self.u.authenticate("ana", "password-ana"))
 
-    def test_claves_y_sesiones(self):
-        self.u.create_user("ana", "contraseña-ana", ["users"])
+    def test_keys_and_sessions(self):
+        self.u.create_user("ana", "password-ana", ["users"])
         kid, key = self.u.create_key("ana", "anythingllm")
         self.assertTrue(key.startswith("dllm_"))
-        self.assertNotIn(key, self.u.path.read_text())          # solo el hash en disco
+        self.assertNotIn(key, self.u.path.read_text())          # only the hash on disk
         self.assertEqual(self.u.key_user(key), ("ana", kid))
-        self.assertEqual(self.u.key_user("dllm_falsa"), (None, None))
+        self.assertEqual(self.u.key_user("dllm_fake"), (None, None))
         tok = self.u.new_session("ana")
         self.assertEqual(self.u.session_user(tok), "ana")
-        self.u.delete_user("ana")                               # borrar el usuario corta sesiones y claves
+        self.u.delete_user("ana")                               # deleting the user cuts off sessions and keys
         self.assertIsNone(self.u.session_user(tok))
         self.assertEqual(self.u.key_user(key), (None, None))
-        kid, key = self.u.create_key("admin", "vieja", key="clave-de-config-json")  # API key anterior
-        self.assertEqual(self.u.key_user("clave-de-config-json")[0], "admin")
+        kid, key = self.u.create_key("admin", "old", key="config-json-key")  # previous API key
+        self.assertEqual(self.u.key_user("config-json-key")[0], "admin")
         self.u.sessions["x"] = {"user": "admin", "exp": time.time() - 1, "ip": ""}
         self.assertIsNone(self.u.session_user("x"))
 
-    def test_limite_por_clave(self):
+    def test_limit_per_key(self):
         kid, key = self.u.create_key("admin", "script", rpm=3)
         t = 1000.0
         self.assertEqual([self.u.allow(kid, t + i)[0] for i in range(4)], [True, True, True, False])
         ok, wait = self.u.allow(kid, t + 10)
         self.assertFalse(ok)
         self.assertGreaterEqual(wait, 49)
-        self.assertTrue(self.u.allow(kid, t + 61)[0])            # ventana deslizante
+        self.assertTrue(self.u.allow(kid, t + 61)[0])            # sliding window
         self.assertEqual(self.u.allow(None), (True, 0))
         for bad in (-1, users.MAX_RPM + 1, "x"):
             with self.assertRaises(users.UserError):
                 self.u.set_key_limit(kid, bad)
         with self.assertRaises(users.UserError):
-            self.u.create_key("admin", "mala", rpm=-5)
-        self.assertEqual(len(self.u.data["keys"]), 1)             # la clave inválida no se queda a medias
+            self.u.create_key("admin", "bad", rpm=-5)
+        self.assertEqual(len(self.u.data["keys"]), 1)             # the invalid key is not left half-created
         self.u.set_key_limit(kid, 0)
         self.assertTrue(all(self.u.allow(kid, t + 100)[0] for _ in range(50)))
         self.assertEqual(self.u.view()["keys"][kid]["rpm"], 0)
 
-    def test_bloqueo_configurable(self):
+    def test_configurable_lockout(self):
         self.assertEqual(self.u.view()["security"], users.DEFAULT_SECURITY)
         self.u.set_security({"max_fails": 3, "window": 60, "lockout": 600, "user_lockout": True})
-        for bad in ({"max_fails": 0}, {"window": 5}, {"lockout": "x"}, {"otro": 1}):
+        for bad in ({"max_fails": 0}, {"window": 5}, {"lockout": "x"}, {"other": 1}):
             with self.assertRaises(users.UserError):
                 self.u.set_security(bad)
         t = 5000.0
@@ -116,12 +116,12 @@ class UsersLogic(unittest.TestCase):
             self.assertEqual(self.u.login_blocked("ana", "10.0.0.9", now=t + i), 0)
             self.u.login_failed("ana", "10.0.0.9", now=t + i)
         self.assertGreater(self.u.login_blocked("ana", "10.0.0.9", now=t + 3), 590)
-        # el usuario queda bloqueado desde otra IP de la red, pero no desde el propio equipo
+        # the user is locked out from another IP on the network, but not from the machine itself
         self.assertGreater(self.u.login_blocked("ana", "10.0.0.50", now=t + 3), 0)
         self.assertEqual(self.u.login_blocked("ana", "127.0.0.1", local=True, now=t + 3), 0)
         self.assertEqual(self.u.login_blocked("bob", "10.0.0.50", now=t + 3), 0)
-        self.assertEqual(self.u.login_blocked("ana", "10.0.0.9", now=t + 603), 0)   # termina el bloqueo
-        # fallos dispersos (fuera de la ventana) no bloquean
+        self.assertEqual(self.u.login_blocked("ana", "10.0.0.9", now=t + 603), 0)   # lockout ends
+        # scattered failures (outside the window) do not lock out
         for i in range(3):
             self.u.login_failed("eva", "10.0.0.7", now=t + 1000 + i * 100)
         self.assertEqual(self.u.login_blocked("eva", "10.0.0.7", now=t + 1201), 0)
@@ -133,7 +133,7 @@ class UsersLogic(unittest.TestCase):
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "binarios simulados POSIX")
+@unittest.skipIf(os.name == "nt", "POSIX mock binaries")
 class LoginE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -142,7 +142,7 @@ class LoginE2E(unittest.TestCase):
         cls.home = os.path.join(cls.tmp, "o")
         cls.op = free_port()
         env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=cls.home)
-        env.pop("DLLM_INSECURE_NO_LOGIN", None)  # aquí el login va de verdad
+        env.pop("DLLM_INSECURE_NO_LOGIN", None)  # here the login is for real
         log = open(os.path.join(cls.tmp, "o.log"), "w")
         cls.p = subprocess.Popen([sys.executable, "-m", "dllm", "up", "--secret", "s" * 32, "--models-dir",
                                   os.path.join(cls.tmp, "models"), "--port", str(cls.op), "--beacon-port",
@@ -189,69 +189,69 @@ class LoginE2E(unittest.TestCase):
         st, j, ck = self.req("POST", "/api/login", {"user": user, "password": pw})
         return st, j, ck.split(";")[0]
 
-    def test_1_sin_sesion(self):
+    def test_1_without_session(self):
         self.assertEqual(self.req("GET", "/api/state")[0], 401)
         self.assertEqual(self.req("GET", "/api/users")[0], 401)
-        self.assertEqual(self.req("GET", "/v1/models")[0], 200)  # aplicaciones del propio equipo, como antes
-        self.assertEqual(self.req("GET", "/")[0], 200)            # la página (con el formulario de login)
+        self.assertEqual(self.req("GET", "/v1/models")[0], 200)  # applications on the machine itself, as before
+        self.assertEqual(self.req("GET", "/")[0], 200)            # the page (with the login form)
 
-    def test_2_admin_por_defecto_y_usuarios(self):
+    def test_2_default_admin_and_users(self):
         st, me, ck = self.login("admin", "admin")
         self.assertEqual(st, 200, me)
         self.assertTrue(me["default_pw"])
         self.assertIn("HttpOnly", self.req("POST", "/api/login", {"user": "admin", "password": "admin"})[2])
         self.assertEqual(self.req("GET", "/api/state", cookie=ck)[0], 200)
-        st, v, _ = self.req("POST", "/api/users/create", {"name": "ana", "password": "contraseña-ana",
+        st, v, _ = self.req("POST", "/api/users/create", {"name": "ana", "password": "password-ana",
                                                            "groups": ["users"]}, cookie=ck)
         self.assertEqual(st, 200, v)
         self.assertEqual(self.req("POST", "/api/users/delete", {"name": "admin"}, cookie=ck)[0], 400)
-        st, me, cka = self.login("ana", "contraseña-ana")
+        st, me, cka = self.login("ana", "password-ana")
         self.assertEqual((st, me["perms"]), (200, ["chat", "view"]))
         self.assertEqual(self.req("GET", "/api/state", cookie=cka)[0], 200)
         st, j, _ = self.req("POST", "/api/unload", {}, cookie=cka)
         self.assertEqual(st, 403)
         self.assertEqual(self.req("GET", "/api/users", cookie=cka)[0], 403)
         self.assertEqual(self.req("GET", "/api/join-code", cookie=cka)[0], 403)
-        # clave propia: hereda los permisos de ana
+        # own key: inherits ana's permissions
         st, k, _ = self.req("POST", "/api/me/keys", {"name": "script"}, cookie=cka)
         self.assertEqual(st, 200, k)
         self.assertEqual(self.req("GET", "/api/state", bearer=k["key"])[0], 200)
         self.assertEqual(self.req("POST", "/api/unload", {}, bearer=k["key"])[0], 403)
-        # cerrar sesión invalida la cookie
+        # logging out invalidates the cookie
         self.req("POST", "/api/logout", {}, cookie=cka)
         self.assertEqual(self.req("GET", "/api/state", cookie=cka)[0], 401)
-        # cambiar la contraseña de admin quita el aviso
-        st, me, _ = self.req("POST", "/api/me/password", {"old": "admin", "new": "nueva-clave-admin"}, cookie=ck)
+        # changing the admin password removes the warning
+        st, me, _ = self.req("POST", "/api/me/password", {"old": "admin", "new": "new-admin-pass"}, cookie=ck)
         self.assertEqual((st, me["default_pw"]), (200, False))
         self.assertEqual(self.login("admin", "admin")[0], 401)
-        self.assertEqual(self.login("admin", "nueva-clave-admin")[0], 200)
+        self.assertEqual(self.login("admin", "new-admin-pass")[0], 200)
 
-    def test_3_token_local_y_bloqueo(self):
+    def test_3_local_token_and_lockout(self):
         tok = Path(self.home, "local.token").read_text().strip()
-        self.assertEqual(self.req("GET", "/api/state", bearer=tok)[0], 200)   # `dllm status` en este equipo
+        self.assertEqual(self.req("GET", "/api/state", bearer=tok)[0], 200)   # `dllm status` on this machine
         for _ in range(5):
-            self.assertEqual(self.login("nadie", "mal")[0], 401)
-        st, j, _ = self.login("nadie", "mal")
+            self.assertEqual(self.login("nobody", "wrong")[0], 401)
+        st, j, _ = self.login("nobody", "wrong")
         self.assertEqual(st, 429)
-        st, ev, _ = self.req("GET", "/api/events?q=fallido", bearer=tok)
-        self.assertTrue(any("fallido" in e["msg"] for e in ev["events"]))
+        st, ev, _ = self.req("GET", "/api/events?q=failed", bearer=tok)
+        self.assertTrue(any("failed login" in e["msg"] for e in ev["events"]))
 
-    def test_4_auditoria(self):
+    def test_4_audit(self):
         tok = Path(self.home, "local.token").read_text().strip()
         st, k, _ = self.req("POST", "/api/keys/create", {"user": "ana", "label": "aud"}, bearer=tok)
-        self.assertEqual(self.req("GET", "/api/audit", bearer=k["key"])[0], 403)  # ana no tiene el permiso «audit»
+        self.assertEqual(self.req("GET", "/api/audit", bearer=k["key"])[0], 403)  # ana does not have the "audit" permission
         st, j, _ = self.req("GET", "/api/audit?limit=500", bearer=tok)
         self.assertEqual(st, 200, j)
         acts = [(e["action"], e["user"], e["status"]) for e in j["entries"]]
         self.assertIn(("POST /api/users/create", "admin", 200), acts)
-        self.assertIn(("POST /api/unload", "ana", 403), acts)            # también lo rechazado
+        self.assertIn(("POST /api/unload", "ana", 403), acts)            # rejected requests too
         self.assertIn(("GET /api/join-code", "ana", 403), acts)
-        self.assertIn(("login", "nadie", 401), acts)
-        self.assertIn(("login", "nadie", 429), acts)
+        self.assertIn(("login", "nobody", 401), acts)
+        self.assertIn(("login", "nobody", 429), acts)
         self.assertIn(("POST /api/me/password", "admin", 200), acts)
-        self.assertNotIn("GET /api/state", [a[0] for a in acts])        # las consultas no se auditan
+        self.assertNotIn("GET /api/state", [a[0] for a in acts])        # queries are not audited
         raw = Path(self.home, "audit.jsonl").read_text(encoding="utf-8")
-        for secret in ("contraseña-ana", "nueva-clave-admin", "\"admin\", \"new\""):
+        for secret in ("password-ana", "new-admin-pass", "\"admin\", \"new\""):
             self.assertNotIn(secret, raw)
         self.assertIn('"via": "session"', raw)
         if os.name == "posix":
@@ -259,7 +259,7 @@ class LoginE2E(unittest.TestCase):
         st, j, _ = self.req("GET", "/api/audit?user=ana&failed=1", bearer=tok)
         self.assertTrue(j["entries"] and all(e["user"] == "ana" and not e["ok"] for e in j["entries"]))
 
-    def test_5_limite_de_clave(self):
+    def test_5_key_limit(self):
         tok = Path(self.home, "local.token").read_text().strip()
         st, k, _ = self.req("POST", "/api/keys/create", {"user": "admin", "label": "lim", "rpm": 2}, bearer=tok)
         self.assertEqual(st, 200, k)
@@ -277,17 +277,17 @@ class LoginE2E(unittest.TestCase):
         rx = Receiver()
         try:
             tok = Path(self.home, "local.token").read_text().strip()
-            st, j, _ = self.req("POST", "/api/webhooks/set", {"name": "alertas", "url": rx.url + "/h",
+            st, j, _ = self.req("POST", "/api/webhooks/set", {"name": "alerts", "url": rx.url + "/h",
                                                                "kinds": ["security"]}, bearer=tok)
             self.assertEqual(st, 200, j)
             self.assertTrue(j["secret"])
             st, r, _ = self.req("POST", "/api/webhooks/test", {"id": j["id"]}, bearer=tok)
             self.assertEqual((st, r["ok"]), (200, True))
-            self.login("intruso", "mal")  # evento de seguridad (aviso) → webhook
+            self.login("intruder", "wrong")  # security event (warning) -> webhook
             got = rx.wait(2)
             ev = json.loads(got[-1][2])["event"]
             self.assertEqual((ev["kind"], ev["level"]), ("security", "warn"))
-            self.assertIn("intruso", ev["msg"])
+            self.assertIn("intruder", ev["msg"])
             st, v, _ = self.req("GET", "/api/webhooks", bearer=tok)
             self.assertNotIn(j["secret"], json.dumps(v))
             self.assertNotIn(j["secret"], Path(self.home, "audit.jsonl").read_text(encoding="utf-8"))
@@ -295,21 +295,21 @@ class LoginE2E(unittest.TestCase):
         finally:
             rx.close()
 
-    def test_7_copias_programadas(self):
+    def test_7_scheduled_backups(self):
         tok = Path(self.home, "local.token").read_text().strip()
-        out = os.path.join(self.tmp, "copias")
+        out = os.path.join(self.tmp, "backups")
         st, j, _ = self.req("POST", "/api/backup/schedule", {"enabled": True, "every_hours": 24, "keep": 3,
-                                                             "dir": out, "passphrase": "frase-programada"}, bearer=tok)
+                                                             "dir": out, "passphrase": "scheduled-passphrase"}, bearer=tok)
         self.assertEqual(st, 200, j)
-        self.assertNotIn("frase-programada", json.dumps(j))
-        if not Path(self.home, "config.json").exists():  # instalado con argumentos: sin config.json que copiar
+        self.assertNotIn("scheduled-passphrase", json.dumps(j))
+        if not Path(self.home, "config.json").exists():  # installed with arguments: no config.json to copy
             st, r, _ = self.req("POST", "/api/backup/schedule/run", {}, bearer=tok)
-            self.assertEqual((st, r["ok"]), (200, False))       # el fallo se informa (y queda en Registros)
+            self.assertEqual((st, r["ok"]), (200, False))       # the failure is reported (and appears in the logs)
             Path(self.home, "config.json").write_text("{}")
         st, r, _ = self.req("POST", "/api/backup/schedule/run", {}, bearer=tok)
         self.assertEqual((st, r["ok"]), (200, True), r)
         self.assertTrue(os.path.isfile(r["file"]) and r["file"].startswith(out))
-        self.assertNotIn("frase-programada", Path(self.home, "audit.jsonl").read_text(encoding="utf-8"))
+        self.assertNotIn("scheduled-passphrase", Path(self.home, "audit.jsonl").read_text(encoding="utf-8"))
         self.assertEqual(self.req("POST", "/api/backup/schedule", {"dir": "x/y"}, bearer=tok)[0], 400)
 
 

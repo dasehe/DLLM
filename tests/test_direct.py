@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Un modelo que cabe en la GPU local del orquestador se ejecuta sin RPC, y otro modelo puede seguir cargándose en
-los demás nodos. Binarios simulados: el orquestador y el agente «amd» comparten equipo (127.0.0.1)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""A model that fits on the orchestrator's local GPU runs without RPC, and another model can still be loaded on
+the other nodes. Simulated binaries: the orchestrator and the "amd" agent share a machine (127.0.0.1)."""
 import http.client
 import json
 import os
@@ -29,7 +29,7 @@ GPU = "Vulkan0|AMD Radeon RX 7600 XT|16368|15800"
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
+@unittest.skipIf(os.name == "nt", "simulated binaries with shebang and POSIX process groups")
 class DirectLocalGpu(unittest.TestCase):
     NODB = False
 
@@ -110,7 +110,7 @@ class DirectLocalGpu(unittest.TestCase):
         self.assertEqual(self.slot(n)["state"], "READY", self.slot(n)["error"])
 
     def chat(self, model):
-        st, r = self.api("POST", "/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "hola"}]})
+        st, r = self.api("POST", "/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "hello"}]})
         self.assertEqual(st, 200, r)
         return r["mock"]
 
@@ -124,20 +124,20 @@ class DirectLocalGpu(unittest.TestCase):
             self.assertTrue(info["rpc"])
             self.assertIsNone(self.slot(0)["direct"])
             return
-        self.assertEqual(info["rpc"], [])                      # sin RPC
-        self.assertEqual(info["device"], "Vulkan0")            # la GPU local
+        self.assertEqual(info["rpc"], [])                      # no RPC
+        self.assertEqual(info["device"], "Vulkan0")            # the local GPU
         self.assertIn("AMD Radeon", self.slot(0)["direct"])
-        # otro modelo, a la vez, en el otro nodo (CPU): no queda bloqueado por el directo
+        # another model, at the same time, on the other node (CPU): it is not blocked by the direct one
         st, r = self.api("POST", "/api/load", {"model": "other.gguf", "ctx": 2048, "slot": "new",
                                                "targets": [{"node": "cpu", "device": "cpu"}]})
         self.assertEqual(st, 202, r)
         k = r["slot"]
         self.ready(k)
-        self.assertTrue(self.chat("other.gguf")["rpc"])         # este sí va por RPC
-        self.assertEqual(self.chat("small.gguf")["rpc"], [])    # el directo sigue vivo
-        # descargar el directo: se libera la reserva y no se llama a /rpc/stop de nadie
+        self.assertTrue(self.chat("other.gguf")["rpc"])         # this one does go through RPC
+        self.assertEqual(self.chat("small.gguf")["rpc"], [])    # the direct one is still alive
+        # unload the direct one: the reservation is released and nobody's /rpc/stop is called
         self.api("POST", "/api/unload", {"slot": 0})
-        self.wait(lambda: self.slot(0)["state"] == "IDLE", 30, "descarga")
+        self.wait(lambda: self.slot(0)["state"] == "IDLE", 30, "unload")
         self.assertIsNone(self.slot(0)["direct"])
 
     def nid(self, name):
@@ -150,21 +150,21 @@ class DirectLocalGpu(unittest.TestCase):
 
     def _unload0(self):
         self.api("POST", "/api/unload", {"slot": 0})
-        self.wait(lambda: self.slot(0)["state"] == "IDLE", 30, "descarga")
+        self.wait(lambda: self.slot(0)["state"] == "IDLE", 30, "unload")
 
     def test_choices_model_node(self):
-        """Ajuste del modelo (local_gpu) y del nodo (direct_local): se puede elegir no usar el directo."""
+        """Model setting (local_gpu) and node setting (direct_local): the direct mode can be turned off."""
         if self.NODB:
-            self.skipTest("el global ya lo desactiva")
+            self.skipTest("the global setting already disables it")
         st, r = self.api("POST", "/api/models/settings", {"model": "small.gguf", "settings": {"local_gpu": "off"}})
         self.assertEqual(st, 200, r)
         self._load0()
         self.ready(0)
-        self.assertTrue(self.chat("small.gguf")["rpc"])         # forzado a RPC aunque cabe en la GPU local
+        self.assertTrue(self.chat("small.gguf")["rpc"])         # forced to RPC even though it fits on the local GPU
         self.assertIsNone(self.slot(0)["direct"])
         self._unload0()
         self.api("POST", "/api/models/settings", {"model": "small.gguf", "settings": {}})
-        # el host lo prohíbe
+        # the host forbids it
         st, r = self.api("POST", "/api/node/settings", {"node": self.nid("gpu"), "direct_local": False})
         self.assertEqual(st, 200, r)
         self.assertEqual(r["settings"]["direct_local"], False)
@@ -172,23 +172,23 @@ class DirectLocalGpu(unittest.TestCase):
         self.ready(0)
         self.assertTrue(self.chat("small.gguf")["rpc"])
         self._unload0()
-        # modelo «on» manda sobre el host
+        # model "on" takes precedence over the host
         self.api("POST", "/api/models/settings", {"model": "small.gguf", "settings": {"local_gpu": "on"}})
         self._load0()
         self.ready(0)
         self.assertEqual(self.chat("small.gguf")["rpc"], [])
         self._unload0()
-        # «on» sin posibilidad (destino CPU): error claro, no cae en silencio
+        # "on" without a possibility (CPU target): clear error, it does not fall back silently
         self._load0(node="cpu", device="cpu")
         self.wait(lambda: self.slot(0)["state"] == "ERROR", 60, "error local_gpu=on")
         self.assertIn("local_gpu=on", self.slot(0)["error"])
-        # valor por defecto otra vez: vuelve a ser directo
+        # default value again: it is direct again
         self.api("POST", "/api/models/settings", {"model": "small.gguf", "settings": {}})
         self.api("POST", "/api/node/settings", {"node": self.nid("gpu"), "direct_local": True})
         self._load0()
         self.ready(0)
         self.assertEqual(self.chat("small.gguf")["rpc"], [])
-        # Monitor (telemetría) muestra el modelo en su nodo, igual que Nodos, también en modo incremental
+        # Monitor (telemetry) shows the model on its node, like Nodes, also in incremental mode
         st, t = self.api("GET", "/api/telemetry")
         gpu = next(n for n in t["nodes"] if n["name"] == "gpu")
         self.assertEqual([m["model"] for m in gpu["models"]], ["small.gguf"])

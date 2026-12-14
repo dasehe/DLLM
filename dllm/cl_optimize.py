@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Reparto óptimo de TODOS los modelos cargados a la vez (0.48.0).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Optimal split of ALL loaded models at once (0.48.0).
 
-Cada modelo se coloca con el planificador de siempre, pero uno tras otro: el primero elige los mejores nodos y los demás se
-reparten lo que queda, así que el orden de carga cambia el resultado (un modelo grande puede dejar a los pequeños en la CPU).
-Aquí se prueban varios órdenes sobre un libro de memoria de prueba (sin tocar el real) y se propone el mejor:
-maximiza la suma, ponderada por la prioridad de cada modelo (1-10), del logaritmo de la velocidad estimada, es decir, premia
-las mejoras relativas de todos y no solo las del modelo más rápido. Es una PROPUESTA: aplicarla recarga los modelos que cambian
-de sitio (con su pausa estimada) y solo se hace si el usuario lo confirma.
+Each model is placed with the usual planner, but one after another: the first picks the best nodes and the others
+share what is left, so the loading order changes the result (a large model may leave the small ones on the CPU).
+Here several orders are tried on a trial memory ledger (without touching the real one) and the best is proposed:
+it maximizes the sum, weighted by each model's priority (1-10), of the logarithm of the estimated speed, i.e. it rewards
+the relative improvements of all and not only those of the fastest model. It is a PROPOSAL: applying it reloads the models that change
+place (with their estimated pause) and is only done if the user confirms.
 """
 import itertools
 import math
@@ -18,10 +18,10 @@ from .orch_base import _SCRATCH
 
 
 class OptimizeMixin:
-    OPT_MAX_ORDERS = 48       # órdenes de colocación que se prueban como máximo
-    OPT_MIN_GAIN_PCT = 15.0   # ganancia mínima (media geométrica ponderada) para sugerir
+    OPT_MAX_ORDERS = 48       # placement orders tried at most
+    OPT_MIN_GAIN_PCT = 15.0   # minimum gain (weighted geometric mean) to suggest
 
-    # ------------------------------------------------------------------ utilidades
+    # ------------------------------------------------------------------ utilities
     def _opt_view(self, root=None):
         root = root or self.parent or self
         o = getattr(root, "opt", None) or {"state": "idle"}
@@ -38,15 +38,15 @@ class OptimizeMixin:
         return math.log(max(0.1, float(est or 0.1)))
 
     def _opt_candidates(self):
-        """Slots que se pueden mover: modelo cargado y listo, sin reparto fijado a mano ni recarga en curso."""
+        """Slots that can be moved: model loaded and ready, with no split fixed by hand and no reload in progress."""
         root = self.parent or self
         return [c for k, c in sorted(root.slots.items())
                 if c.state == READY and c.desired and not c.targets and not c.reloading and c.plan and c.plan.get("ok")]
 
-    # ------------------------------------------------------------------ simulación
+    # ------------------------------------------------------------------ simulation
     def _opt_simulate(self, order, fixed_slots):
-        """Coloca los modelos de `order` uno tras otro con un libro de memoria de prueba. Devuelve
-        ({slot: plan}, puntuación) o None si alguno no cabe."""
+        """Place the models of `order` one after another with a trial memory ledger. Returns
+        ({slot: plan}, score) or None if any does not fit."""
         root = self.parent or self
         real = root.__dict__.get("_ledger") or root.ledger
         scratch = Ledger(real.vram_margin, real.ram_margin)
@@ -95,9 +95,9 @@ class OptimizeMixin:
                 out.append(o)
         return out[: self.OPT_MAX_ORDERS + 12]
 
-    # ------------------------------------------------------------------ propuesta
+    # ------------------------------------------------------------------ proposal
     def optimize_compute(self, source="manual"):
-        """Calcula la propuesta (síncrono). Devuelve el dict de la propuesta o None si no hay mejora que merezca la pena."""
+        """Compute the proposal (synchronous). Returns the proposal dict or None if there is no worthwhile improvement."""
         root = self.parent or self
         cands = self._opt_candidates()
         fixed = [k for k, c in root.slots.items() if c.desired and c not in cands]
@@ -107,7 +107,7 @@ class OptimizeMixin:
         cur = {c.slot: float((c.plan or {}).get("est_tok_s") or 0.1) for c in cands}
         cur_score = sum(weights[k] * self._opt_logv(v) for k, v in cur.items())
         best = None
-        with root.ledger.plan_lock:   # nadie carga ni descarga mientras se simula
+        with root.ledger.plan_lock:   # nobody loads or unloads while simulating
             for order in self._opt_orders(cands):
                 r = self._opt_simulate(order, fixed)
                 if r and (best is None or r[1] > best[1] + 1e-9):
@@ -129,7 +129,7 @@ class OptimizeMixin:
                           "to": {"layout": new, "hint": self.layout_of(p, True), "est_tok_s": p.get("est_tok_s"),
                                  "assignments": [{k: a.get(k) for k in ("name", "device", "gidx", "bytes")}
                                                  for a in p.get("assignments") or []]}})
-        if not moved or gain < 1.0:   # nada que mover o ninguna mejora (la simulación puede salir algo peor que lo actual)
+        if not moved or gain < 1.0:   # nothing to move or no improvement (the simulation may come out slightly worse than the current one)
             return None
         thr = float(root.cluster_opts().get("rebalance_min_gain_pct", self.OPT_MIN_GAIN_PCT) or self.OPT_MIN_GAIN_PCT)
         pause = sum(int(getattr(root.slots[i["slot"]], "load_seconds", None) or 30) for i in items if i["moves"])
@@ -137,7 +137,7 @@ class OptimizeMixin:
                 "pause_s": pause, "moved": moved, "order": [i["slot"] for i in items], "items": items, "t": time.time()}
 
     def optimize_start(self, source="manual"):
-        """Calcula la propuesta en segundo plano (puede tardar unos segundos con muchos modelos)."""
+        """Compute the proposal in the background (may take a few seconds with many models)."""
         root = self.parent or self
         o = getattr(root, "opt", None) or {}
         if o.get("state") in ("running", "applying"):
@@ -164,10 +164,10 @@ class OptimizeMixin:
         root.opt = {"state": "idle", "t": time.time()}
         return {"ok": True}
 
-    # ------------------------------------------------------------------ aplicar
+    # ------------------------------------------------------------------ apply
     def optimize_apply(self):
-        """Aplica la propuesta: los modelos que cambian de sitio liberan su memoria, y se cargan en el orden calculado con el
-        reparto nuevo como preferencia. Las peticiones esperan en cola mientras tanto."""
+        """Apply the proposal: the models that change place free their memory, and are loaded in the computed order with the
+        new split as preference. Requests wait in the queue meanwhile."""
         root = self.parent or self
         o = getattr(root, "opt", None) or {}
         prop = o.get("proposal")
@@ -191,16 +191,16 @@ class OptimizeMixin:
 
         def run():
             try:
-                for c, i in cs:   # 1) vaciar y liberar la memoria de todos los que se mueven
+                for c, i in cs:   # 1) drain and free the memory of all those that move
                     end = time.time() + 120
                     while c.inflight > 0 and time.time() < end:
                         time.sleep(0.1)
-                    with c.lock:       # primero IDLE (y otra generación): si no, el vigilante ve «listo» sin proceso, lo da por
-                        c.gen += 1     # caído y lo recupera por su cuenta mientras se está reorganizando
-                        c._set(IDLE)   # `reloading` retiene las peticiones hasta que vuelva a cargar
+                    with c.lock:       # IDLE first (and another generation): otherwise the watchdog sees "ready" with no process, takes it for
+                        c.gen += 1     # down and recovers it on its own while the reorganization is going on
+                        c._set(IDLE)   # `reloading` holds the requests until it loads again
                     with c.work:
                         c._teardown()
-                # 2) cargar en el orden calculado, cada uno con su reparto nuevo
+                # 2) load in the computed order, each with its new split
                 for n, (c, i) in enumerate(cs):
                     name, ctx = c.desired
                     for attempt in (0, 1):
@@ -215,7 +215,7 @@ class OptimizeMixin:
                         c.event(f"{name}: did not load in its new place ({c.error or c.state}); automatic placement is tried",
                                 level="warn", kind="load")
                     root.opt = dict(root.opt, progress={"done": n + 1, "total": len(cs)})
-                for rank, it in enumerate(prop["items"]):   # el orden calculado es también el de restaurar
+                for rank, it in enumerate(prop["items"]):   # the computed order is also the restore order
                     cc = root.slots.get(it["slot"])
                     if cc is not None:
                         cc.restore_rank = rank

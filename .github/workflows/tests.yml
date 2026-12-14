@@ -1,6 +1,6 @@
 name: tests
 
-# Solo manual (Actions → tests → Run workflow): no se lanza en push ni en pull requests.
+# Manual only (Actions → tests → Run workflow): not triggered on push or pull requests.
 on:
   workflow_dispatch:
 
@@ -14,19 +14,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]  # 24.04: último con Python 3.9 disponible
+        os: [ubuntu-24.04, windows-latest]  # 24.04: last one with Python 3.9 available
         python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Tests (solo biblioteca estándar, sin dependencias)
+      - name: Tests (standard library only, no dependencies)
         run: python -m unittest discover -s tests -v
         timeout-minutes: 15
 
   package:
-    name: Construir paquete
+    name: Build package
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/build_package.py --out dist
-      - name: El .pyz arranca
+      - name: The .pyz starts
         run: python dist/dllm-package-*/dllm.pyz --version
       - uses: actions/upload-artifact@v4
         with:

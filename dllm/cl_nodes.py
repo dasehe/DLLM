@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Administración de nodos: emparejado, altas y bajas, copias, mediciones y actualizaciones."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Node administration: pairing, adding and removing nodes, backups, measurements and updates."""
 from .orch_base import *  # noqa: F401,F403
 from . import __version__  # noqa: F401
 from .cl_engine import SAFE_BATCH, SAFE_UBATCH
@@ -8,8 +8,8 @@ from .cl_engine import SAFE_BATCH, SAFE_UBATCH
 
 class NodesMixin:
 
-    # ---------------------------------------------------------- estado / métricas
-    # ------------------------------------------------------------ emparejamiento de nodos sin código
+    # ---------------------------------------------------------- state / metrics
+    # ------------------------------------------------------------ pairing of nodes without a code
     def pending_view(self):
         now = time.time()
         with self.reg.lock:
@@ -23,9 +23,9 @@ class NodesMixin:
 
 
     def claim(self, host, port=None):
-        """Reclama un nodo sin emparejar: intercambio de claves, código de verificación y espera a que se acepte
-        en el nodo; después le envía el secreto cifrado. Devuelve el código de verificación a mostrar.
-        Con `port` se puede reclamar por IP un nodo cuyo anuncio no ha llegado."""
+        """Claim an unpaired node: key exchange, verification code, and wait for it to be accepted
+        on the node; then send it the encrypted secret. Returns the verification code to display.
+        With `port` a node whose announcement has not arrived can be claimed by IP."""
         with self.reg.lock:
             p = self.reg.pending.get(host)
         if not p and port:
@@ -58,14 +58,14 @@ class NodesMixin:
             return self.cfg_advertise()
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
-            s.connect((host, 9))  # no envía nada: solo elige la interfaz por la que se llega al nodo
+            s.connect((host, 9))  # sends nothing: it only picks the interface used to reach the node
             return s.getsockname()[0]
         finally:
             s.close()
 
 
     def join_code(self):
-        """Código DLLM1 para que un agente se una (lleva el secreto del clúster: tratarlo como una contraseña)."""
+        """DLLM1 code for an agent to join (carries the cluster secret: treat it like a password)."""
         disk = config.load() or {}
         return config.encode_join({"secret": self.reg.secret, "orch": self.cfg_advertise() or config.lan_ip(),
                                    "beacon": self.cfg.beacon_port, "tag": disk.get("llama_tag"),
@@ -116,10 +116,10 @@ class NodesMixin:
             self.event(f"{cl['name']}: pairing could not be completed ({e})")
 
 
-    # ------------------------------------------------------------ alta por IP, búsqueda, medición y baja de nodos
+    # ------------------------------------------------------------ add by IP, search, measurement and removal of nodes
     def add_node(self, host, port=None):
-        """Añade un nodo por IP/nombre cuando el anuncio por broadcast no llega. Si ya habla con nuestro secreto se
-        registra tal cual; si está libre se inicia el emparejamiento (código de verificación)."""
+        """Add a node by IP/name when the broadcast announcement does not reach us. If it already speaks with our secret it is
+        registered as is; if it is free, pairing starts (verification code)."""
         host, port = discovery.valid_host(host), discovery.valid_port(port)
         if self.reg.get(f"{host}:{port}"):
             raise ValueError("that node is already in the list")
@@ -145,7 +145,7 @@ class NodesMixin:
         return dict(self.claim(host, port), state="claiming")
 
 
-    # -- nodos añadidos por IP: se recuerdan entre reinicios (en otra VLAN no se anunciarían solos)
+    # -- nodes added by IP: remembered across restarts (on another VLAN they would not announce themselves)
     @staticmethod
     def _added_file():
         return config.home() / "nodes_added.json"
@@ -176,9 +176,9 @@ class NodesMixin:
             self.event(f"could not save the list of added nodes: {e}", level="warn")
 
 
-    # ------------------------------------------------------------ copia de seguridad / restauración
+    # ------------------------------------------------------------ backup / restore
     def inventory(self):
-        """Modelos instalados (para saber cuáles faltan tras restaurar y poder descargarlos de nuevo)."""
+        """Installed models (to know which ones are missing after a restore and be able to download them again)."""
         out = []
         for m in self.models.list():
             parts = m["name"].split("/")
@@ -219,7 +219,7 @@ class NodesMixin:
             raise ValueError("restoring replaces the current configuration: confirm the operation (confirm: true)")
         man, files = backup.open_backup(self._decode_backup(data), passphrase)
         actions, safety = backup.restore(files, config.home())
-        if self.users is not None and "users.json" in files:  # usuarios restaurados: se aplican ya
+        if self.users is not None and "users.json" in files:  # restored users: applied right away
             fresh = users.Users(config.home() / "users.json")
             with self.users.lock:
                 self.users.data = fresh.data
@@ -245,8 +245,8 @@ class NodesMixin:
 
 
     def redownload_models(self, names):
-        """Vuelve a descargar de Hugging Face los modelos del inventario que faltan. Los de Ollama o locales no
-        se pueden reconstruir solos: se devuelven como `manual`."""
+        """Download again from Hugging Face the inventory models that are missing. Ollama or local ones cannot
+        be rebuilt automatically: they are returned as `manual`."""
         have = {m["name"] for m in self.models.list()}
         started, manual, failed = [], [], []
         for it in names or []:
@@ -265,7 +265,7 @@ class NodesMixin:
 
 
     def start_scan(self, cidr=None, port=None):
-        """Busca agentes DLLM en un rango de red (por defecto, el /24 del orquestador). Trabajo en segundo plano."""
+        """Look for DLLM agents in a network range (by default, the orchestrator's /24). Runs in the background."""
         job = self.jobs["scan"]
         if job.get("state") == "running":
             raise Busy("a search is already in progress")
@@ -299,9 +299,9 @@ class NodesMixin:
 
 
     def start_device_bench(self, node_id):
-        """Mide en un nodo con GPU integrada (o antigua) la velocidad de su GPU frente a la de su CPU con un modelo
-        pequeño: llama-bench contra el rpc-server del nodo, una vez con cada dispositivo. El resultado se guarda en los
-        ajustes del nodo y decide, en el reparto automático, si se usa la GPU o la CPU."""
+        """On a node with an integrated (or old) GPU, measure its GPU speed against its CPU with a small
+        model: llama-bench against the node's rpc-server, once with each device. The result is stored in the node
+        settings and decides, in the automatic split, whether the GPU or the CPU is used."""
         job = self.jobs.setdefault("devbench", {})
         if job.get("state") == "running":
             raise Busy("a CPU/GPU measurement is already running")
@@ -332,8 +332,8 @@ class NodesMixin:
 
 
     def _device_bench_worker(self, n, bench, model, job):
-        """Mide cada dispositivo del nodo (cada GPU y su CPU). `gpu` y `cpu` son los de siempre (la GPU que presta y la CPU);
-        `devices` lleva todos, para equipos con dos GPU (dedicada e integrada) y `best` la más rápida."""
+        """Measure each device of the node (each GPU and its CPU). `gpu` and `cpu` are the usual ones (the GPU it lends and the CPU);
+        `devices` holds all of them, for machines with two GPUs (dedicated and integrated), and `best` the fastest."""
         slot = auth.MAX_SLOTS - 1
         path = str(self.models.resolve(model["name"]))
         result = {"model": model["name"], "at": time.time(), "devices": {}, "sig": self.bench_signature(n.info)}
@@ -355,7 +355,7 @@ class NodesMixin:
                     cmd = [bench, "-m", path, "--rpc", ep, "-dev", rem[0]["name"], "-ngl", "99",
                            "-p", "128", "-n", "24", "-r", "1", "-o", "json"]
                     small = key != "cpu" and bool(self.node_settings(n.name).get("gpu_lost"))
-                    if small:  # esta GPU se perdió con los lotes normales (ErrorDeviceLost): se mide como va a funcionar
+                    if small:  # this GPU was lost with the normal batches (ErrorDeviceLost): measure it as it will actually run
                         cmd += ["-ub", str(SAFE_UBATCH), "-b", str(SAFE_BATCH)]
                     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
                     rows = json.loads(r.stdout[r.stdout.index("["):r.stdout.rindex("]") + 1])
@@ -378,7 +378,7 @@ class NodesMixin:
             result["gpu"] = ds.get(lent) or next((v for k, v in ds.items() if k != "cpu"), None)
             result["cpu"] = ds.get("cpu")
             gpus = {k: v for k, v in ds.items() if k != "cpu"}
-            if gpus:   # la más rápida generando (como con la elección GPU/CPU: procesar el prompt mucho más rápido compensa)
+            if gpus:   # the fastest at generating (as with the GPU/CPU choice: much faster prompt processing compensates)
                 result["best"] = max(gpus, key=lambda k: gpus[k]["tg"])
             allns = self.all_node_settings()
             cur = allns.get(n.name, {})
@@ -395,8 +395,8 @@ class NodesMixin:
 
 
     def start_bench(self, node_ids=None):
-        """Mide el enlace de los nodos: primero de uno en uno (cada uno con todo el ancho) y después todos a la vez,
-        como en un trabajo real, para ver cuánto cae cuando comparten el enlace del orquestador."""
+        """Measure the link of the nodes: first one at a time (each with the full bandwidth) and then all at once,
+        as in a real job, to see how much it drops when they share the orchestrator's link."""
         job = self.jobs["bench"]
         if job.get("state") == "running":
             raise Busy("a measurement is already in progress")
@@ -430,7 +430,7 @@ class NodesMixin:
                     it["error"] = str(e)[:160]
                 job["items"].append(it)
                 job["done"] += 1
-            # conjunto: todos a la vez (los locales no cruzan la red y no cuentan)
+            # together: all at once (local ones do not cross the network and do not count)
             remote = [n for n in nodes if n.net and not n.net.get("local") and n.rpc_port]
             if len(remote) >= 2:
                 job["phase"], job["current"] = "combined", None
@@ -481,8 +481,8 @@ class NodesMixin:
 
 
     def forget_node(self, nid, block=True):
-        """Elimina un nodo de la lista (p. ej. con una IP vieja). Si está en uso, antes hay que descargar el modelo.
-        Si sigue anunciándose, se ignoran sus anuncios 10 min para que no reaparezca al instante."""
+        """Remove a node from the list (e.g. one with an old IP). If it is in use, the model must be unloaded first.
+        If it keeps announcing itself, its announcements are ignored for 10 min so it does not reappear immediately."""
         n = self.reg.get(nid or "")
         if not n:
             raise ValueError("unknown node")
@@ -503,13 +503,13 @@ class NodesMixin:
                          if up and not n.static else "")}
 
 
-    # ---------------------------------------------------------- actualizar DLLM en los nodos
+    # ---------------------------------------------------------- update DLLM on the nodes
     def update_nodes_after_restart(self, deadline=300, poll=5, settle=10):
-        """Tras actualizar el orquestador con «actualizar también los nodos»: en cuanto cada nodo vuelve a conectar se le
-        envía la versión nueva (no a ciegas tras una espera fija). Mientras, el panel los muestra «en cola»."""
+        """After updating the orchestrator with "update the nodes too": as soon as each node reconnects it is
+        sent the new version (not blindly after a fixed wait). Meanwhile, the panel shows them as "queued"."""
         t0 = time.time()
         self.nodes_upd = {"to": __version__, "t0": t0, "sent": {}}
-        time.sleep(settle)  # deja que los nodos vuelvan a anunciarse
+        time.sleep(settle)  # let the nodes announce themselves again
         ok = fail = 0
         while time.time() - t0 < deadline:
             sent = self.nodes_upd["sent"]
@@ -534,7 +534,7 @@ class NodesMixin:
 
 
     def update_dllm_nodes(self, node=None):
-        """Envía el dllm.pyz de este orquestador a un nodo (o a todos con otra versión, node="all")."""
+        """Send this orchestrator's dllm.pyz to a node (or to all with a different version, node="all")."""
         pyz = selfupdate.current_pyz()
         if pyz is None:
             raise ValueError("this orchestrator runs from source code: only "
@@ -574,8 +574,8 @@ class NodesMixin:
 
 
     def set_node_backend(self, node, backend):
-        """Cambia la tecnología de llama.cpp de un nodo (p. ej. Vulkan → CUDA en una NVIDIA): el nodo descarga la
-        MISMA versión que el orquestador para ese backend (paquete oficial, sha256) y vuelve a detectar su GPU."""
+        """Change a node's llama.cpp technology (e.g. Vulkan -> CUDA on an NVIDIA): the node downloads the
+        SAME version as the orchestrator for that backend (official package, sha256) and detects its GPU again."""
         n = self.reg.get(node or "")
         if not n or not self.reg.is_up(n):
             raise ValueError("unknown or offline node")
@@ -597,9 +597,9 @@ class NodesMixin:
 
 
     def cluster_tag(self, n=None):
-        """Versión (bNNNN) de llama.cpp del clúster. Si al arrancar no se pudo leer la build de llama-server (p. ej.
-        `--version` tardó demasiado cargando los backends), se vuelve a intentar y, si no, se usa la etiqueta guardada
-        en la instalación o la build que informa el propio nodo (todos los nodos van en la misma)."""
+        """llama.cpp version (bNNNN) of the cluster. If the llama-server build could not be read at startup (e.g.
+        `--version` took too long loading the backends), it is retried and, failing that, the tag saved
+        at install time or the build reported by the node itself is used (all nodes run the same one)."""
         if not self.llama_build and self.cfg.llama_bin:
             self.llama_build = hw.build_id(self.cfg.llama_bin)
         tag = installer.tag_from_build(self.llama_build) if self.llama_build else None
@@ -611,8 +611,8 @@ class NodesMixin:
 
 
     def _follow_local_backend(self, n, backend, timeout=1800):
-        """Nodo en este mismo equipo: cuando termine, el modo directo (llama-server del orquestador) usa también el
-        llama.cpp nuevo, sin reiniciar DLLM."""
+        """Node on this very machine: when it finishes, direct mode (the orchestrator's llama-server) also uses the
+        new llama.cpp, without restarting DLLM."""
         end = time.time() + timeout
         time.sleep(3)
         while time.time() < end:
@@ -644,7 +644,7 @@ class NodesMixin:
 
 
     def node_models(self, n):
-        """Modelos que tienen reparto en el nodo."""
+        """Models that have a split on the node."""
         out = []
         for k, c in sorted(self.slots.items()):
             if not c.plan or c.state in (IDLE, ERROR):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Limpieza a fondo del desinstalador: identificar y cerrar procesos de DLLM y de la versión anterior, borrar restos."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Thorough cleanup by the uninstaller: identify and close DLLM processes (and those of the previous version), delete leftovers."""
 import os
 import stat
 import subprocess
@@ -26,17 +26,17 @@ class Identify(unittest.TestCase):
         procs = [
             P(1, 0, "init", "init"),
             P(10, 1, "pythonw.exe", r'"C:\Python\pythonw.exe" "C:\Users\a\.dllm\dllm.pyz" agent --secret x'),
-            P(11, 1, "python.exe", rf'python.exe C:\x\{old}.pyz up'),                # versión anterior
+            P(11, 1, "python.exe", rf'python.exe C:\x\{old}.pyz up'),                # previous version
             P(12, 1, "python3", "python3 -m dllm agent --pairing"),
-            P(13, 1, "python3", "python3 -m http.server"),                            # ajeno
-            P(14, 1, "python3", "python3 /home/a/dllm/script.py"),                    # solo lleva el nombre en la ruta
+            P(13, 1, "python3", "python3 -m http.server"),                            # foreign
+            P(14, 1, "python3", "python3 /home/a/dllm/script.py"),                    # it only has the name in the path
             P(20, 10, "llama-server.exe", "llama-server.exe -m x.gguf", r"C:\Users\a\DLLM\llama.cpp\b1\llama-server.exe"),
-            P(21, 10, "rpc-server", "rpc-server --port 1", "/opt/otro/rpc-server"),   # de otro programa
+            P(21, 10, "rpc-server", "rpc-server --port 1", "/opt/otro/rpc-server"),   # from another program
             P(22, 1, "ggml-rpc-server", "ggml-rpc-server", f"/home/a/{old.upper()}/llama.cpp/b1/ggml-rpc-server"),
         ]
         got = {p["pid"] for p in cleanup.find_ours(procs, me=999)}
         self.assertEqual(got, {10, 11, 12, 20, 22})
-        # un directorio extra (carpeta de llama.cpp configurada por la persona) también cuenta
+        # an extra directory (llama.cpp folder configured by the user) counts too
         self.assertIn(21, {p["pid"] for p in cleanup.find_ours(procs, ["/opt/otro"], me=999)})
 
     def test_never_kills_itself_or_launcher(self):
@@ -54,7 +54,7 @@ class KillAll(unittest.TestCase):
             killed.append(pid)
             alive.pop(pid, None)
         closed, left = cleanup.kill_all(list_fn=lambda: list(alive.values()), kill_fn=kill)
-        self.assertEqual(killed, [10, 20])  # primero el programa, luego el motor
+        self.assertEqual(killed, [10, 20])  # first the program, then the engine
         self.assertEqual(left, [])
         self.assertEqual(len(closed), 2)
         closed, left = cleanup.kill_all(list_fn=lambda: [P(30, 1, "python3", "python3 -m dllm up")], kill_fn=lambda pid: None, rounds=2)
@@ -67,7 +67,7 @@ class KillAll(unittest.TestCase):
         self.assertEqual((called, left), ([], []))
         self.assertEqual(len(closed), 1)
 
-    @unittest.skipIf(os.name == "nt", "prueba con un proceso real en Linux")
+    @unittest.skipIf(os.name == "nt", "test with a real process on Linux")
     def test_kills_real_process(self):
         tmp = Path(tempfile.mkdtemp())
         src = tmp / "app"
@@ -78,7 +78,7 @@ class KillAll(unittest.TestCase):
         proc = subprocess.Popen([sys.executable, str(pyz)])
         try:
             time.sleep(0.5)
-            # solo ese proceso: sin filtro cerraría TODO DLLM del equipo, también un servicio real en marcha (0.38.2)
+            # only that process: without a filter it would close ALL of DLLM on the machine, including a real running service (0.38.2)
             closed, left = cleanup.kill_all(list_fn=lambda: [p for p in cleanup.list_processes() if p["pid"] == proc.pid])
             self.assertTrue(any(str(proc.pid) in c for c in closed), closed)
             self.assertEqual(left, [])

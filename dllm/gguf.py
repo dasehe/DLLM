@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Lector mínimo de cabecera GGUF: solo metadatos escalares necesarios para planificar."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Minimal GGUF header reader: only the scalar metadata needed for planning."""
 import os
 import re
 import struct
@@ -27,7 +27,7 @@ def _value(f, t):
         return struct.unpack("<" + fmt, f.read(sz))[0]
     if t == 8:
         return _str(f)
-    if t == 9:  # array: los pequeños de números se leen (valores por capa); el resto se salta (vocabularios)
+    if t == 9:  # array: small arrays of numbers are read (per-layer values); the rest are skipped (vocabularies)
         et, n = _u32(f), _u64(f)
         if et in _FIXED and n <= 4096:
             fmt, sz = _FIXED[et]
@@ -66,14 +66,14 @@ def read_metadata(path):
 
 
 def tensor_sizes(path):
-    """{nombre: bytes} de los tensores de UN fichero GGUF (por diferencia de desplazamientos en el bloque de datos)."""
+    """{name: bytes} of the tensors of ONE GGUF file (by offset differences in the data block)."""
     with open(path, "rb") as f:
         n, meta = _header(f, path)
         info = []
         for _ in range(n):
             name = _str(f)
-            f.seek(8 * _u32(f), 1)  # dimensiones
-            _u32(f)                  # tipo
+            f.seek(8 * _u32(f), 1)  # dimensions
+            _u32(f)                  # type
             info.append((name, _u64(f)))
         align = int(meta.get("general.alignment", 32) or 32)
         start = -(-f.tell() // align) * align
@@ -82,14 +82,14 @@ def tensor_sizes(path):
     return {nm: (info[i + 1][1] if i + 1 < len(info) else end) - off for i, (nm, off) in enumerate(info)}
 
 
-# tablas de las que cada token solo lee una fila (no cuentan como memoria recorrida por token)
+# tables of which each token reads only one row (they do not count as memory traversed per token)
 _LOOKUP = re.compile(r"^(token_embd|per_layer_token_embd|token_types|position_embd)\.")
 
 
 def active_size(path, meta, size, parts=1):
-    """Bytes que se recorren al generar un token (lo que limita la velocidad, que va por ancho de banda de memoria):
-    en un MoE solo los expertos activos (expert_used_count de expert_count) y sin las tablas de embeddings (una fila
-    por token; la de salida sí se lee entera, también si comparte pesos con la de entrada). None si no se puede leer."""
+    """Bytes traversed when generating a token (what limits speed, which is bound by memory bandwidth):
+    in a MoE only the active experts (expert_used_count of expert_count) and without the embedding tables (one row
+    per token; the output one is read in full, also if it shares weights with the input one). None if it cannot be read."""
     arch = meta.get("general.architecture", "llama")
     n_exp = meta.get(f"{arch}.expert_count") or 0
     n_used = meta.get(f"{arch}.expert_used_count") or 0
@@ -107,7 +107,7 @@ def active_size(path, meta, size, parts=1):
         return None
     if not sizes:
         return None
-    tied = "output.weight" not in sizes  # sin cabeza de salida propia: la de entrada se lee entera al final
+    tied = "output.weight" not in sizes  # no output head of its own: the input one is read in full at the end
     tot = 0
     for nm, b in sizes.items():
         if "_exps." in nm:
@@ -123,7 +123,7 @@ _SPLIT = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$")
 
 
 def total_size(path):
-    """Tamaño total, sumando partes si el modelo está troceado (-00001-of-0000N.gguf)."""
+    """Total size, adding up the parts if the model is split (-00001-of-0000N.gguf)."""
     m = _SPLIT.match(os.path.basename(path))
     if not m:
         return os.path.getsize(path), 1
@@ -135,16 +135,16 @@ def total_size(path):
     return total, n
 
 
-# Arquitecturas con atención de ventana deslizante que no guardan el patrón en el GGUF: cada cuántas capas hay una
-# global (el resto son SWA). Las que sí lo guardan usan {arch}.attention.sliding_window_pattern (por capa).
+# Architectures with sliding-window attention that do not store the pattern in the GGUF: every how many layers there is a
+# global one (the rest are SWA). Those that do store it use {arch}.attention.sliding_window_pattern (per layer).
 SWA_EVERY = {"gemma2": 2, "gemma3": 6, "gemma3n": 5, "cohere2": 4}
 
 
 def kv_layout(meta, arch, n_layers, n_embd, n_head):
-    """Por cada capa con caché propia: (n_head_kv, dim_k, dim_v, es_swa). Lo que necesita la caché KV de verdad:
-    - n_head_kv y dimensiones de cabeza pueden ser por capa o distintas en capas SWA (Gemma 4);
-    - las capas SWA solo guardan la ventana, no todo el contexto;
-    - las últimas capas pueden reutilizar la caché de otra (shared_kv_layers) y no ocupan nada."""
+    """For each layer with its own cache: (n_head_kv, dim_k, dim_v, is_swa). What the KV cache really needs:
+    - n_head_kv and head dimensions can be per layer or different in SWA layers (Gemma 4);
+    - SWA layers only store the window, not the whole context;
+    - the last layers may reuse another one's cache (shared_kv_layers) and take up nothing."""
     g = lambda k, d=None: meta.get(f"{arch}.{k}", d)
     if not (n_layers and n_head):
         return None
@@ -163,7 +163,7 @@ def kv_layout(meta, arch, n_layers, n_embd, n_head):
         else:
             swa = bool(g("attention.sliding_window")) and bool(every) and (i + 1) % every != 0
         h = per(hkv, i, n_head)
-        if not h:  # 0 cabezas KV en esa capa (capas sin atención en algunos modelos híbridos)
+        if not h:  # 0 KV heads in that layer (layers without attention in some hybrid models)
             continue
         out.append((int(h), int(dk_swa if swa else dk or 0), int(dv_swa if swa else dv or 0), swa))
     return out if out and all(x[1] and x[2] for x in out) else None
@@ -176,16 +176,16 @@ def read_model(path):
     size, parts = total_size(path)
     active = active_size(path, meta, size, parts)
     n_head = g("attention.head_count")
-    if isinstance(n_head, list):  # por capa: se usa la mayor
+    if isinstance(n_head, list):  # per layer: the largest is used
         n_head = max(n_head) or None
     return {
         "path": path,
-        # el nombre del FICHERO (lo que el usuario eligió y su cuantización); general.name lo pone quien empaqueta el GGUF
-        # y a veces engaña (un Q4_K_M de Qwen3 dice «Qwen3 30B Gptq Fp16»)
+        # the FILE name (what the user chose and its quantization); general.name is set by whoever packages the GGUF
+        # and is sometimes misleading (a Qwen3 Q4_K_M says "Qwen3 30B Gptq Fp16")
         "name": _SPLIT.sub(r"\1", os.path.basename(path)).removesuffix(".gguf") or os.path.basename(path),
         "title": meta.get("general.name"),
         "size": size,
-        "active_size": active,  # bytes recorridos por token (MoE: expertos activos; sin tablas de embeddings)
+        "active_size": active,  # bytes traversed per token (MoE: active experts; without embedding tables)
         "n_expert": g("expert_count") or 0,
         "parts": parts,
         "arch": arch,
@@ -194,12 +194,12 @@ def read_model(path):
         "n_head": n_head,
         "n_head_kv": g("attention.head_count_kv", n_head),
         "ctx_train": g("context_length"),
-        "pooling": g("pooling_type"),   # 4 = rank (reranker); en los modelos de embeddings: 1 mean, 2 cls…
+        "pooling": g("pooling_type"),   # 4 = rank (reranker); in embedding models: 1 mean, 2 cls...
         "kv_layers": kv_layout(meta, arch, g("block_count"), g("embedding_length"), n_head),
         "n_swa": g("attention.sliding_window"),
         "chat_template": bool(meta.get("tokenizer.chat_template")),
-        # la plantilla maneja herramientas (llama.cpp con --jinja las traduce al formato propio de cada modelo)
+        # the template handles tools (llama.cpp with --jinja translates them to each model's own format)
         "tool_template": bool(re.search(r"\btools?\b|tool_call|<tool", str(meta.get("tokenizer.chat_template") or ""))),
-        # la plantilla permite pedir que no razone (chat_template_kwargs.enable_thinking=false; gpt-oss: reasoning_effort)
+        # the template allows asking it not to reason (chat_template_kwargs.enable_thinking=false; gpt-oss: reasoning_effort)
         "thinking_toggle": bool(re.search(r"enable_thinking|reasoning_effort", str(meta.get("tokenizer.chat_template") or ""))),
     }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Registro de auditoría: sin secretos, rotación, permisos del fichero y consultas con filtros."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Audit log: no secrets, rotation, file permissions and filtered queries."""
 import json
 import os
 import shutil
@@ -21,7 +21,7 @@ class AuditTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_sin_secretos(self):
+    def test_no_secrets(self):
         p = audit.sanitize({"name": "ana", "password": "x1", "passphrase": "x2", "data": "QUJD" * 100,
                             "hf_token": "hf_x", "key": "dllm_x", "old": "a", "new": "b", "empty_key": "",
                             "nested": {"api_key": "k", "n": 3}, "long": "z" * 500, "list": list(range(30))})
@@ -34,7 +34,7 @@ class AuditTest(unittest.TestCase):
         self.assertLess(len(p["long"]), 210)
         self.assertEqual(p["list"][-1], "…")
 
-    def test_fichero_rotacion_y_consulta(self):
+    def test_file_rotation_and_query(self):
         a = audit.Audit(self.path, max_bytes=2000, keep=2)
         for i in range(60):
             a.record(f"POST /api/x{i}", "ana" if i % 2 else "admin", "session", "10.0.0.5",
@@ -50,12 +50,12 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(a.query(text="x57")[0]["params"], {"i": 57})
         self.assertEqual(a.query(since=a.query(limit=1)[0]["t"] + 1), [])
 
-    def test_en_memoria(self):
+    def test_in_memory(self):
         a = audit.Audit()
         a.record("login", "admin", "password", "127.0.0.1", 200)
         self.assertEqual(a.query()[0]["ok"], True)
 
-    def test_que_se_audita(self):
+    def test_what_is_audited(self):
         self.assertTrue(orchestrator.audited("POST", "/api/load"))
         self.assertTrue(orchestrator.audited("GET", "/api/join-code"))
         self.assertFalse(orchestrator.audited("GET", "/api/state"))

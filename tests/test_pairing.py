@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Emparejamiento de nodos instalados sin código de unión: criptografía y flujo completo con procesos reales."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Pairing of installed nodes without a join code: cryptography and the full flow with real processes."""
 import http.client
 import json
 import os
@@ -34,7 +34,7 @@ class TestCrypto(unittest.TestCase):
         box = pairing.seal(ka, {"secret": "x" * 40})
         self.assertNotIn("xxxx", json.dumps(box))
         self.assertEqual(pairing.open_sealed(kb, box)["secret"], "x" * 40)
-        # un intermediario con otra clave no puede leerlo ni modificarlo
+        # a middleman with another key can neither read nor modify it
         xm, pm = pairing.keypair()
         with self.assertRaises(ValueError):
             pairing.open_sealed(pairing.shared_key(xm, str(pa)), box)
@@ -48,7 +48,7 @@ class TestCrypto(unittest.TestCase):
     def test_beacon_parsing(self):
         b = pairing.beacon("vDSH2", 8765, "abcd1234")
         self.assertEqual(pairing.parse_beacon(b)["name"], "vDSH2")
-        for bad in (b"DLLMPAIR1 {}", b"DLLMPAIR1 no-json", b"otra cosa",
+        for bad in (b"DLLMPAIR1 {}", b"DLLMPAIR1 no-json", b"something else",
                     pairing.beacon("<script>", 8765, "abcd1234"), pairing.beacon("x", 70000, "abcd1234")):
             self.assertIsNone(pairing.parse_beacon(bad))
 
@@ -59,22 +59,22 @@ class TestCrypto(unittest.TestCase):
         r = node.request("10.0.0.5", {"orch": "DSH", "pub": str(pub)})
         key = pairing.shared_key(x, r["pub"])
         box = pairing.seal(key, {"secret": "s" * 43})
-        with self.assertRaises(PermissionError):  # aún no aceptado en el nodo
+        with self.assertRaises(PermissionError):  # not yet accepted on the node
             node.complete("10.0.0.5", {"id": r["id"], "box": box})
-        with self.assertRaises(PermissionError):  # otro equipo no puede adelantarse
+        with self.assertRaises(PermissionError):  # another machine cannot jump ahead
             node.request("10.0.0.6", {"orch": "intruso", "pub": str(pub)})
         self.assertEqual(node.local_view()["sas"], pairing.sas(key, pub, r["pub"]))
         node.decide(r["id"], True)
-        with self.assertRaises(PermissionError):  # desde otra IP
+        with self.assertRaises(PermissionError):  # from another IP
             node.complete("10.0.0.6", {"id": r["id"], "box": box})
         node.complete("10.0.0.5", {"id": r["id"], "box": box})
         self.assertEqual((got[0]["secret"], got[0]["orch_ip"]), ("s" * 43, "10.0.0.5"))
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa binarios simulados con shebang y grupos de procesos POSIX")
+@unittest.skipIf(os.name == "nt", "uses mock binaries with a shebang and POSIX process groups")
 class TestPairingE2E(unittest.TestCase):
-    """Agente sin secreto + orquestador reales: reclamar desde el panel, aceptar en el nodo y verlo unido."""
+    """Real agent without a secret + orchestrator: claim from the panel, accept on the node and see it joined."""
 
     @classmethod
     def setUpClass(cls):
@@ -85,16 +85,16 @@ class TestPairingE2E(unittest.TestCase):
         home = os.path.join(cls.tmp, "node")
         os.makedirs(home)
         with open(os.path.join(home, "config.json"), "w") as f:
-            json.dump({"role": "node", "name": "nuevo", "secret": None, "agent": {}, "orchestrator": {}}, f)
+            json.dump({"role": "node", "name": "new", "secret": None, "agent": {}, "orchestrator": {}}, f)
         env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=home)
         cls.node_home = home
-        cls._spawn(["agent", "--pairing", "--name", "nuevo", "--port", str(cls.ap), "--rpc-port", str(free_port()),
+        cls._spawn(["agent", "--pairing", "--name", "new", "--port", str(cls.ap), "--rpc-port", str(free_port()),
                     "--bin-dir", mock, "--backend", "cpu", "--mem-gb", "4", "--announce-to", f"127.0.0.1:{cls.bp}",
                     "--beacon-port", str(cls.bp), "--beacon-interval", "0.5",
                     "--config-file", os.path.join(home, "config.json")], env)
         models = os.path.join(cls.tmp, "models")
         os.makedirs(models)
-        cls._spawn(["up", "--secret", "secreto-del-cluster-de-prueba-1234", "--models-dir", models,
+        cls._spawn(["up", "--secret", "test-cluster-secret-1234", "--models-dir", models,
                     "--port", str(cls.op), "--bin-dir", mock, "--beacon-port", str(cls.bp),
                     "--node-timeout", "3", "--probe-interval", "0.5"],
                    dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=os.path.join(cls.tmp, "orch")))
@@ -138,23 +138,23 @@ class TestPairingE2E(unittest.TestCase):
         self.fail(f"timeout: {what}\n{logs}")
 
     def test_claim_confirm_join(self):
-        st = self.wait(lambda: self.http(self.op, "GET", "/api/state")[1].get("pending"), 30, "nodo pendiente")
-        self.assertEqual(st[0]["name"], "nuevo")
-        # sin emparejar, el agente no atiende órdenes ni túneles
+        st = self.wait(lambda: self.http(self.op, "GET", "/api/state")[1].get("pending"), 30, "pending node")
+        self.assertEqual(st[0]["name"], "new")
+        # unpaired, the agent serves neither commands nor tunnels
         self.assertEqual(self.http(self.ap, "GET", "/info")[0], 503)
         code, r = self.http(self.op, "POST", "/api/pair/claim", {"host": "127.0.0.1"})
         self.assertEqual(code, 200, r)
         v = self.wait(lambda: (lambda d: d if d.get("state") == "pending" else None)(
-            self.http(self.ap, "GET", "/pair/local")[1]), 10, "solicitud en el nodo")
-        self.assertEqual(v["sas"], r["sas"])  # el mismo código en el panel y en el nodo
+            self.http(self.ap, "GET", "/pair/local")[1]), 10, "request on the node")
+        self.assertEqual(v["sas"], r["sas"])  # the same code on the panel and on the node
         self.assertEqual(self.http(self.ap, "POST", "/pair/local", {"id": v["id"], "accept": True})[0], 200)
-        self.wait(lambda: any(n["up"] and n["name"] == "nuevo" for n in self.http(self.op, "GET", "/api/state")[1]
-                              ["nodes"]), 30, "nodo unido y activo")
+        self.wait(lambda: any(n["up"] and n["name"] == "new" for n in self.http(self.op, "GET", "/api/state")[1]
+                              ["nodes"]), 30, "node joined and active")
         with open(os.path.join(self.node_home, "config.json")) as f:
             cfg = json.load(f)
-        self.assertEqual(cfg["secret"], "secreto-del-cluster-de-prueba-1234")
+        self.assertEqual(cfg["secret"], "test-cluster-secret-1234")
         self.assertEqual(cfg["agent"]["announce_to"], [f"127.0.0.1:{self.bp}"])
-        self.assertEqual(self.http(self.ap, "GET", "/pair/local")[0], 404)  # ya no admite más emparejamientos
+        self.assertEqual(self.http(self.ap, "GET", "/pair/local")[0], 404)  # no longer accepts more pairings
 
 
 if __name__ == "__main__":

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Actualizar DLLM en los nodos desde el orquestador, con vuelta atrás.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Update DLLM on the nodes from the orchestrator, with rollback.
 
-- El orquestador envía su propio `dllm.pyz` al agente (petición firmada con HMAC sobre el sha256 del cuerpo, como el
-  resto de la API del agente; además se comprueba el sha256 que viaja en la cabecera). Así todo el clúster queda en la
-  misma versión, también sin Internet.
-- Antes de sustituir nada se prueba el paquete nuevo (`python dllm.pyz --version` debe decir la versión esperada). Se
-  guarda el anterior como `dllm.pyz.bak` y una marca `dllm_update.json`; el agente se reinicia con el nuevo.
-- Vuelta atrás automática: si el agente nuevo no aguanta en marcha (se reinicia más de MAX_ATTEMPTS veces sin llegar a
-  HEALTHY_S segundos funcionando), se restaura el anterior. También se puede volver atrás a mano desde el panel.
-- Se puede desactivar por nodo (`--no-dllm-update` en el agente o el ajuste del nodo en el orquestador)."""
+- The orchestrator sends its own `dllm.pyz` to the agent (request signed with HMAC over the body's sha256, like the
+    rest of the agent API; the sha256 carried in the header is also checked). This way the whole cluster ends up on the
+    same version, even without Internet.
+- Before replacing anything the new package is tested (`python dllm.pyz --version` must report the expected version). The
+    previous one is saved as `dllm.pyz.bak` plus a `dllm_update.json` marker; the agent restarts with the new one.
+- Automatic rollback: if the new agent does not hold up (it restarts more than MAX_ATTEMPTS times without getting to
+    HEALTHY_S seconds running), the previous one is restored. It can also be rolled back by hand from the panel.
+- It can be disabled per node (`--no-dllm-update` on the agent or the node setting in the orchestrator)."""
 import hashlib
 import json
 import os
@@ -31,7 +31,7 @@ class UpdateError(ValueError):
 
 
 def current_pyz():
-    """Ruta del dllm.pyz con el que se ejecuta este proceso, o None (código fuente)."""
+    """Path of the dllm.pyz this process runs from, or None (source code)."""
     for cand in (getattr(sys.modules.get("__main__"), "__file__", None), sys.argv[0] if sys.argv else None):
         if not cand:
             continue
@@ -60,7 +60,7 @@ def _write_marker(home, m):
 
 
 def validate(pyz, expected, timeout=60):
-    """El paquete nuevo arranca y dice ser la versión esperada."""
+    """The new package starts and reports being the expected version."""
     try:
         r = subprocess.run([sys.executable, str(pyz), "--version"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout, env=dict(os.environ, DLLM_LANG="en"))
@@ -72,7 +72,7 @@ def validate(pyz, expected, timeout=60):
 
 
 def install(data, sha256, version, home, current_version, pyz=None):
-    """Instala `data` (un dllm.pyz) en lugar del actual. Devuelve la ruta. No reinicia (ver restart_soon)."""
+    """Installs `data` (a dllm.pyz) in place of the current one. Returns the path. Does not restart (see restart_soon)."""
     pyz = Path(pyz) if pyz else current_pyz()
     if pyz is None:
         raise UpdateError("this node runs DLLM from source code: update it with git or reinstall it")
@@ -103,7 +103,7 @@ def install(data, sha256, version, home, current_version, pyz=None):
 
 
 def rollback(home, pyz=None):
-    """Vuelve al dllm.pyz anterior (dllm.pyz.bak). Devuelve True si había copia."""
+    """Goes back to the previous dllm.pyz (dllm.pyz.bak). Returns True if there was a copy."""
     m = read_marker(home) or {}
     pyz = Path(m.get("pyz") or pyz or current_pyz() or "")
     if not pyz or not str(pyz).endswith(".pyz"):
@@ -131,9 +131,9 @@ _GUARDED = set()
 
 
 def startup_guard(home, log=print):
-    """Al arrancar: cuenta el intento; si la versión nueva ya falló demasiadas veces, vuelve a la anterior y reinicia.
-    Si no, al cabo de HEALTHY_S segundos funcionando se da por buena y se borra la marca."""
-    if str(home) in _GUARDED:  # una vez por proceso (en «ambos» lo llaman el arranque y el agente)
+    """On startup: counts the attempt; if the new version has already failed too many times, goes back to the previous one and restarts.
+    Otherwise, after HEALTHY_S seconds running it is considered good and the marker is deleted."""
+    if str(home) in _GUARDED:  # once per process (in "both" it is called by startup and by the agent)
         return
     _GUARDED.add(str(home))
     m = read_marker(home)
@@ -163,7 +163,7 @@ def startup_guard(home, log=print):
 
 
 def _flush():
-    # con pythonw (Windows, tarea programada) no hay consola y sys.stdout/stderr son None
+    # with pythonw (Windows, scheduled task) there is no console and sys.stdout/stderr are None
     for f in (sys.stdout, sys.stderr):
         try:
             f.flush()
@@ -172,17 +172,17 @@ def _flush():
 
 
 def restart():
-    """Reinicia el proceso con el mismo dllm.pyz y los mismos argumentos (ya sustituido por el nuevo).
-    En Windows os.execv no cita los argumentos (falla con «C:\\Program Files\\...») y el proceso nuevo no sustituye al
-    actual, así que se lanza uno nuevo con comillas correctas y este termina."""
+    """Restarts the process with the same dllm.pyz and the same arguments (already replaced by the new one).
+    On Windows os.execv does not quote the arguments (fails with "C:\\Program Files\\...") and the new process does not replace the
+    current one, so a new one is launched with correct quoting and this one exits."""
     _flush()
     if os.name == "nt":
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        brk = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB: que el planificador de tareas no lo mate al acabar este proceso
+        brk = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB: so the task scheduler does not kill it when this process ends
         try:
             subprocess.Popen([sys.executable] + sys.argv, creationflags=flags | brk, close_fds=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:  # el trabajo no permite salirse de él
+        except OSError:  # the job does not allow breaking away from it
             subprocess.Popen([sys.executable] + sys.argv, creationflags=flags, close_fds=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os._exit(0)
@@ -195,10 +195,10 @@ def restart_soon(delay=1.0, log=print):
         try:
             log("restarting with the new DLLM version…")
             restart()
-        except BaseException as e:  # un fallo aquí dejaba el nodo en la versión antigua sin rastro
+        except BaseException as e:  # a failure here used to leave the node on the old version without a trace
             try:
                 from .util import CLOSING
-                CLOSING.clear()  # el proceso sigue vivo: que vuelva a gobernar sus modelos
+                CLOSING.clear()  # the process is still alive: let it govern its models again
             except Exception:
                 pass
             try:

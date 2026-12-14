@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Herramientas (function calling) preparadas por DLLM: --jinja automático según la plantilla del modelo, capacidades en
-/v1/models y prueba de herramientas. llama-server simulado (devuelve tool_calls solo si se lanzó con --jinja)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Tools (function calling) prepared by DLLM: automatic --jinja depending on the model's template, capabilities in
+/v1/models and the tools test. Mock llama-server (returns tool_calls only if launched with --jinja)."""
 import http.client
 import json
 import os
@@ -25,7 +25,7 @@ from ports import free_port  # noqa: E402
 from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
-SECRET = "secreto-herramientas-1234567890ab"
+SECRET = "secret-tools-1234567890ab"
 TPL_TOOLS = "{% if tools %}{{ tools | tojson }}{% endif %}{% for m in messages %}{{ m.content }}{% endfor %}"
 TPL_PLAIN = "{% for m in messages %}{{ m.content }}{% endfor %}"
 
@@ -76,7 +76,7 @@ class TestGgufTemplate(unittest.TestCase):
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
+@unittest.skipIf(os.name == "nt", "mock binaries with a shebang and POSIX process groups")
 class ToolsE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -98,7 +98,7 @@ class ToolsE2E(unittest.TestCase):
                   ["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mb,
                    "--beacon-port", str(cls.bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
-            cls.wait(lambda: len([n for n in cls.api("GET", "/api/state")[1]["nodes"] if n["up"]]) == 2, 40, "nodos")
+            cls.wait(lambda: len([n for n in cls.api("GET", "/api/state")[1]["nodes"] if n["up"]]) == 2, 40, "nodes")
         except Exception:
             cls.tearDownClass()
             raise
@@ -140,14 +140,14 @@ class ToolsE2E(unittest.TestCase):
             except Exception:
                 pass
             time.sleep(0.3)
-        raise AssertionError(f"timeout esperando: {what}")
+        raise AssertionError(f"timeout waiting for: {what}")
 
     def load(self, model, slot):
         st, r = self.api("POST", "/api/load", {"model": model, "ctx": 2048, "slot": slot})
         self.assertEqual(st, 202, r)
         k = r["slot"]
         self.wait(lambda: next(s for s in self.api("GET", "/api/state")[1]["slots"] if s["slot"] == k)["state"]
-                  in ("READY", "ERROR"), 60, "carga")
+                  in ("READY", "ERROR"), 60, "load")
         s = next(s for s in self.api("GET", "/api/state")[1]["slots"] if s["slot"] == k)
         self.assertEqual(s["state"], "READY", s["error"])
         return k, s
@@ -164,7 +164,7 @@ class ToolsE2E(unittest.TestCase):
         self.assertEqual(st, 200, r)
         self.assertTrue(r["ok"], r)
         self.assertEqual(r["arguments"], {"city": "Madrid"})
-        # además, una petición normal con `tools` llega intacta al modelo a través del proxy /v1
+        # also, a normal request with `tools` reaches the model intact through the /v1 proxy
         st, r = self.api("POST", "/v1/chat/completions", {
             "model": "tools.gguf", "messages": [{"role": "user", "content": "x"}],
             "tools": [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}]})
@@ -177,14 +177,14 @@ class ToolsE2E(unittest.TestCase):
         self.assertTrue(s["tools"] and not s["tool_template"])
         self.assertNotIn("tools", self.caps("plain.gguf"))
         warns = self.api("GET", "/api/events?level=warn")[1]["events"]
-        self.assertTrue(any("no parece admitir herramientas" in e["msg"] for e in warns))
+        self.assertTrue(any("does not seem to support tools" in e["msg"] for e in warns))
 
     def test_3_no_template_no_jinja_and_off_setting(self):
         k, s = self.load("notpl.gguf", "new")
         self.assertFalse(s["tools"])
         st, r = self.api("POST", "/api/tools/test", {"slot": k})
         self.assertEqual((st, r["ok"]), (200, False))
-        self.assertIn("plantilla", r["detail"])
+        self.assertIn("template", r["detail"])
         st, r = self.api("POST", "/api/models/settings", {"model": "tools.gguf", "settings": {"tools": "off"}})
         self.assertEqual(st, 200, r)
         self.assertEqual(self.api("POST", "/api/models/settings", {"model": "tools.gguf", "settings": {"tools": "x"}})[0], 400)

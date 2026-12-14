@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Usuarios, grupos, roles y API keys del orquestador (control de acceso por roles).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Users, groups, roles and API keys of the orchestrator (role-based access control).
 
-- Los **roles** son conjuntos de permisos; los **grupos** tienen roles; los **usuarios** pertenecen a grupos.
-- `admin` no se puede borrar ni perder el rol de administrador (para no quedarse fuera del panel).
-- Contraseñas con PBKDF2-HMAC-SHA256 (sal aleatoria, 310 000 iteraciones); API keys guardadas como SHA-256 (son
-  aleatorias de 192 bits, no hace falta derivación lenta) y mostradas una sola vez.
-- Sesiones del panel en memoria: token aleatorio en cookie HttpOnly, caducidad deslizante.
-Todo en `~/.dllm/users.json` con permisos 600."""
+- **Roles** are sets of permissions; **groups** have roles; **users** belong to groups.
+- `admin` cannot be deleted or lose the administrator role (so nobody gets locked out of the panel).
+- Passwords use PBKDF2-HMAC-SHA256 (random salt, 310 000 iterations); API keys are stored as SHA-256 (they are
+  random 192-bit values, slow derivation is not needed) and shown only once.
+- Panel sessions in memory: random token in an HttpOnly cookie, sliding expiry.
+Everything in `~/.dllm/users.json` with permissions 600."""
 import hashlib
 import hmac
 import json
@@ -81,12 +81,12 @@ class Users:
         self.path = Path(path)
         self.iterations = iterations
         self.lock = threading.RLock()
-        self.sessions = {}  # token → {"user", "exp", "ip"}
-        self.hits = {}      # id de clave → marcas de tiempo del último minuto (límite de peticiones)
-        self.fails = {}     # "ip:<ip>" / "user:<nombre>" → marcas de tiempo de inicios de sesión fallidos
+        self.sessions = {}  # token -> {"user", "exp", "ip"}
+        self.hits = {}      # key id -> timestamps of the last minute (request limit)
+        self.fails = {}     # "ip:<ip>" / "user:<name>" -> timestamps of failed logins
         self.data = self._load()
 
-    # ------------------------------------------------------------------ persistencia
+    # ------------------------------------------------------------------ persistence
     def _load(self):
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
@@ -100,7 +100,7 @@ class Users:
         for k, v in DEFAULT_SECURITY.items():
             sec.setdefault(k, v)
         d["roles"].setdefault(ADMIN_ROLE, {"perms": list(PERMS)})
-        d["roles"][ADMIN_ROLE]["perms"] = list(PERMS)  # el rol de administrador siempre lo tiene todo
+        d["roles"][ADMIN_ROLE]["perms"] = list(PERMS)  # the administrator role always has everything
         d["groups"].setdefault(ADMIN_GROUP, {"roles": [ADMIN_ROLE]})
         if ADMIN_ROLE not in d["groups"][ADMIN_GROUP]["roles"]:
             d["groups"][ADMIN_GROUP]["roles"].append(ADMIN_ROLE)
@@ -126,7 +126,7 @@ class Users:
             except OSError:
                 pass
 
-    # ------------------------------------------------------------------ permisos
+    # ------------------------------------------------------------------ permissions
     def perms_of(self, user):
         u = self.data["users"].get(user)
         if not u or u.get("disabled"):
@@ -139,11 +139,11 @@ class Users:
             out |= set(PERMS)
         return out
 
-    # ------------------------------------------------------------------ autenticación
+    # ------------------------------------------------------------------ authentication
     def authenticate(self, user, pw):
         u = self.data["users"].get(user)
         if not u or u.get("disabled"):
-            check_password(pw, hash_password("x", 1000))  # tiempo parecido aunque el usuario no exista
+            check_password(pw, hash_password("x", 1000))  # similar timing even if the user does not exist
             return False
         return check_password(pw, u["pw"])
 
@@ -165,7 +165,7 @@ class Users:
             if not s or s["exp"] < time.time():
                 self.sessions.pop(tok, None)
                 return None
-            if not self.perms_of(s["user"]):  # usuario borrado o desactivado
+            if not self.perms_of(s["user"]):  # deleted or disabled user
                 self.sessions.pop(tok, None)
                 return None
             s["exp"] = time.time() + SESSION_TTL
@@ -181,7 +181,7 @@ class Users:
             self.sessions.pop(t, None)
 
     def key_user(self, key):
-        """API key → (usuario, id de la clave) o (None, None)."""
+        """API key -> (user, key id) or (None, None)."""
         if not key:
             return None, None
         h = key_hash(key)
@@ -196,9 +196,9 @@ class Users:
                     return k["user"], kid
         return None, None
 
-    # ------------------------------------------------------------------ límites
+    # ------------------------------------------------------------------ limits
     def allow(self, kid, now=None):
-        """¿La clave `kid` puede hacer otra petición? → (sí/no, segundos hasta poder). Ventana deslizante de 60 s."""
+        """Can key `kid` make another request? -> (yes/no, seconds until it can). 60 s sliding window."""
         k = self.data["keys"].get(kid) if kid else None
         rpm = int((k or {}).get("rpm") or 0)
         if not rpm:
@@ -228,7 +228,7 @@ class Users:
             self.save()
 
     def set_security(self, upd):
-        """Ajustes del bloqueo de inicio de sesión (validados)."""
+        """Login lockout settings (validated)."""
         with self.lock:
             sec = dict(self.data["security"])
             for k, v in (upd or {}).items():
@@ -250,9 +250,9 @@ class Users:
             return dict(sec)
 
     def login_blocked(self, user, ip, local=False, now=None):
-        """Segundos que quedan de bloqueo para este intento (0 = puede intentarlo). Se bloquea la IP tras
-        `max_fails` fallos en `window` s y, si `user_lockout`, también el usuario desde la red (desde el propio
-        equipo nunca se bloquea por usuario: así un atacante no puede dejar fuera al administrador local)."""
+        """Seconds of lockout left for this attempt (0 = it can try). The IP is blocked after
+        `max_fails` failures within `window` s and, if `user_lockout`, so is the user from the network (from the
+        machine itself the user is never locked out: so an attacker cannot lock out the local administrator)."""
         sec, now = self.data["security"], now or time.time()
         keys = ["ip:" + ip] + (["user:" + user] if sec.get("user_lockout") and user and not local else [])
         left = 0
@@ -262,7 +262,7 @@ class Users:
                 self.fails[k] = fl
                 if not fl or now - fl[-1] >= sec["lockout"]:
                     continue
-                # ¿max_fails fallos dentro de una ventana que acaba en el último? → bloqueado hasta último + lockout
+                # max_fails failures within a window ending at the last one? -> blocked until last + lockout
                 if sum(1 for t in fl if fl[-1] - t < sec["window"]) >= sec["max_fails"]:
                     left = max(left, int(sec["lockout"] - (now - fl[-1])) + 1)
         return left
@@ -279,7 +279,7 @@ class Users:
             self.fails.pop("ip:" + ip, None)
             self.fails.pop("user:" + user, None)
 
-    # ------------------------------------------------------------------ gestión
+    # ------------------------------------------------------------------ management
     def set_password(self, user, pw, default=False):
         with self.lock:
             u = self.data["users"].get(user)
@@ -290,7 +290,7 @@ class Users:
             self.save()
 
     def init_admin(self, pw=None):
-        """Instalación: contraseña del administrador; sin ella queda admin/admin (y el panel avisa en cada inicio)."""
+        """Installation: administrator password; without it admin/admin remains (and the panel warns on every start)."""
         if pw:
             self.set_password(ADMIN, pw)
         else:
@@ -307,7 +307,7 @@ class Users:
             self.save()
 
     def get_priority(self, user):
-        """Prioridad en la cola de cada modelo (1 = primero … 9 = último; 5 por defecto)."""
+        """Priority in each model's queue (1 = first ... 9 = last; 5 by default)."""
         from . import gate
         with self.lock:
             p = (self.data["users"].get(user) or {}).get("priority")
@@ -408,7 +408,7 @@ class Users:
             self.save()
 
     def create_key(self, user, label, key=None, rpm=0):
-        """Crea una API key para `user` y devuelve el texto (solo esta vez)."""
+        """Create an API key for `user` and return its text (only this once)."""
         with self.lock:
             if user not in self.data["users"]:
                 raise UserError("user not found")
@@ -434,7 +434,7 @@ class Users:
             del self.data["keys"][kid]
             self.save()
 
-    # ------------------------------------------------------------------ vistas (sin hashes)
+    # ------------------------------------------------------------------ views (without hashes)
     def view(self):
         with self.lock:
             return {"perms": list(PERMS), "perm_info": PERM_INFO,
@@ -450,14 +450,14 @@ class Users:
                     "security": dict(self.data["security"])}
 
 
-# ---------------------------------------------------------------------- token local para la terminal
+# ---------------------------------------------------------------------- local token for the terminal
 def local_token_path(home):
     return Path(home) / "local.token"
 
 
 def write_local_token(home):
-    """Token aleatorio que el orquestador crea al arrancar (permisos 600) para que `dllm status/load…` en este mismo
-    equipo funcionen sin pedir usuario: solo se acepta desde 127.0.0.1 y equivale a admin."""
+    """Random token the orchestrator creates at startup (permissions 600) so that `dllm status/load...` on this very
+    machine work without asking for a user: only accepted from 127.0.0.1 and equivalent to admin."""
     tok = secrets.token_urlsafe(32)
     p = local_token_path(home)
     p.parent.mkdir(parents=True, exist_ok=True)

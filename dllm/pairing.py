@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Emparejamiento de un nodo instalado SIN código de unión: el orquestador lo «reclama» y se confirma en el nodo.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Pairing of a node installed WITHOUT a join code: the orchestrator "claims" it and it is confirmed on the node.
 
-Flujo:
-1. El agente sin secreto anuncia por broadcast UDP `DLLMPAIR1 {name, http_port, pid}` (sin datos sensibles).
-2. El panel del orquestador lo lista en «Equipos esperando unirse»; al pulsar *Reclamar*, el orquestador manda su
-   clave pública Diffie-Hellman a `POST /pair/request`; el agente responde con la suya.
-3. Los dos calculan la misma clave y, de ella, un **código de verificación** de 6 cifras que se muestra en el panel y
-   en el nodo (asistente o `dllm pair`). La persona comprueba que coinciden y **acepta en el nodo**. Así un tercero en
-   la red no puede hacerse pasar por el orquestador (ataque de intermediario): tendría otro código.
-4. El orquestador envía el secreto del clúster cifrado y autenticado con esa clave (`POST /pair/complete`). El nodo
-   lo guarda y pasa a funcionar como cualquier otro, sin reiniciar.
+Flow:
+1. The agent without a secret announces by UDP broadcast `DLLMPAIR1 {name, http_port, pid}` (no sensitive data).
+2. The orchestrator's panel lists it under "waiting to join"; when *Claim* is pressed, the orchestrator sends its
+      Diffie-Hellman public key to `POST /pair/request`; the agent answers with its own.
+3. Both compute the same key and, from it, a 6-digit **verification code** shown in the panel and
+      on the node (wizard or `dllm pair`). The person checks that they match and **accepts on the node**. This way a third party on
+      the network cannot impersonate the orchestrator (man-in-the-middle attack): it would get a different code.
+4. The orchestrator sends the cluster secret encrypted and authenticated with that key (`POST /pair/complete`). The node
+      stores it and starts working like any other, without restarting.
 
-Criptografía solo con la biblioteca estándar: DH sobre el grupo MODP de 2048 bits (RFC 3526, grupo 14), claves de
-256 bits, SHA-256; cifrado con flujo HMAC-SHA256 en modo contador y autenticación HMAC-SHA256 (encrypt-then-MAC).
+Cryptography with the standard library only: DH over the 2048-bit MODP group (RFC 3526, group 14), 256-bit
+keys, SHA-256; encryption with an HMAC-SHA256 stream in counter mode and HMAC-SHA256 authentication (encrypt-then-MAC).
 """
 import hashlib
 import hmac
@@ -32,11 +32,11 @@ P = int(
     "E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA0510"
     "15728E5A8AACAA68FFFFFFFFFFFFFFFF", 16)
 G = 2
-REQUEST_TTL = 300.0  # s para confirmar en el nodo
+REQUEST_TTL = 300.0  # s to confirm on the node
 RE_NAME = re.compile(r"^[\w.\- ]{1,64}$")
 
 
-# ------------------------------------------------------------------ criptografía
+# ------------------------------------------------------------------ cryptography
 def keypair():
     x = secrets.randbits(256) | (1 << 255)
     return x, pow(G, x, P)
@@ -53,7 +53,7 @@ def shared_key(x, peer_pub):
 
 
 def sas(key, pub_orch, pub_node):
-    """Código de verificación de 6 cifras ligado a las dos claves públicas («123 456»)."""
+    """6-digit verification code bound to the two public keys ("123 456")."""
     d = hmac.new(key, b"sas" + str(pub_orch).encode() + b"|" + str(pub_node).encode(), hashlib.sha256).digest()
     n = int.from_bytes(d[:8], "big") % 1_000_000
     return f"{n // 1000:03d} {n % 1000:03d}"
@@ -86,7 +86,7 @@ def open_sealed(key, box):
     return json.loads(bytes(a ^ b for a, b in zip(ct, _stream(key, nonce, len(ct)))))
 
 
-# ------------------------------------------------------------------ anuncios
+# ------------------------------------------------------------------ announcements
 def beacon(name, http_port, pid):
     return PREFIX + json.dumps({"name": name, "http_port": http_port, "pid": pid}).encode()
 
@@ -105,13 +105,13 @@ def parse_beacon(data):
     return {"name": name, "http_port": port, "pid": pid}
 
 
-# ------------------------------------------------------------------ lado del nodo
+# ------------------------------------------------------------------ node side
 class NodePairing:
-    """Estado del emparejamiento en el agente. Una sola solicitud a la vez; se confirma localmente."""
+    """Pairing state on the agent. A single request at a time; it is confirmed locally."""
 
     def __init__(self, on_paired):
         self.pid = secrets.token_hex(8)
-        self.on_paired = on_paired  # fn(datos descifrados) → guarda la configuración y activa el nodo
+        self.on_paired = on_paired  # fn(decrypted data) -> saves the configuration and activates the node
         self.req = None
         self.lock = threading.Lock()
         self.hits = []
@@ -123,7 +123,7 @@ class NodePairing:
         return len(self.hits) <= 10
 
     def request(self, ip, body):
-        """POST /pair/request desde el orquestador: {orch, pub}. Devuelve {id, pub}."""
+        """POST /pair/request from the orchestrator: {orch, pub}. Returns {id, pub}."""
         with self.lock:
             if not self._rate_ok():
                 raise PermissionError("too many requests; wait a minute")
@@ -151,7 +151,7 @@ class NodePairing:
         return {"state": r["state"] if r else "unknown"}
 
     def local_view(self):
-        """Para el asistente o `dllm pair` en el propio nodo (solo desde 127.0.0.1)."""
+        """For the wizard or `dllm pair` on the node itself (only from 127.0.0.1)."""
         r = self._current()
         if not r:
             return {"state": "waiting", "pid": self.pid}
@@ -167,7 +167,7 @@ class NodePairing:
             return {"state": r["state"]}
 
     def complete(self, ip, body):
-        """POST /pair/complete: {id, box} con el secreto cifrado. Solo tras aceptar en el nodo."""
+        """POST /pair/complete: {id, box} with the encrypted secret. Only after accepting on the node."""
         with self.lock:
             r = self._current(body.get("id"))
             if not r or r["ip"] != ip:

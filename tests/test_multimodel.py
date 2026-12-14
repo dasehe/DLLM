@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Varios modelos a la vez (slots), libro de memoria, enrutado por «model» y carga bajo demanda con LRU.
-Binarios simulados (tests/mockbin); procesos reales de agente y orquestador."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Several models at once (slots), memory ledger, routing by “model” and on-demand loading with LRU.
+Mock binaries (tests/mockbin); real agent and orchestrator processes."""
 import http.client
 import json
 import os
@@ -24,11 +24,11 @@ from ports import free_port  # noqa: E402
 from _speed import slow  # noqa: E402
 
 GiB = 1 << 30
-SECRET = "secreto-multimodelo-1234567890"
+SECRET = "secret-multimodel-1234567890"
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
+@unittest.skipIf(os.name == "nt", "uses POSIX process groups and mocks with a shebang")
 class MultiModel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -52,7 +52,7 @@ class MultiModel(unittest.TestCase):
         cls._spawn(["up", "--secret", SECRET, "--models-dir", models, "--port", str(cls.op), "--bin-dir", mock,
                     "--beacon-port", str(bp), "--node-timeout", "3", "--probe-interval", "0.5", "--on-demand", "--queue-timeout", "1.5"])
         try:
-            cls.wait(lambda: sum(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]) == 2, 30, "2 nodos")
+            cls.wait(lambda: sum(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]) == 2, 30, "2 nodes")
         except Exception:
             cls.tearDownClass()
             raise
@@ -99,7 +99,7 @@ class MultiModel(unittest.TestCase):
             time.sleep(0.3)
         logs = "\n".join(open(os.path.join(cls.tmp, f)).read()[-1500:] for f in sorted(os.listdir(cls.tmp))
                          if f.endswith(".log"))
-        raise AssertionError(f"tiempo agotado: {what}\n{logs}")
+        raise AssertionError(f"timed out: {what}\n{logs}")
 
     def slots(self):
         return {s["model"]: s for s in self.api("GET", "/api/state")[1]["slots"] if s["model"]}
@@ -108,51 +108,51 @@ class MultiModel(unittest.TestCase):
         return self.api("POST", "/v1/chat/completions", dict({"model": model, "messages": []}, **kw))
 
     def test_1_slots_routing_and_lru(self):
-        # modelo principal fijado (slot 0)
+        # main model pinned (slot 0)
         st, r = self.api("POST", "/api/load", {"model": "a.gguf", "ctx": 2048})
         self.assertEqual((st, r["slot"]), (202, 0))
         self.wait(lambda: self.slots().get("a.gguf", {}).get("state") == "READY", 60, "a listo")
-        # b: bajo demanda → slot nuevo en el otro nodo (el ledger impide meterlo donde ya está a)
+        # b: on demand → new slot on the other node (the ledger prevents placing it where a already is)
         st, r = self.chat("b.gguf")
         self.assertEqual(st, 200, r)
         self.assertTrue(r["mock"]["argv"][1].endswith("b.gguf"))
-        self.assertEqual(r["mock"]["echo_ok"], [True])  # canal autenticado propio del slot hasta su rpc-server
+        self.assertEqual(r["mock"]["echo_ok"], [True])  # the slot's own authenticated channel to its rpc-server
         s = self.slots()
         self.assertEqual({k: v["pinned"] for k, v in s.items()}, {"a.gguf": True, "b.gguf": False})
         self.assertNotEqual(s["a.gguf"]["llama_port"], s["b.gguf"]["llama_port"])
         self.assertNotEqual(s["a.gguf"]["nodes"], s["b.gguf"]["nodes"])
         led = self.api("GET", "/api/state")[1]["ledger"]
-        self.assertTrue(all(len(v["ram_reserved"]) == 1 for v in led.values()), led)  # nodos solo-CPU: reservan RAM
-        # el enrutado por «model» devuelve a cada uno lo suyo y /v1/models lista los dos
+        self.assertTrue(all(len(v["ram_reserved"]) == 1 for v in led.values()), led)  # CPU-only nodes: they reserve RAM
+        # routing by “model” returns each its own and /v1/models lists both
         self.assertTrue(self.chat("a.gguf")[1]["mock"]["argv"][1].endswith("a.gguf"))
         ids = {m["id"] for m in self.api("GET", "/v1/models")[1]["data"]}
         self.assertTrue({"a.gguf", "b.gguf", "c.gguf"} <= ids)
-        # streaming SSE por el slot de b
+        # SSE streaming through b's slot
         c = http.client.HTTPConnection("127.0.0.1", self.op, timeout=60)
         c.request("POST", "/v1/chat/completions", json.dumps({"model": "b.gguf", "messages": [], "stream": True}),
                   {"Content-Type": "application/json"})
         raw = c.getresponse().read()
         self.assertIn(b"tok0", raw)
         self.assertIn(b"[DONE]", raw)
-        # c no cabe: expulsa b (on-demand, el menos usado); a está fijado y se queda
-        self.chat("a.gguf")  # a usado más recientemente que b
+        # c does not fit: evicts b (on-demand, least used); a is pinned and stays
+        self.chat("a.gguf")  # a used more recently than b
         st, r = self.chat("c.gguf")
         self.assertEqual(st, 200, r)
         s = self.slots()
         self.assertEqual(set(s), {"a.gguf", "c.gguf"})
         self.assertTrue(s["a.gguf"]["pinned"])
-        # nombre desconocido: como siempre, atiende el modelo principal
+        # unknown name: as always, the main model serves it
         self.assertTrue(self.chat("gpt-4")[1]["mock"]["argv"][1].endswith("a.gguf"))
 
     def test_2_embeddings_driver_and_capability(self):
         st, r = self.api("POST", "/api/models/settings", {"model": "emb.gguf", "settings": {"embeddings": True}})
         self.assertEqual(st, 200, r)
-        st, r = self.api("POST", "/v1/embeddings", {"model": "emb.gguf", "input": "hola"})
+        st, r = self.api("POST", "/v1/embeddings", {"model": "emb.gguf", "input": "hello"})
         self.assertEqual(st, 200, r)
         self.assertIn("--embeddings", r["mock"]["argv"])
         s = self.slots()["emb.gguf"]
-        self.assertEqual(len(s["nodes"]), 1)  # placement auto → un único nodo (Task Affinity)
-        # un modelo de embeddings no atiende chat, y uno de chat no atiende embeddings
+        self.assertEqual(len(s["nodes"]), 1)  # auto placement → a single node (Task Affinity)
+        # an embeddings model does not serve chat, and a chat model does not serve embeddings
         st, r = self.chat("emb.gguf")
         self.assertEqual(st, 400)
         self.assertIn("no admite chat", r["error"]["message"])
@@ -163,7 +163,7 @@ class MultiModel(unittest.TestCase):
         for slot in [v["slot"] for v in self.slots().values() if v["slot"]]:
             self.assertEqual(self.api("POST", "/api/unload", {"slot": slot})[0], 200)
         led = self.api("GET", "/api/state")[1]["ledger"]
-        self.assertEqual(sum(len(v["ram_reserved"]) for v in led.values()), 1)  # solo queda el principal (a)
+        self.assertEqual(sum(len(v["ram_reserved"]) for v in led.values()), 1)  # only the main one (a) remains
 
     def set_model(self, model, settings):
         st, r = self.api("POST", "/api/models/settings", {"model": model, "settings": settings})
@@ -172,7 +172,7 @@ class MultiModel(unittest.TestCase):
     def test_4_busy_slot_is_never_killed_queue_429_and_503(self):
         import threading
         import urllib.error  # noqa: F401
-        # b bajo demanda y ocupado con una petición lenta; c necesita su sitio → cola → 429 con Retry-After
+        # b on demand and busy with a slow request; c needs its place → queue → 429 with Retry-After
         self.assertEqual(self.chat("b.gguf")[0], 200)
         slow = {}
         t = threading.Thread(target=lambda: slow.update(r=self.chat("b.gguf", _sleep=4)))
@@ -186,14 +186,14 @@ class MultiModel(unittest.TestCase):
         body = json.loads(r.read())
         self.assertEqual(r.status, 429, body)
         self.assertTrue(r.getheader("Retry-After"))
-        self.assertEqual(body["error"]["code"], "rate_limit_exceeded")  # formato de error OpenAI
-        self.assertGreaterEqual(time.time() - t0, 1.0)  # esperó en la cola
+        self.assertEqual(body["error"]["code"], "rate_limit_exceeded")  # OpenAI error format
+        self.assertGreaterEqual(time.time() - t0, 1.0)  # waited in the queue
         t.join(20)
-        self.assertEqual(slow["r"][0], 200)  # la generación en curso terminó sin que la mataran
+        self.assertEqual(slow["r"][0], 200)  # the ongoing generation finished without being killed
         self.assertIn("b.gguf", self.slots())
-        # ahora b está IDLE: c entra expulsándolo
+        # now b is IDLE: c comes in by evicting it
         self.assertEqual(self.chat("c.gguf")[0], 200)
-        # un modelo que no cabe ni sin los on-demand se rechaza antes de lanzar nada, sin esperar
+        # a model that does not fit even without the on-demand ones is rejected before launching anything, without waiting
         n_slots = len(self.api("GET", "/api/state")[1]["slots"])
         t0 = time.time()
         st, body = self.chat("huge.gguf")
@@ -208,37 +208,37 @@ class MultiModel(unittest.TestCase):
         self.assertEqual(st, 200, r)
         argv = r["mock"]["argv"]
         self.assertEqual(argv[argv.index("-ngl") + 1], "0")
-        self.assertNotIn("--rpc", argv)  # sin nodos remotos
+        self.assertNotIn("--rpc", argv)  # no remote nodes
         s = self.slots()["aux.gguf"]
         self.assertEqual(s["nodes"], [])
         self.assertEqual(s["policy"], "cpu_only")
         led = self.api("GET", "/api/state")[1]["ledger"]
         self.assertIn("@host", led)
         self.assertGreater(list(led["@host"]["ram_reserved"].values())[0], 0)
-        self.assertGreaterEqual(s["llama_port"], 18081)  # rango interno de slots
+        self.assertGreaterEqual(s["llama_port"], 18081)  # internal slot range
 
     def test_6_policies_in_plan(self):
-        # nodos solo-CPU: gpu_strict los descarta y gpu_with_cpu_fallback cae a CPU del orquestador (si hay RAM)
+        # CPU-only nodes: gpu_strict discards them and gpu_with_cpu_fallback falls back to the orchestrator's CPU (if there is RAM)
         self.set_model("a.gguf", {"device_policy": "gpu_strict"})
         _, p = self.api("POST", "/api/plan", {"model": "a.gguf", "ctx": 2048})
         self.assertFalse(p["ok"])
-        self.assertTrue(any("no tiene GPU" in e["reason"] for e in p["excluded"]))
+        self.assertTrue(any("has no GPU" in e["reason"] for e in p["excluded"]))
         self.set_model("a.gguf", {"device_policy": "gpu_with_cpu_fallback"})
         _, p = self.api("POST", "/api/plan", {"model": "a.gguf", "ctx": 2048})
         self.assertEqual(p["policy"], "gpu_with_cpu_fallback")
         self.assertIn("-ngl 0", " ".join(p["warnings"]) if p["ok"] else "-ngl 0")
-        self.set_model("a.gguf", {})  # restablecer
+        self.set_model("a.gguf", {})  # reset
 
     def test_7_crash_reason_is_reported_and_slot_recovers(self):
         self.wait(lambda: self.slots().get("a.gguf", {}).get("state") == "READY", 30, "a listo")
-        st, _ = self.chat("a.gguf", _crash=True)  # llama-server aborta a mitad de la petición
+        st, _ = self.chat("a.gguf", _crash=True)  # llama-server aborts mid-request
         self.assertGreaterEqual(st, 500)
-        self.wait(lambda: self.api("GET", "/api/state")[1].get("last_crash"), 15, "caída registrada")
+        self.wait(lambda: self.api("GET", "/api/state")[1].get("last_crash"), 15, "crash recorded")
         state = self.api("GET", "/api/state")[1]
         self.assertEqual(state["last_crash"]["code"], 134)
         self.assertTrue(any("GGML_ASSERT" in l for l in state["last_crash"]["lines"]))
         self.assertTrue(any("(code 134)" in e["msg"] for e in state["events"]))
-        self.wait(lambda: self.slots().get("a.gguf", {}).get("state") == "READY", 60, "recuperado")
+        self.wait(lambda: self.slots().get("a.gguf", {}).get("state") == "READY", 60, "recovered")
 
 
 if __name__ == "__main__":

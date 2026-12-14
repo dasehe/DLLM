@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Base del orquestador: estados, excepciones, nodos y registro, llamadas a los agentes y utilidades de red.
-Lo comparten el núcleo (orchestrator.py), los grupos de métodos de Cluster (cl_*.py) y la API HTTP (api_http.py)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Orchestrator base: states, exceptions, nodes and registry, calls to the agents and network utilities.
+Shared by the core (orchestrator.py), the groups of Cluster methods (cl_*.py) and the HTTP API (api_http.py)."""
 import base64
 import collections
 import gzip
@@ -30,18 +30,18 @@ from . import audit, backup, limits, updater, backup_schedule, selfupdate, templ
 from .ledger import HOST, Ledger
 from .util import CLOSING, FastHTTPServer, Tunnel, bind_retry, log, probe_link
 
-RAM_SUFFIX = "#ram"           # entrada del reparto para la RAM de un nodo que también aporta su GPU
-RAM_ENTRY_OVERHEAD = 256 << 20  # buffers del dispositivo CPU de ese rpc-server
-CPU_BW_GBPS = 20  # RAM de un nodo con GPU cuyo agente no la mide (anterior a 0.33.0): estimación gruesa
+RAM_SUFFIX = "#ram"           # split entry for the RAM of a node that also contributes its GPU
+RAM_ENTRY_OVERHEAD = 256 << 20  # buffers of that rpc-server's CPU device
+CPU_BW_GBPS = 20  # RAM of a GPU node whose agent does not measure it (older than 0.33.0): rough estimate
 OOM_RE = re.compile(r"out of memory|failed to allocate|ErrorOutOfDeviceMemory|cudaMalloc failed|unable to allocate"
-                    r"|allocateMemory|std::bad_alloc|insufficient memory", re.I)  # llama.cpp se quedó sin memoria
+                    r"|allocateMemory|std::bad_alloc|insufficient memory", re.I)  # llama.cpp ran out of memory
 IDLE, LOADING, READY, RECOVERING, ERROR = "IDLE", "LOADING", "READY", "RECOVERING", "ERROR"
-UNLOADING = "UNLOADING"  # descargando / cancelando la carga
+UNLOADING = "UNLOADING"  # unloading / cancelling the load
 
 
 def decoded_in_flight(slots_json):
-    """Tokens generados hasta ahora por las peticiones en curso, según /slots de llama-server (n_decoded de cada
-    hueco que está procesando). None si no hay datos (p. ej. llama-server con --no-slots)."""
+    """Tokens generated so far by the requests in progress, according to llama-server's /slots (n_decoded of each
+    slot that is processing). None if there is no data (e.g. llama-server with --no-slots)."""
     if not slots_json:
         return None
     try:
@@ -65,22 +65,22 @@ def decoded_in_flight(slots_json):
 
 
 def live_rate(tok0, tok1, sec0, sec1, dt, busy, last, nd=2):
-    """Tokens/s en directo a partir de dos lecturas de /metrics de llama-server. llama.cpp solo suma los tokens de una
-    petición AL TERMINARLA: dividir ese salto entre los 2 s de la ventana daba picos falsos (una respuesta de 2 000
-    tokens salía como 1 000 tok/s) y 0 mientras generaba. Se divide por el tiempo que llama.cpp dice que pasó
-    generando (…_seconds_total) y, mientras hay peticiones en curso sin datos nuevos, se mantiene el último valor."""
+    """Live tokens/s from two readings of llama-server's /metrics. llama.cpp only adds a request's tokens
+    WHEN IT FINISHES: dividing that jump by the 2 s window gave false spikes (a 2,000-token response
+    showed up as 1,000 tok/s) and 0 while generating. It is divided by the time llama.cpp says was spent
+    generating (..._seconds_total) and, while requests are in progress with no new data, the last value is kept."""
     if tok0 is None or tok1 is None:
         return None
     d = tok1 - tok0
     if d > 0:
         if sec0 is not None and sec1 is not None and sec1 - sec0 > 0:
             return round(d / (sec1 - sec0), nd)
-        return round(d / dt, nd) if dt > 0 else None  # llama.cpp antiguo sin la métrica de tiempo
+        return round(d / dt, nd) if dt > 0 else None  # old llama.cpp without the time metric
     return last if busy and last else 0.0
 
 
 def parse_networks(nets):
-    """Redes de confianza («192.168.1.0/24», «10.0.0.5»…) → lista normalizada. ValueError si alguna no es válida."""
+    """Trusted networks ("192.168.1.0/24", "10.0.0.5"...) → normalized list. ValueError if any is invalid."""
     import ipaddress
     if nets is None:
         return []
@@ -93,14 +93,14 @@ def parse_networks(nets):
         except ValueError:
             raise ValueError(f"invalid network: {n} (use e.g. 192.168.1.0/24 or an IP)")
         if net.prefixlen == 0:
-            raise ValueError("0.0.0.0/0 would open it to everyone: use the «from any network» checkbox if that is what you want")
+            raise ValueError("0.0.0.0/0 would open it to everyone: use the “from any network” checkbox if that is what you want")
         if str(net) not in out:
             out.append(str(net))
     return out
 
 
 def ip_in_networks(ip, nets):
-    """¿Está la IP de un cliente dentro de alguna de las redes? (acepta IPv4 mapeadas en IPv6, ::ffff:a.b.c.d)"""
+    """Is a client's IP inside any of the networks? (accepts IPv4 mapped into IPv6, ::ffff:a.b.c.d)"""
     import ipaddress
     try:
         a = ipaddress.ip_address(str(ip).split("%")[0])
@@ -117,16 +117,16 @@ def ip_in_networks(ip, nets):
     return False
 
 
-MMPROJ_COMPUTE = 1 << 30  # buffers de cálculo del proyector (imágenes grandes: ~0,5-1 GiB según el modelo)
+MMPROJ_COMPUTE = 1 << 30  # projector compute buffers (large images: ~0.5-1 GiB depending on the model)
 
 
-MMPROJ_REMOTE = False  # llama.cpp (b12856) no admite el proyector en un dispositivo RPC: rpc-server cae con
-#                        «graph with uid N not found» (probado). Si una versión lo arregla, basta con activarlo.
+MMPROJ_REMOTE = False  # llama.cpp (b12856) does not support the projector on an RPC device: rpc-server crashes with
+#                        "graph with uid N not found" (tested). If a version fixes it, just enable this.
 
 
 def mmproj_gpu_candidates(entries, need, remote=None):
-    """GPU donde puede ir el proyector de visión, por orden: la del equipo del orquestador (la imagen no cruza la red)
-    y, si llama.cpp lo admitiera (MMPROJ_REMOTE), las de los nodos con más memoria libre. Solo las que tienen sitio."""
+    """GPUs where the vision projector can go, in order: the one on the orchestrator's machine (the image does not cross the network)
+    and, if llama.cpp supported it (MMPROJ_REMOTE), those of the nodes with the most free memory. Only those with room."""
     remote = MMPROJ_REMOTE if remote is None else remote
     gpus = [e for e in entries if e.get("gpu") and not e.get("gx") and (e.get("local") or remote)
             and e["cap_bytes"] - need > scheduler.OVERHEAD_NODE + (256 << 20)]
@@ -146,7 +146,7 @@ class LoadError(Exception):
 
 
 class AgentError(RuntimeError):
-    """Respuesta de error de un agente, con su código HTTP y su mensaje."""
+    """Error response from an agent, with its HTTP status and message."""
 
     def __init__(self, status, message):
         super().__init__(message)
@@ -154,12 +154,12 @@ class AgentError(RuntimeError):
 
 
 def same_build(a, b):
-    """Misma compilación de llama.cpp: se compara el número (b12387), no el texto entre paréntesis."""
+    """Same llama.cpp build: the number (b12387) is compared, not the text in parentheses."""
     return installer.tag_from_build(a) == installer.tag_from_build(b)
 
 
 def parse_prometheus(text):
-    """{nombre: valor} de un texto Prometheus (sin etiquetas; si hay varias series, se suman)."""
+    """{name: value} from a Prometheus text (no labels; if there are several series, they are summed)."""
     out = {}
     for line in (text or "").splitlines():
         if not line or line.startswith("#"):
@@ -175,12 +175,12 @@ def parse_prometheus(text):
     return out
 
 
-# ============================================================ cliente de agentes
-HOLDER = None   # identificador de este orquestador en un grupo de alta disponibilidad (lo fija ha.HAActive): acompaña a toda orden a un nodo
+# ============================================================ agent client
+HOLDER = None   # identifier of this orchestrator in a high-availability group (set by ha.HAActive): accompanies every command to a node
 
 
 def _headers(secret, method, path, data, peer=None):
-    """Cabeceras firmadas. `peer` («host:puerto»): se estampa la hora de ESA máquina según lo aprendido (ver clock.py)."""
+    """Signed headers. `peer` ("host:port"): the time of THAT machine, as learned, is stamped (see clock.py)."""
     bh = auth.body_hash(data)
     ts, sig = auth.sign_request(secret, method, path, bh, clock.now_for(peer) if peer else None)
     h = {"X-DLLM-Time": ts, "X-DLLM-Sig": sig, "X-DLLM-Body": bh, "Content-Type": "application/json"}
@@ -190,7 +190,7 @@ def _headers(secret, method, path, data, peer=None):
 
 
 def call_agent(secret, node, method, path, body=None, timeout=5, raw=None, extra_headers=None, _retry=True):
-    """Petición firmada a un agente. `raw`: cuerpo binario (p. ej. un dllm.pyz) en lugar de JSON."""
+    """Signed request to an agent. `raw`: binary body (e.g. a dllm.pyz) instead of JSON."""
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else b"")
     c = http.client.HTTPConnection(node.host, node.http_port, timeout=timeout)
     pk = clock.key(node.host, node.http_port)
@@ -204,9 +204,9 @@ def call_agent(secret, node, method, path, body=None, timeout=5, raw=None, extra
         r = c.getresponse()
         payload = r.read()
         if r.status == 401 and _retry and clock.learn(secret, pk, r.getheader(clock.HEADER), h.get("X-DLLM-Sig"), t0, clock.wall()):
-            c.close()          # el reloj de ese equipo no coincide con el nuestro: ya se sabe su hora, se repite la petición (una sola vez)
+            c.close()          # that machine's clock does not match ours: its time is now known, the request is repeated (only once)
             return call_agent(secret, node, method, path, body, timeout, raw, extra_headers, _retry=False)
-        if not 200 <= r.status < 300:  # 202 = aceptado (instalaciones y actualizaciones en segundo plano)
+        if not 200 <= r.status < 300:  # 202 = accepted (background installs and updates)
             try:
                 msg = json.loads(payload).get("error") or ""
             except ValueError:
@@ -218,7 +218,7 @@ def call_agent(secret, node, method, path, body=None, timeout=5, raw=None, extra
 
 
 def is_local_host(host):
-    """¿Ese host es este mismo equipo? (loopback, la IP LAN propia o el nombre del equipo)."""
+    """Is that host this very machine? (loopback, its own LAN IP or the machine name)."""
     if host in ("localhost", "::1") or host.startswith("127."):
         return True
     try:
@@ -229,9 +229,9 @@ def is_local_host(host):
 
 
 def bench_node(secret, node, size=16 << 20):
-    """Enlace orquestador↔nodo. Primero la sonda del túnel autenticado (RTT + bloques de 4 MiB, ver
-    util.probe_link); si el agente es anterior a 0.5.0 o no responde, el bench HTTP firmado de siempre.
-    Añade `tier` (scheduler.classify) y `local`."""
+    """Orchestrator↔node link. First the authenticated tunnel probe (RTT + 4 MiB blocks, see
+    util.probe_link); if the agent is older than 0.5.0 or does not answer, the usual signed HTTP bench.
+    Adds `tier` (scheduler.classify) and `local`."""
     local = is_local_host(node.host)
     try:
         r = probe_link(node.host, node.rpc_port, secret)
@@ -244,12 +244,12 @@ def bench_node(secret, node, size=16 << 20):
 
 
 def _bench_http(secret, node, size):
-    """RTT y throughput real orquestador↔nodo (HTTP, 16 MiB en cada sentido)."""
+    """RTT and real throughput orchestrator↔node (HTTP, 16 MiB each way)."""
     c = http.client.HTTPConnection(node.host, node.http_port, timeout=60)
     pk = clock.key(node.host, node.http_port)
     try:
         def req(method, path, data=b""):
-            h = _headers(secret, method, path, data, pk)  # el hash se calcula fuera del cronómetro
+            h = _headers(secret, method, path, data, pk)  # the hash is computed outside the timer
             t = time.perf_counter()
             c.request(method, path, body=data or None, headers=h)
             r = c.getresponse()
@@ -269,15 +269,15 @@ def _bench_http(secret, node, size):
         c.close()
 
 
-# ============================================================ registro de nodos
+# ============================================================ node registry
 class Node:
     def __init__(self, host, http_port, static=False):
         self.host, self.http_port, self.static = host, http_port, static
-        self.id = f"{host}:{http_port}"   # estable: si el equipo cambia de IP (`host`) el id no cambia (ajustes, reservas…)
-        self.uid = None                   # identificador propio del nodo (0.48.32), lo anuncia el agente
+        self.id = f"{host}:{http_port}"   # stable: if the machine changes IP (`host`) the id does not change (settings, reservations...)
+        self.uid = None                   # the node's own identifier (0.48.32), announced by the agent
         self.info, self.net = {}, None
         self.last_seen, self.last_error = 0.0, ""
-        self.hist = collections.deque(maxlen=150)  # telemetría reciente (≈5 min a 2 s por muestra)
+        self.hist = collections.deque(maxlen=150)  # recent telemetry (~5 min at 2 s per sample)
 
     @property
     def name(self):
@@ -292,18 +292,18 @@ class Registry:
     def __init__(self, secret, node_timeout=10.0, probe_interval=3.0):
         self.secret, self.node_timeout, self.interval = secret, node_timeout, probe_interval
         self.nodes, self.lock = {}, threading.RLock()
-        self.pending = {}  # ip → anuncio de un nodo sin emparejar (ver pairing.py)
-        self.banned = {}   # host → instante hasta el que se ignoran sus anuncios (nodo eliminado a mano)
-        self.busy = lambda n: False   # ¿está el nodo sirviendo un modelo? (lo fija el orquestador: no se cambia su dirección en caliente)
-        self.moving = set()           # uid → ya se está comprobando una dirección nueva
-        self.last_move = {}           # uid → instante del último cambio de dirección (no se cambia más de una vez por minuto)
+        self.pending = {}  # ip → announcement of an unpaired node (see pairing.py)
+        self.banned = {}   # host → time until which its announcements are ignored (node removed by hand)
+        self.busy = lambda n: False   # is the node serving a model? (set by the orchestrator: its address is not changed on the fly)
+        self.moving = set()           # uid → a new address is already being checked
+        self.last_move = {}           # uid → time of the last address change (not changed more than once a minute)
 
     def add(self, host, http_port, static=False):
         with self.lock:
             nid = f"{host}:{http_port}"
             if nid not in self.nodes:
                 cur = next((n for n in self.nodes.values() if n.host == host and n.http_port == http_port), None)
-                if cur:       # ese equipo ya está, con otro id (cambió de IP y ahora se añade por su dirección nueva)
+                if cur:       # that machine is already there, under another id (it changed IP and is now being added by its new address)
                     return cur
                 self.nodes[nid] = Node(host, http_port, static)
                 log(f"new node: {nid}")
@@ -318,10 +318,10 @@ class Registry:
             return next((n for n in self.nodes.values() if n.host == host and n.http_port == port), None)
 
     def handle_beacon(self, addr, d):
-        """Anuncio firmado de un nodo ya emparejado. Con `uid` (0.48.32) el nodo se reconoce por su identidad, no por su IP: si llega
-        desde una dirección NUEVA (cable ↔ Wi-Fi, DHCP) no se crea un nodo duplicado; tras comprobar que responde allí y que es el mismo
-        proceso, el nodo pasa a esa dirección (si no está sirviendo un modelo; si lo está, cuando termine o si su dirección anterior cae).
-        Una dirección ya registrada nunca se mueve (0.48.40): dos equipos con el mismo `uid` (un clon) no se confunden."""
+        """Signed announcement from an already paired node. With `uid` (0.48.32) the node is recognized by its identity, not its IP: if it arrives
+        from a NEW address (cable ↔ Wi-Fi, DHCP) no duplicate node is created; after checking that it answers there and that it is the same
+        process, the node moves to that address (if it is not serving a model; if it is, when it finishes or if its previous address goes down).
+        An address that is already registered never moves (0.48.40): two machines with the same `uid` (a clone) are not confused."""
         port, uid = int(d["http_port"]), d.get("uid")
         n = self.find_addr(addr, port)
         if n is not None:
@@ -345,21 +345,21 @@ class Registry:
             try:
                 info = call_agent(self.secret, tmp, "GET", "/info", timeout=2.5)
             except Exception:
-                return                                  # esa dirección aún no responde (o no es alcanzable desde aquí)
+                return                                  # that address does not answer yet (or is not reachable from here)
             if info.get("uid") != uid:
                 return
             up = self.is_up(n)
             a, b = n.info.get("started"), info.get("started")
             if up and a is not None and b is not None and a != b:
-                # las dos direcciones responden y son procesos distintos con el mismo uid (equipo clonado): son dos nodos
+                # both addresses answer and they are different processes with the same uid (cloned machine): they are two nodes
                 log(f"WARNING: {host}:{port} and {n.host}:{n.http_port} have the same node identifier (cloned computer?): they are treated as different nodes")
                 m = self.add(host, port)
                 m.uid = uid
                 return
             if up and a is not None and a == b:
-                return                                  # el mismo proceso responde por las DOS direcciones (equipo con dos tarjetas de red): se queda la que ya estaba
+                return                                  # the same process answers on BOTH addresses (machine with two network cards): the existing one is kept
             if up and self.busy(n):
-                return                                  # sirviendo un modelo por la dirección actual: no se toca en caliente
+                return                                  # serving a model on the current address: not touched on the fly
             self.rehome(n, host, port)
         finally:
             self.moving.discard(uid)
@@ -370,7 +370,7 @@ class Registry:
             n.host = host
             if port:
                 n.http_port = port
-            n.net, n.last_seen, n.last_error = None, 0.0, ""      # se vuelve a medir el enlace y a comprobar por la dirección nueva
+            n.net, n.last_seen, n.last_error = None, 0.0, ""      # the link is measured again and checked through the new address
             if n.uid:
                 self.last_move[n.uid] = time.time()
             log(f"node {n.name}: changed address {old} → {n.host}:{n.http_port}")
@@ -380,7 +380,7 @@ class Registry:
             return list(self.nodes.values())
 
     def remove(self, nid, ban_s=0):
-        """Olvida un nodo. Con `ban_s` ignora sus anuncios ese tiempo (si sigue vivo, no reaparece al instante)."""
+        """Forget a node. With `ban_s` its announcements are ignored for that long (if it is still alive, it does not reappear at once)."""
         with self.lock:
             n = self.nodes.pop(nid, None)
             if n:
@@ -436,8 +436,8 @@ class Registry:
             n.last_error = str(e)[:200]
 
     def dedupe(self):
-        """Un equipo con dos tarjetas de red (o añadido a mano por las dos IP) no puede contar dos veces: si dos entradas responden con el mismo `uid`
-        y el mismo proceso, se queda la primera y la otra se olvida (así su GPU no se reparte dos veces)."""
+        """A machine with two network cards (or added by hand under both IPs) must not count twice: if two entries answer with the same `uid`
+        and the same process, the first is kept and the other is forgotten (so its GPU is not allocated twice)."""
         seen, drop = {}, []
         with self.lock:
             for nid, n in list(self.nodes.items()):
@@ -469,7 +469,7 @@ class Registry:
             for t in ths:
                 t.join(timeout=4)
             self.dedupe()
-            with self.lock:  # olvida nodos descubiertos por beacon que llevan 10 min mudos
+            with self.lock:  # forget beacon-discovered nodes that have been silent for 10 min
                 for nid in [k for k, n in self.nodes.items()
                             if not n.static and time.time() - n.last_seen > 600 and n.last_seen]:
                     del self.nodes[nid]
@@ -477,8 +477,8 @@ class Registry:
 
 
 def proc_read_bytes(pid):
-    """Bytes del modelo que ya ha tocado un proceso (Linux): lo leído con read() (rchar) o lo mapeado en memoria y ya
-    cargado (RssFile), lo que sea mayor. En otros sistemas, 0."""
+    """Bytes of the model that a process has already touched (Linux): what was read with read() (rchar) or what is memory-mapped and already
+    loaded (RssFile), whichever is greater. 0 on other systems."""
     best = 0
     try:
         with open(f"/proc/{pid}/io") as f:
@@ -495,9 +495,9 @@ def proc_read_bytes(pid):
     return best
 
 
-# ============================================================ clúster (modelo cargado)
+# ============================================================ cluster (loaded model)
 class RouteError(Exception):
-    """Error de enrutado/carga bajo demanda. `retry_after` (s) añade la cabecera Retry-After (429/503)."""
+    """Routing / on-demand load error. `retry_after` (s) adds the Retry-After header (429/503)."""
 
     def __init__(self, status, msg, retry_after=None):
         super().__init__(msg)
@@ -505,7 +505,7 @@ class RouteError(Exception):
 
 
 def oai_error(status, msg):
-    """Cuerpo de error en el formato estándar de OpenAI."""
+    """Error body in the standard OpenAI format."""
     typ, code = {400: ("invalid_request_error", "invalid_request"), 429: ("requests", "rate_limit_exceeded"),
                  502: ("server_error", "bad_gateway"), 504: ("server_error", "timeout")}.get(
         status, ("server_error", "service_unavailable"))
@@ -513,4 +513,4 @@ def oai_error(status, msg):
 
 
 LOOP = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
-_SCRATCH = threading.local()   # libro de memoria de prueba del optimizador (solo visible en su hilo)
+_SCRATCH = threading.local()   # scratch memory ledger of the optimizer (only visible in its own thread)

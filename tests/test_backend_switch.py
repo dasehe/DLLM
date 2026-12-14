@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Cambiar el backend de llama.cpp de un nodo desde el panel (p. ej. Vulkan → CUDA)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Changing a node's llama.cpp backend from the panel (e.g. Vulkan → CUDA)."""
 import os
 import sys
 import threading
@@ -24,12 +24,12 @@ def fake_agent():
 
 
 class AgentBackend(unittest.TestCase):
-    def test_valida_backend_y_cambia(self):
+    def test_validates_backend_and_switches(self):
         ag = fake_agent()
         with self.assertRaises(ValueError):
-            ag.install_llama("b100", "rocm")          # no disponible en este equipo
+            ag.install_llama("b100", "rocm")          # not available on this machine
         with self.assertRaises(ValueError):
-            ag.install_llama("main", "cuda")          # etiqueta no válida
+            ag.install_llama("main", "cuda")          # invalid label
         ag.auto_update = False
         with self.assertRaises(PermissionError):
             ag.install_llama("b100", "cuda")
@@ -44,19 +44,19 @@ class AgentBackend(unittest.TestCase):
         self.assertEqual(il.call_args[0][2], "cuda")
         self.assertEqual((ag.llama_backend, ag.a.device, ag.update["state"]), ("cuda", None, "completed"))
 
-    def test_si_el_nuevo_no_ve_la_gpu_vuelve_al_anterior(self):
-        """Regresión: CUDA en Linux sin su runtime → rpc-server solo ve la CPU. No se deja el nodo peor."""
+    def test_if_the_new_one_does_not_see_the_gpu_it_goes_back_to_the_previous_one(self):
+        """Regression: CUDA on Linux without its runtime → rpc-server only sees the CPU. The node is not left worse off."""
         ag = fake_agent()
         ag.rpc_bin, ag.build, ag.device = "/old/rpc-server", "100 (old)", {"name": "Vulkan0"}
         res = {"bin_dir": "/new", "tag": "b100", "build": "100 (abc)"}
         seen = []
 
-        def detect():  # el nuevo (cuda) no ve la GPU; el anterior (vulkan) sí
+        def detect():  # the new one (cuda) does not see the GPU; the previous one (vulkan) does
             seen.append(ag.rpc_bin)
             ag.device = {"name": "Vulkan0"} if ag.rpc_bin == "/old/rpc-server" else None
         with mock.patch.object(installer, "install_llama", return_value=res), \
                 mock.patch.object(installer, "platform_info", return_value={}), \
-                mock.patch.object(installer, "gpu_backend_problem", return_value="faltan libcudart.so.12") as gp, \
+                mock.patch.object(installer, "gpu_backend_problem", return_value="missing libcudart.so.12") as gp, \
                 mock.patch.object(agent.hw, "find_bin", return_value="/new/rpc-server"), \
                 mock.patch.object(ag, "detect_devices", side_effect=detect), mock.patch.object(ag, "_kill_all"):
             ag._install_worker("b100", "cuda")
@@ -69,11 +69,11 @@ class AgentBackend(unittest.TestCase):
 
 
 class GpuBackendProblem(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "ldd y las rutas POSIX solo existen en Linux")
-    def test_lista_las_bibliotecas_que_faltan(self):
+    @unittest.skipIf(os.name == "nt", "ldd and POSIX paths only exist on Linux")
+    def test_lists_the_missing_libraries(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            self.assertIn("no incluye", installer.gpu_backend_problem(d, "cuda"))
+            self.assertIn("does not include", installer.gpu_backend_problem(d, "cuda"))
             open(os.path.join(d, "libggml-cuda.so"), "w").close()
             ldd = SimpleNamespace(stdout="\tlibcudart.so.12 => not found\n\tlibcublas.so.12 => not found\n"
                                          "\tlibc.so.6 => /lib/libc.so.6 (0x1)\n")
@@ -97,7 +97,7 @@ class OrchestratorBackend(unittest.TestCase):
         cl.event = lambda *a, **k: cl.events.append(a[0])
         return cl
 
-    def test_valida_y_pide_la_misma_version(self):
+    def test_validates_and_requests_the_same_version(self):
         cl = self.cluster()
         for bad in (("n9", "cuda"), ("n1", "rocm")):
             with self.assertRaises(ValueError):
@@ -106,11 +106,11 @@ class OrchestratorBackend(unittest.TestCase):
             r = cl.set_node_backend("n1", "cuda")
         self.assertEqual(ca.call_args[0][4], {"tag": "b100", "backend": "cuda"})
         self.assertEqual(r["backend"], "cuda")
-        with self.assertRaises(ValueError):          # con modelos cargados en el nodo, no
+        with self.assertRaises(ValueError):          # not with models loaded on the node
             self.cluster(used=True).set_node_backend("n1", "cuda")
 
-    def test_sin_build_del_orquestador_usa_la_del_nodo(self):
-        """Regresión: «no se conoce la versión de llama.cpp del orquestador» cuando no se pudo leer al arrancar."""
+    def test_without_orchestrator_build_uses_the_nodes(self):
+        """Regression: “the orchestrator's llama.cpp version is unknown” when it could not be read at startup."""
         cl = self.cluster()
         cl.llama_build = None
         cl.cfg = SimpleNamespace(llama_bin=None)

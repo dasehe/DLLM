@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Limpieza a fondo al desinstalar: cierra TODOS los procesos de DLLM (agente, orquestador, llama-server, rpc-server),
-quita tareas programadas, servicios y reglas de cortafuegos, y borra los restos, incluidos los de la versión anterior
-del programa (que se llamaba con el nombre antiguo y cuyo desinstalador dejaba procesos vivos).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Thorough cleanup on uninstall: closes ALL DLLM processes (agent, orchestrator, llama-server, rpc-server),
+removes scheduled tasks, services and firewall rules, and deletes the leftovers, including those of the previous version
+of the program (which used the old name and whose uninstaller left processes alive).
 
-Solo biblioteca estándar. Cada paso devuelve lo que ha hecho; nada falla en silencio sin dejar constancia."""
+Standard library only. Each step returns what it did; nothing fails silently without leaving a record."""
 import json
 import os
 import platform
@@ -16,19 +16,19 @@ import subprocess
 import time
 from pathlib import Path
 
-# Nombre del programa antes del cambio de marca. Aquí solo sirve para limpiar instalaciones antiguas.
+# Name of the program before the rebrand. Here it only serves to clean up old installations.
 LEGACY = "ll" + "mm"
 NAMES = ("dllm", LEGACY)
 
 PYTHONS = re.compile(r"^(py|pyw|pythonw?(\d+(\.\d+)*)?)$", re.I)
 ENGINES = {"llama-server", "rpc-server", "ggml-rpc-server"}
-# Un intérprete de Python es nuestro solo si ejecuta el programa (dllm.pyz o -m dllm), no por llevar el nombre en una ruta
+# A Python interpreter is ours only if it runs the program (dllm.pyz or -m dllm), not for having the name in a path
 CMD_RE = re.compile(r"(?:%s)\.pyz\b|-m\s+(?:%s)\b" % ("|".join(NAMES), "|".join(NAMES)), re.I)
 DIR_RE = re.compile(r"[\\/](?:%s)[\\/]" % "|".join(NAMES), re.I)
 
 
 def list_processes():
-    """[{pid, ppid, name, cmd, exe}] de todos los procesos del sistema."""
+    """[{pid, ppid, name, cmd, exe}] of all system processes."""
     out = []
     if platform.system().lower() == "windows":
         ps = ("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,ExecutablePath"
@@ -56,8 +56,8 @@ def _stem(name):
 
 
 def is_ours(p, extra_dirs=()):
-    """¿Es un proceso de DLLM (o de la versión anterior)? Python ejecutando el programa, o un motor de llama.cpp que
-    vive en una carpeta de DLLM."""
+    """Is it a DLLM process (or of the previous version)? Python running the program, or a llama.cpp engine that
+    lives in a DLLM folder."""
     stem = _stem(p["name"])
     if PYTHONS.match(stem):
         return bool(CMD_RE.search(p["cmd"]))
@@ -69,7 +69,7 @@ def is_ours(p, extra_dirs=()):
 
 
 def find_ours(procs, extra_dirs=(), me=None):
-    """Procesos a cerrar: los nuestros, menos este mismo proceso y sus ascendientes (el lanzador que nos ejecuta)."""
+    """Processes to close: ours, minus this very process and its ancestors (the launcher that runs us)."""
     me = me or os.getpid()
     by_pid = {p["pid"]: p for p in procs}
     protect, cur = set(), me
@@ -100,8 +100,8 @@ def _kill(pid):
 
 
 def kill_all(extra_dirs=(), dry_run=False, rounds=4, list_fn=None, kill_fn=None):
-    """Cierra todo lo de DLLM, repitiendo hasta que no quede nada (los vigilantes relanzan a sus hijos).
-    Devuelve (cerrados, supervivientes): listas de textos «nombre (PID n)»."""
+    """Closes everything DLLM-related, repeating until nothing is left (watchers relaunch their children).
+    Returns (closed, survivors): lists of "name (PID n)" strings."""
     list_fn, kill_fn = list_fn or list_processes, kill_fn or _kill
     closed, left = [], []
     for _ in range(rounds):
@@ -114,7 +114,7 @@ def kill_all(extra_dirs=(), dry_run=False, rounds=4, list_fn=None, kill_fn=None)
             break
         if dry_run:
             return [f"{_stem(p['name'])} (PID {p['pid']})" for p in todo], []
-        # primero los programas de Python (vigilantes), luego los motores
+        # Python programs first (watchers), then the engines
         for p in sorted(todo, key=lambda x: _stem(x["name"]).lower() in ENGINES):
             kill_fn(p["pid"])
             closed.append(f"{_stem(p['name'])} (PID {p['pid']})")
@@ -133,7 +133,7 @@ def _run(cmd):
 
 
 def remove_legacy_service(dry_run=False):
-    """Tareas programadas, servicios y accesos directos de la versión anterior."""
+    """Scheduled tasks, services and shortcuts of the previous version."""
     osn = platform.system().lower()
     done = []
     if dry_run:
@@ -164,7 +164,7 @@ def legacy_firewall_names():
 
 
 def legacy_dirs():
-    """(carpetas de configuración antiguas, carpetas de llama.cpp antiguas). Los modelos nunca se tocan."""
+    """(old config folders, old llama.cpp folders). Models are never touched."""
     conf = Path.home() / f".{LEGACY}"
     llama = []
     try:
@@ -178,11 +178,11 @@ def legacy_dirs():
 
 
 def force_rmtree(path, attempts=4):
-    """Borra una carpeta aunque haya ficheros de solo lectura o en uso un instante (reintenta). True si desapareció."""
+    """Deletes a folder even if there are read-only files or files briefly in use (retries). True if it disappeared."""
     path = Path(path)
 
     def onerr(func, p, exc):
-        # sin permiso de escritura en la carpeta padre no se puede borrar nada dentro (Unix): se devuelve a los dos
+        # without write permission on the parent folder nothing can be deleted inside it (Unix): it is given back to both
         for q in (os.path.dirname(p), p):
             try:
                 os.chmod(q, stat.S_IRWXU if os.path.isdir(q) else stat.S_IWRITE | stat.S_IREAD)

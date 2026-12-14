@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Telemetría del nodo en tiempo real, sin dependencias externas y para los fabricantes habituales.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Real-time node telemetry, with no external dependencies and covering the usual vendors.
 
-Fuente de los datos de GPU, por orden de preferencia:
-  - NVIDIA (Windows/Linux): `nvidia-smi` → uso, VRAM, temperatura, consumo y límite, ventilador, reloj.
-  - AMD en Linux: sysfs del driver amdgpu → `gpu_busy_percent`, `mem_info_vram_*`, hwmon (temp1_input en
-    milésimas de °C; power1_average/power1_input y power1_cap en µW; fan1_input en RPM).
-  - Windows (cualquier fabricante con WDDM 2.x, p. ej. AMD o Intel): contadores PDH del Administrador de tareas
-    («GPU Engine» y «GPU Adapter Memory») → uso y VRAM dedicada. Windows no expone temperatura ni consumo sin el
-    SDK propietario de cada fabricante. Se usan los nombres en inglés (PdhAddEnglishCounterW) para que funcione en
-    Windows en cualquier idioma.
-  - Si nada de lo anterior está disponible: la memoria que informa llama.cpp.
+Source of the GPU data, in order of preference:
+  - NVIDIA (Windows/Linux): `nvidia-smi` → usage, VRAM, temperature, power draw and limit, fan, clock.
+  - AMD on Linux: amdgpu driver sysfs → `gpu_busy_percent`, `mem_info_vram_*`, hwmon (temp1_input in
+    thousandths of °C; power1_average/power1_input and power1_cap in µW; fan1_input in RPM).
+  - Windows (any vendor with WDDM 2.x, e.g. AMD or Intel): Task Manager PDH counters
+    ("GPU Engine" and "GPU Adapter Memory") → usage and dedicated VRAM. Windows does not expose temperature or power without each
+    vendor's proprietary SDK. The English counter names (PdhAddEnglishCounterW) are used so that it works on
+    Windows in any language.
+  - If none of the above is available: the memory reported by llama.cpp.
 CPU: /proc/stat (Linux), GetSystemTimes (Windows). RAM: hw.mem_info.
 """
 import csv
@@ -60,7 +60,7 @@ _WHICH = {}
 
 
 def _which(name, ttl=300):
-    """shutil.which recorre todo el PATH: se cachea unos minutos (se usa cada 2 s)."""
+    """shutil.which walks the whole PATH: it is cached for a few minutes (it is used every 2 s)."""
     k = (name, os.environ.get("PATH"))
     v = _WHICH.get(k)
     if v is None or time.time() - v[1] > ttl:
@@ -81,9 +81,9 @@ def nvidia_smi_once():
 
 
 class NvidiaStream:
-    """Un único `nvidia-smi -lms` en marcha en lugar de lanzar el programa cada 2 s (cada arranque inicializa NVML y
-    cuesta decenas de ms de CPU). Si el proceso muere o deja de escribir, se vuelve a la consulta puntual; tras varios
-    fallos seguidos se queda en modo puntual."""
+    """A single `nvidia-smi -lms` kept running instead of launching the program every 2 s (each start initializes NVML and
+    costs tens of ms of CPU). If the process dies or stops writing, it falls back to a one-off query; after several
+    consecutive failures it stays in one-off mode."""
 
     def __init__(self, interval_ms=2000):
         self.interval = interval_ms / 1000
@@ -115,7 +115,7 @@ class NvidiaStream:
         exe = _which("nvidia-smi")
         if not exe:
             return []
-        if exe != self.exe:  # otro nvidia-smi (PATH distinto): se empieza de cero
+        if exe != self.exe:  # another nvidia-smi (different PATH): start from scratch
             self.stop()
             with self.lock:
                 self.proc, self.latest, self.ts, self.fails, self.exe = None, {}, 0.0, 0, exe
@@ -154,7 +154,7 @@ def amdgpu_sysfs(root=None):
     for card in sorted(root.glob("card[0-9]*")):
         dev = card / "device"
         if "-" in card.name or not (dev / "vendor").exists():
-            continue  # card0-DP-1 y similares son conectores, no GPUs
+            continue  # card0-DP-1 and the like are connectors, not GPUs
         try:
             if (dev / "vendor").read_text().strip().lower() != "0x1002":
                 continue
@@ -174,9 +174,9 @@ def amdgpu_sysfs(root=None):
                 g["power"] = _read(hm / "power1_input", 1e6)
             g["power_limit"] = _read(hm / "power1_cap", 1e6)
             g["fan"] = _read(hm / "fan1_input")
-            g["clock_mhz"] = _read(hm / "freq1_input", 1e6)        # sclk (reloj del núcleo)
-            g["mem_clock_mhz"] = _read(hm / "freq2_input", 1e6)    # mclk (reloj de la memoria)
-            g["temp_hotspot"] = _read(hm / "temp2_input", 1000)    # «junction»
+            g["clock_mhz"] = _read(hm / "freq1_input", 1e6)        # sclk (core clock)
+            g["mem_clock_mhz"] = _read(hm / "freq2_input", 1e6)    # mclk (memory clock)
+            g["temp_hotspot"] = _read(hm / "temp2_input", 1000)    # "junction"
             g["temp_mem"] = _read(hm / "temp3_input", 1000)
             break
         out.append(g)
@@ -184,11 +184,11 @@ def amdgpu_sysfs(root=None):
 
 
 
-# ============================================================ AMD en Windows (ADL: relojes, temperaturas, ventilador)
+# ============================================================ AMD on Windows (ADL: clocks, temperatures, fan)
 class _Adl:
-    """Sensores de las tarjetas AMD en Windows con atiadlxx.dll (viene con el driver Adrenalin; sin instalar nada).
-    El Administrador de tareas (PDH) solo da uso y VRAM; ADL añade relojes de núcleo y memoria, temperaturas y ventilador.
-    El consumo no se expone: el sensor correspondiente no está identificado con certeza."""
+    """Sensors of AMD cards on Windows via atiadlxx.dll (ships with the Adrenalin driver; nothing to install).
+    Task Manager (PDH) only gives usage and VRAM; ADL adds core and memory clocks, temperatures and fan.
+    Power draw is not exposed: the corresponding sensor is not identified with certainty."""
     # ADLSensorType (adl_defines.h)
     S_GFXCLK, S_MEMCLK, S_TEMP_EDGE, S_TEMP_MEM, S_FAN_RPM, S_FAN_PCT, S_ACT_GFX, S_ACT_MEM, S_TEMP_HOT = 1, 2, 8, 9, 14, 15, 19, 20, 27
 
@@ -239,7 +239,7 @@ class _Adl:
         if self.lib.ADL2_Adapter_AdapterInfo_Get(self.ctx, arr, ct.sizeof(arr)) != 0:
             return []
         seen, out = set(), []
-        for a in arr:  # cada tarjeta aparece varias veces (una por salida de vídeo): una por bus
+        for a in arr:  # each card appears several times (one per video output): keep one per bus
             if a.iVendorID == 1002 and a.iBusNumber not in seen:
                 seen.add(a.iBusNumber)
                 out.append((a.iAdapterIndex, a.iBusNumber, a.strAdapterName.decode("utf-8", "replace")))
@@ -272,8 +272,8 @@ class _Adl:
 
 # ============================================================ Windows (PDH, cualquier fabricante)
 def aggregate_wddm(engine_items, memory_items, shared_items=None):
-    """engine_items: {instancia: % uso} de «GPU Engine»; memory_items: {instancia: bytes} de «GPU Adapter Memory».
-    Como el Administrador de tareas: uso de una GPU = el motor más ocupado (sumando procesos)."""
+    """engine_items: {instance: % usage} from "GPU Engine"; memory_items: {instance: bytes} from "GPU Adapter Memory".
+    Like Task Manager: a GPU's usage = its busiest engine (summing processes)."""
     per_engine = {}
     for name, v in engine_items.items():
         m = re.search(r"(luid_0x[0-9a-fA-F]+_0x[0-9a-fA-F]+).*?(eng_\d+)", name)
@@ -288,7 +288,7 @@ def aggregate_wddm(engine_items, memory_items, shared_items=None):
         if m and v is not None:
             mem[m.group(1).lower()] = mem.get(m.group(1).lower(), 0) + v
     shared = {}
-    for name, v in (shared_items or {}).items():   # memoria compartida con la RAM: es la que usa una GPU integrada
+    for name, v in (shared_items or {}).items():   # memory shared with the RAM: the one an integrated GPU uses
         m = re.search(r"(luid_0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)", name)
         if m and v is not None:
             shared[m.group(1).lower()] = shared.get(m.group(1).lower(), 0) + v
@@ -298,7 +298,7 @@ def aggregate_wddm(engine_items, memory_items, shared_items=None):
 
 
 class _Pdh:
-    """Consulta PDH persistente (los contadores de % necesitan dos lecturas; se mantiene la consulta abierta)."""
+    """Persistent PDH query (the % counters need two readings; the query is kept open)."""
     PDH_FMT_DOUBLE, PDH_FMT_NOCAP100, PDH_MORE_DATA = 0x200, 0x8000, 0x800007D2
 
     def __init__(self):
@@ -324,7 +324,7 @@ class _Pdh:
                         (r"\GPU Adapter Memory(*)\Dedicated Usage", self.memory)):
             if self.pdh.PdhAddEnglishCounterW(self.query, path, 0, ctypes.byref(h)) != 0:
                 raise OSError(f"counter not available: {path}")
-        self.shared = ctypes.c_void_p()   # opcional: no en todas las versiones de Windows
+        self.shared = ctypes.c_void_p()   # optional: not in every Windows version
         if self.pdh.PdhAddEnglishCounterW(self.query, r"\GPU Adapter Memory(*)\Shared Usage", 0,
                                           ctypes.byref(self.shared)) != 0:
             self.shared = None
@@ -333,7 +333,7 @@ class _Pdh:
     def _array(self, counter):
         size, count = self.w.DWORD(0), self.w.DWORD(0)
         fmt = self.PDH_FMT_DOUBLE | self.PDH_FMT_NOCAP100
-        # PDH devuelve un DWORD; ctypes lo lee como int con signo (0x800007D2 sale negativo): se normaliza
+        # PDH returns a DWORD; ctypes reads it as a signed int (0x800007D2 comes out negative): normalize it
         rc = self.pdh.PdhGetFormattedCounterArrayW(counter, fmt, ctypes.byref(size), ctypes.byref(count), None) & 0xFFFFFFFF
         if rc != self.PDH_MORE_DATA:
             return {}
@@ -371,7 +371,7 @@ class _Cpu:
                 i, k, u = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
                 ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u))
                 ft = lambda t: (t.dwHighDateTime << 32) | t.dwLowDateTime
-                return ft(i), ft(k) + ft(u)  # el tiempo de kernel incluye el idle
+                return ft(i), ft(k) + ft(u)  # kernel time includes idle
         except (OSError, ValueError, AttributeError):
             pass
         return None
@@ -379,7 +379,7 @@ class _Cpu:
     def percent(self):
         cur = self._times()
         if cur is None:
-            try:  # otros sistemas: carga media como aproximación
+            try:  # other systems: load average as an approximation
                 return min(100.0, os.getloadavg()[0] * 100 / (os.cpu_count() or 1))
             except (OSError, AttributeError):
                 return None
@@ -392,7 +392,7 @@ class _Cpu:
 
 
 def cpu_mhz(path="/proc/cpuinfo"):
-    """Frecuencia media actual de la CPU (MHz). Solo Linux; en otros sistemas None."""
+    """Current average CPU frequency (MHz). Linux only; None on other systems."""
     try:
         with open(path) as f:
             v = [float(x) for x in re.findall(r"^cpu MHz\s*:\s*([\d.]+)", f.read(), re.M)]
@@ -402,13 +402,13 @@ def cpu_mhz(path="/proc/cpuinfo"):
 
 
 class _Rapl:
-    """Potencia del paquete de la CPU (W) con los contadores RAPL de Linux (Intel y AMD recientes). Suelen ser legibles
-    solo por root: si no se pueden leer, None (no se muestra)."""
+    """CPU package power (W) from the Linux RAPL counters (recent Intel and AMD). They are usually readable
+    only by root: if they cannot be read, None (not shown)."""
     def __init__(self, root="/sys/class/powercap"):
         self.files = []
         try:
             for d in sorted(Path(root).glob("intel-rapl:*")):
-                if d.name.count(":") == 1 and (d / "energy_uj").is_file():  # un paquete por zona de primer nivel
+                if d.name.count(":") == 1 and (d / "energy_uj").is_file():  # one package per top-level zone
                     self.files.append((d / "energy_uj", int(_read(d / "max_energy_range_uj") or 0)))
         except OSError:
             pass
@@ -420,7 +420,7 @@ class _Rapl:
         try:
             e = [int(f.read_text()) for f, _ in self.files]
         except (OSError, ValueError):
-            self.files = []  # sin permiso: no se vuelve a intentar
+            self.files = []  # no permission: do not try again
             return None
         now, prev, self.prev = time.time(), self.prev, (time.time(), e)
         if not prev:
@@ -431,13 +431,13 @@ class _Rapl:
         total = 0
         for (f, rng), a, b in zip(self.files, prev[1], e):
             d = b - a
-            total += d + rng if d < 0 and rng else d  # el contador da la vuelta
+            total += d + rng if d < 0 and rng else d  # the counter wrapped around
         return round(total / 1e6 / dt, 1)
 
 
-# ============================================================ muestreador
+# ============================================================ sampler
 def _vendor(text):
-    """Fabricante a partir del nombre de una GPU (None si no se reconoce)."""
+    """Vendor from a GPU's name (None if not recognized)."""
     t = (text or "").lower()
     if any(w in t for w in ("nvidia", "geforce", "quadro", "tesla", "rtx ", "gtx ")):
         return "nvidia"
@@ -452,8 +452,8 @@ _SRC_VENDOR = {"nvidia-smi": "nvidia", "amdgpu": "amd", "adl": "amd"}
 
 
 def _match(cands, device):
-    """La GPU de la lista que corresponde al dispositivo que presta el nodo. Solo se consideran las del mismo
-    fabricante (0.44.0): en un equipo con NVIDIA y AMD, la telemetría de una nunca se atribuye a la otra."""
+    """The GPU in the list that corresponds to the device the node lends. Only those of the same
+    vendor are considered (0.44.0): on a machine with NVIDIA and AMD, one's telemetry is never attributed to the other."""
     if not cands:
         return None
     if device:
@@ -472,7 +472,7 @@ def _match(cands, device):
 
 
 def host_gpus():
-    """Todas las GPU del equipo que se pueden medir (NVIDIA con nvidia-smi y AMD con sysfs en Linux)."""
+    """All the machine's GPUs that can be measured (NVIDIA with nvidia-smi and AMD with sysfs on Linux)."""
     out = list(nvidia_smi())
     if sys.platform.startswith("linux"):
         out += amdgpu_sysfs()
@@ -481,9 +481,9 @@ def host_gpus():
 
 class Sampler:
     def __init__(self, device_fn, interval=None, lent_fn=None, devices_fn=None):
-        self.device_fn = device_fn  # devuelve el dispositivo elegido por el agente (o None)
-        self.lent_fn = lent_fn      # todas las GPU que presta (varias en un servidor, 0.45.0)
-        self.devices_fn = devices_fn  # aceleradores que ve llama.cpp: lista de GPU donde el sistema no da otra (Windows)
+        self.device_fn = device_fn  # returns the device chosen by the agent (or None)
+        self.lent_fn = lent_fn      # all the GPUs it lends (several on a server, 0.45.0)
+        self.devices_fn = devices_fn  # accelerators llama.cpp sees: GPU list where the system offers nothing else (Windows)
         self.interval = interval or (3.0 if os.name == "nt" else 2.0)
         self.cpu = _Cpu()
         self.rapl = _Rapl() if sys.platform.startswith("linux") else None
@@ -505,16 +505,16 @@ class Sampler:
 
     @staticmethod
     def _llama_gpus(devs, lent_names):
-        """GPU según llama.cpp (nombre, memoria y la libre medida al detectar): sin uso por GPU. Es lo único que hay
-        en Windows y con fabricantes sin lectura propia."""
+        """GPUs according to llama.cpp (name, memory and the free amount measured at detection): no per-GPU usage. It is all there is
+        on Windows and with vendors that have no readout of their own."""
         return [{"index": d["name"], "name": d.get("desc") or d["name"], "util": None,
                  "vram_used": max(0, d["total"] - d["free"]), "vram_total": d["total"], "temp": None, "power": None,
                  "source": "llama.cpp", "used": d["name"] in lent_names} for d in devs]
 
     @staticmethod
     def _all_gpus(lent, others=()):
-        """Lista de las GPU del equipo (solo si hay más de una) marcando las que presta DLLM: la principal (`lent`) y
-        las demás prestadas (`others`, descripciones de llama.cpp: se asocian por nombre y fabricante)."""
+        """List of the machine's GPUs (only if there is more than one), marking those DLLM lends: the main one (`lent`) and
+        the other lent ones (`others`, llama.cpp descriptions: matched by name and vendor)."""
         allg = host_gpus()
         if len(allg) < 2:
             return []
@@ -530,12 +530,12 @@ class Sampler:
         for c in allg:
             out.append({k: c.get(k) for k in ("index", "name", "util", "vram_used", "vram_total", "temp", "power",
                                                 "source")} | {"used": (c.get("source"), c.get("index")) in marked,
-                                                              # una integrada no tiene VRAM: su «memoria» es la RAM compartida del equipo
+                                                              # an integrated GPU has no VRAM: its "memory" is the machine's shared RAM
                                                               "igpu": devices.is_igpu({"name": "GPU", "desc": c.get("name") or ""})})
         return out
 
     def _adl_extra(self, device):
-        """Relojes, temperaturas y ventilador de una Radeon en Windows (ADL); {} si no hay o no es AMD."""
+        """Clocks, temperatures and fan of a Radeon on Windows (ADL); {} if there is none or it is not AMD."""
         if self._adl_failed or _vendor((device.get("desc") or "").lower()) not in ("amd", None):
             return {}
         try:
@@ -547,7 +547,7 @@ class Sampler:
         return {k: c[k] for k in ("temp", "temp_hotspot", "temp_mem", "fan", "clock_mhz", "mem_clock_mhz") if c and c.get(k) is not None}
 
     def _gpu(self, device):
-        if not device:  # llama.cpp no usa ninguna GPU, pero si el equipo tiene una se muestra (sin prestarla)
+        if not device:  # llama.cpp uses no GPU, but if the machine has one it is shown (without lending it)
             g = _match(host_gpus(), None)
             return dict(g, unused=True) if g else None
         g = _match(nvidia_smi(), device)
@@ -558,9 +558,9 @@ class Sampler:
                 self._pdh = self._pdh or _Pdh()
                 per = self._pdh.sample()
                 if per:
-                    igpu = bool(device.get("igpu"))   # una integrada usa sobre todo memoria compartida con la RAM
+                    igpu = bool(device.get("igpu"))   # an integrated GPU mostly uses memory shared with the RAM
                     used = lambda x: x["vram_used"] + (x.get("shared_used", 0) if igpu else 0)
-                    best = max(per.values(), key=used)  # la GPU dedicada es la que tiene VRAM
+                    best = max(per.values(), key=used)  # the dedicated GPU is the one with VRAM
                     g = {"util": best["util"], "vram_used": used(best), "source": "windows"}
                     g.update(self._adl_extra(device))
             except (OSError, AttributeError, ValueError):

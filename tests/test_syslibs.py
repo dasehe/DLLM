@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""0.48.28: si llama.cpp no arranca por falta de libgomp/libvulkan en Linux, el instalador las instala con el gestor del sistema."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""0.48.28: if llama.cpp does not start because libgomp/libvulkan are missing on Linux, the installer installs them with the system package manager."""
 import os
 import sys
 import unittest
@@ -16,36 +16,36 @@ def which_only(*names):
     return lambda n: f"/usr/bin/{n}" if n in names else None
 
 
-@unittest.skipIf(os.name == "nt", "solo Linux")
+@unittest.skipIf(os.name == "nt", "Linux only")
 class SystemLibs(unittest.TestCase):
-    def test_como_root_con_apt(self):
+    def test_as_root_with_apt(self):
         calls = []
         r = installer.install_system_libs(OUT, which=which_only("apt-get"), run=lambda c: calls.append(c) or 0, euid=0)
         self.assertEqual(r, "installed libgomp1")
         self.assertEqual(calls, [["apt-get", "update", "-qq"], ["apt-get", "install", "-y", "libgomp1"]])
 
-    def test_sin_root_usa_sudo_sin_contrasena(self):
+    def test_without_root_uses_sudo_without_password(self):
         calls = []
         r = installer.install_system_libs(OUT, which=which_only("apt-get", "sudo"), run=lambda c: calls.append(c) or 0, euid=1000, interactive=False)
         self.assertEqual(r, "installed libgomp1")
         self.assertEqual(calls[0], ["sudo", "-n", "true"])
         self.assertEqual(calls[-1], ["sudo", "apt-get", "install", "-y", "libgomp1"])
 
-    def test_sin_root_ni_terminal_ni_sudo_sin_contrasena_no_hace_nada(self):
+    def test_without_root_terminal_or_passwordless_sudo_it_does_nothing(self):
         calls = []
         r = installer.install_system_libs(OUT, which=which_only("apt-get", "sudo"), run=lambda c: calls.append(c) or (1 if c[:2] == ["sudo", "-n"] else 0),
                                           euid=1000, interactive=False)
         self.assertIsNone(r)
         self.assertEqual(calls, [["sudo", "-n", "true"]])
 
-    def test_otros_gestores_y_vulkan(self):
+    def test_other_package_managers_and_vulkan(self):
         for mgr, pkg in (("dnf", "vulkan-loader"), ("pacman", "vulkan-icd-loader"), ("zypper", "libvulkan1"), ("apk", "vulkan-loader")):
             calls = []
             r = installer.install_system_libs("libvulkan.so.1: cannot open shared object file", which=which_only(mgr), run=lambda c: calls.append(c) or 0, euid=0)
             self.assertEqual(r, f"installed {pkg}")
             self.assertIn(pkg, calls[-1])
 
-    def test_otra_salida_o_fallo_del_gestor(self):
+    def test_other_output_or_package_manager_failure(self):
         self.assertIsNone(installer.install_system_libs("segmentation fault", which=which_only("apt-get"), run=lambda c: 0, euid=0))
         self.assertIsNone(installer.install_system_libs(OUT, which=which_only("apt-get"), run=lambda c: 100, euid=0))
         self.assertIsNone(installer.install_system_libs(OUT, which=which_only(), run=lambda c: 0, euid=0))
@@ -55,15 +55,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipIf(os.name == "nt", "solo Linux")
+@unittest.skipIf(os.name == "nt", "Linux only")
 class Preflight(unittest.TestCase):
-    """0.48.29: el instalador mide los requisitos de Linux y corrige lo que puede."""
+    """0.48.29: the installer checks the Linux requirements and fixes what it can."""
     INFO = {"os": "linux", "arch": "x64", "nvidia": [], "other_gpu": ["Intel Corporation Alder Lake-UP3 GT2 [Iris Xe Graphics]"]}
 
     def run_pf(self, **kw):
         calls = []
         base = dict(which=which_only("apt-get", "sudo"), run=lambda c: calls.append(c) or 0, euid=0, user="ana", free_bytes=50 << 30,
-                    reach=lambda h: True, ldconfig=lambda lib: True, dri=["/dev/dri/renderD128"], icd_dirs=("/no/existe",),
+                    reach=lambda h: True, ldconfig=lambda lib: True, dri=["/dev/dri/renderD128"], icd_dirs=("/no/such/dir",),
                     groups_of=lambda u: {"ana"})
         base.update(kw)
         return installer.linux_preflight(self.INFO, kw.pop("backend", "vulkan"), "/tmp", **base), calls
@@ -71,7 +71,7 @@ class Preflight(unittest.TestCase):
     def by_id(self, res):
         return {c["id"]: c for c in res}
 
-    def test_todo_correcto(self):
+    def test_all_correct(self):
         import tempfile
         d = tempfile.mkdtemp()
         open(os.path.join(d, "intel_icd.json"), "w").close()
@@ -80,14 +80,14 @@ class Preflight(unittest.TestCase):
         self.assertTrue(all(c["level"] == "ok" for c in res), res)
         self.assertEqual(calls, [])
 
-    def test_sin_red_ni_disco(self):
+    def test_without_network_or_disk(self):
         res, _ = self.run_pf(reach=lambda h: False, free_bytes=1 << 30, fix=False)
         r = self.by_id(res)
-        self.assertEqual(r["red"]["level"], "error")
-        self.assertIn("api.github.com", r["red"]["msg"])
-        self.assertEqual(r["disco"]["level"], "error")
+        self.assertEqual(r["network"]["level"], "error")
+        self.assertIn("api.github.com", r["network"]["msg"])
+        self.assertEqual(r["disk"]["level"], "error")
 
-    def test_instala_libgomp_y_controlador_vulkan(self):
+    def test_installs_libgomp_and_vulkan_driver(self):
         with unittest.mock.patch("os.access", return_value=True):
             res, calls = self.run_pf(ldconfig=lambda lib: lib != "libgomp.so.1")
         r = self.by_id(res)
@@ -96,7 +96,7 @@ class Preflight(unittest.TestCase):
         self.assertIn(["apt-get", "install", "-y", "libgomp1"], calls)
         self.assertIn(["apt-get", "install", "-y", "mesa-vulkan-drivers"], calls)
 
-    def test_sin_permiso_en_la_gpu_anade_grupos_y_reinicia_el_servicio_de_usuario(self):
+    def test_without_gpu_permission_adds_groups_and_restarts_the_user_service(self):
         with unittest.mock.patch("os.access", return_value=False), unittest.mock.patch("os.getuid", return_value=1000):
             res, calls = self.run_pf(ldconfig=lambda lib: True, icd_dirs=("/usr/share/vulkan/icd.d",) if os.path.isdir("/usr/share/vulkan/icd.d") else ("/no",))
         r = self.by_id(res)
@@ -104,46 +104,46 @@ class Preflight(unittest.TestCase):
         self.assertIn(["usermod", "-aG", "render,video", "ana"], calls)
         self.assertIn(["systemctl", "restart", "user@1000.service"], calls)
 
-    def test_sin_forma_de_elevarse_explica_el_comando(self):
+    def test_without_a_way_to_elevate_it_explains_the_command(self):
         with unittest.mock.patch("os.access", return_value=False):
             res, calls = self.run_pf(euid=1000, interactive=False, run=lambda c: calls_.append(c) or (1 if c[:2] == ["sudo", "-n"] else 0))
         r = self.by_id(res)
         self.assertEqual(r["gpu-access"]["level"], "warn")
         self.assertIn("usermod -aG render,video ana", r["gpu-access"]["msg"])
 
-    def test_en_cpu_no_pide_gpu_ni_vulkan(self):
+    def test_on_cpu_it_asks_for_neither_gpu_nor_vulkan(self):
         installer_res = installer.linux_preflight(self.INFO, "cpu", "/tmp", fix=False, which=which_only(), euid=0, free_bytes=50 << 30,
                                                   reach=lambda h: True, ldconfig=lambda lib: True, dri=["/dev/dri/renderD128"])
-        self.assertEqual({c["id"] for c in installer_res}, {"red", "disco", "libgomp"})
+        self.assertEqual({c["id"] for c in installer_res}, {"network", "disk", "libgomp"})
 
 
 calls_ = []
 
 
 class CrossPlatformPreflight(unittest.TestCase):
-    """0.48.32: red, disco y (Windows) vulkan-1.dll se miden en los dos sistemas; esta clase corre en Linux y en Windows."""
+    """0.48.32: network, disk and (Windows) vulkan-1.dll are checked on both systems; this class runs on Linux and Windows."""
 
-    def test_windows_todo_correcto(self):
+    def test_windows_all_correct(self):
         import tempfile
         d = tempfile.mkdtemp()
         open(os.path.join(d, "vulkan-1.dll"), "w").close()
         res = installer.windows_preflight({}, "vulkan", d, free_bytes=50 << 30, reach=lambda h: True, sysdir=d)
-        self.assertEqual({c["id"]: c["level"] for c in res}, {"red": "ok", "disco": "ok", "vulkan-driver": "ok"})
+        self.assertEqual({c["id"]: c["level"] for c in res}, {"network": "ok", "disk": "ok", "vulkan-driver": "ok"})
 
-    def test_windows_sin_vulkan_ni_red_ni_disco(self):
+    def test_windows_without_vulkan_network_or_disk(self):
         import tempfile
         res = installer.windows_preflight({}, "vulkan", "C:\\DLLM", free_bytes=1 << 30, reach=lambda h: False, sysdir=tempfile.mkdtemp())
         r = {c["id"]: c for c in res}
-        self.assertEqual(r["red"]["level"], "error")
-        self.assertEqual(r["disco"]["level"], "error")
+        self.assertEqual(r["network"]["level"], "error")
+        self.assertEqual(r["disk"]["level"], "error")
         self.assertEqual(r["vulkan-driver"]["level"], "warn")
         self.assertIn("driver", r["vulkan-driver"]["msg"])
 
-    def test_windows_con_cpu_no_pide_vulkan(self):
+    def test_windows_with_cpu_does_not_ask_for_vulkan(self):
         res = installer.windows_preflight({}, "cpu", "C:\\DLLM", free_bytes=50 << 30, reach=lambda h: True)
-        self.assertEqual({c["id"] for c in res}, {"red", "disco"})
+        self.assertEqual({c["id"] for c in res}, {"network", "disk"})
 
-    def test_preflight_elige_segun_el_sistema(self):
+    def test_preflight_chooses_according_to_the_system(self):
         calls = []
         with unittest.mock.patch.object(installer, "windows_preflight", lambda *a, **k: calls.append("win") or []), \
                 unittest.mock.patch.object(installer, "linux_preflight", lambda *a, **k: calls.append("lin") or []):
@@ -154,9 +154,9 @@ class CrossPlatformPreflight(unittest.TestCase):
         self.assertEqual(calls, ["win", "lin"])
 
 
-@unittest.skipIf(os.name == "nt", "solo Linux")
+@unittest.skipIf(os.name == "nt", "Linux only")
 class Linger(unittest.TestCase):
-    """0.48.32: un nodo en un servidor debe seguir en marcha al cerrar la última sesión: se activa `linger`, con sudo si hace falta."""
+    """0.48.32: a node on a server must keep running when the last session closes: `linger` is enabled, with sudo if needed."""
 
     def run_install(self, results, priv):
         calls = []
@@ -173,21 +173,21 @@ class Linger(unittest.TestCase):
             r = installer.install_service(["dllm", "run"])
         return r, calls
 
-    def test_con_sudo_activa_linger_y_no_avisa(self):
+    def test_with_sudo_enables_linger_and_does_not_warn(self):
         res = {"loginctl": (False, "denied")}
         r, calls = self.run_install(res, lambda c: ["sudo"] + c)
         self.assertEqual(r["note"], "")
         self.assertIn(["sudo", "loginctl", "enable-linger", "ana"], calls)
 
-    def test_sin_forma_de_elevarse_deja_el_aviso(self):
+    def test_without_a_way_to_elevate_it_leaves_the_warning(self):
         r, calls = self.run_install({"loginctl": (False, "denied")}, lambda c: None)
         self.assertIn("sudo loginctl enable-linger ana", r["note"])
 
 
-class RootsWindows(unittest.TestCase):
-    """0.48.34: en un Windows recién instalado Python no ve raíces que Windows aún no ha incorporado (Hugging Face, Ollama…)."""
+class WindowsRoots(unittest.TestCase):
+    """0.48.34: on a freshly installed Windows, Python does not see roots that Windows has not yet added (Hugging Face, Ollama…)."""
 
-    def test_reintenta_una_vez_tras_preparar_las_raices(self):
+    def test_retries_once_after_priming_the_roots(self):
         import ssl
         import urllib.error
         from dllm import util
@@ -202,7 +202,7 @@ class RootsWindows(unittest.TestCase):
         r = util.urlopen_roots("https://huggingface.co/x", opener=Op(), prime=lambda u: primed.append(u) or True, sleep=lambda s: None)
         self.assertEqual((r, len(calls), primed), ("response", 2, ["https://huggingface.co/x"]))
 
-    def test_windows_tarda_en_incorporar_la_raiz_se_reintenta_con_esperas(self):
+    def test_windows_is_slow_to_add_the_root_so_it_retries_with_waits(self):
         import ssl
         import urllib.error
         from dllm import util
@@ -211,22 +211,22 @@ class RootsWindows(unittest.TestCase):
         class Op:
             def open(self, req, timeout=None):
                 calls.append(1)
-                if len(calls) < 3:          # la raíz aparece al tercer intento
+                if len(calls) < 3:          # the root appears on the third attempt
                     raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
                 return "ok"
         r = util.urlopen_roots("https://registry.ollama.ai/", opener=Op(), prime=lambda u: True, sleep=waits.append)
         self.assertEqual((r, len(calls), waits), ("ok", 3, [0, 3]))
         calls.clear()
 
-        class Nunca:
+        class Never:
             def open(self, req, timeout=None):
                 calls.append(1)
                 raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
         with self.assertRaises(urllib.error.URLError):
-            util.urlopen_roots("https://registry.ollama.ai/", opener=Nunca(), prime=lambda u: True, sleep=lambda s: None)
+            util.urlopen_roots("https://registry.ollama.ai/", opener=Never(), prime=lambda u: True, sleep=lambda s: None)
         self.assertEqual(len(calls), 1 + 2)
 
-    def test_las_raices_nuevas_se_leen_de_un_proceso_nuevo_y_se_aplican_al_contexto(self):
+    def test_the_new_roots_are_read_from_a_new_process_and_applied_to_the_context(self):
         import ssl
         from dllm import util
         pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n" * 6
@@ -242,13 +242,13 @@ class RootsWindows(unittest.TestCase):
         with unittest.mock.patch.object(util.os, "name", "nt"):
             self.assertTrue(util.refresh_windows_roots("https://huggingface.co/x", run=run))
         self.assertEqual(util._EXTRA_PEM, pem)
-        self.assertNotEqual(ssl._create_default_https_context, orig_ssl)           # las conexiones nuevas confiarán también en esas raíces
-        self.assertEqual(len(cmds), 2)                                              # petición que provoca la descarga + lectura de raíces
+        self.assertNotEqual(ssl._create_default_https_context, orig_ssl)           # new connections will also trust those roots
+        self.assertEqual(len(cmds), 2)                                              # request that triggers the download + reading of roots
         self.assertIn("huggingface.co", cmds[0])
         with unittest.mock.patch.object(util.os, "name", "nt"):
-            self.assertEqual(util.windows_root_pem(run=lambda c: "-----BEGIN CERTIFICATE-----\n"), "")   # salida insuficiente: nada
+            self.assertEqual(util.windows_root_pem(run=lambda c: "-----BEGIN CERTIFICATE-----\n"), "")   # insufficient output: nothing
 
-    def test_no_reintenta_otros_errores_ni_si_no_se_pudo_preparar(self):
+    def test_it_does_not_retry_other_errors_nor_if_priming_failed(self):
         import ssl
         import urllib.error
         from dllm import util
@@ -260,29 +260,29 @@ class RootsWindows(unittest.TestCase):
                 Cert.n += 1
                 raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
 
-        class Red:
+        class Net:
             def open(self, req, timeout=None):
-                raise urllib.error.URLError(OSError("sin red"))
+                raise urllib.error.URLError(OSError("no network"))
         with self.assertRaises(urllib.error.URLError):
             util.urlopen_roots("https://a.b/", opener=Cert(), prime=lambda u: False, sleep=lambda s: None)
         self.assertEqual(Cert.n, 1)
         with self.assertRaises(urllib.error.URLError):
-            util.urlopen_roots("https://a.b/", opener=Red(), prime=lambda u: 1 / 0)   # otros errores: ni se intenta
+            util.urlopen_roots("https://a.b/", opener=Net(), prime=lambda u: 1 / 0)   # other errors: it is not even attempted
 
-    def test_prime_solo_en_windows_y_con_host_valido(self):
+    def test_prime_only_on_windows_and_with_a_valid_host(self):
         from dllm import util
         with unittest.mock.patch.object(util.os, "name", "posix"):
             self.assertFalse(util.prime_windows_roots("https://huggingface.co"))
         cmds = []
         with unittest.mock.patch.object(util.os, "name", "nt"):
             self.assertTrue(util.prime_windows_roots("https://huggingface.co/api", run=cmds.append))
-            self.assertFalse(util.prime_windows_roots("https://x';calc;'/", run=cmds.append))   # nada raro en el comando
+            self.assertFalse(util.prime_windows_roots("https://x';calc;'/", run=cmds.append))   # nothing odd in the command
         self.assertEqual(len(cmds), 1)
         self.assertIn("https://huggingface.co/", cmds[0][-1])
 
 
 class UninstallSource(unittest.TestCase):
-    """0.48.38: --purge también borra la copia del código que dejó el instalador de una orden, pero solo si de verdad es de DLLM."""
+    """0.48.38: --purge also deletes the copy of the code left by the one-command installer, but only if it really is DLLM's."""
 
     def run_uninstall(self, make):
         import tempfile
@@ -300,7 +300,7 @@ class UninstallSource(unittest.TestCase):
             done = installer.uninstall_all(cfg={"role": "both"}, purge=True)
         return src, done
 
-    def test_borra_la_copia_del_codigo_de_dllm(self):
+    def test_deletes_the_copy_of_the_dllm_code(self):
         def make(src):
             os.makedirs(os.path.join(src, "scripts")); os.makedirs(os.path.join(src, "dllm"))
             open(os.path.join(src, "scripts", "build_package.py"), "w").close(); open(os.path.join(src, "dllm", "__init__.py"), "w").close()
@@ -308,18 +308,18 @@ class UninstallSource(unittest.TestCase):
         self.assertFalse(os.path.exists(src))
         self.assertTrue(any("dllm-src" in d for d in done), done)
 
-    def test_no_toca_una_carpeta_que_no_es_de_dllm(self):
+    def test_does_not_touch_a_folder_that_is_not_dllms(self):
         def make(src):
             os.makedirs(src)
-            open(os.path.join(src, "mis-cosas.txt"), "w").close()
+            open(os.path.join(src, "my-stuff.txt"), "w").close()
         src, done = self.run_uninstall(make)
-        self.assertTrue(os.path.exists(os.path.join(src, "mis-cosas.txt")))
+        self.assertTrue(os.path.exists(os.path.join(src, "my-stuff.txt")))
 
 
 class CudaVersion(unittest.TestCase):
-    """0.48.42: nvidia-smi de los drivers nuevos dice «CUDA UMD Version», no «CUDA Version»."""
+    """0.48.42: nvidia-smi from the new drivers says "CUDA UMD Version", not "CUDA Version"."""
 
-    def test_formatos_de_nvidia_smi(self):
+    def test_nvidia_smi_formats(self):
         p = installer.parse_cuda_version
         self.assertEqual(p("| NVIDIA-SMI 550.54.14   Driver Version: 550.54.14   CUDA Version: 12.4     |"), "12.4")
         self.assertEqual(p("| NVIDIA-SMI 620.70.06              KMD Version: 620.70.06     CUDA UMD Version: 13.5     |"), "13.5")
@@ -327,7 +327,7 @@ class CudaVersion(unittest.TestCase):
         self.assertIsNone(p("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver."))
         self.assertIsNone(p(None))
 
-    def test_con_el_formato_nuevo_se_elige_cuda(self):
+    def test_with_the_new_format_cuda_is_chosen(self):
         info = {"os": "linux", "arch": "x64", "nvidia": [{"name": "RTX 3060"}], "cuda": p_cuda("CUDA UMD Version: 13.5"), "other_gpu": []}
         self.assertEqual(installer.suggest_backends(info)[0], "cuda")
 

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""API «Responses» de OpenAI (`POST /v1/responses`) sobre el chat de llama-server (0.43.0).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""OpenAI "Responses" API (`POST /v1/responses`) on top of llama-server's chat (0.43.0).
 
-Sin estado: no hay `previous_response_id` ni almacenamiento (`store` se ignora); cada petición lleva su conversación
-completa en `input`. Se traducen texto, imágenes (`input_image`), instrucciones, herramientas de tipo función y su
-resultado, y el streaming (eventos `response.*`). Solo biblioteca estándar."""
+Stateless: there is no `previous_response_id` nor storage (`store` is ignored); each request carries its full conversation
+in `input`. Text, images (`input_image`), instructions, function-type tools and their
+result, and streaming (`response.*` events) are translated. Standard library only."""
 import json
 import time
 import uuid
@@ -26,7 +26,7 @@ def _text_of(content):
 
 
 def _chat_content(content):
-    """Contenido de un mensaje de Responses → contenido de un mensaje de chat (texto o partes con imágenes)."""
+    """Content of a Responses message -> content of a chat message (text or parts with images)."""
     if isinstance(content, str):
         return content
     parts = []
@@ -50,7 +50,7 @@ def _chat_content(content):
 
 
 def to_chat(req):
-    """Petición de Responses → petición de /v1/chat/completions."""
+    """Responses request -> /v1/chat/completions request."""
     if not isinstance(req, dict):
         raise ResponsesError("the body must be a JSON object")
     if req.get("previous_response_id"):
@@ -141,7 +141,7 @@ def _final(resp_id, req, created, text, tool_calls, usage, status="completed", m
 
 
 def from_chat(chat, req):
-    """Respuesta (no streaming) de /v1/chat/completions → respuesta de Responses."""
+    """(Non-streaming) /v1/chat/completions response -> Responses response."""
     ch = (chat.get("choices") or [{}])[0]
     msg = ch.get("message") or {}
     status = "incomplete" if ch.get("finish_reason") == "length" else "completed"
@@ -153,7 +153,7 @@ def from_chat(chat, req):
 
 
 class StreamConverter:
-    """Convierte el SSE de chat/completions en eventos de Responses. `feed(bytes)` devuelve bytes SSE ya traducidos."""
+    """Converts the chat/completions SSE into Responses events. `feed(bytes)` returns already translated SSE bytes."""
 
     def __init__(self, req):
         self.req, self.buf = req, b""

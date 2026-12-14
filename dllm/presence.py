@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Saber si el panel (o el asistente) sigue abierto en algún navegador y esconder/mostrar la consola.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Know whether the panel (or the wizard) is still open in some browser and hide/show the console.
 
-- Cada pestaña del panel avisa cada pocos segundos (`/api/ui/ping?id=…`) y al cerrarse (`/api/ui/bye`, con
-  sendBeacon). Sin avisos durante PRESENCE_TIMEOUT se da por cerrada (los navegadores ralentizan los temporizadores de
-  las pestañas en segundo plano, por eso el margen es amplio).
-- `watch()` lo usan `dllm open` y el asistente: con la consola escondida, si se cierra el navegador y el programa
-  sigue en marcha, la consola reaparece con un menú para volver a abrirlo.
+- Each panel tab pings every few seconds (`/api/ui/ping?id=...`) and when it closes (`/api/ui/bye`, with
+    sendBeacon). With no pings for PRESENCE_TIMEOUT it is considered closed (browsers slow down timers in
+    background tabs, hence the wide margin).
+- `watch()` is used by `dllm open` and the wizard: with the console hidden, if the browser is closed and the program
+    keeps running, the console reappears with a menu to open it again.
 """
 import ctypes
 import os
@@ -14,8 +14,8 @@ import re
 import threading
 import time
 
-PRESENCE_TIMEOUT = 150.0  # s sin avisos de una pestaña → cerrada
-BYE_GRACE = 6.0           # s tras cerrarse la última pestaña antes de preguntar (recargar = bye + ping)
+PRESENCE_TIMEOUT = 150.0  # s without pings from a tab -> closed
+BYE_GRACE = 6.0           # s after the last tab closes before asking (reload = bye + ping)
 RE_ID = re.compile(r"^[\w-]{4,64}$")
 
 
@@ -44,7 +44,7 @@ class Presence:
             return {"active": len(self.clients), "seen": self.seen}
 
 
-# ------------------------------------------------------------------ consola (Windows)
+# ------------------------------------------------------------------ console (Windows)
 def _console():
     if os.name != "nt":
         return None
@@ -55,7 +55,7 @@ def _console():
 
 
 def hide_console():
-    """Esconde la ventana de consola propia (Windows). Devuelve True si había una que esconder."""
+    """Hides the program's own console window (Windows). Returns True if there was one to hide."""
     h = _console()
     if h:
         ctypes.windll.user32.ShowWindow(h, 0)  # SW_HIDE
@@ -68,7 +68,7 @@ def show_console():
         return
     u = ctypes.windll.user32
     u.ShowWindow(h, 9)  # SW_RESTORE
-    try:  # Windows solo deja pasar al frente tras una pulsación: se simula Alt
+    try:  # Windows only lets a window come to the front after a keypress: Alt is simulated
         u.keybd_event(0x12, 0, 0, 0)
         u.keybd_event(0x12, 0, 2, 0)
     except Exception:
@@ -77,9 +77,9 @@ def show_console():
 
 
 def watch(get_view, reopen, what="the panel", stop=None, poll=2.0, ask=input, out=print, running="DLLM"):
-    """Vigila las pestañas abiertas. Cuando se cierra la última (y el programa sigue vivo), muestra la consola y
-    pregunta. get_view() → {"active", "seen"} o None si el programa ya no responde. reopen() abre el navegador.
-    stop() (opcional) para el programa. Devuelve el motivo de salida: "quit", "stopped" o "finished"."""
+    """Watches the open tabs. When the last one closes (and the program is still alive), shows the console and
+    asks. get_view() -> {"active", "seen"} or None if the program no longer responds. reopen() opens the browser.
+    stop() (optional) stops the program. Returns the exit reason: "quit", "stopped" or "finished"."""
     idle_since = None
     while True:
         v = get_view()
@@ -102,7 +102,7 @@ def watch(get_view, reopen, what="the panel", stop=None, poll=2.0, ask=input, ou
                     reopen()
                     hide_console()
                     idle_since = None
-                    time.sleep(max(poll, BYE_GRACE))  # tiempo para que la pestaña nueva avise
+                    time.sleep(max(poll, BYE_GRACE))  # time for the new tab to ping
                     continue
                 if c in ("p", "stop") and stop:
                     stop()

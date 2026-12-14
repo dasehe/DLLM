@@ -1,34 +1,34 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 #
-# dllm-vip: pone y quita la IP flotante del clúster de DLLM en una tarjeta de red de Linux y avisa a la red (ARP gratuito).
-# Lo instala DLLM como root en /usr/local/libexec/dllm-vip, con una regla de sudo que permite al usuario de DLLM ejecutar ESTE
-# script (y nada más) sin contraseña. Valida todos los argumentos: IPv4, prefijo 8-32 y nombre de interfaz.
+# dllm-vip: sets and removes the DLLM cluster's floating IP on a Linux network card and announces it to the network (gratuitous ARP).
+# DLLM installs it as root in /usr/local/libexec/dllm-vip, with a sudo rule that lets the DLLM user run THIS
+# script (and nothing else) without a password. It validates all arguments: IPv4, prefix 8-32 and interface name.
 #
-#   dllm-vip add  192.168.1.200/24 eth0 [S] añade la IP a la tarjeta (si no estaba) y la anuncia; con S (5-600) caduca sola en S segundos
-#                                           si no se renueva (así, si el proceso de DLLM muere, la IP desaparece sin ayuda)
-#   dllm-vip del  192.168.1.200/24 eth0     la quita (si estaba)
-#   dllm-vip has  192.168.1.200 eth0        sale con 0 si la tarjeta la tiene
+#   dllm-vip add  192.168.1.200/24 eth0 [S] adds the IP to the card (if it was not there) and announces it; with S (5-600) it expires on its own after S seconds
+#                                           if not renewed (so if the DLLM process dies, the IP disappears without help)
+#   dllm-vip del  192.168.1.200/24 eth0     removes it (if it was there)
+#   dllm-vip has  192.168.1.200 eth0        exits with 0 if the card has it
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 die() { echo "dllm-vip: $*" >&2; exit 2; }
 
-[ $# -ge 3 ] && [ $# -le 4 ] || die "uso: dllm-vip add IP/PREFIJO IFACE [SEGUNDOS] | del IP/PREFIJO IFACE | has IP IFACE"
+[ $# -ge 3 ] && [ $# -le 4 ] || die "usage: dllm-vip add IP/PREFIX IFACE [SECONDS] | del IP/PREFIX IFACE | has IP IFACE"
 cmd=$1; addr=$2; iface=$3; ttl=${4:-}
 if [ -n "$ttl" ]; then
-	case $ttl in *[!0-9]*) die "caducidad no válida" ;; esac
-	[ "$ttl" -ge 5 ] && [ "$ttl" -le 600 ] || die "caducidad no válida"
+	case $ttl in *[!0-9]*) die "invalid expiry" ;; esac
+	[ "$ttl" -ge 5 ] && [ "$ttl" -le 600 ] || die "invalid expiry"
 fi
 ip=${addr%%/*}
-printf '%s' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || die "IP no válida"
-for o in $(printf '%s' "$ip" | tr . ' '); do [ "$o" -le 255 ] || die "IP no válida"; done
-case $ip in 0.*|127.*|255.*|22[4-9].*|23?.*|24?.*|25[0-5].255.255.255) die "dirección no permitida" ;; esac
-printf '%s' "$iface" | grep -Eq '^[A-Za-z0-9_.:-]{1,15}$' || die "interfaz no válida"
+printf '%s' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || die "invalid IP"
+for o in $(printf '%s' "$ip" | tr . ' '); do [ "$o" -le 255 ] || die "invalid IP"; done
+case $ip in 0.*|127.*|255.*|22[4-9].*|23?.*|24?.*|25[0-5].255.255.255) die "address not allowed" ;; esac
+printf '%s' "$iface" | grep -Eq '^[A-Za-z0-9_.:-]{1,15}$' || die "invalid interface"
 [ -d "/sys/class/net/$iface" ] || die "la interfaz no existe"
 
-announce() {  # ARP gratuito (tres veces): los equipos de la red actualizan enseguida a qué máquina va la IP
+announce() {  # gratuitous ARP (three times): machines on the network immediately update which machine the IP goes to
 	if command -v arping >/dev/null 2>&1; then arping -q -U -c 3 -I "$iface" "$ip" >/dev/null 2>&1 || true; return; fi
 	command -v python3 >/dev/null 2>&1 || return 0
 	python3 - "$iface" "$ip" <<'PY' || true
@@ -49,12 +49,12 @@ case $cmd in
 	add)
 		case $addr in */*) ;; *) die "falta el prefijo" ;; esac
 		pre=${addr#*/}
-		case $pre in ''|*[!0-9]*) die "prefijo no válido" ;; esac
-		[ "$pre" -ge 8 ] && [ "$pre" -le 32 ] || die "prefijo no válido"
+		case $pre in ''|*[!0-9]*) die "invalid prefix" ;; esac
+		[ "$pre" -ge 8 ] && [ "$pre" -le 32 ] || die "invalid prefix"
 		life=""
 		[ -n "$ttl" ] && life="valid_lft $ttl preferred_lft $ttl"
 		if ip -o -4 addr show dev "$iface" | grep -q " $ip/"; then
-			# ya estaba: solo se renueva la caducidad
+			# it was already there: only the expiry is renewed
 			[ -z "$life" ] || ip addr change "$ip/$pre" dev "$iface" $life
 		else
 			ip addr add "$ip/$pre" dev "$iface" label "$iface:dllm" $life

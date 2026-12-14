@@ -1,10 +1,10 @@
 @echo off
 rem SPDX-License-Identifier: AGPL-3.0-or-later
-rem Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-rem Windows: doble clic para abrir el asistente de instalacion de DLLM.
+rem Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+rem Windows: double-click to open the DLLM installation wizard.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
-title Instalador de DLLM
+title DLLM installer
 
 set "PY="
 where py >nul 2>nul
@@ -21,19 +21,19 @@ if not defined PY (
 )
 
 if not defined PY (
-  echo DLLM necesita Python 3.9 o superior y no se ha encontrado.
+  echo DLLM needs Python 3.9 or newer and it was not found.
   where winget >nul 2>nul
   if errorlevel 1 (
-    echo Instalalo desde https://www.python.org/downloads/ y vuelve a ejecutar este archivo.
+    echo Install it from https://www.python.org/downloads/ and run this file again.
     pause
     exit /b 1
   )
   set "ANS="
-  set /p ANS="Instalar Python ahora con winget? [S/n] "
+  set /p ANS="Install Python now with winget? [Y/n] "
   if /i "!ANS!"=="n" exit /b 1
   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
   echo.
-  echo Python instalado. Cierra esta ventana y vuelve a ejecutar Install-DLLM.bat
+  echo Python installed. Close this window and run Install-DLLM.bat again
   pause
   exit /b 0
 )

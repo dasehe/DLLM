@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""API HTTP del orquestador: permisos por ruta, auditoría y el manejador de peticiones (panel, API de control y proxy /v1)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Orchestrator HTTP API: per-route permissions, auditing and the request handler (panel, control API and /v1 proxy)."""
 from .orch_base import *  # noqa: F401,F403
 from .cl_engine import is_device_lost
 
 
 # ============================================================ HTTP
 def extract_model(body, ctype=""):
-    """Campo «model» de la petición: JSON o formulario multipart (p. ej. /v1/audio/transcriptions)."""
+    """The request's "model" field: JSON or multipart form (e.g. /v1/audio/transcriptions)."""
     if not body:
         return None
     try:
@@ -21,7 +21,7 @@ def extract_model(body, ctype=""):
         return None
 
 
-_PERM_PREFIX = (  # (prefijo, permiso); el primero que encaja manda
+_PERM_PREFIX = (  # (prefix, permission); the first one that matches wins
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
     ("/api/ha", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
@@ -34,7 +34,7 @@ _VIEW = ("/api/state", "/api/telemetry", "/api/events", "/api/resources", "/api/
 
 
 def perm_for(method, path):
-    """Permiso necesario para una ruta (control de acceso por roles)."""
+    """Permission required for a route (role-based access control)."""
     if path == "/api/downloads" and method == "POST":
         return "models"
     if path == "/api/calibration" and method == "GET":
@@ -44,15 +44,15 @@ def perm_for(method, path):
             return perm
     if any(path == v or (v.endswith("/") and path.startswith(v)) for v in _VIEW):
         return "view"
-    return "system"  # cualquier otra ruta de gestión: el permiso más restrictivo habitual
+    return "system"  # any other management route: the usual most restrictive permission
 
 
-_AUDIT_SKIP = ("/api/plan", "/api/backup/preview", "/api/ui/ping", "/api/ui/bye")  # POST que no cambian nada
-_AUDIT_GET = ("/api/join-code",)  # GET que revelan secretos: también se auditan
+_AUDIT_SKIP = ("/api/plan", "/api/backup/preview", "/api/ui/ping", "/api/ui/bye")  # POSTs that change nothing
+_AUDIT_GET = ("/api/join-code",)  # GETs that reveal secrets: they are audited too
 
 
 def audited(method, path):
-    """¿Esta petición es una acción de administración que va al registro de auditoría?"""
+    """Is this request an administration action that goes to the audit log?"""
     if not path.startswith("/api/"):
         return False
     return (method == "POST" and path not in _AUDIT_SKIP) or path in _AUDIT_GET
@@ -67,7 +67,7 @@ def make_handler(cfg, cl):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "dllm"
-        _early = None  # aviso de espera de la petición en curso (ver _wait_notice)
+        _early = None  # wait notice of the request in progress (see _wait_notice)
 
         def log_message(self, *a):
             pass
@@ -77,7 +77,7 @@ def make_handler(cfg, cl):
             if raw is None and code >= 400:
                 obj = i18n.tr_error(obj, i18n.request_lang(self.headers, urlparse(self.path).query))
             body = raw if raw is not None else json.dumps(obj, separators=(",", ":")).encode()
-            # panel y API de gestión: gzip si el cliente lo acepta y compensa (la API /v1 va tal cual, sin latencia extra)
+            # panel and management API: gzip if the client accepts it and it pays off (the /v1 API goes as is, with no extra latency)
             if gz is None and len(body) >= 1400 and not self.path.startswith("/v1") \
                     and (ctype.startswith("text/") or ctype.startswith("application/json")) \
                     and "gzip" in self.headers.get("Accept-Encoding", ""):
@@ -102,8 +102,8 @@ def make_handler(cfg, cl):
             return None
 
         def _principal(self):
-            """(usuario, permisos) de quien pide: sesión del panel (cookie), token local de la terminal (solo
-            127.0.0.1), API key de un usuario, o (None, ∅)."""
+            """(user, permissions) of the requester: panel session (cookie), the terminal's local token (only
+            127.0.0.1), a user's API key, or (None, ∅)."""
             ip = self.client_address[0]
             self._via, self._kid = None, None
             if no_login and ip in LOOP:
@@ -127,7 +127,7 @@ def make_handler(cfg, cl):
             return None, set()
 
         def _audit(self, action=None, user=None, params=None):
-            """Marca esta petición para el registro de auditoría (se escribe al terminar, con el código devuelto)."""
+            """Mark this request for the audit log (written when it finishes, with the returned status)."""
             self._aud = {"action": action or f"{self.command} {urlparse(self.path).path}", "user": user,
                          "via": getattr(self, "_via", None), "params": params}
 
@@ -138,14 +138,14 @@ def make_handler(cfg, cl):
                 try:
                     cl.audit.record(a["action"], a["user"], a["via"], self.client_address[0],
                                     getattr(self, "_code", None), a["params"])
-                except Exception as e:  # la auditoría nunca tumba una petición
+                except Exception as e:  # auditing never takes a request down
                     log("audit:", e)
 
         def _me(self, user):
             return {"user": user, "perms": sorted(UM.perms_of(user)), "default_pw": UM.is_default_password(user)}
 
         def _auth_routes(self, path):
-            """/api/login, /api/logout, /api/me y /api/me/*: van antes del control de permisos."""
+            """/api/login, /api/logout, /api/me and /api/me/*: handled before the permission check."""
             ip = self.client_address[0]
             n = int(self.headers.get("Content-Length") or 0)
             if n > 65536:
@@ -166,18 +166,18 @@ def make_handler(cfg, cl):
                                       headers={"Retry-After": str(left)})
                 if not UM.authenticate(user, pw):
                     UM.login_failed(user, ip)
-                    cl.event(f"failed login of «{user[:64]}» from {ip}", level="warn", kind="security")
+                    cl.event(f"failed login of “{user[:64]}” from {ip}", level="warn", kind="security")
                     if UM.login_blocked(user[:64], ip, local=ip in LOOP):
-                        cl.event(f"sign-in blocked for {ip} / «{user[:64]}» due to failed attempts",
+                        cl.event(f"sign-in blocked for {ip} / “{user[:64]}” due to failed attempts",
                                  level="warn", kind="security")
                     return self._send(401, {"error": "wrong user or password"})
                 UM.login_ok(user, ip)
                 tok = UM.new_session(user, ip)
                 if UM.is_default_password(user):
-                    cl.event(f"«{user}» has signed in with the default password from {ip}: change it",
+                    cl.event(f"“{user}” has signed in with the default password from {ip}: change it",
                              level="warn", kind="security")
                 else:
-                    cl.event(f"«{user}» has signed in from {ip}", kind="security")
+                    cl.event(f"“{user}” has signed in from {ip}", kind="security")
                 sec = "; Secure" if isinstance(self.connection, ssl.SSLSocket) else ""
                 return self._send(200, self._me(user), headers={
                     "Set-Cookie": f"dllm_session={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age={users.SESSION_TTL}{sec}"})
@@ -198,15 +198,15 @@ def make_handler(cfg, cl):
                     if not UM.authenticate(user, str(req.get("old") or "")):
                         return self._send(400, {"error": "the current password is not correct"})
                     UM.set_password(user, str(req.get("new") or ""))
-                    cl.event(f"«{user}» has changed their password", kind="security")
+                    cl.event(f"“{user}” has changed their password", kind="security")
                     return self._send(200, self._me(user))
                 if path == "/api/me/keys":
                     if self.command == "POST" and req.get("delete"):
                         UM.delete_key(str(req["delete"]), user=user)
-                        cl.event(f"«{user}» has revoked an API key", kind="security")
+                        cl.event(f"“{user}” has revoked an API key", kind="security")
                     elif self.command == "POST":
                         kid, key = UM.create_key(user, req.get("name"))
-                        cl.event(f"«{user}» has created the API key «{UM.data['keys'][kid]['name']}»", kind="security")
+                        cl.event(f"“{user}” has created the API key “{UM.data['keys'][kid]['name']}”", kind="security")
                         return self._send(200, {"id": kid, "key": key})
                     v = UM.view()["keys"]
                     return self._send(200, {k: x for k, x in v.items() if x["user"] == user})
@@ -242,7 +242,7 @@ def make_handler(cfg, cl):
                 elif path == "/api/keys/create":
                     kid, key = UM.create_key(str(req.get("user") or actor), req.get("label") or req.get("name"),
                                              rpm=req.get("rpm") or 0)
-                    cl.event(f"«{actor}» has created an API key for «{req.get('user') or actor}»", kind="security")
+                    cl.event(f"“{actor}” has created an API key for “{req.get('user') or actor}”", kind="security")
                     return self._send(200, {"id": kid, "key": key})
                 elif path == "/api/keys/delete":
                     UM.delete_key(str(req.get("id") or ""))
@@ -257,7 +257,7 @@ def make_handler(cfg, cl):
                         return self._send(400, {"error": str(e)})
                 else:
                     return self._send(404, {"error": "route not found"})
-                cl.event(f"«{actor}»: {path.rsplit('/api/', 1)[1]} {name}".strip(), kind="security")
+                cl.event(f"“{actor}”: {path.rsplit('/api/', 1)[1]} {name}".strip(), kind="security")
                 return self._send(200, dict(UM.view(), open_inference=cl.open_inference()))
             except users.UserError as e:
                 return self._send(400, {"error": str(e)})
@@ -308,9 +308,9 @@ def make_handler(cfg, cl):
                 return self._send(400, {"error": str(e)})
 
         def _same_origin(self):
-            """Contra CSRF / DNS rebinding: una web ajena abierta en el navegador no puede mandar órdenes al panel."""
+            """Against CSRF / DNS rebinding: a foreign web page open in the browser cannot send commands to the panel."""
             origin = self.headers.get("Origin")
-            if not origin:  # curl, scripts, clientes de la API
+            if not origin:  # curl, scripts, API clients
                 return True
             return urlparse(origin).netloc == self.headers.get("Host", "")
 
@@ -328,7 +328,7 @@ def make_handler(cfg, cl):
                 self._audit_flush()
 
         def _ha_peer(self):
-            """Mensajes entre orquestadores del mismo grupo de alta disponibilidad: se autentican con el secreto del clúster (firma), no con usuario."""
+            """Messages between orchestrators of the same high-availability group: authenticated with the cluster secret (signature), not with a user."""
             from . import ha
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n) if n else b""
@@ -359,7 +359,7 @@ def make_handler(cfg, cl):
             return self._send(code, raw=out, ctype="application/octet-stream") if isinstance(out, bytes) else self._send(code, out)
 
         def _ha_admin(self, path, req):
-            """Asistente de alta disponibilidad del panel (permiso «system»)."""
+            """Panel high-availability wizard ("system" permission)."""
             from . import __version__, config, ha, ha_admin
             act = getattr(cl, "ha", None)
             pend = getattr(cl, "ha_pending", None)
@@ -453,7 +453,7 @@ def make_handler(cfg, cl):
                 if path == "/api/ha/maintenance":
                     mid = str(req.get("id") or c["id"])
                     out = act.set_maintenance(mid, req.get("on", True))
-                    if out.get("handover"):                     # el activo se pone en mantenimiento: pasa el control a la mejor reserva y se reinicia en espera
+                    if out.get("handover"):                     # the active one enters maintenance: it hands control to the best standby and restarts in standby
                         cl.event("this orchestrator enters maintenance: control passes to the next standby", kind="system")
                         act.stepdown(None)
                     else:
@@ -477,7 +477,7 @@ def make_handler(cfg, cl):
         def _route(self):
             path = urlparse(self.path).path
             fwd = self.headers.get("X-DLLM-Fwd")
-            if fwd:                         # petición reenviada por una reserva: la IP real del cliente va firmada con el secreto del clúster
+            if fwd:                         # request forwarded by a standby: the client's real IP is signed with the cluster secret
                 from . import ha, ha_proxy
                 hc = ha.conf()
                 real = ha_proxy.verify_forward(cl.reg.secret, fwd, self.client_address[0], {m["host"] for m in ha.group(hc)}) if hc["enabled"] else None
@@ -527,9 +527,9 @@ def make_handler(cfg, cl):
                                                          f"try again in {wait} s"},
                                           headers={"Retry-After": str(wait)})
                 if path.startswith("/v1/") and actor is None and (ip in LOOP or cl.open_ok(ip)):
-                    # aplicaciones de este mismo equipo (AnythingLLM local…) o, si el administrador lo permitió, de
-                    # las redes de confianza: sin clave. Desde la red, una web de otro origen no puede lanzar peticiones
-                    # con el navegador de alguien de la LAN (las peticiones «simples» no pasan por CORS)
+                    # applications on this same machine (local AnythingLLM...) or, if the administrator allowed it, from
+                    # the trusted networks: no key. From the network, a web page from another origin cannot launch requests
+                    # with the browser of someone on the LAN ("simple" requests do not go through CORS)
                     origin = self.headers.get("Origin")
                     if ip not in LOOP and origin and urlparse(origin).netloc != self.headers.get("Host", ""):
                         self.close_connection = True
@@ -561,7 +561,7 @@ def make_handler(cfg, cl):
                 if path.startswith(("/api/users", "/api/groups", "/api/roles", "/api/keys")):
                     return self._users_routes(path, req, actor)
                 if path == "/api/join-code":
-                    # lleva el secreto del clúster: la API key de los front-ends no basta, solo desde este equipo
+                    # it carries the cluster secret: the front-ends' API key is not enough, only from this machine
                     if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
                         return self._send(403, {"error": "the join code is only shown on the orchestrator "
                                                          "itself (open the panel there or use `dllm join-code`)"})
@@ -617,11 +617,11 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.snapshot())
                 if path == "/api/models":
                     return self._send(200, cl.list_models())
-                if path == "/api/models/info" and self.command == "GET":    # ficheros y huellas (otro DLLM las pide)
+                if path == "/api/models/info" and self.command == "GET":    # files and fingerprints (another DLLM asks for them)
                     return self._send(200, mm.share_info(q.get("name"), q.get("hash") in ("1", "true")))
-                if path == "/api/models/file" and self.command == "GET":    # el .gguf, con Range (otro DLLM lo copia)
+                if path == "/api/models/file" and self.command == "GET":    # the .gguf, with Range (another DLLM copies it)
                     return self._serve_model(mm.serve_path(q.get("name")))
-                if path == "/api/models/remote" and self.command == "POST":  # modelos de otro DLLM de la red
+                if path == "/api/models/remote" and self.command == "POST":  # models of another DLLM on the network
                     return self._send(200, {"models": mm.remote_list(req.get("url"), req.get("key"))})
                 if path == "/api/events":
                     sl = q.get("slot")
@@ -634,16 +634,16 @@ def make_handler(cfg, cl):
                 if path == "/api/resources":
                     return self._send(200, cl.resources())
                 if path == "/api/plan" and self.command == "POST":
-                    # simula sin cargar: el reparto, y los recursos del clúster antes y después
+                    # simulates without loading: the split, and the cluster resources before and after
                     slot = req.get("slot", 0)
                     owner = cl.slots.get(int(slot)) if str(slot).isdigit() else None
-                    # «new»: modelo nuevo, no sustituye a ninguno (se ve con la memoria que ya ocupan los demás)
+                    # "new": a new model, replaces none (seen with the memory the others already occupy)
                     _, p = (owner or cl).make_plan(cl.resolve_model(req["model"]), int(req.get("ctx", 4096)),
                                                    force_bench=False, targets=req.get("targets") or [],
                                                    own=owner is not None)
                     p["resources"] = cl.resources(p.get("reserve") if p.get("ok") else None,
                                                   skip={owner.slot} if owner is not None else ())
-                    if not p.get("ok") and req.get("targets"):  # elegido a mano y no cabe: cómo completarlo
+                    if not p.get("ok") and req.get("targets"):  # chosen by hand and does not fit: how to complete it
                         try:
                             p["suggest"] = cl.suggest_targets(owner or cl, cl.resolve_model(req["model"]),
                                                               int(req.get("ctx", 4096)), req["targets"],
@@ -656,7 +656,7 @@ def make_handler(cfg, cl):
                     slot = cl.load_model(req["model"], int(ctx), req.get("slot", 0), req.get("pinned", True),
                                          req.get("targets") or None)
                     return self._send(202, {"accepted": True, "slot": slot})
-                # ---- gestión de modelos
+                # ---- model management
                 if path == "/api/hf/search":
                     return self._send(200, models.hf_search(q.get("q"), mm.hf_token()))
                 if path == "/api/hf/files":
@@ -806,7 +806,7 @@ def make_handler(cfg, cl):
                 if path == "/api/unload" and self.command == "POST":
                     if req.get("slot") in (None, 0, "0"):
                         cl.unload()
-                        cl.rebalance_soon()  # 0.38.3: también al descargar el principal (antes, hasta 30 s)
+                        cl.rebalance_soon()  # 0.38.3: also when unloading the main one (before, up to 30 s)
                     else:
                         cl.drop_slot(req["slot"])
                     return self._send(200, {"ok": True})
@@ -822,14 +822,14 @@ def make_handler(cfg, cl):
                 self._send(500, {"error": str(e)})
 
         def _proxy(self, body):
-            """Enrutador L7: elige el slot por el campo «model» y la capacidad que exige la ruta."""
+            """L7 router: picks the slot by the "model" field and the capability the route requires."""
             cl.requests += 1
             path = urlparse(self.path).path
             if path == "/v1/models" and self.command == "GET":
                 return self._send(200, cl.models_listing())
             self._resp = None
             if path == "/v1/responses":
-                # API Responses de OpenAI: se traduce a chat/completions y la respuesta vuelve en su formato
+                # OpenAI Responses API: translated to chat/completions and the response comes back in its own format
                 try:
                     rq = json.loads(body) if body else None
                     chat = oai_responses.to_chat(rq)
@@ -849,7 +849,7 @@ def make_handler(cfg, cl):
                     return self._sse_error(e.status, str(e))
                 return self._send(e.status, oai_error(e.status, str(e)),
                                   headers={"Retry-After": e.retry_after} if e.retry_after else None)
-            # cola de admisión (gate.py): carriles = huecos paralelos del modelo; las de mayor prioridad pasan primero
+            # admission queue (gate.py): lanes = the model's parallel slots; higher-priority ones go first
             actor, perms = getattr(self, "_actor", None), getattr(self, "_perms", set())
             prio = self._priority(actor, perms)
             cap, explicit = c.gate_capacity()
@@ -897,7 +897,7 @@ def make_handler(cfg, cl):
                                  node=None, kind="request", detail={"slot": c.slot, "model": c.model, "path": path})
 
         def _serve_model(self, p):
-            """Sirve un .gguf con soporte de Range (reanudar) para que otro DLLM lo copie."""
+            """Serve a .gguf with Range support (resume) so that another DLLM can copy it."""
             size = p.stat().st_size
             start, end, code = 0, size - 1, 200
             rng = self.headers.get("Range", "")
@@ -934,8 +934,8 @@ def make_handler(cfg, cl):
                 self.close_connection = True
 
         def _priority(self, actor, perms):
-            """Prioridad de la petición: la del usuario (1 = primero … 9 = último); sin clave, KEYLESS_PRIORITY. Un
-            administrador puede fijarla por petición con la cabecera X-DLLM-Priority (trabajos por lotes, p. ej.)."""
+            """Request priority: the user's (1 = first ... 9 = last); with no key, KEYLESS_PRIORITY. An
+            administrator can set it per request with the X-DLLM-Priority header (batch jobs, e.g.)."""
             if actor is None:
                 p = cl.KEYLESS_PRIORITY
             else:
@@ -949,8 +949,8 @@ def make_handler(cfg, cl):
             return p
 
         def _session_key(self, actor, path, body):
-            """Identifica una conversación (quién + su comienzo: sistema y primer mensaje) para devolverla al mismo
-            carril y aprovechar la caché de contexto de ese hueco."""
+            """Identify a conversation (who + its beginning: system and first message) to send it back to the same
+            lane and reuse that slot's context cache."""
             if path not in ("/v1/chat/completions", "/v1/completions") or not body:
                 return None
             try:
@@ -979,11 +979,11 @@ def make_handler(cfg, cl):
                 return json.dumps(req).encode()
             return body
 
-        # ---- aviso mientras una petición en streaming espera a que el modelo termine de recargarse (0.38.0)
+        # ---- notice while a streaming request waits for the model to finish reloading (0.38.0)
         def _wait_notice(self, path, body):
-            """Para /v1/chat/completions con stream: si la petición tiene que esperar a una recarga o redistribución,
-            la respuesta empieza ya y cada ~10 s llega un aviso como «razonamiento» (reasoning_content): los clientes
-            lo muestran aparte («pensando») y no se mezcla con la respuesta ni con el historial. Nada se cancela."""
+            """For streaming /v1/chat/completions: if the request has to wait for a reload or redistribution,
+            the response starts right away and every ~10 s a notice arrives as "reasoning" (reasoning_content): clients
+            show it separately ("thinking") and it is not mixed with the answer or the history. Nothing is cancelled."""
             if path != "/v1/chat/completions" or not body:
                 return None
             try:
@@ -1016,7 +1016,7 @@ def make_handler(cfg, cl):
                                                                             "reasoning_content": msg}}]})
                     st["last"] = time.time()
                 except OSError:
-                    st["gone"] = True  # el cliente se fue: la petición sigue su curso, ya no hay a quién avisar
+                    st["gone"] = True  # the client left: the request carries on, there is nobody left to notify
             st["tick"] = tick
             return st
 
@@ -1028,7 +1028,7 @@ def make_handler(cfg, cl):
             self._chunk(b"data: " + json.dumps(obj, ensure_ascii=False).encode() + b"\n\n")
 
         def _sse_error(self, status, msg):
-            """Error cuando la respuesta (en streaming) ya había empezado con el aviso de espera."""
+            """Error when the (streaming) response had already started with the wait notice."""
             self._st = (status, msg)
             try:
                 self._sse({"error": oai_error(status, msg)["error"]})
@@ -1039,10 +1039,10 @@ def make_handler(cfg, cl):
             self.close_connection = True
 
         def _wait_recovery(self, c):
-            """El llama-server no contestó (cayó): espera a que el vigilante lo detecte y recupere el hueco. True si
-            vuelve a estar listo. En una petición en streaming avisa al cliente de la espera."""
+            """llama-server did not answer (it went down): wait for the watchdog to detect it and recover the slot. True if
+            it is ready again. On a streaming request it tells the client about the wait."""
             t0 = time.time()
-            while c.state == READY and time.time() - t0 < 5 and not c.dead:  # el vigilante lo ve en ~1 s
+            while c.state == READY and time.time() - t0 < 5 and not c.dead:  # the watchdog notices it within ~1 s
                 time.sleep(0.2)
             end = t0 + c.cfg.load_timeout + 60
             while c.state in (RECOVERING, LOADING) and time.time() < end and not c.dead:
@@ -1055,12 +1055,12 @@ def make_handler(cfg, cl):
             if self._resp:
                 path = "/v1/chat/completions"
             if body and path in ("/v1/chat/completions", "/v1/completions"):
-                # parámetros por defecto del modelo (temperatura, prompt de sistema…) sin pisar los del cliente
+                # the model's default parameters (temperature, system prompt...) without overriding the client's
                 try:
                     st = cl.models.settings(c.model) if c.model else {}
                     body = json.dumps(models.apply_settings(path, json.loads(body), st)).encode()
                 except ValueError:
-                    pass  # cuerpo no JSON: que llama-server responda el error
+                    pass  # non-JSON body: let llama-server answer with the error
             r = up = None
             for attempt in (0, 1):
                 up = http.client.HTTPConnection("127.0.0.1", c.llama_port, timeout=3600)
@@ -1071,8 +1071,8 @@ def make_handler(cfg, cl):
                     break
                 except OSError as e:
                     up.close()
-                    # el llama-server cayó sin haber contestado nada: si el vigilante recupera el hueco, se reintenta
-                    # una vez (el cliente no ha recibido ni un byte, así que no se nota)
+                    # llama-server went down without having answered anything: if the watchdog recovers the slot, it is retried
+                    # once (the client has not received a single byte, so it goes unnoticed)
                     if attempt == 0 and not isinstance(e, TimeoutError) and self._wait_recovery(c):
                         cl.event(f"request retried: {c.model} recovered while it was waiting", kind="route")
                         continue
@@ -1088,7 +1088,7 @@ def make_handler(cfg, cl):
                 if r.getheader("Content-Length") is not None:
                     raw = r.read()
                     if r.status == 500 and not early and is_device_lost(raw):
-                        # la GPU se perdió: se recarga el modelo con lotes pequeños y se reintenta UNA vez (el cliente no nota nada)
+                        # the GPU was lost: the model is reloaded with small batches and retried ONCE (the client notices nothing)
                         if not _retry and cl.on_device_lost(c):
                             try:
                                 c2 = cl._wait_reload(c)
@@ -1104,7 +1104,7 @@ def make_handler(cfg, cl):
                                                               "model is reloading with small batches: try again (if it is "
                                                               "a very long prompt on an integrated or old GPU, use the CPU)"),
                                           headers={"Retry-After": "10"})
-                    if early:  # la respuesta ya empezó en streaming: el error va como evento SSE
+                    if early:  # the response has already started streaming: the error goes as an SSE event
                         try:
                             err = json.loads(raw).get("error")
                             msg = err.get("message") if isinstance(err, dict) else str(err or raw[:300])
@@ -1117,7 +1117,7 @@ def make_handler(cfg, cl):
                         except ValueError:
                             pass
                     return self._send(r.status, raw=raw, ctype=ctype)
-                # streaming (SSE): reenvío troceado (si ya empezó con el aviso de espera, sigue en la misma respuesta)
+                # streaming (SSE): chunked forwarding (if it already started with the wait notice, it continues in the same response)
                 if not early:
                     self.send_response(r.status)
                     self.send_header("Content-Type", ctype)
@@ -1129,8 +1129,8 @@ def make_handler(cfg, cl):
                     try:
                         chunk = r.read1(8192)
                     except (OSError, http.client.HTTPException) as e:
-                        # el llama-server murió a mitad de la respuesta: ya se envió parte, no se puede reintentar;
-                        # se cierra bien (evento de error + [DONE]) en vez de dejar al cliente colgado o con un corte mudo
+                        # llama-server died midway through the response: part was already sent, it cannot be retried;
+                        # it is closed cleanly (error event + [DONE]) instead of leaving the client hanging or with a silent cut
                         cl.req_errors += 1
                         self._st = (502, f"llama-server went down during the response: {e}")
                         if "event-stream" in ctype:
@@ -1140,8 +1140,8 @@ def make_handler(cfg, cl):
                         return
                     if not chunk:
                         if "event-stream" in ctype and not done:
-                            # la conexión se cerró sin el [DONE] final: murió a mitad de la respuesta (un corte limpio de
-                            # un proceso muerto es indistinguible de un final normal salvo por eso)
+                            # the connection closed without the final [DONE]: it died midway through the response (a clean cut from
+                            # a dead process is indistinguishable from a normal ending except for that)
                             cl.req_errors += 1
                             self._st = (502, "llama-server went down during the response")
                             return self._sse_error(502, "the model went down during the response; "
@@ -1170,8 +1170,8 @@ _UI = []
 
 
 def _ui_page():
-    """Panel (90 KB) leído, comprimido y con ETag una sola vez; el navegador lo revalida con 304."""
+    """Panel (90 KB) read, compressed and given an ETag only once; the browser revalidates it with 304."""
     if not _UI:
-        html = i18n.inject(pkgutil.get_data("dllm", "ui.html").decode("utf-8")).encode("utf-8")  # también en .pyz
+        html = i18n.inject(pkgutil.get_data("dllm", "ui.html").decode("utf-8")).encode("utf-8")  # also inside a .pyz
         _UI.extend([html, gzip.compress(html, 9), '"%s"' % hashlib.sha256(html).hexdigest()[:16]])
     return _UI

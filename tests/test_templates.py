@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Plantillas de despliegue: validación, persistencia y destinos."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Deployment templates: validation, persistence and targets."""
 import os
 import shutil
 import sys
@@ -20,20 +20,20 @@ class TemplatesTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_guardar_aplicar_borrar(self):
+    def test_save_apply_delete(self):
         tg = [{"node": "vAI1", "device": "both", "ram_gb": 6, "priority": 5}, {"node": "vAI2", "device": "cpu"}]
-        name, t = self.t.save({"name": "gemma grande", "model": "ollama/gemma4-31b.gguf", "ctx": 8192, "slot": 0,
+        name, t = self.t.save({"name": "big gemma", "model": "ollama/gemma4-31b.gguf", "ctx": 8192, "slot": 0,
                                "targets": tg}, orchestrator.Cluster.parse_targets)
         self.assertEqual((t["slot"], t["pinned"], t["targets"]), (0, True, tg))
-        self.assertEqual(templates.Templates(self.t.path).get("gemma grande")["ctx"], 8192)  # persistencia
-        self.t.save({"name": "gemma grande", "model": "otro.gguf"})                            # sustituye
-        self.assertEqual(self.t.get("gemma grande")["model"], "otro.gguf")
-        self.t.delete("gemma grande")
+        self.assertEqual(templates.Templates(self.t.path).get("big gemma")["ctx"], 8192)  # persistencia
+        self.t.save({"name": "big gemma", "model": "other.gguf"})                            # replaces
+        self.assertEqual(self.t.get("big gemma")["model"], "other.gguf")
+        self.t.delete("big gemma")
         self.assertEqual(self.t.view()["templates"], {})
         with self.assertRaises(templates.TemplateError):
-            self.t.get("gemma grande")
+            self.t.get("big gemma")
 
-    def test_validacion(self):
+    def test_validation(self):
         pt = orchestrator.Cluster.parse_targets
         for bad in ({"name": "", "model": "m"}, {"name": "../x", "model": "m"}, {"name": "a"},
                     {"name": "a", "model": "m", "ctx": 10}, {"name": "a", "model": "m", "slot": 3},
@@ -42,7 +42,7 @@ class TemplatesTest(unittest.TestCase):
             with self.assertRaises((templates.TemplateError, ValueError), msg=bad):
                 self.t.save(bad, pt)
         with self.assertRaises(templates.TemplateError):
-            self.t.delete("no-existe")
+            self.t.delete("does-not-exist")
 
 
 if __name__ == "__main__":

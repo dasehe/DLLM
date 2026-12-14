@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""llama-server simulado: comprueba que cada endpoint --rpc responde (eco) y sirve una API mínima."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Simulated llama-server: checks that each --rpc endpoint answers (echo) and serves a minimal API."""
 import json
 import os
 import socket
@@ -24,7 +24,7 @@ def opt(name, default=None):
 
 
 if "--list-devices" in args:
-    # como el real: dispositivos locales (MOCK_LOCAL_DEVICES) y, con --rpc, uno por servidor remoto
+    # like the real one: local devices (MOCK_LOCAL_DEVICES) and, with --rpc, one per remote server
     print("Available devices:")
     for item in filter(None, os.environ.get("MOCK_LOCAL_DEVICES", "").split(";")):
         name, desc, total, free = item.split("|")
@@ -32,8 +32,8 @@ if "--list-devices" in args:
     k = 0
     for ep in (e for e in (opt("--rpc") or "").split(",") if e):
         h, p = ep.rsplit(":", 1)
-        s = socket.create_connection((h, int(p)), timeout=5)  # el real se conecta a cada rpc-server
-        s.sendall(b"DEVS")  # y le pregunta qué dispositivos expone (pueden ser varios: GPU y CPU)
+        s = socket.create_connection((h, int(p)), timeout=5)  # the real one connects to each rpc-server
+        s.sendall(b"DEVS")  # and asks it which devices it exposes (there can be several: GPU and CPU)
         r = s.recv(4)
         s.close()
         n = int(r) if r.isdigit() else 1
@@ -45,14 +45,14 @@ if "--list-devices" in args:
 
 
 _oom = os.environ.get("MOCK_FAIL_OOM_FILE")
-if _oom and os.path.exists(_oom):  # simula quedarse sin VRAM al cargar (solo la primera vez: borra el fichero)
+if _oom and os.path.exists(_oom):  # simulates running out of VRAM when loading (only the first time: deletes the file)
     os.remove(_oom)
     sys.stderr.write("ggml_vulkan: Device memory allocation of size 123456 failed: ErrorOutOfDeviceMemory\n")
     sys.exit(1)
 
 port = int(opt("--port"))
 rpc = [e for e in (opt("--rpc") or "").split(",") if e]
-# simula la carga del modelo y, como el real, un punto por cada 1 % de los pesos cargados (sin salto de línea)
+# simulates loading the model and, like the real one, a dot for each 1 % of the weights loaded (no line break)
 _delay = float(os.environ.get("MOCK_LOAD_DELAY", "0.5"))
 sys.stderr.write("load_tensors: loading model tensors, this can take a while...\n")
 for _ in range(100):
@@ -103,16 +103,16 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}")
-        if body.get("_crash"):  # simula el aborto de llama.cpp (p. ej. GGML_ASSERT con una imagen)
+        if body.get("_crash"):  # simulates a llama.cpp abort (e.g. GGML_ASSERT with an image)
             sys.stderr.write("GGML_ASSERT(n_ubatch >= n_tokens) failed: non-causal attention requires n_ubatch >= n_tokens\n")
             sys.stderr.flush()
             os._exit(134)
-        _dl = os.environ.get("MOCK_DEVICE_LOST_FILE")  # GPU que se pierde una vez (TDR de Windows): 500 y no vuelve hasta relanzar
+        _dl = os.environ.get("MOCK_DEVICE_LOST_FILE")  # GPU lost once (Windows TDR): 500 and it does not come back until relaunched
         if _dl and body.get("_devlost") and not os.path.exists(_dl):
             open(_dl, "w").write("perdida")
             return self._j(500, {"error": {"code": 500, "message": "decode() failed: vk::Queue::submit: ErrorDeviceLost",
                                            "type": "server_error"}})
-        time.sleep(float(body.get("_sleep", 0)))  # petición lenta (pruebas de ocupado/cola)
+        time.sleep(float(body.get("_sleep", 0)))  # slow request (busy/queue tests)
         TOKENS["gen"] += 30
         TOKENS["prompt"] += 10
         echoes = []
@@ -145,7 +145,7 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            if os.environ.get("MOCK_REASONING") and (body.get("chat_template_kwargs") or {}).get("enable_thinking") is not False:  # modelo con razonamiento: llega antes que la respuesta
+            if os.environ.get("MOCK_REASONING") and (body.get("chat_template_kwargs") or {}).get("enable_thinking") is not False:  # reasoning model: it arrives before the answer
                 for i in range(2):
                     chunk = {"choices": [{"delta": {"reasoning_content": f"pienso{i} "}}]}
                     self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
@@ -154,7 +154,7 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                 self.wfile.flush()
                 time.sleep(float(body.get("_tok_sleep", 0.05)))
-            # como el real: el último trozo trae las métricas de la generación
+            # like the real one: the last chunk carries the generation metrics
             last = {"choices": [{"delta": {}, "finish_reason": "stop"}],
                     "timings": {"prompt_n": 12, "prompt_ms": 30.0, "prompt_per_second": 400.0,
                                 "predicted_n": 3, "predicted_ms": 150.0, "predicted_per_second": 20.0}}
@@ -170,7 +170,7 @@ class H(BaseHTTPRequestHandler):
 
 
 _stop = os.environ.get("MOCK_STOP_DELAY_FILE")
-if _stop:  # parada lenta (como el real al liberar la GPU): si existe el fichero, tarda esos segundos en salir
+if _stop:  # slow stop (like the real one when freeing the GPU): if the file exists, it takes that many seconds to exit
     import signal
 
     def _term(*_):

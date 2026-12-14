@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Cola de admisión con prioridades y afinidad de sesión (0.41.0): agente y orquestador reales, binarios simulados."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Admission queue with priorities and session affinity (0.41.0): real agent and orchestrator, mock binaries."""
 import http.client
 import json
 import os
@@ -15,11 +15,11 @@ from test_restore import Cluster, slow  # noqa: E402
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
-class Concurrencia(Cluster):
+@unittest.skipIf(os.name == "nt", "uses POSIX process groups and mocks with a shebang")
+class Concurrency(Cluster):
     @classmethod
     def setUpClass(cls):
-        os.environ["DLLM_QUEUE_WAIT"] = "6"      # la cola rechaza (429) pasados 6 s: se prueba abajo
+        os.environ["DLLM_QUEUE_WAIT"] = "6"      # the queue rejects (429) after 6 s: tested below
         super().setUpClass()
 
     @classmethod
@@ -34,10 +34,10 @@ class Concurrencia(Cluster):
         for k in sorted(self.slots(), reverse=True):
             if self.slots()[k]["model"]:
                 self.api("POST", "/api/unload", {"slot": k})
-        self.wait(lambda: not any(s["model"] for s in self.slots().values()), 30, "descargado")
+        self.wait(lambda: not any(s["model"] for s in self.slots().values()), 30, "unloaded")
         self.settings(parallel)
         self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048})
-        self.wait(self.ready(1), 60, "small listo")
+        self.wait(self.ready(1), 60, "small ready")
 
     def ask(self, out, key, body=None, headers=None, stream=False):
         body = dict({"model": "x", "messages": [{"role": "user", "content": key}]}, **(body or {}))
@@ -56,12 +56,12 @@ class Concurrencia(Cluster):
         th.start()
         return th
 
-    def test_1_la_prioridad_adelanta_en_la_cola(self):
+    def test_1_priority_jumps_the_queue(self):
         self.load_small(1)
         out = []
         ths = [self.ask(out, "A", {"_sleep": 2}, {"X-DLLM-Priority": "5"})]
         time.sleep(0.5)
-        for key, prio in (("B", 8), ("C", 8), ("D", 1)):    # llegan B, C y D mientras A ocupa el único carril
+        for key, prio in (("B", 8), ("C", 8), ("D", 1)):    # B, C and D arrive while A occupies the only lane
             ths.append(self.ask(out, key, {"_sleep": 0.5}, {"X-DLLM-Priority": str(prio)}))
             time.sleep(0.2)
         q = self.slots()[0]["queue"]
@@ -79,71 +79,71 @@ class Concurrencia(Cluster):
         self.assertIn("dllm_slot_queued_requests", txt)
         self.assertIn("dllm_slot_queue_wait_p95_ms", txt)
 
-    def test_2_afinidad_de_sesion(self):
-        self.load_small(3)                                     # `parallel` explícito: DLLM conoce los carriles
+    def test_2_session_affinity(self):
+        self.load_small(3)                                     # explicit `parallel`: DLLM knows the lanes
         def lane(key, sleep=0):
             out = []
             self.ask(out, key, {"_sleep": sleep}).join(30)
             return json.loads(out[0][2])["mock"]["received"]["id_slot"]
-        a1 = lane("conversación A")
+        a1 = lane("conversation A")
         self.assertIn(a1, (0, 1, 2))
-        self.assertEqual(lane("conversación A"), a1)           # misma conversación → mismo carril
-        self.assertEqual(lane("conversación A"), a1)
-        out = []                                               # otra conversación, con A ocupando su carril
-        th = self.ask(out, "conversación A", {"_sleep": 1.5})
+        self.assertEqual(lane("conversation A"), a1)           # same conversation -> same lane
+        self.assertEqual(lane("conversation A"), a1)
+        out = []                                               # another conversation, with A occupying its lane
+        th = self.ask(out, "conversation A", {"_sleep": 1.5})
         time.sleep(0.4)
-        b = lane("conversación B")
+        b = lane("conversation B")
         th.join(30)
         self.assertNotEqual(b, a1)
-        self.assertEqual(lane("conversación B"), b)
-        self.assertEqual(lane("conversación A"), a1)
+        self.assertEqual(lane("conversation B"), b)
+        self.assertEqual(lane("conversation A"), a1)
 
-    def test_3_sin_parallel_no_se_fija_carril(self):
+    def test_3_without_parallel_no_lane_is_pinned(self):
         for k in sorted(self.slots(), reverse=True):
             self.api("POST", "/api/unload", {"slot": k})
-        self.wait(lambda: not any(s["model"] for s in self.slots().values()), 30, "descargado")
+        self.wait(lambda: not any(s["model"] for s in self.slots().values()), 30, "unloaded")
         self.api("POST", "/api/models/settings", {"model": "small.gguf", "settings": {"parallel": None}})
         self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048})
-        self.wait(self.ready(1), 60, "small listo")
+        self.wait(self.ready(1), 60, "small ready")
         out = []
-        self.ask(out, "hola").join(30)
-        self.assertNotIn("id_slot", json.loads(out[0][2])["mock"]["received"])   # llama.cpp elige por similitud
-        self.assertEqual(self.slots()[0]["queue"]["capacity"], 4)               # carriles supuestos = auto de llama.cpp
+        self.ask(out, "hello").join(30)
+        self.assertNotIn("id_slot", json.loads(out[0][2])["mock"]["received"])   # llama.cpp chooses by similarity
+        self.assertEqual(self.slots()[0]["queue"]["capacity"], 4)               # assumed lanes = llama.cpp's auto
 
-    def test_4_aviso_en_streaming_mientras_espera(self):
+    def test_4_streaming_notice_while_waiting(self):
         self.load_small(1)
         out = []
-        a = self.ask(out, "ocupa", {"_sleep": 3})
+        a = self.ask(out, "busy", {"_sleep": 3})
         time.sleep(0.4)
-        b = self.ask(out, "espera", stream=True, headers={"X-DLLM-Priority": "3"})
+        b = self.ask(out, "waits", stream=True, headers={"X-DLLM-Priority": "3"})
         a.join(30)
         b.join(30)
         data = {k: (st, d) for k, st, d, _ in out}
-        self.assertEqual(data["espera"][0], 200)
-        self.assertIn("In queue", data["espera"][1])          # aviso de cola (idioma pedido: inglés)
-        self.assertIn("tok0", data["espera"][1])
-        self.assertLess(data["espera"][1].index("dllm-wait"), data["espera"][1].index("tok0"))
+        self.assertEqual(data["waits"][0], 200)
+        self.assertIn("In queue", data["waits"][1])          # queue notice (requested language: English)
+        self.assertIn("tok0", data["waits"][1])
+        self.assertLess(data["waits"][1].index("dllm-wait"), data["waits"][1].index("tok0"))
 
-    def test_5_demasiado_tiempo_en_cola_da_429(self):
+    def test_5_too_long_in_the_queue_gives_429(self):
         self.load_small(1)
         out = []
-        a = self.ask(out, "ocupa", {"_sleep": 9})              # más que DLLM_QUEUE_WAIT (6 s)
+        a = self.ask(out, "busy", {"_sleep": 9})              # longer than DLLM_QUEUE_WAIT (6 s)
         time.sleep(0.4)
-        b = self.ask(out, "se rinde")
+        b = self.ask(out, "gives up")
         b.join(30)
         got = {k: (st, d) for k, st, d, _ in out}
-        self.assertEqual(got["se rinde"][0], 429, got)
-        self.assertIn("saturated", got["se rinde"][1])   # idioma pedido: inglés
+        self.assertEqual(got["gives up"][0], 429, got)
+        self.assertIn("saturated", got["gives up"][1])   # requested language: English
         a.join(60)
 
-    def test_6_prioridad_de_usuarios(self):
+    def test_6_user_priority(self):
         st, v = self.api("GET", "/api/users")
         self.assertEqual(v["users"]["admin"]["priority"], 5)
         self.assertEqual(self.api("POST", "/api/users/priority", {"name": "admin", "priority": 2})[0], 200)
         self.assertEqual(self.api("GET", "/api/users")[1]["users"]["admin"]["priority"], 2)
         for bad in (0, 10, "x", True, None):
             self.assertEqual(self.api("POST", "/api/users/priority", {"name": "admin", "priority": bad})[0], 400, bad)
-        self.assertEqual(self.api("POST", "/api/users/priority", {"name": "nadie", "priority": 3})[0], 400)
+        self.assertEqual(self.api("POST", "/api/users/priority", {"name": "nobody", "priority": 3})[0], 400)
         self.api("POST", "/api/users/priority", {"name": "admin", "priority": 5})
 
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 """Interface languages. DLLM is written in English; other languages are optional translation files that DLLM downloads on request.
 
 - English is built in and is the default. Spanish (Spain) is a single JSON file `translations/es.json` of the project repository: the first
@@ -238,7 +238,7 @@ def tr(text, to=None, _depth=0):
     return text if out == base else text.replace(t, out)
 
 
-# JSON output (left as it is); a wizard step («[3/6] ✓ …») is not
+# JSON output (left as it is); a wizard step (“[3/6] ✓ …”) is not
 _JSON = re.compile(r'\s*(\{|\[\s*(\]|[\[{"]|-?\d+(\.\d+)?\s*[,\]]|true|false|null))')
 
 

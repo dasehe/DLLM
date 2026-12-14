@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Genera un GGUF 'falso' (solo cabecera válida + relleno disperso) para probar sin pesos reales."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Generates a 'fake' GGUF (only a valid header + sparse padding) to test without real weights."""
 import struct
 
 
@@ -19,12 +19,12 @@ def _kv_u32(k, v):
 
 def write_gguf(path, size_bytes, n_layers=32, n_embd=4096, n_head=32, n_head_kv=8, ctx=8192, arch="llama", chat_template=None,
                tensors=None, experts=None, pooling=None):
-    """tensors: [(nombre, bytes)] para escribir su tabla (datos dispersos); experts: (usados, total) de un MoE."""
+    """tensors: [(name, bytes)] to write their table (sparse data); experts: (used, total) of a MoE."""
     kvs = [_kv_str("general.architecture", arch), _kv_str("general.name", "mock-model"),
            _kv_u32(f"{arch}.block_count", n_layers), _kv_u32(f"{arch}.embedding_length", n_embd),
            _kv_u32(f"{arch}.attention.head_count", n_head), _kv_u32(f"{arch}.attention.head_count_kv", n_head_kv),
            _kv_u32(f"{arch}.context_length", ctx),
-           # array de strings (como el vocabulario): el lector debe saltárselo
+           # array of strings (like the vocabulary): the reader must skip it
            _s("tokenizer.ggml.tokens") + struct.pack("<IIQ", 9, 8, 3) + _s("a") + _s("bb") + _s("ccc")]
     if pooling is not None:
         kvs.append(_kv_u32(f"{arch}.pooling_type", pooling))
@@ -38,8 +38,8 @@ def write_gguf(path, size_bytes, n_layers=32, n_embd=4096, n_head=32, n_head_kv=
         for kv in kvs:
             f.write(kv)
         off = 0
-        for name, nbytes in tensors:  # 1 dimensión, tipo f32, desplazamiento en el bloque de datos
+        for name, nbytes in tensors:  # 1 dimension, f32 type, offset in the data block
             f.write(_s(name) + struct.pack("<IQIQ", 1, nbytes // 4, 0, off))
             off += -(-nbytes // 32) * 32
         start = -(-f.tell() // 32) * 32
-        f.truncate(max(size_bytes, start + off))  # fichero disperso: ocupa ~0 en disco pero mide size_bytes
+        f.truncate(max(size_bytes, start + off))  # sparse file: takes ~0 on disk but measures size_bytes

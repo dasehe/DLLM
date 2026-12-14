@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Registro de eventos estructurado y métricas por modelo.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Structured event log and per-model metrics.
 
-- `EventLog`: cada evento lleva hora, nivel (info/warn/error), modelo (slot), nodo y tipo. Se guarda en memoria (consulta
-  con filtros desde el panel y `/api/events`) y en `events.jsonl` (sobrevive a reinicios; rota por tamaño).
-- `SlotMetrics`: contadores y latencias de las peticiones de un modelo (total, errores por código, media, p50, p95)."""
+- `EventLog`: each event carries time, level (info/warn/error), model (slot), node and type. It is kept in memory (queried
+    with filters from the panel and `/api/events`) and in `events.jsonl` (survives restarts; rotated by size).
+- `SlotMetrics`: counters and latencies of a model's requests (total, errors by code, mean, p50, p95)."""
 import collections
 import json
 import os
@@ -18,7 +18,7 @@ _WARN = re.compile(r"^(\[slot \d+\] )?warning\b|down|no response|no answer|retry
 
 
 def classify(msg):
-    """Nivel de un mensaje libre (los eventos antiguos no lo indican)."""
+    """Level of a free-form message (old events do not state it)."""
     if _ERR.search(msg):
         return "error"
     if _WARN.search(msg):
@@ -43,7 +43,7 @@ class EventLog:
                         ev = json.loads(line)
                     except ValueError:
                         continue
-                    ev["old"] = True  # de una ejecución anterior
+                    ev["old"] = True  # from a previous run
                     self._push(ev)
         except OSError:
             pass
@@ -62,7 +62,7 @@ class EventLog:
             last = self.mem[-1] if self.mem else None
             if last and last["msg"] == msg and last["level"] == ev["level"] and last.get("slot") == slot \
                     and ev["t"] - last["t"] < 5:
-                last["count"] = last.get("count", 1) + 1  # mismo evento repetido: se cuenta, no se duplica
+                last["count"] = last.get("count", 1) + 1  # same event repeated: it is counted, not duplicated
                 return last
             self._push(ev)
             if self.path:
@@ -82,10 +82,10 @@ class EventLog:
             with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(ev, ensure_ascii=False) + "\n")
         except OSError:
-            pass  # el registro nunca debe tumbar el programa
+            pass  # the log must never bring the program down
 
     def query(self, level=None, slot=None, node=None, q=None, since=None, limit=300):
-        """Eventos más recientes que cumplen los filtros (el más antiguo primero). `level`: nivel mínimo."""
+        """Most recent events that match the filters (oldest first). `level`: minimum level."""
         mn = LEVELS.get(level or "info", 0)
         q = (q or "").lower()
         out = []
@@ -114,13 +114,13 @@ class EventLog:
 
 
 class SlotMetrics:
-    """Peticiones de un modelo: contadores por código HTTP y latencia de las últimas `keep`."""
+    """Requests of a model: counters by HTTP code and latency of the last `keep`."""
 
     def __init__(self, keep=300):
         self.lock = threading.Lock()
         self.total, self.errors = 0, 0
         self.by_status = collections.Counter()
-        self.lat = collections.deque(maxlen=keep)  # segundos
+        self.lat = collections.deque(maxlen=keep)  # seconds
         self.last_error = None
 
     def record(self, status, seconds, error=None):

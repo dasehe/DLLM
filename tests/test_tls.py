@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""HTTPS opcional: certificado autofirmado con openssl, huella, HTTP y HTTPS en el mismo puerto, redirección del HTTP
-sin cifrar desde la red, cookie Secure y orquestador real con --tls-self-signed (binarios simulados)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Optional HTTPS: self-signed certificate with openssl, fingerprint, HTTP and HTTPS on the same port, redirect of unencrypted
+HTTP from the network, Secure cookie and a real orchestrator with --tls-self-signed (simulated binaries)."""
 import http.client
 import json
 import os
@@ -70,31 +70,31 @@ class TLSUnit(unittest.TestCase):
         r = conn.getresponse()
         return r.status, r.read(), r.getheader("Location")
 
-    def test_certificado(self):
+    def test_certificate(self):
         self.assertTrue(self.cert.is_file() and self.key.is_file())
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(self.key.stat().st_mode), 0o600)
         fp = tls.fingerprint(self.cert)
         self.assertRegex(fp, r"^([0-9A-F]{2}:){31}[0-9A-F]{2}$")
-        self.assertEqual(tls.self_signed(self.tmp / "tls"), (self.cert, self.key))  # no se regenera
+        self.assertEqual(tls.self_signed(self.tmp / "tls"), (self.cert, self.key))  # not regenerated
         with self.assertRaises(tls.TLSError):
-            tls.make_context(self.cert, self.tmp / "no-existe.pem")
+            tls.make_context(self.cert, self.tmp / "does-not-exist.pem")
 
-    def test_https_y_http_local_en_el_mismo_puerto(self):
+    def test_https_and_local_http_on_the_same_port(self):
         st, body, _ = self.get(http.client.HTTPSConnection("127.0.0.1", self.port, context=self.client_ctx(),
                                                            timeout=10))
-        self.assertEqual((st, json.loads(body)["tls"]), (200, True))  # el SAN incluye 127.0.0.1: verifica bien
+        self.assertEqual((st, json.loads(body)["tls"]), (200, True))  # the SAN includes 127.0.0.1: it verifies fine
         st, body, _ = self.get(http.client.HTTPConnection("127.0.0.1", self.port, timeout=10))
         self.assertEqual((st, json.loads(body)["tls"]), (200, False))
-        with self.assertRaises(ssl.SSLError):  # sin confiar en el certificado, el cliente lo rechaza
+        with self.assertRaises(ssl.SSLError):  # without trusting the certificate, the client rejects it
             self.get(http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl.create_default_context(),
                                                  timeout=10))
-        # el servidor sigue atendiendo después del rechazo
+        # the server keeps serving after the rejection
         st, _, _ = self.get(http.client.HTTPConnection("127.0.0.1", self.port, timeout=10))
         self.assertEqual(st, 200)
 
-    def test_http_desde_la_red_redirige(self):
-        self.srv.loopback = ()  # simula que 127.0.0.1 es un equipo de la red
+    def test_http_from_the_network_redirects(self):
+        self.srv.loopback = ()  # simulates 127.0.0.1 being a machine on the network
         try:
             st, body, loc = self.get(http.client.HTTPConnection("127.0.0.1", self.port, timeout=10))
             self.assertEqual((st, loc), (301, f"https://127.0.0.1:{self.port}/x?y=1"))
@@ -104,7 +104,7 @@ class TLSUnit(unittest.TestCase):
         finally:
             self.srv.loopback = tls.LOOPBACK
 
-    def test_orden_dllm_tls(self):
+    def test_dllm_tls_command(self):
         home = self.tmp / "home"
         home.mkdir()
         cfg = {"secret": "s", "models_dir": "/m", "bin_dir": "/b", "role": "orchestrator",
@@ -118,7 +118,7 @@ class TLSUnit(unittest.TestCase):
         self.assertIn("fingerprint", r.stdout)
         self.assertEqual(json.loads((home / "config.json").read_text())["orchestrator"]["tls"], {"mode": "self-signed"})
         self.assertIn("enabled", run("status").stdout)
-        self.assertNotEqual(run("enable", "--cert", str(self.cert)).returncode, 0)  # falta --key
+        self.assertNotEqual(run("enable", "--cert", str(self.cert)).returncode, 0)  # --key is missing
         r = run("enable", "--cert", str(self.cert), "--key", str(self.key))
         self.assertEqual(r.returncode, 0, r.stderr)
         run("disable")
@@ -177,7 +177,7 @@ class TLSOrchestrator(unittest.TestCase):
         return http.client.HTTPSConnection("127.0.0.1", self.op, timeout=10,
                                            context=ssl.create_default_context(cafile=self.cert))
 
-    def test_login_por_https_con_cookie_secure(self):
+    def test_login_over_https_with_a_secure_cookie(self):
         c = self.https()
         c.request("POST", "/api/login", body=json.dumps({"user": "admin", "password": "admin"}),
                   headers={"Content-Type": "application/json"})
@@ -190,14 +190,14 @@ class TLSOrchestrator(unittest.TestCase):
         a = json.loads(c.getresponse().read())
         self.assertEqual(a["tls"]["fingerprint"], tls.fingerprint(self.cert))
         self.assertEqual(a["tls"]["mode"], "self-signed")
-        # HTTP desde el propio equipo (terminal): sigue funcionando, sin Secure en la cookie
+        # HTTP from the machine itself (terminal): still works, without Secure on the cookie
         p = http.client.HTTPConnection("127.0.0.1", self.op, timeout=10)
         p.request("POST", "/api/login", body=json.dumps({"user": "admin", "password": "admin"}),
                   headers={"Content-Type": "application/json"})
         r = p.getresponse()
         r.read()
         self.assertNotIn("Secure", r.getheader("Set-Cookie"))
-        self.assertIn("huella", open(os.path.join(self.tmp, "o.log"), encoding="utf-8").read())
+        self.assertIn("fingerprint", open(os.path.join(self.tmp, "o.log"), encoding="utf-8").read())
 
 
 if __name__ == "__main__":

@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Autocalibración: aprende de la velocidad REAL de los modelos cargados cuánto se equivoca la estimación del
-planificador en cada nodo y dispositivo, y la corrige en los repartos siguientes.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Self-calibration: learns from the REAL speed of the loaded models how wrong the planner's estimate is on
+each node and device, and corrects it in later splits.
 
-Cada entrada del reparto (nodo, gpu|cpu, denso|moe) tiene un factor k (1 = la estimación acierta; 2 = tarda el doble).
-Con una medida real T (segundos por token, solo generación y con una sola petición en curso) y la estimación del plan
-T_est = Σ t_i + fijo (t_i ya multiplicado por su k), la corrección r = (T − fijo) / Σ t_i se reparte entre las entradas
-según la parte del tiempo que aporta cada una: k_i ← k_i · r^(ALPHA · t_i / Σ t). Con un solo dispositivo converge
-enseguida; con varios, al ir viendo repartos distintos, cada factor se acerca al suyo. Los factores se limitan a
-[K_MIN, K_MAX] y se guardan en calibration.json (se pueden ver y restablecer desde el panel o la API).
+Each split entry (node, gpu|cpu, dense|moe) has a factor k (1 = the estimate is right; 2 = it takes twice as long).
+With a real measurement T (seconds per token, generation only and with a single request in flight) and the plan's
+estimate T_est = Σ t_i + fixed (t_i already multiplied by its k), the correction r = (T − fixed) / Σ t_i is spread across the entries
+according to the share of the time each contributes: k_i ← k_i · r^(ALPHA · t_i / Σ t). With a single device it converges
+quickly; with several, as different splits are seen, each factor approaches its own. Factors are limited to
+[K_MIN, K_MAX] and saved in calibration.json (they can be viewed and reset from the panel or the API).
 
-Dos niveles: el factor GENERAL del dispositivo (nodo|gpu|denso) sirve para modelos que aún no se han medido, y el
-factor DEL MODELO en ese dispositivo (m:modelo|nodo|gpu) manda en cuanto existe: cada modelo se desvía a su manera
-(p. ej. en la misma CPU uno va un 15 % más rápido de lo estimado y otro un 15 % más lento)."""
+Two levels: the device's GENERAL factor (node|gpu|dense) serves models not yet measured, and the
+MODEL's factor on that device (m:model|node|gpu) rules as soon as it exists: each model deviates in its own way
+(e.g. on the same CPU one runs 15 % faster than estimated and another 15 % slower)."""
 import json
 import threading
 import time
 
-ALPHA = 0.4          # cuánto se mueve el factor del modelo con cada medida (media exponencial en escala logarítmica;
-                     # las primeras medidas hacen la media real: 1, 1/2, 1/3… hasta llegar a ALPHA)
-ALPHA_GENERIC = 0.15  # el general se mueve menos: lo empujan modelos distintos
+ALPHA = 0.4          # how much the model's factor moves with each measurement (exponential average on a logarithmic scale;
+                     # the first measurements make the true average: 1, 1/2, 1/3... until reaching ALPHA)
+ALPHA_GENERIC = 0.15  # the general one moves less: different models push it
 K_MIN, K_MAX = 0.3, 3.0
-MAX_SPLIT_S = 0.12   # coste máximo aprendido de repartir entre equipos (por equipo remoto y token)
-MIN_TOKENS = 32      # tokens generados mínimos para que una medida cuente
-MAX_SKEW = 4.0       # medidas más de 4× lejos de la estimación se descartan (probablemente no son de decodificación)
+MAX_SPLIT_S = 0.12   # maximum learned cost of splitting across machines (per remote machine and token)
+MIN_TOKENS = 32      # minimum generated tokens for a measurement to count
+MAX_SKEW = 4.0       # measurements more than 4x away from the estimate are discarded (probably not decoding)
 
 
 def key(node, device, moe, model=None):
@@ -32,7 +32,7 @@ def key(node, device, moe, model=None):
 
 
 def parse(k):
-    """Clave → {model, node, device, kind}."""
+    """Key -> {model, node, device, kind}."""
     if k.startswith("m:"):
         model, node, dev = k[2:].rsplit("|", 2)
         return {"model": model, "node": node, "device": dev, "kind": None}
@@ -41,21 +41,21 @@ def parse(k):
 
 
 def contended(my_nodes, others):
-    """¿Otro modelo está generando AHORA en alguno de los mismos equipos? `others`: [(equipos, peticiones en curso)] de los
-    demás slots. Entonces la velocidad medida es la de compartir la GPU/CPU, no la del reparto, y no sirve para aprender
-    (0.47.1: con varios modelos a la vez se aprendían factores de 2-3 y el planificador creía más lentas unas GPU sanas)."""
+    """Is another model generating RIGHT NOW on any of the same machines? `others`: [(machines, requests in flight)] of the
+    other slots. Then the measured speed is that of sharing the GPU/CPU, not of the split, and it is useless for learning
+    (0.47.1: with several models at once, factors of 2-3 were learned and the planner thought healthy GPUs were slower)."""
     mine = set(my_nodes or ())
     return any(inflight and mine & set(nodes or ()) for nodes, inflight in others)
 
 
 def sample(prev, cur):
-    """Medida de decodificación entre dos lecturas de /metrics de llama-server: segundos por token o None.
-    prev/cur: {"tokens": tokens_predicted_total, "seconds": tokens_predicted_seconds_total, "busy": peticiones}."""
+    """Decoding measurement between two readings of llama-server's /metrics: seconds per token or None.
+    prev/cur: {"tokens": tokens_predicted_total, "seconds": tokens_predicted_seconds_total, "busy": requests}."""
     if not prev or not cur:
         return None
     if None in (prev.get("tokens"), prev.get("seconds"), cur.get("tokens"), cur.get("seconds")):
         return None
-    if (prev.get("busy") or 0) > 1 or (cur.get("busy") or 0) > 1:  # varias a la vez: no es un solo stream
+    if (prev.get("busy") or 0) > 1 or (cur.get("busy") or 0) > 1:  # several at once: not a single stream
         return None
     dt, ds = cur["tokens"] - prev["tokens"], cur["seconds"] - prev["seconds"]
     if dt < MIN_TOKENS or ds <= 0:
@@ -64,8 +64,8 @@ def sample(prev, cur):
 
 
 def window_done(anchor, cur):
-    """¿Hay que empezar una ventana de medida nueva en `cur`? Sí si no había, si ya se midió (tokens suficientes), si
-    hay varias peticiones a la vez o si los contadores no cuadran (llama-server reiniciado)."""
+    """Must a new measurement window start at `cur`? Yes if there was none, if one was already taken (enough tokens), if
+    there are several simultaneous requests or if the counters do not add up (llama-server restarted)."""
     if not anchor or (cur.get("busy") or 0) > 1 or (anchor.get("busy") or 0) > 1:
         return True
     if None in (anchor.get("tokens"), cur.get("tokens"), anchor.get("seconds"), cur.get("seconds")):
@@ -80,7 +80,7 @@ class Calibration:
         self.path = path
         self.lock = threading.Lock()
         self.data = {}
-        self.split = {}   # «modelo|nodo» (o «*|nodo», el general) → {"s": segundos por token, "n": medidas}
+        self.split = {}   # "model|node" (or "*|node", the general one) -> {"s": seconds per token, "n": measurements}
         try:
             d = json.loads(path.read_text())
             if isinstance(d, dict):
@@ -96,7 +96,7 @@ class Calibration:
         return float(e["k"]) if e else 1.0
 
     def split_s(self, node, model=None):
-        """Segundos por token que cuesta repartir entre equipos con este nodo: el de este modelo si lo conocemos, si no el general."""
+        """Seconds per token that splitting across machines with this node costs: this model's if known, otherwise the general one."""
         e = (self.split.get(f"{model}|{node}") if model else None) or self.split.get(f"*|{node}")
         return float(e["s"]) if e else 0.0
 
@@ -109,8 +109,8 @@ class Calibration:
             pass
 
     def update(self, plan, t_real, moe, model=None):
-        """Ajusta los factores de las entradas del plan con una medida real (s/token): el del modelo (si se indica) y el
-        general de cada dispositivo. Devuelve el cambio o None."""
+        """Adjust the factors of the plan's entries with a real measurement (s/token): the model's (if given) and the
+        general one of each device. Returns the change or None."""
         parts = [(a, a.get("t_s") or 0) for a in (plan or {}).get("assignments") or [] if a.get("t_s")]
         total = sum(t for _, t in parts)
         if not parts or total <= 0 or not t_real or t_real <= 0:
@@ -126,8 +126,8 @@ class Calibration:
             hosts.setdefault(a.get("host_id") or a.get("node_id"), a)
         remote = [a for a in hosts.values() if (a.get("tier") or 0) > 0]
         if len(hosts) >= 2 and remote:
-            # reparto entre equipos: lo que falta (o sobra) respecto a la estimación es del reparto, no de cada dispositivo
-            # (esos factores se aprenden con repartos de un solo equipo) → se aprende como coste por equipo remoto
+            # split across machines: what is missing (or in excess) compared to the estimate belongs to the split, not to each device
+            # (those factors are learned with single-machine splits) -> learned as a cost per remote machine
             share = (t_real - est) / len(remote)
             used = plan.get("split_s") or {}
             with self.lock:
@@ -148,28 +148,28 @@ class Calibration:
 
         def bump(k, start, r, alpha, w):
             e = self.data.setdefault(k, {"k": round(start, 4), "n": 0})
-            a = max(alpha, 1 / (e["n"] + 1))  # media de verdad al principio (la 1ª medida cuenta entera), luego suave
+            a = max(alpha, 1 / (e["n"] + 1))  # a true average at the beginning (the 1st measurement counts fully), then smooth
             e["k"] = round(min(K_MAX, max(K_MIN, e["k"] * r ** min(1.0, a * w))), 4)
             e["n"] += 1
             e["t"] = now
             out[k] = e["k"]
 
         def weights(ts):
-            # la culpa se reparte por la parte del tiempo de cada entrada (w_i), normalizada con Σ w² para que la
-            # estimación TOTAL se mueva lo que toca: con dos dispositivos a medias, cada uno se mueve entero (antes la
-            # mitad, y un reparto entre dos GPU tardaba el doble en converger)
+            # the blame is spread by each entry's share of the time (w_i), normalized with Σ w² so that the
+            # TOTAL estimate moves as much as it should: with two devices half and half, each moves fully (before, only
+            # half, and a split across two GPUs took twice as long to converge)
             tot = sum(ts) or 1.0
             w = [t / tot for t in ts]
             q = sum(x * x for x in w) or 1.0
             return [x / q for x in w]
 
         with self.lock:
-            # el general: la medida comparada con lo que habría estimado con los factores generales
+            # the general one: the measurement compared with what would have been estimated with the general factors
             gen = [(a, t / (a.get("calib") or 1.0) * self.factor(a.get("name"), a.get("device"), moe)) for a, t in parts]
             rg = max(1e-3, t_real - fixed) / sum(t for _, t in gen)
             for (a, _), w in zip(gen, weights([t for _, t in gen])):
                 bump(key(a.get("name"), a.get("device"), moe), 1.0, rg, ALPHA_GENERIC, w)
-            if model:  # el del modelo: parte del factor con el que se planificó (el general si aún no tenía)
+            if model:  # the model's: starts from the factor the plan used (the general one if it had none yet)
                 r = max(1e-3, t_real - fixed) / total
                 for (a, _), w in zip(parts, weights([t for _, t in parts])):
                     bump(key(a.get("name"), a.get("device"), moe, model), a.get("calib") or 1.0, r, ALPHA, w)
@@ -184,8 +184,8 @@ class Calibration:
                                 "ms": round(v["s"] * 1000, 1), "samples": v.get("n", 0)} for k, v in sorted(self.split.items())]}
 
     def rename(self, old, new):
-        """Un nodo cambia de nombre: lo aprendido para él pasa al nombre nuevo (si ya había datos con el nombre nuevo,
-        se queda el que tenga más medidas)."""
+        """A node is renamed: what was learned for it moves to the new name (if there was already data under the new name,
+        the one with more measurements is kept)."""
         with self.lock:
             moved = {}
             for k in list(self.data):
@@ -197,7 +197,7 @@ class Calibration:
                 if nk not in self.data or self.data[nk].get("n", 0) < e.get("n", 0):
                     self.data[nk] = e
                 moved[k] = nk
-            for k in list(self.split):   # el coste de repartir también viaja con el nodo
+            for k in list(self.split):   # the cost of splitting also travels with the node
                 mdl, node = k.split("|", 1)
                 if node == old:
                     nk = f"{mdl}|{new}"

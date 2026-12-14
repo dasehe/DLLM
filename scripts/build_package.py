@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Construye el paquete distribuible: un único dllm.pyz + lanzadores para Windows y Linux.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Builds the distributable package: a single dllm.pyz + launchers for Windows and Linux.
 
-Uso: python scripts/build_package.py [--out DIR]
-Salida: <out>/dllm-package-<version>/  y  <out>/dllm-package-<version>.zip  (+ SHA256SUMS)
+Usage: python scripts/build_package.py [--out DIR]
+Output: <out>/dllm-package-<version>/  and  <out>/dllm-package-<version>.zip  (+ SHA256SUMS)
 """
 import argparse
 import hashlib
@@ -35,9 +35,9 @@ def build(out_root):
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "src"
         shutil.copytree(ROOT / "dllm", stage / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        if os.environ.get("DLLM_RELEASE") == "1":   # solo el flujo de publicación marca el paquete como release
+        if os.environ.get("DLLM_RELEASE") == "1":   # only the publishing flow marks the package as a release
             (stage / "dllm" / "_channel.py").write_text('CHANNEL = "release"\n')
-        for f in LEGAL:  # los avisos legales viajan también dentro del .pyz
+        for f in LEGAL:  # the legal notices also travel inside the .pyz
             if (ROOT / f).exists():
                 shutil.copy2(ROOT / f, stage / f)
         zipapp.create_archive(stage, out / "dllm.pyz", interpreter="/usr/bin/env python3",
@@ -46,7 +46,7 @@ def build(out_root):
     for f, mode in LAUNCHERS.items():
         data = (ROOT / "packaging" / f).read_bytes()
         if f.endswith(".bat"):
-            data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")  # CRLF para cmd.exe
+            data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")  # CRLF for cmd.exe
         (out / f).write_bytes(data)
         (out / f).chmod(mode)
     shutil.copy2(ROOT / "scripts" / "build-llamacpp.sh", out / "build-llamacpp.sh")
@@ -54,7 +54,7 @@ def build(out_root):
         if (ROOT / f).exists():
             shutil.copy2(ROOT / f, out / f)
         else:
-            print(f"AVISO: falta {f} en la raíz del repositorio; el paquete se genera sin él", file=sys.stderr)
+            print(f"WARNING: {f} is missing from the repository root; the package is built without it", file=sys.stderr)
     sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
                    for p in sorted(out.iterdir()) if p.is_file())
     (out / "SHA256SUMS").write_text(sums)
@@ -62,7 +62,7 @@ def build(out_root):
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(out.iterdir()):
             zi = zipfile.ZipInfo(f"{name}/{p.name}", date_time=(2026, 1, 1, 0, 0, 0))
-            zi.external_attr = (p.stat().st_mode & 0o777 | stat.S_IFREG) << 16  # conserva el bit ejecutable
+            zi.external_attr = (p.stat().st_mode & 0o777 | stat.S_IFREG) << 16  # keep the executable bit
             zi.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(zi, p.read_bytes())
     return out, zpath
@@ -73,4 +73,4 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=str(ROOT / "dist"))
     a = ap.parse_args()
     out, z = build(a.out)
-    print(f"paquete: {out}\nzip:     {z} ({z.stat().st_size // 1024} KiB)")
+    print(f"package: {out}\nzip:     {z} ({z.stat().st_size // 1024} KiB)")

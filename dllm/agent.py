@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Agente de nodo: lanza rpc-server (solo en loopback) y lo expone mediante un proxy autenticado.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Node agent: starts rpc-server (loopback only) and exposes it through an authenticated proxy.
 
-Superficie de red del agente:
-  - HTTP  (--port, 8765):     API de control, TODAS las peticiones firmadas con HMAC.
-  - TCP   (--rpc-port, 50051): proxy hacia rpc-server; exige handshake HMAC mutuo.
-  - rpc-server escucha SOLO en 127.0.0.1 (puerto efímero): nadie lo alcanza sin pasar por el proxy.
+Network surface of the agent:
+  - HTTP  (--port, 8765):     control API, ALL requests signed with HMAC.
+  - TCP   (--rpc-port, 50051): proxy to rpc-server; requires a mutual HMAC handshake.
+  - rpc-server listens ONLY on 127.0.0.1 (ephemeral port): nobody reaches it without going through the proxy.
 """
 import atexit
 import collections
@@ -31,7 +31,7 @@ KEY_LINES = re.compile(r"assert|error|abort|fail|out of memory|oom|exception|sig
 
 
 def exit_record(slot, code, tail, why=None):
-    """Motivo de la muerte de un rpc-server: código, explicación y las líneas más relevantes de su salida."""
+    """Reason an rpc-server died: code, explanation and the most relevant lines of its output."""
     lines = [l for l in tail if l.strip()]
     key = [l for l in lines if KEY_LINES.search(l)]
     return {"t": time.time(), "slot": slot, "code": code, "why": why,
@@ -39,14 +39,14 @@ def exit_record(slot, code, tail, why=None):
 
 
 class Rpc:
-    """Un rpc-server del agente (uno por slot de modelo)."""
+    """An rpc-server of the agent (one per model slot)."""
 
     def __init__(self, slot):
         self.slot, self.proc, self.port, self.want = slot, None, None, False
         self.tail = collections.deque(maxlen=40)
-        self.last_exit = None  # cómo murió la última vez (ver exit_record)
-        self.device_pref = None  # 'cpu': usar la CPU del nodo para este modelo
-        self.gpus = None  # índices de las GPU prestadas que expone (0.45.0); None = solo la principal
+        self.last_exit = None  # how it died the last time (see exit_record)
+        self.device_pref = None  # 'cpu': use the node's CPU for this model
+        self.gpus = None  # indices of the lent GPUs it exposes (0.45.0); None = only the main one
 
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
@@ -59,33 +59,33 @@ class Agent:
         self.name = a.name or socket.gethostname()
         self.t0 = time.time()
         self.probe = hw.Probe(a.backend, a.reserve_gb, a.bw_gbps, a.gpu_index)
-        # modo de contribución: 'auto' (lo ajusta el orquestador) o 'manual' (fijado aquí, solo lectura fuera)
+        # contribution mode: 'auto' (adjusted by the orchestrator) or 'manual' (set here, read-only outside)
         self.mode = getattr(a, "limits_mode", None) or "auto"
         self.limits = {"share": getattr(a, "share", None), "mem_gb": a.mem_gb, "threads": a.threads}
         self.config_file = getattr(a, "config_file", None)
         self.rpc_bin = a.rpc_bin or hw.find_bin("rpc-server", a.bin_dir)
         self.build = hw.build_id(self.rpc_bin) if self.rpc_bin else None
-        # actualización de llama.cpp ordenada por el orquestador (misma build en todo el clúster)
+        # llama.cpp update ordered by the orchestrator (same build across the whole cluster)
         self.auto_update = not getattr(a, "no_auto_update", False)
-        self.dllm_update = not getattr(a, "no_dllm_update", False)  # actualizar DLLM desde el orquestador
-        self.dllm_last = None   # resultado de la última actualización de DLLM
-        # que el equipo no deje caer el nodo: sin suspensión y sin ahorro de energía en la red/USB (se apaga desde el orquestador)
+        self.dllm_update = not getattr(a, "no_dllm_update", False)  # update DLLM from the orchestrator
+        self.dllm_last = None   # result of the last DLLM update
+        # keep the machine from dropping the node: no sleep and no power saving on the network/USB (turned off from the orchestrator)
         self.power = power.Power()
         self.power_on = not getattr(a, "no_power_tweaks", False)
-        # CPU híbrida (núcleos potentes y eficientes): por defecto se usan todos; se puede limitar el rpc-server a uno de los grupos
+        # hybrid CPU (performance and efficiency cores): all are used by default; rpc-server can be limited to one of the groups
         self.cpu_topo = cpucores.topology()
         self.cpu_cores = getattr(a, "cpu_cores", None) if getattr(a, "cpu_cores", None) in cpucores.MODES else "all"
         self.llama_backend = getattr(a, "llama_backend", None)
         self.update = {"state": "idle"}
         self.devices, self.device, self.device_error = [], None, ""
         self.gpu_note = ""
-        self.lent = []  # GPU que presta el nodo (la principal es self.device); varias en un servidor (0.45.0)
+        self.lent = []  # GPUs the node lends (the main one is self.device); several in one server (0.45.0)
         self.gpu_warning = ""
         self.allow = set(a.allow_ip or [])
         self.announce = list(a.announce_to or [])
         self.beacon_port = a.beacon_port
-        self.uid = config.node_uid(a.port)   # identidad estable: el orquestador la sigue aunque cambie la IP
-        # alta disponibilidad (0.49.0): varios orquestadores pares pueden mandar, pero solo uno a la vez (arrendamiento)
+        self.uid = config.node_uid(a.port)   # stable identity: the orchestrator tracks it even if the IP changes
+        # high availability (0.49.0): several peer orchestrators may command, but only one at a time (lease)
         self.lease = {"holder": None, "epoch": 0, "until": 0.0, "ip": None}
         self.ha = {"enabled": False, "peers": [], "gen": 0, "cluster_id": "", "cluster_name": ""}
         self._resolved = set()
@@ -93,20 +93,20 @@ class Agent:
             self.ha = dict(self.ha, **((config.load() or {}).get("agent", {}).get("ha") or {})) if getattr(a, "config_file", None) else self.ha
         except Exception:
             pass
-        # sin secreto: espera a que un orquestador lo reclame (ver pairing.py)
+        # no secret: waits for an orchestrator to claim it (see pairing.py)
         self.pairing = None if self.secret else pairing.NodePairing(self.adopt)
-        # si solo se acepta al propio equipo (rol «ambos»), ni siquiera se escucha en la red
+        # if only this machine itself is accepted ("both" role), it does not even listen on the network
         self.listen = "127.0.0.1" if self.allow and self.allow <= {"127.0.0.1", "::1", "localhost"} else "0.0.0.0"
         self.lock = threading.Lock()
-        self.rpcs = {}  # slot → Rpc (un rpc-server por modelo cargado; el 0 es el de siempre)
+        self.rpcs = {}  # slot -> Rpc (one rpc-server per loaded model; 0 is the usual one)
         self.restarts = 0
         self.detect_devices()
         self.sampler = telemetry.Sampler(lambda: self.device, lent_fn=lambda: self.lent,
                                          devices_fn=lambda: [d for d in self.devices if not devices.is_cpu(d)])
 
-    # ------------------------------------------------------------ dispositivos
+    # ------------------------------------------------------------ devices
     def detect_devices(self):
-        """Pregunta a rpc-server qué aceleradores ve y elige uno (el indicado con --device o el de más memoria)."""
+        """Asks rpc-server which accelerators it sees and picks one (the one given with --device or the one with the most memory)."""
         if not self.rpc_bin:
             return
         try:
@@ -121,8 +121,8 @@ class Agent:
             self.gpu_note = ""
             accel = [d for d in self.devices if not devices.is_cpu(d)]
             if len(lent) > 1 and os.name == "nt":
-                # Windows: el uso de cada GPU no se puede medir por separado (los contadores del sistema no dicen cuál
-                # es cuál) y no se ha probado repartir un modelo entre varias: se presta una sola por equipo
+                # Windows: the usage of each GPU cannot be measured separately (the system counters do not say which one
+                # is which) and splitting a model across several has not been tried: only one is lent per machine
                 n_acc = len(accel)
                 lent, self.gpu_note = lent[:1], (f"Windows: this machine has {n_acc} GPUs and DLLM "
                                                  "lends only one per machine; the others stay free")
@@ -133,13 +133,13 @@ class Agent:
             for d in self.devices:
                 d["igpu"] = devices.is_igpu(d)
             if lent and lent[0].get("igpu"):
-                lent = lent[:1]   # una GPU integrada comparte la RAM: no se suma a otras ni se reparte
+                lent = lent[:1]   # an integrated GPU shares the RAM: it is not added to others nor split
             dev = lent[0] if lent else None
             clean = not self.engines_running() if lent else True
             for d in lent:
-                d["clean"] = clean  # ¿medida sin modelos de DLLM ocupando la GPU?
+                d["clean"] = clean  # measured without DLLM models occupying the GPU?
             self.device, self.device_error = dev, ""
-            self.lent = lent if getattr(self, "multi_device", False) else lent[:1]  # varias GPU: rpc-server con -d a,b
+            self.lent = lent if getattr(self, "multi_device", False) else lent[:1]  # several GPUs: rpc-server with -d a,b
             self.probe.set_device(dev)
             self.gpu_warning = ""
             if dev is None and not forced_cpu:
@@ -149,7 +149,7 @@ class Agent:
                                         "only sees CPU): the node lends CPU and RAM. Update llama.cpp with CUDA/Vulkan "
                                         "(System → Update llama.cpp) or install the driver; it is rechecked automatically every minute.")
                     bk = getattr(self, "llama_backend", None)
-                    if bk in ("cuda", "vulkan", "rocm", "sycl"):  # el motivo concreto (p. ej. falta el runtime de CUDA)
+                    if bk in ("cuda", "vulkan", "rocm", "sycl"):  # the specific reason (e.g. the CUDA runtime is missing)
                         from . import installer
                         self.gpu_warning += " " + installer.gpu_backend_problem(os.path.dirname(self.rpc_bin), bk) + "."
                     log("warning: " + self.gpu_warning)
@@ -166,18 +166,18 @@ class Agent:
             log(f"device detection: {e}")
 
     def device_refresh_loop(self):
-        """La memoria libre de la GPU cambia (otros programas): se vuelve a medir mientras rpc-server no la usa."""
+        """The free GPU memory changes (other programs): it is measured again while rpc-server is not using it."""
         while True:
             time.sleep(60)
             if not self.device and not self.rpc_running() and self.rpc_bin and self.update.get("state") != "downloading":
-                try:  # GPU nueva, driver instalado o llama.cpp actualizado: se detecta sin reiniciar
+                try:  # new GPU, installed driver or updated llama.cpp: detected without restarting
                     self.detect_devices()
                 except Exception:
                     pass
                 continue
-            # solo sin modelos de DLLM en la GPU: ni rpc-server de este agente ni llama-server del orquestador del
-            # mismo equipo (0.37.5). Medida con un modelo cargado, la VRAM «libre» quedaba baja y el nodo aportaba
-            # menos de lo que tiene (vAI1: 8,5 en vez de 11 GB y un tercio menos de velocidad)
+            # only with no DLLM models on the GPU: neither this agent's rpc-server nor the llama-server of the orchestrator on the
+            # same machine (0.37.5). Measured with a model loaded, the "free" VRAM came out low and the node contributed
+            # less than it has (vAI1: 8.5 instead of 11 GB and a third less speed)
             if self.device and not self.rpc_running() and self.update.get("state") != "downloading" \
                     and not self.engines_running():
                 try:
@@ -189,8 +189,8 @@ class Agent:
                     pass
 
     def engines_running(self):
-        """¿Hay algún motor de llama.cpp de DLLM en marcha en este equipo (rpc-server o el llama-server de un
-        orquestador)? En la duda (no se pueden listar procesos), sí."""
+        """Is any DLLM llama.cpp engine running on this machine (rpc-server or an orchestrator's
+        llama-server)? When in doubt (processes cannot be listed), yes."""
         from . import cleanup
         extra = (os.path.dirname(self.rpc_bin),) if self.rpc_bin else ()
         try:
@@ -199,7 +199,7 @@ class Agent:
             return True
         return any(cleanup._stem(p["name"]).lower() in cleanup.ENGINES and cleanup.is_ours(p, extra) for p in procs)
 
-    # ------------------------------------------------------------ actualización de DLLM
+    # ------------------------------------------------------------ DLLM update
     def update_dllm(self, data, sha256, version):
         if not self.dllm_update:
             raise PermissionError("this node does not allow the orchestrator to update DLLM (--no-dllm-update)")
@@ -234,9 +234,9 @@ class Agent:
                 r.want = False
                 self._kill_one(r)
 
-    # ------------------------------------------------------------ actualización de llama.cpp
+    # ------------------------------------------------------------ llama.cpp update
     def backends(self):
-        """(sugerido, [backends de llama.cpp posibles en este equipo]) — se calcula una vez."""
+        """(suggested, [possible llama.cpp backends on this machine]) — computed once."""
         if getattr(self, "_backends", None) is None:
             from . import installer
             try:
@@ -246,7 +246,7 @@ class Agent:
         return self._backends
 
     def install_llama(self, tag, backend=None):
-        """Instala la versión `tag` de llama.cpp; con `backend` (cuda, vulkan, cpu…) cambia además de tecnología."""
+        """Installs llama.cpp version `tag`; with `backend` (cuda, vulkan, cpu...) it also switches technology."""
         if not self.auto_update:
             raise PermissionError("this node has automatic llama.cpp updates disabled")
         if not re.fullmatch(r"b\d{1,7}", tag or ""):
@@ -284,13 +284,13 @@ class Agent:
                 self.a.bin_dir = res["bin_dir"]
                 self.llama_backend = backend
                 if want and old_dev and old_dev.upper() != "CPU":
-                    self.a.device = None  # p. ej. «Vulkan0» ya no existe con CUDA: vuelve a elegir solo la GPU
+                    self.a.device = None  # e.g. "Vulkan0" no longer exists with CUDA: the GPU is chosen again by itself
                 if want and self.a.backend == "cpu" and backend != "cpu":
                     self.a.backend = "auto"
             self.detect_devices()
             if want and want != "cpu" and getattr(self, "device", None) is None and old[0] and old[6] is not None:
-                # el llama.cpp nuevo no ve la GPU que el anterior sí veía (p. ej. CUDA sin su runtime en Linux): no se
-                # deja el nodo peor; se vuelve al anterior y se explica el motivo
+                # the new llama.cpp does not see the GPU the previous one did (e.g. CUDA without its runtime on Linux): the
+                # node is not left worse off; it goes back to the previous one and the reason is explained
                 why = installer.gpu_backend_problem(res["bin_dir"], want)
                 with self.lock:
                     self._kill_all()
@@ -312,18 +312,18 @@ class Agent:
             self.update = {"state": "error", "tag": tag, "error": str(e)[:300]}
             log(f"llama.cpp could not be updated: {e}")
 
-    # ------------------------------------------------------------ alta disponibilidad (arrendamiento)
+    # ------------------------------------------------------------ high availability (lease)
     LEASE_MIN, LEASE_MAX = 3.0, 120.0
 
     def lease_view(self):
-        now = time.monotonic()          # reloj monotónico: un salto del reloj de pared (NTP, cambio de hora) no alarga ni acorta un arrendamiento
+        now = time.monotonic()          # monotonic clock: a wall-clock jump (NTP, time change) neither lengthens nor shortens a lease
         L = self.lease
         valid = bool(L["holder"]) and L["until"] > now
         return {"holder": L["holder"] if valid else None, "epoch": L["epoch"], "ttl_left": round(max(0.0, L["until"] - now), 1) if valid else 0.0}
 
     def lease_call(self, data, ip):
-        """Arrendamiento del control del nodo. Solo UN orquestador lo tiene a la vez: `acquire` solo lo concede si está libre, caducado o ya
-        es suyo (el `epoch` sube al cambiar de titular); `renew` lo alarga; `release` lo suelta (traspaso ordenado)."""
+        """Lease of the node's control. Only ONE orchestrator holds it at a time: `acquire` only grants it if it is free, expired or already
+        theirs (`epoch` increases when the holder changes); `renew` extends it; `release` drops it (orderly handover)."""
         act = str(data.get("action") or "")
         holder = str(data.get("holder") or "").strip()[:64]
         if act not in ("acquire", "renew", "release") or not holder:
@@ -351,17 +351,17 @@ class Agent:
             return dict(self.lease_view(), ok=True)
 
     def control_ok(self, holder, ip=None):
-        """¿Puede mandar quien envía esta petición? Sin alta disponibilidad, sí (como siempre). Con ella, solo el titular del arrendamiento.
-        El orquestador de este mismo equipo (bucle local) es el dueño del agente propio y no necesita arrendamiento: así un equipo que es
-        orquestador y nodo a la vez puede mandar a su propio agente aunque como nodo esté arrendado a otro orquestador."""
+        """Can whoever sends this request command? Without high availability, yes (as always). With it, only the lease holder.
+        The orchestrator on this same machine (local loop) owns its own agent and needs no lease: so a machine that is
+        both orchestrator and node can command its own agent even if, as a node, it is leased to another orchestrator."""
         if not self.ha.get("enabled") or ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
             return True
         view = self.lease_view()
         return bool(view["holder"]) and view["holder"] == str(holder or "")
 
     def sync_firewall(self):
-        """Tras cambiar a quién se obedece (alta disponibilidad, traspaso) el cortafuegos del equipo debe dejar pasar también a esos orquestadores:
-        si no, una reserva con otra IP ni siquiera llegaría al nodo. En segundo plano; si no hay permisos solo se avisa."""
+        """After changing whom it obeys (high availability, handover) the machine's firewall must also let those orchestrators through:
+        otherwise a standby with another IP would not even reach the node. In the background; without permissions it only warns."""
         if not self.config_file:
             return
 
@@ -373,9 +373,9 @@ class Agent:
         threading.Thread(target=go, daemon=True, name="fw-sync").start()
 
     def set_ha_peers(self, data):
-        """El orquestador que manda da a conocer la lista de orquestadores del clúster: este nodo acepta sus IP, se anuncia a todos y exige
-        el arrendamiento para obedecer órdenes (0.49.0). La lista lleva una **generación** (solo se acepta una igual o más nueva), el ID del
-        clúster y puede traer varios orquestadores por IP o nombre de equipo. `state: dissolved`: el clúster se disuelve y quedan estos."""
+        """The orchestrator in command announces the cluster's orchestrator list: this node accepts their IPs, announces itself to all of them and requires
+        the lease to obey orders (0.49.0). The list carries a **generation** (only an equal or newer one is accepted), the cluster
+        ID and may include several orchestrators by IP or host name. `state: dissolved`: the cluster is dissolved and these remain."""
         peers = []
         for p in data.get("peers") or []:
             host = str(p.get("host") or "").strip()
@@ -399,7 +399,7 @@ class Agent:
                     self.allow |= ips
                 self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
             elif peers:
-                # el grupo se disuelve y estos son quienes se quedan con el nodo: se olvidan las IP de los orquestadores que salen
+                # the group is dissolved and these are the ones that keep the node: the IPs of the orchestrators that leave are forgotten
                 if self.allow:
                     self.allow = ips | {"127.0.0.1"}
                 self.announce = [f"{p['host']}:{p['beacon_port']}" for p in peers]
@@ -419,7 +419,7 @@ class Agent:
         return {"ok": True, "enabled": enabled, "peers": len(peers), "allow": sorted(self.allow), "gen": self.ha["gen"]}
 
     def refresh_peers(self):
-        """Los orquestadores de la lista dados por nombre pueden cambiar de IP: se vuelven a resolver de vez en cuando."""
+        """Orchestrators in the list given by name may change IP: they are resolved again from time to time."""
         names = [p["host"] for p in self.ha.get("peers", []) if not re.fullmatch(r"[\d.:a-fA-F]+", p["host"])]
         if not names:
             return
@@ -441,7 +441,7 @@ class Agent:
         self.sync_firewall()
 
     def release(self):
-        """«Liberar nodo»: olvida su clúster y queda sin emparejar, a la espera de que algún orquestador lo reclame (0.49.x)."""
+        """"Release node": forgets its cluster and is left unpaired, waiting for some orchestrator to claim it (0.49.x)."""
         for slot in list(self.rpcs):
             try:
                 self.stop_rpc(slot)
@@ -465,12 +465,12 @@ class Agent:
             except OSError:
                 pass
         log("node released: unpaired, waiting for an orchestrator to claim it")
-        self.sync_firewall()          # sin lista de orquestadores el cortafuegos vuelve a dejar pasar a la red local: otro orquestador debe poder reclamarlo
+        self.sync_firewall()          # without an orchestrator list the firewall lets the local network through again: another orchestrator must be able to claim it
         return {"ok": True}
 
     def handover(self, data):
-        """Traspaso (0.48.41): el orquestador actual pide a este nodo que pase a obedecer a OTRO orquestador (el que ha restaurado su copia de
-        seguridad, con el mismo secreto) y a anunciarse a él. Hace falta porque cada nodo solo acepta la IP de su orquestador."""
+        """Handover (0.48.41): the current orchestrator asks this node to start obeying ANOTHER orchestrator (the one that has restored its backup,
+        with the same secret) and to announce itself to it. This is needed because each node only accepts its orchestrator's IP."""
         orch = str(data.get("orch_ip") or "").strip()
         try:
             discovery.valid_host(orch)
@@ -498,8 +498,8 @@ class Agent:
         return {"ok": True, "orch_ip": orch, "allow": sorted(self.allow)}
 
     def set_name(self, name):
-        """Nuevo nombre del nodo (identificador que se ve en el orquestador), pedido desde el panel. Se guarda en la
-        configuración para que se mantenga al reiniciar."""
+        """New name of the node (the identifier shown in the orchestrator), requested from the panel. It is saved in the
+        configuration so that it persists across restarts."""
         name = str(name or "").strip()
         if not re.fullmatch(r"[\w.\-]{1,40}", name):
             raise ValueError("invalid name: up to 40 letters, digits, \".\", \"_\" or \"-\"")
@@ -512,9 +512,9 @@ class Agent:
         log(f"node name: {old} → {name}")
         return {"ok": True, "name": name, "old": old}
 
-    # ------------------------------------------------------------ emparejamiento
+    # ------------------------------------------------------------ pairing
     def adopt(self, data):
-        """El orquestador lo ha reclamado y se ha confirmado aquí: guarda el secreto y pasa a nodo normal."""
+        """The orchestrator has claimed it and it was confirmed here: saves the secret and becomes a normal node."""
         orch, beacon = data["orch_ip"], int(data.get("beacon_port") or self.beacon_port)
         restrict = getattr(self.a, "restrict_pair", True)
         with self.lock:
@@ -542,28 +542,28 @@ class Agent:
         return not self.allow or ip in self.allow
 
     def rpc_running(self, slot=None):
-        """¿Hay rpc-server vivo? slot=None: en cualquier slot."""
+        """Is an rpc-server alive? slot=None: in any slot."""
         rs = self.rpcs.values() if slot is None else [self.rpcs.get(slot)]
         return any(r is not None and r.alive() for r in rs)
 
     def _spawn(self, r):
-        r.port = hw.free_port()  # puerto nuevo cada vez: evita choques con sockets en TIME_WAIT
+        r.port = hw.free_port()  # new port each time: avoids clashes with sockets in TIME_WAIT
         cmd = [self.rpc_bin, "-H", "127.0.0.1", "-p", str(r.port)]
-        threads = self.probe.snapshot(self.limits)["threads"]  # límite real de CPU
-        ids = cpucores.select(self.cpu_topo, self.cpu_cores)   # CPU híbrida y el usuario eligió potentes o eficientes
+        threads = self.probe.snapshot(self.limits)["threads"]  # real CPU limit
+        ids = cpucores.select(self.cpu_topo, self.cpu_cores)   # hybrid CPU and the user chose performance or efficiency cores
         if ids:
             threads = min(threads, len(ids)) if self.mode == "manual" and self.limits.get("threads") else len(ids)
         cmd += ["-t", str(threads)]
         gpus = self.rpc_gpu_names(r)
         cpu = next((d["name"] for d in self.devices if devices.is_cpu(d)), None)
-        if r.device_pref == "gpu+cpu":  # GPU(s) y RAM del nodo en el mismo rpc-server (por ese orden)
+        if r.device_pref == "gpu+cpu":  # GPU(s) and node RAM in the same rpc-server (in that order)
             cmd += ["-d", ",".join(gpus + [cpu])]
         elif r.device_pref == "cpu":
-            cmd += ["-d", cpu]  # RAM del nodo, GPU libre
+            cmd += ["-d", cpu]  # node RAM, GPU free
         elif r.device_pref and r.device_pref not in ("gpu",) and r.device_pref in {d["name"] for d in self.devices}:
-            cmd += ["-d", r.device_pref]  # un dispositivo concreto (la medida de cada GPU de un portátil con dos)
+            cmd += ["-d", r.device_pref]  # a specific device (the measurement of each GPU of a laptop with two)
         elif self.device:
-            cmd += ["-d", ",".join(gpus)]  # solo la(s) GPU elegida(s) (por defecto rpc-server las expone todas)
+            cmd += ["-d", ",".join(gpus)]  # only the chosen GPU(s) (by default rpc-server exposes all of them)
         elif self.a.backend == "cpu" and any(devices.is_cpu(d) for d in self.devices):
             cmd += ["-d", next(d["name"] for d in self.devices if devices.is_cpu(d))]
         if self.a.cache:
@@ -579,8 +579,8 @@ class Agent:
         log(f"rpc-server (slot {r.slot}) launched:", " ".join(cmd))
 
     def rpc_gpu_names(self, r):
-        """Nombres de las GPU que expone este rpc-server, en el orden del reparto (índice 0 = la principal). Sin
-        `r.gpus` (orquestador anterior a 0.45.0) solo la principal."""
+        """Names of the GPUs this rpc-server exposes, in split order (index 0 = the main one). Without
+        `r.gpus` (orchestrator older than 0.45.0) only the main one."""
         lent = self.lent or ([self.device] if self.device else [])
         idx = r.gpus if getattr(r, "gpus", None) else [0]
         return [lent[i]["name"] for i in idx if 0 <= i < len(lent)] or [lent[0]["name"]] if lent else []
@@ -606,9 +606,9 @@ class Agent:
             self._kill_one(r)
 
     def start_rpc(self, slot=0, device=None, gpus=None):
-        """device: 'cpu' fuerza el dispositivo CPU de rpc-server para este modelo (la RAM del nodo, dejando la GPU libre
-        para otros); 'gpu+cpu' expone la GPU y la RAM a la vez (lo que no cabe en VRAM va a la RAM del nodo); None o
-        'gpu' usa el dispositivo elegido del agente."""
+        """device: 'cpu' forces rpc-server's CPU device for this model (the node's RAM, leaving the GPU free
+        for others); 'gpu+cpu' exposes the GPU and the RAM at once (what does not fit in VRAM goes to the node's RAM); None or
+        'gpu' uses the device chosen by the agent."""
         if device not in (None, "", "gpu", "cpu", "gpu+cpu") and device not in {d["name"] for d in self.devices}:
             raise ValueError("invalid device (gpu, cpu, gpu+cpu or the name of one of its devices)")
         if device in ("cpu", "gpu+cpu") and not any(devices.is_cpu(d) for d in self.devices):
@@ -635,7 +635,7 @@ class Agent:
                 why = explain_exit(r.proc.returncode) or " | ".join(list(r.tail)[-5:])
                 raise RuntimeError(f"rpc-server exited (code {r.proc.returncode}): {why}")
             try:
-                # sondeo: conectar y cerrar. rpc-server acepta clientes en bucle, así que no le afecta.
+                # probe: connect and close. rpc-server accepts clients in a loop, so it is not affected.
                 socket.create_connection(("127.0.0.1", r.port), timeout=0.5).close()
                 return
             except OSError:
@@ -643,7 +643,7 @@ class Agent:
         raise RuntimeError("rpc-server did not open its port in 20 s")
 
     def stop_rpc(self, slot=0):
-        """slot=None: para todos."""
+        """slot=None: all of them."""
         with self.lock:
             for k, r in list(self.rpcs.items()):
                 if slot is None or k == slot:
@@ -653,7 +653,7 @@ class Agent:
                         del self.rpcs[k]
 
     def watchdog(self):
-        """Si un rpc-server muere estando activo, lo relanza."""
+        """If an rpc-server dies while active, restarts it."""
         while True:
             time.sleep(1)
             for r in list(self.rpcs.values()):
@@ -672,10 +672,10 @@ class Agent:
                         log("could not relaunch:", e)
                         time.sleep(5)
 
-    # ------------------------------------------------------------ proxy TCP autenticado
+    # ------------------------------------------------------------ authenticated TCP proxy
     def serve_proxy(self):
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        listen_socket_opts(srv)  # en Windows, exclusivo: otro proceso no puede escuchar en el mismo puerto
+        listen_socket_opts(srv)  # on Windows, exclusive: another process cannot listen on the same port
         srv.bind((self.listen, self.a.rpc_port))
         srv.listen(128)
         while True:
@@ -694,7 +694,7 @@ class Agent:
             slot = 0
             if mode.startswith("rpc:"):
                 mode, slot = "rpc", int(mode[4:])
-            if mode == "probe":  # sonda de enlace del orquestador (RTT/ancho de banda); no toca rpc-server
+            if mode == "probe":  # link probe from the orchestrator (RTT/bandwidth); does not touch rpc-server
                 c.settimeout(20)
                 try:
                     auth.serve_probe(c)
@@ -714,7 +714,7 @@ class Agent:
             return
         pipe(c, r, self.sampler.add_bytes)
 
-    # ------------------------------------------------------------ descubrimiento
+    # ------------------------------------------------------------ discovery
     def beacon_loop(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -727,7 +727,7 @@ class Agent:
                 except Exception as e:
                     log(f"could not refresh the orchestrators' addresses: {e}")
             pr = self.pairing
-            if pr:  # sin emparejar: anuncio sin firma (solo nombre y puerto) para que el orquestador lo liste
+            if pr:  # unpaired: unsigned announcement (name and port only) so that the orchestrator lists it
                 msg = pairing.beacon(self.name, self.a.port, pr.pid)
                 targets = []
                 for t in (self.announce or ["255.255.255.255"]):
@@ -748,18 +748,18 @@ class Agent:
                     pass
             time.sleep(self.a.beacon_interval)
 
-    # ------------------------------------------------------------ límites
+    # ------------------------------------------------------------ limits
     def set_limits(self, body):
-        """Cambio pedido por el orquestador. Solo en modo auto; persiste si el agente corre con config.json."""
+        """Change requested by the orchestrator. Only in auto mode; persisted if the agent runs with config.json."""
         if self.mode != "auto":
             raise PermissionError("this node sets its limits locally (manual mode); "
                                   "change them on the node itself with the wizard")
         dev_changed = "device" in body
-        if dev_changed:  # "" = automático (el de más memoria); si no, nombre o parte de la descripción
+        if dev_changed:  # "" = automatic (the one with the most memory); otherwise a name or part of the description
             want = (body.get("device") or "").strip() or None
             if want and want.upper() != "CPU":
                 for part in want.split(","):
-                    devices.choose(self.devices, part.strip())  # ValueError con la lista si no existe
+                    devices.choose(self.devices, part.strip())  # ValueError with the list if it does not exist
         new = limits.validate(body, self.probe.hardware())
         self.limits = new
         if dev_changed:
@@ -785,7 +785,7 @@ class Agent:
         return max(exits, key=lambda e: e["t"]) if exits else None
 
     def set_cpu_cores(self, mode):
-        """Núcleos de la CPU que usa el rpc-server en una CPU híbrida: all, perf (potentes) o eff (eficientes). Vale desde la próxima carga."""
+        """CPU cores rpc-server uses on a hybrid CPU: all, perf (performance) or eff (efficiency). Applies from the next load."""
         if mode not in cpucores.MODES:
             raise ValueError("'mode' must be all, perf or eff")
         if mode != "all" and not self.cpu_topo.get("hybrid"):
@@ -800,7 +800,7 @@ class Agent:
         return {"cpu_cores": mode, "applies": "on the next model load" if self.rpc_running() else "immediately"}
 
     def set_power(self, enabled):
-        """Enciende o apaga los ajustes de energía del nodo (los deshace al apagarlos) y lo recuerda en su configuración."""
+        """Turns the node's power settings on or off (undoing them when turned off) and remembers it in its configuration."""
         enabled = bool(enabled)
         self.power_on = enabled
         st = self.power.apply() if enabled else self.power.revert()
@@ -839,7 +839,7 @@ class Agent:
 
 
 def _peer_ips(host):
-    """IP de un orquestador de la lista (admite IP o nombre de equipo: se resuelve; si no resuelve, no se acepta nada de él)."""
+    """IP of an orchestrator in the list (accepts an IP or host name: it is resolved; if it does not resolve, nothing is accepted from it)."""
     try:
         ipaddress.ip_address(host)
         return {host}
@@ -852,11 +852,11 @@ def _peer_ips(host):
 
 
 class StaleList(ValueError):
-    """La lista de orquestadores recibida es más antigua que la que el nodo ya tiene (generación menor)."""
+    """The received orchestrator list is older than the one the node already has (lower generation)."""
 
 
 class LeaseHeld(Exception):
-    """Otro orquestador tiene el arrendamiento del control de este nodo."""
+    """Another orchestrator holds the lease on this node's control."""
 
     def __init__(self, view):
         super().__init__("another orchestrator has control of this node")
@@ -882,19 +882,19 @@ def make_handler(agent):
             self.wfile.write(body)
 
         def _reject(self, code, msg):
-            self.close_connection = True  # no leemos el cuerpo: cerrar evita desincronizar keep-alive
+            self.close_connection = True  # we do not read the body: closing avoids desynchronising keep-alive
             self._send(code, {"error": msg})
             log(f"HTTP {code} for {self.client_address[0]} {self.command} {self.path}: {msg}")
 
         def _auth(self):
-            """Verifica la firma ANTES de leer el cuerpo; devuelve el cuerpo o None."""
+            """Verifies the signature BEFORE reading the body; returns the body or None."""
             if not agent.ip_ok(self.client_address[0]):
                 self._reject(403, "IP not allowed")
                 return None
             bh = self.headers.get("X-DLLM-Body", auth.EMPTY_HASH)
             if not auth.verify_request(agent.secret, self.command, self.path, bh,
                                        self.headers.get("X-DLLM-Time"), self.headers.get("X-DLLM-Sig")):
-                self.close_connection = True          # con la hora de este nodo y un MAC: quien firma aprende el desfase de reloj y reintenta (clock.py)
+                self.close_connection = True          # with this node's time and a MAC: whoever signs learns the clock offset and retries (clock.py)
                 self._send(401, {"error": "invalid signature"}, headers={clock.HEADER: clock.server_stamp(agent.secret, self.headers.get("X-DLLM-Sig"))})
                 log(f"HTTP 401 for {self.client_address[0]} {self.command} {self.path}: invalid signature")
                 return None
@@ -909,7 +909,7 @@ def make_handler(agent):
             return body
 
         def _pair_route(self, p):
-            """Emparejamiento: solo mientras el nodo no tiene secreto. /pair/local*: solo desde este equipo."""
+            """Pairing: only while the node has no secret. /pair/local*: only from this machine."""
             pr = agent.pairing
             if not pr:
                 return self._send(404, {"error": "this node is already paired"})
@@ -1056,20 +1056,20 @@ def run(a):
     if not a.secret and not getattr(a, "pairing", False):
         sys.exit("cluster secret missing: --secret, DLLM_SECRET or `dllm init` on "
                  "this computer (or --pairing to be claimed by an orchestrator)")
-    selfupdate.startup_guard(config.home(), log)  # ¿viene de una actualización de DLLM? (vuelta atrás si no arranca)
+    selfupdate.startup_guard(config.home(), log)  # coming from a DLLM update? (roll back if it does not start)
     ag = Agent(a)
     snap = ag.probe.snapshot(ag.limits)
     log(f"agent '{ag.name}' · backend={snap['backend']} · contributes {snap['cap_bytes'] / hw.GiB:.1f} "
         f"GiB ({snap['mem_source']}) and {snap['threads']}/{snap['cores']} threads ({snap['threads_source']}) · "
         f"mode {ag.mode} · bw≈{snap['bw_gbps']} GB/s · http={a.port} rpc={a.rpc_port}")
-    log(f"rpc-server: {ag.rpc_bin or 'NO ENCONTRADO'} · build: {ag.build}")
+    log(f"rpc-server: {ag.rpc_bin or 'NOT FOUND'} · build: {ag.build}")
     if a.allow_ip:
         log("only connections from these are accepted:", ", ".join(a.allow_ip))
     if ag.pairing:
         log("unpaired: waiting for an orchestrator to claim it (confirm with `dllm pair`)")
-    atexit.register(ag.stop_rpc)  # que no quede rpc-server huérfano al salir
-    # primero el puerto HTTP: si lo ocupa otro proceso (p. ej. un agente de una instalación anterior que sigue vivo)
-    # no se anuncia nada, o el orquestador reclamaría a ese otro proceso y vería «ya está emparejado»
+    atexit.register(ag.stop_rpc)  # do not leave an orphaned rpc-server on exit
+    # HTTP port first: if another process holds it (e.g. an agent from a previous installation that is still alive)
+    # nothing is announced, or the orchestrator would claim that other process and see "already paired"
     try:
         srv = bind_retry(lambda: FastHTTPServer((ag.listen, a.port), make_handler(ag)), f"port {a.port}")
     except OSError as e:
@@ -1079,15 +1079,15 @@ def run(a):
     srv.daemon_threads = True
     for fn in (ag.serve_proxy, ag.watchdog, ag.beacon_loop, ag.device_refresh_loop, ag.sampler.loop):
         threading.Thread(target=fn, daemon=True).start()
-    if ag.power_on:   # en segundo plano: consultar los adaptadores de red tarda unos segundos
+    if ag.power_on:   # in the background: querying the network adapters takes a few seconds
         def _power_start():
             try:
                 st = ag.power.apply()
                 log("power settings: " + ("; ".join(st["items"]) or "none") + (" · could not: " + "; ".join(st["skipped"]) if st["skipped"] else ""))
-            except Exception as e:  # nunca impide arrancar
+            except Exception as e:  # never prevents startup
                 log(f"power settings: could not be applied ({e})")
         threading.Thread(target=_power_start, daemon=True).start()
-    atexit.register(ag.power._release_awake)   # el bloqueo de suspensión no debe sobrevivir al agente
+    atexit.register(ag.power._release_awake)   # the sleep lock must not outlive the agent
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

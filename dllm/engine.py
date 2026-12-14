@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Motores de inferencia: lo que un slot de modelo necesita saber de su proceso, sin asumir `llama-server`.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Inference engines: what a model slot needs to know about its process, without assuming `llama-server`.
 
-`EngineDriver` es la interfaz; `LlamaCppDriver` es la única implementación hoy. Añadir un motor nuevo (imagen, audio…)
-es registrar otro driver en `DRIVERS` con sus endpoints y su comando: el pool de slots, el libro de memoria y el
-enrutador L7 no cambian.
+`EngineDriver` is the interface; `LlamaCppDriver` is the only implementation today. Adding a new engine (image, audio...)
+means registering another driver in `DRIVERS` with its endpoints and command: the slot pool, the memory ledger and the
+L7 router do not change.
 
-- `capabilities()`: qué sabe hacer (`chat`, `embeddings`, y a futuro `image`, `video`, `stt`, `tts`).
-- `supported_endpoints()`: rutas HTTP → capacidad que exigen.
-- `build_command(spec)`: línea de comandos del proceso (siempre escuchando solo en 127.0.0.1).
-- `healthcheck(port)`: ¿está listo?
-- `estimate_memory(model, ctx, settings)`: {"vram", "ram"} que necesita según su `device_policy`.
-- `default_placement()`: `split` (repartido entre nodos por RPC) o `node` (fijado a un único nodo, p. ej. embeddings).
+- `capabilities()`: what it can do (`chat`, `embeddings`, and in the future `image`, `video`, `stt`, `tts`).
+- `supported_endpoints()`: HTTP routes -> capability they require.
+- `build_command(spec)`: the process command line (always listening only on 127.0.0.1).
+- `healthcheck(port)`: is it ready?
+- `estimate_memory(model, ctx, settings)`: {"vram", "ram"} it needs according to its `device_policy`.
+- `default_placement()`: `split` (spread across nodes via RPC) or `node` (pinned to a single node, e.g. embeddings).
 """
 import http.client
 
 from . import models, scheduler
 
-# ruta OpenAI → capacidad. Las rutas multimodales están reservadas para drivers futuros.
+# OpenAI route -> capability. Multimodal routes are reserved for future drivers.
 OPENAI_ROUTES = {
     "/v1/chat/completions": "chat", "/v1/completions": "chat", "/v1/embeddings": "embeddings",
     "/v1/responses": "chat", "/v1/rerank": "rerank",
@@ -27,13 +27,13 @@ OPENAI_ROUTES = {
 
 
 def capability_of(path):
-    """Capacidad que exige una ruta de la API (None si no es una ruta de inferencia conocida)."""
+    """Capability required by an API route (None if it is not a known inference route)."""
     return OPENAI_ROUTES.get(path)
 
 
 class EngineDriver:
     name = "base"
-    binary = None  # nombre del ejecutable (para el gestor de binarios por motor)
+    binary = None  # executable name (for the per-engine binary manager)
 
     def __init__(self, settings=None):
         self.settings = settings or {}
@@ -68,7 +68,7 @@ class LlamaCppDriver(EngineDriver):
 
     @property
     def embeddings(self):
-        return bool(self.settings.get("embeddings")) or self.reranking   # reranking usa un modelo de embeddings
+        return bool(self.settings.get("embeddings")) or self.reranking   # reranking uses an embeddings model
 
     def capabilities(self):
         return {"rerank"} if self.reranking else {"embeddings"} if self.embeddings else {"chat"}
@@ -77,8 +77,8 @@ class LlamaCppDriver(EngineDriver):
         return "node" if self.embeddings else "split"
 
     def build_command(self, spec):
-        """spec: bin, model_path, port, ctx, ngl (def. 999), rpc [host:puerto], tensor_split [float], device_args [str],
-        mmproj (ruta o None), extra [str]."""
+        """spec: bin, model_path, port, ctx, ngl (def. 999), rpc [host:port], tensor_split [float], device_args [str],
+        mmproj (path or None), extra [str]."""
         cmd = [spec["bin"], "-m", spec["model_path"], "--host", "127.0.0.1", "--port", str(spec["port"]),
                "-c", str(spec["ctx"]), "-ngl", str(spec.get("ngl", 999))]
         if spec.get("rpc"):
@@ -88,19 +88,19 @@ class LlamaCppDriver(EngineDriver):
         cmd += list(spec.get("device_args") or [])
         cmd += ["--metrics"] + models.load_args(self.settings)
         if self.reranking:
-            cmd += ["--reranking"]      # llama-server: reordenar documentos (/v1/rerank); implica embeddings con pooling rank
+            cmd += ["--reranking"]      # llama-server: reorder documents (/v1/rerank); implies embeddings with rank pooling
         elif self.embeddings:
             cmd += ["--embeddings"]
         elif spec.get("jinja"):
-            # plantilla Jinja del propio modelo: necesaria para que /v1/chat/completions acepte `tools` y devuelva
-            # `tool_calls` (function calling) con el formato que ese modelo usa
+            # the model's own Jinja template: needed so that /v1/chat/completions accepts `tools` and returns
+            # `tool_calls` (function calling) in the format that model uses
             cmd += ["--jinja"]
         if spec.get("draft") and not self.embeddings:
-            # decodificación especulativa: el borrador corre en la CPU del orquestador (-ngld 0), no se reparte
+            # speculative decoding: the draft runs on the orchestrator's CPU (-ngld 0), it is not split
             cmd += ["-md", spec["draft"], "-ngld", "0"]
         if spec.get("mmproj"):
-            # visión/audio: el proyector va a la GPU que le reservó el planificador (la del orquestador o la de un nodo,
-            # --mmproj-device) o, si no hay sitio, a la CPU del orquestador
+            # vision/audio: the projector goes to the GPU the planner reserved for it (the orchestrator's or a node's,
+            # --mmproj-device) or, if there is no room, to the orchestrator's CPU
             cmd += ["--mmproj", spec["mmproj"]]
             cmd += ["--mmproj-device", spec["mmproj_device"]] if spec.get("mmproj_device") else ["--no-mmproj-offload"]
         cmd += list(spec.get("extra") or [])
@@ -118,7 +118,7 @@ class LlamaCppDriver(EngineDriver):
             return False
 
     def estimate_memory(self, model, ctx, settings=None):
-        """cpu_only: todo en RAM del orquestador. En el resto: todo en VRAM/pool de los nodos y buffers de E/S en RAM."""
+        """cpu_only: everything in the orchestrator's RAM. Otherwise: everything in the nodes' VRAM/pool and I/O buffers in RAM."""
         s = settings or self.settings
         total = scheduler.need_bytes(model, ctx, s.get("cache_type_k") or "f16", s.get("cache_type_v") or "f16")
         if s.get("device_policy") == "cpu_only":
@@ -130,5 +130,5 @@ DRIVERS = {"llamacpp": LlamaCppDriver}
 
 
 def driver_for(settings=None):
-    """Driver de un modelo según sus ajustes (`engine`; por defecto llama.cpp)."""
+    """Driver of a model according to its settings (`engine`; llama.cpp by default)."""
     return DRIVERS[(settings or {}).get("engine", "llamacpp")](settings)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""0.48.32: el nodo se reconoce por su identificador propio, no por su IP: al cambiar de dirección (cable ↔ Wi-Fi) no se duplica."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""0.48.32: a node is recognised by its own identifier, not by its IP: when its address changes (cable <-> Wi-Fi) it is not duplicated."""
 import os
 import sys
 import tempfile
@@ -21,7 +21,7 @@ def info_for(host_uid, started=None):
 
 class NodeUid(unittest.TestCase):
     def reg(self):
-        r = Registry("secreto-de-prueba-123456789012345")
+        r = Registry("test-secret-123456789012345678901")
         n = r.add("192.168.1.198", 8765)
         n.uid, n.last_seen = UID, time.time()
         return r, n
@@ -29,96 +29,96 @@ class NodeUid(unittest.TestCase):
     def follow_now(self, r, addr, uid=UID, answer_uid=UID, started=None):
         with mock.patch.object(orch_base, "call_agent", info_for(answer_uid, started)):
             n = r.handle_beacon(addr, {"http_port": 8765, "uid": uid})
-            for _ in range(100):               # el seguimiento corre en un hilo
+            for _ in range(100):               # the follow-up runs in a thread
                 if not r.moving:
                     break
                 time.sleep(0.02)
         return n
 
-    def test_misma_identidad_en_otra_ip_no_duplica_y_pasa_a_la_nueva(self):
+    def test_same_identity_on_another_ip_does_not_duplicate_and_moves_to_the_new_one(self):
         r, n = self.reg()
         got = self.follow_now(r, "192.168.1.155")
         self.assertIs(got, n)
         self.assertEqual(len(r.all()), 1)
-        self.assertEqual((n.host, n.id), ("192.168.1.155", "192.168.1.198:8765"))   # el id no cambia: ajustes y reservas siguen valiendo
+        self.assertEqual((n.host, n.id), ("192.168.1.155", "192.168.1.198:8765"))   # the id does not change: settings and reservations stay valid
 
-    def test_si_responde_otro_equipo_no_se_cambia(self):
+    def test_if_another_machine_answers_nothing_changes(self):
         r, n = self.reg()
         self.follow_now(r, "192.168.1.155", answer_uid="b" * 32)
         self.assertEqual(n.host, "192.168.1.198")
 
-    def test_no_se_cambia_en_caliente_si_esta_sirviendo_un_modelo(self):
+    def test_no_live_switch_while_serving_a_model(self):
         r, n = self.reg()
         r.busy = lambda x: True
         self.follow_now(r, "192.168.1.155")
         self.assertEqual(n.host, "192.168.1.198")
-        n.last_seen = time.time() - 60               # su dirección anterior ya no responde: ahora sí se mueve
+        n.last_seen = time.time() - 60               # its previous address no longer responds: now it does move
         self.follow_now(r, "192.168.1.155")
         self.assertEqual(n.host, "192.168.1.155")
 
-    def test_la_misma_direccion_no_hace_nada(self):
+    def test_the_same_address_does_nothing(self):
         r, n = self.reg()
         self.follow_now(r, "192.168.1.198")
         self.assertEqual((n.host, len(r.all())), ("192.168.1.198", 1))
 
-    def test_agente_antiguo_sin_uid_como_siempre(self):
-        r = Registry("secreto-de-prueba-123456789012345")
+    def test_old_agent_without_uid_as_always(self):
+        r = Registry("test-secret-123456789012345678901")
         a = r.handle_beacon("10.0.0.5", {"http_port": 8765})
         b = r.handle_beacon("10.0.0.6", {"http_port": 8765})
         self.assertEqual(len(r.all()), 2)
         self.assertNotEqual(a.id, b.id)
 
-    def test_alta_por_la_ip_nueva_devuelve_el_mismo_nodo(self):
+    def test_adding_by_the_new_ip_returns_the_same_node(self):
         r, n = self.reg()
         self.follow_now(r, "192.168.1.155")
         self.assertIs(r.add("192.168.1.155", 8765), n)
         self.assertEqual(len(r.all()), 1)
 
-    def test_primer_anuncio_aprende_el_uid(self):
-        r = Registry("secreto-de-prueba-123456789012345")
+    def test_first_announcement_learns_the_uid(self):
+        r = Registry("test-secret-123456789012345678901")
         n = r.handle_beacon("10.0.0.5", {"http_port": 8765, "uid": UID})
         self.assertEqual(n.uid, UID)
         self.assertIs(r.by_uid(UID), n)
 
-    def test_una_direccion_ya_registrada_no_se_mueve_nunca(self):
-        """0.48.40: tres agentes con el mismo uid (carpeta compartida o equipos clonados) llegaban a cambiarse la dirección sin parar."""
-        r = Registry("secreto-de-prueba-123456789012345")
+    def test_an_already_registered_address_never_moves(self):
+        """0.48.40: three agents with the same uid (shared folder or cloned machines) used to keep swapping the address endlessly."""
+        r = Registry("test-secret-123456789012345678901")
         a = r.handle_beacon("10.0.0.1", {"http_port": 8765, "uid": UID})
-        b = r.handle_beacon("10.0.0.1", {"http_port": 9000, "uid": UID})   # mismo equipo, otro puerto, mismo uid: nodo nuevo aun así
+        b = r.handle_beacon("10.0.0.1", {"http_port": 9000, "uid": UID})   # same machine, other port, same uid: still a new node
         self.assertEqual(len(r.all()), 2 if b is not a else 1)
         for _ in range(5):
             r.handle_beacon("10.0.0.1", {"http_port": 8765, "uid": UID})
         self.assertEqual({(n.host, n.http_port) for n in r.all()} >= {("10.0.0.1", 8765)}, True)
 
-    def test_dos_procesos_distintos_con_el_mismo_uid_son_dos_nodos(self):
+    def test_two_different_processes_with_the_same_uid_are_two_nodes(self):
         r, n = self.reg()
         n.info = {"started": 1000}
-        self.follow_now(r, "192.168.1.155", started=2000)          # responden las dos direcciones y arrancaron a horas distintas: un clon
+        self.follow_now(r, "192.168.1.155", started=2000)          # both addresses respond and they started at different times: a clone
         self.assertEqual(n.host, "192.168.1.198")
         self.assertEqual(sorted(x.host for x in r.all()), ["192.168.1.155", "192.168.1.198"])
 
-    def test_el_mismo_proceso_por_dos_tarjetas_se_queda_donde_estaba(self):
-        """0.49.x: un equipo con cable y fibra (DSH) responde por las dos a la vez: no se mueve de una a otra cada minuto."""
+    def test_the_same_process_on_two_cards_stays_where_it_was(self):
+        """0.49.x: a machine with copper and fibre (DSH) answers on both at once: it must not hop from one to the other every minute."""
         r, n = self.reg()
         n.info = {"started": 1000}
         self.follow_now(r, "192.168.1.155", started=1000)
         self.assertEqual((n.host, len(r.all())), ("192.168.1.198", 1))
 
-    def test_el_mismo_proceso_pasa_a_la_otra_direccion_cuando_la_primera_cae(self):
+    def test_the_same_process_moves_to_the_other_address_when_the_first_goes_down(self):
         r, n = self.reg()
         n.info = {"started": 1000}
-        n.last_seen = time.time() - 60                              # la dirección anterior ya no responde
+        n.last_seen = time.time() - 60                              # the previous address no longer responds
         self.follow_now(r, "192.168.1.155", started=1000)
         self.assertEqual((n.host, len(r.all())), ("192.168.1.155", 1))
 
-    def test_no_se_vuelve_a_mover_en_un_minuto(self):
+    def test_does_not_move_again_within_a_minute(self):
         r, n = self.reg()
         self.follow_now(r, "192.168.1.155")
         self.assertEqual(n.host, "192.168.1.155")
-        self.follow_now(r, "192.168.1.198")                        # baliza desde la dirección anterior: no se vuelve atrás de inmediato
+        self.follow_now(r, "192.168.1.198")                        # beacon from the previous address: it does not go back immediately
         self.assertEqual(n.host, "192.168.1.155")
 
-    def test_agentes_del_mismo_equipo_con_otro_puerto_no_comparten_uid(self):
+    def test_agents_on_the_same_machine_with_another_port_do_not_share_uid(self):
         d = tempfile.mkdtemp()
         with mock.patch.object(config, "home", return_value=__import__("pathlib").Path(d)):
             self.assertNotEqual(config.node_uid(8765), config.node_uid(9001))
@@ -127,7 +127,7 @@ class NodeUid(unittest.TestCase):
 
 
 class AgentUid(unittest.TestCase):
-    def test_uid_estable_y_con_permisos(self):
+    def test_uid_is_stable_and_has_permissions(self):
         d = tempfile.mkdtemp()
         with mock.patch.object(config, "home", return_value=__import__("pathlib").Path(d)):
             a = config.node_uid()
@@ -136,8 +136,8 @@ class AgentUid(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(oct(os.stat(os.path.join(d, "node_uid")).st_mode & 0o777), "0o600")
 
-class DosTarjetas(unittest.TestCase):
-    """Un equipo con dos tarjetas de red (DSH: cobre y fibra) no puede contar dos veces."""
+class TwoCards(unittest.TestCase):
+    """A machine with two network cards (DSH: copper and fibre) must not be counted twice."""
 
     def reg(self):
         r = Registry("s")
@@ -146,21 +146,21 @@ class DosTarjetas(unittest.TestCase):
             n.uid, n.last_seen, n.info = "uid-x", time.time(), {"started": 111, "name": "DSH"}
         return r, a, b
 
-    def test_el_mismo_proceso_por_dos_direcciones_se_cuenta_una_vez(self):
+    def test_the_same_process_on_two_addresses_is_counted_once(self):
         r, a, b = self.reg()
-        olvidados = []
-        r.on_duplicate = olvidados.append
+        forgotten = []
+        r.on_duplicate = forgotten.append
         r.dedupe()
         self.assertEqual([n.id for n in r.all()], [a.id])
-        self.assertEqual([n.id for n in olvidados], [b.id])                         # y se avisa para que no vuelva a añadirse al arrancar
+        self.assertEqual([n.id for n in forgotten], [b.id])                         # and it is reported so that it is not added again at startup
 
-    def test_dos_procesos_con_el_mismo_uid_clon_siguen_siendo_dos(self):
+    def test_two_processes_with_the_same_cloned_uid_remain_two(self):
         r, a, b = self.reg()
         b.info = {"started": 222, "name": "DSH"}
         r.dedupe()
         self.assertEqual(len(r.all()), 2)
 
-    def test_una_entrada_caida_no_se_toca(self):
+    def test_a_down_entry_is_left_alone(self):
         r, a, b = self.reg()
         b.last_seen = time.time() - 120
         r.dedupe()
@@ -173,7 +173,7 @@ if __name__ == "__main__":
 
 
 class Handover(unittest.TestCase):
-    """0.48.41: el orquestador que va a dejar de funcionar pasa sus nodos a otro (que ha restaurado su copia: mismo secreto)."""
+    """0.48.41: the orchestrator that is about to stop hands its nodes over to another one (which has restored its backup: same secret)."""
 
     def agent(self, allow=("10.0.0.1", "127.0.0.1")):
         import threading
@@ -185,7 +185,7 @@ class Handover(unittest.TestCase):
         a.sync_firewall = lambda: None
         return a
 
-    def test_el_nodo_pasa_a_aceptar_y_anunciarse_al_orquestador_nuevo(self):
+    def test_the_node_starts_accepting_and_announcing_to_the_new_orchestrator(self):
         saved = {}
         a = self.agent()
         with mock.patch.object(config, "load", return_value={}), mock.patch.object(config, "save", side_effect=saved.update):
@@ -193,26 +193,26 @@ class Handover(unittest.TestCase):
         self.assertEqual(sorted(a.allow), ["10.0.0.9", "127.0.0.1"])
         self.assertEqual((a.announce, a.beacon_port), (["10.0.0.9:51000"], 51000))
         self.assertEqual(r["allow"], ["10.0.0.9", "127.0.0.1"])
-        self.assertEqual(saved["agent"]["allow_ip"], ["10.0.0.9", "127.0.0.1"])          # y se guarda para el próximo reinicio
+        self.assertEqual(saved["agent"]["allow_ip"], ["10.0.0.9", "127.0.0.1"])          # and it is saved for the next restart
         self.assertEqual(saved["agent"]["announce_to"], ["10.0.0.9:51000"])
 
-    def test_con_keep_old_sigue_aceptando_al_anterior(self):
+    def test_with_keep_old_it_keeps_accepting_the_previous_one(self):
         a = self.agent()
         with mock.patch.object(config, "load", return_value={}), mock.patch.object(config, "save"):
             a.handover({"orch_ip": "10.0.0.9", "keep_old": True})
         self.assertEqual(sorted(a.allow), ["10.0.0.1", "10.0.0.9", "127.0.0.1"])
 
-    def test_ip_no_valida_se_rechaza_sin_cambiar_nada(self):
+    def test_invalid_ip_is_rejected_without_changing_anything(self):
         a = self.agent()
         for bad in ("", "10.0.0.9; rm -rf /", "a b"):
             with self.assertRaises(ValueError):
                 a.handover({"orch_ip": bad})
         self.assertEqual(sorted(a.allow), ["10.0.0.1", "127.0.0.1"])
 
-    def test_el_orquestador_avisa_a_los_nodos_remotos_y_no_a_los_de_su_equipo(self):
+    def test_the_orchestrator_notifies_remote_nodes_and_not_those_on_its_own_machine(self):
         import types
         from dllm import cl_opts
-        reg = Registry("secreto-de-prueba-123456789012345")
+        reg = Registry("test-secret-123456789012345678901")
         loc, rem, off = reg.add("127.0.0.1", 8765), reg.add("10.0.0.5", 8765), reg.add("10.0.0.6", 8765)
         for n in (loc, rem):
             n.last_seen = time.time()

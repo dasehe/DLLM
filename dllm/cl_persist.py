@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Recordar los modelos cargados: se guardan en disco y se recargan al reiniciar el orquestador (actualización,
-reinicio del equipo, corte de luz) cuando los nodos que usaban vuelven a estar en línea."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Remember loaded models: they are saved to disk and reloaded when the orchestrator restarts (update,
+machine reboot, power cut) once the nodes they used are back online."""
 from .orch_base import *  # noqa: F401,F403
 
 
 class PersistMixin:
-    RESTORE_WAIT = 120.0  # segundos que espera a que vuelvan los nodos que usaba cada modelo
+    RESTORE_WAIT = 120.0  # seconds to wait for the nodes each model used to come back
 
     def _loaded_file(self):
         return config.home() / "loaded.json"
 
     def persist_slots(self):
-        """Guarda qué modelos fijados (pinned) hay cargados, con su contexto y reparto manual. Se llama al cargar,
-        descargar o cambiar el reparto; NO al apagar (el apagado no es «descargar»: al volver se recargan)."""
-        if CLOSING.is_set() or getattr(self.parent or self, "_no_persist", False):   # apagando: se conserva lo guardado (no se reescribe con los modelos que van cayendo)
+        """Saves which pinned models are loaded, with their context and manual split. Called on load,
+        unload or split change; NOT on shutdown (shutting down is not "unloading": they are reloaded on return)."""
+        if CLOSING.is_set() or getattr(self.parent or self, "_no_persist", False):   # shutting down: what was saved is kept (not rewritten with the models that go down one by one)
             return
         root = self.parent or self
         entries = []
@@ -32,17 +32,17 @@ class PersistMixin:
             with os.fdopen(fd, "w") as f:
                 json.dump({"v": 1, "slots": entries}, f)
                 f.flush()
-                os.fsync(f.fileno())     # sin esto, un corte de luz o una VM apagada de golpe deja el fichero relleno de ceros (visto en NTFS)
+                os.fsync(f.fileno())     # without this, a power cut or a VM killed abruptly leaves the file filled with zeros (seen on NTFS)
             os.replace(tmp, p)
         except OSError as e:
             log("could not save the loaded models:", e)
 
     @staticmethod
     def layout_of(plan, caps=False):
-        """Reparto de un plan como lista de destinos [{node, device}] (gpu, cpu o both si el nodo usa las dos cosas): lo que
-        hace falta para volver a colocar el modelo igual. Con `caps` añade la memoria que ocupaba en cada nodo
-        (`vram_gb` / `ram_gb`, con un 8 % de holgura) para que al volver a planificar salga el mismo reparto aunque el
-        orden de carga sea otro."""
+        """Split of a plan as a list of targets [{node, device}] (gpu, cpu or both if the node uses both): what is
+        needed to place the model the same way again. With `caps` it adds the memory it used on each node
+        (`vram_gb` / `ram_gb`, with an 8 % margin) so that re-planning yields the same split even if the
+        load order is different."""
         out, idx = [], {}
         for a in (plan or {}).get("assignments") or []:
             name, dev = a.get("name"), a.get("device")
@@ -61,7 +61,7 @@ class PersistMixin:
 
     @staticmethod
     def layout_nocaps(layout):
-        """El mismo reparto sin las cifras de memoria: solo nodos y dispositivos."""
+        """The same split without the memory figures: only nodes and devices."""
         return [{"node": t["node"], "device": t["device"]} for t in layout or []]
 
     def saved_slots(self):
@@ -73,8 +73,8 @@ class PersistMixin:
                 and isinstance(e.get("ctx"), int)]
 
     def restore_loaded(self):
-        """Recarga los modelos que estaban cargados antes del reinicio. Espera a los nodos que usaban (hasta
-        RESTORE_WAIT s) y carga con los que haya; lo que el usuario cargue a mano antes manda."""
+        """Reloads the models that were loaded before the restart. Waits for the nodes they used (up to
+        RESTORE_WAIT s) and loads with whatever is there; what the user loads by hand beforehand takes precedence."""
         if self.cluster_opts().get("restore_on_start") is False:
             return
         entries = self.saved_slots()
@@ -91,8 +91,8 @@ class PersistMixin:
         missing = want - {n.name for n in self.reg.all() if self.reg.is_up(n)}
         if missing:
             self.event("reloading without waiting any longer for the nodes: " + ", ".join(sorted(missing)), level="warn", kind="load")
-        # primero los de más prioridad (ajuste del modelo, 1-10): eligen antes los mejores nodos; a igualdad, el orden de siempre
-        # (y, a igualdad, en el orden en que se colocaron la última vez: «rank»; si no, el de siempre)
+        # highest priority first (model setting, 1-10): they pick the best nodes first; on a tie, the usual order
+        # (and, on a tie, in the order they were placed last time: "rank"; otherwise the usual one)
         entries.sort(key=lambda e: (-int(self.models.settings(e["model"]).get("priority") or 5),
                                     e["rank"] if isinstance(e.get("rank"), int) else 100 + e.get("slot", 0)))
         for e in entries:
@@ -101,7 +101,7 @@ class PersistMixin:
             lay = e.get("layout") if isinstance(e.get("layout"), list) and not e.get("targets") else None
             try:
                 if e["slot"] == 0:
-                    if self.slots[0].desired:  # ya cargó algo el usuario: manda lo suyo
+                    if self.slots[0].desired:  # the user already loaded something: theirs takes precedence
                         continue
                     slot = self.load_model(e["model"], e["ctx"], 0, True, e.get("targets"), lay, e.get("rank"))
                 else:
@@ -113,7 +113,7 @@ class PersistMixin:
             end = time.time() + self.cfg.load_timeout + 60
             while c is not None and c.state in (LOADING, RECOVERING) and time.time() < end and not self.dead:
                 time.sleep(1)
-        if len(entries) >= 2 and not self.dead:   # con varios modelos, ¿habría un reparto mejor que el recuperado?
+        if len(entries) >= 2 and not self.dead:   # with several models, would there be a better split than the recovered one?
             try:
                 self.optimize_start("restore")
             except Exception as ex:

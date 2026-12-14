@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Copia de seguridad y restauración de TODA la configuración del orquestador (un solo fichero).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Backup and restore of ALL of the orchestrator's configuration (a single file).
 
-Contenido (carpeta de configuración, ~/.dllm): config.json (rol, ajustes, secreto del clúster, API key), cluster.json, cluster_opts.json (opciones del clúster),
-models.json (parámetros de cada modelo), secrets.json (token de Hugging Face), nodes.json (ajustes por nodo),
-nodes_added.json (nodos añadidos por IP) y, si se pide, events.jsonl (registros). Además un inventario de los modelos
-instalados (los .gguf pesan decenas de GB y NO van dentro: el inventario permite volver a descargarlos).
+Contents (configuration folder, ~/.dllm): config.json (role, settings, cluster secret, API key), cluster.json, cluster_opts.json (cluster options),
+models.json (parameters of each model), secrets.json (Hugging Face token), nodes.json (per-node settings),
+nodes_added.json (nodes added by IP) and, if requested, events.jsonl (logs). Plus an inventory of the installed
+models (the .gguf files weigh tens of GB and are NOT included: the inventory allows downloading them again).
 
-Con el secreto del clúster restaurado, los nodos existentes vuelven a conectarse solos: no hay que reinstalarlos.
+With the cluster secret restored, existing nodes reconnect on their own: they do not need reinstalling.
 
-Formato: ZIP (manifest.json con sha256 de cada fichero + files/<nombre>). La copia contiene secretos, así que se cifra
-con una contraseña, solo con la biblioteca estándar:
-  clave = PBKDF2-HMAC-SHA256 (600 000 iteraciones, sal aleatoria) → 64 bytes (cifrado | autenticación);
-  cifrado = HMAC-SHA256 como PRF en modo contador (flujo de clave), «cifrar y luego autenticar» con HMAC-SHA256;
-  la etiqueta se verifica (comparación en tiempo constante) ANTES de descifrar nada.
-Para archivarla a largo plazo también puedes cifrar el fichero resultante con age o GPG."""
+Format: ZIP (manifest.json with the sha256 of each file + files/<name>). The backup contains secrets, so it is encrypted
+with a password, using only the standard library:
+  key = PBKDF2-HMAC-SHA256 (600 000 iterations, random salt) -> 64 bytes (encryption | authentication);
+  encryption = HMAC-SHA256 as a PRF in counter mode (keystream), "encrypt then authenticate" with HMAC-SHA256;
+  the tag is verified (constant-time comparison) BEFORE decrypting anything.
+For long-term archiving you can also encrypt the resulting file with age or GPG."""
 import hashlib
 import hmac
 import io
@@ -27,13 +27,13 @@ import zipfile
 from pathlib import Path
 
 FORMAT = 1
-MAGIC_ENC = b"DLLMBK1E"      # cifrado
-MAGIC_ZIP = b"PK\x03\x04"    # sin cifrar (zip)
+MAGIC_ENC = b"DLLMBK1E"      # encrypted
+MAGIC_ZIP = b"PK\x03\x04"    # unencrypted (zip)
 ITERATIONS = 600_000
-MAX_BACKUP = 16 << 20         # tamaño máximo del fichero que se acepta
-MAX_MEMBER = 12 << 20         # y de cada fichero descomprimido (anti zip-bomb)
+MAX_BACKUP = 16 << 20         # maximum size of the accepted file
+MAX_MEMBER = 12 << 20         # and of each decompressed file (anti zip-bomb)
 CORE = ("config.json", "cluster.json", "cluster_opts.json", "models.json", "secrets.json", "nodes.json", "nodes_added.json", "users.json",
-        "webhooks.json", "templates.json", "loaded.json")   # loaded.json: qué modelos había cargados (el orquestador de relevo los restaura)
+        "webhooks.json", "templates.json", "loaded.json")   # loaded.json: which models were loaded (the standby orchestrator restores them)
 OPTIONAL = ("events.jsonl",)
 ALLOWED = CORE + OPTIONAL
 EXT = ".dllmbak"
@@ -43,7 +43,7 @@ class BackupError(ValueError):
     pass
 
 
-# ------------------------------------------------------------------ cifrado
+# ------------------------------------------------------------------ encryption
 def _keys(passphrase, salt, iters):
     k = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, iters, 64)
     return k[:32], k[32:]
@@ -61,9 +61,9 @@ OPTIONAL_STATE = ("nodes_added.json", "loaded.json", "nodes.json", "models_usage
 
 
 def _utf8_json(name, data):
-    """Un .json escrito por otra herramienta (BOM, UTF-16 de PowerShell…) se normaliza a UTF-8; si no es JSON válido se deja como está
-    (la restauración lo rechazará con un mensaje claro) salvo el estado auxiliar (listas de nodos, modelos cargados, calibración…), que se
-    omite (devuelve None) antes que impedir una copia entera: tras un apagado brusco un fichero así puede quedar relleno de ceros."""
+    """A .json written by another tool (BOM, PowerShell UTF-16...) is normalized to UTF-8; if it is not valid JSON it is left as is
+    (restore will reject it with a clear message) except auxiliary state (node lists, loaded models, calibration...), which is
+    omitted (returns None) rather than blocking a whole backup: after an abrupt shutdown such a file may end up filled with zeros."""
     if not name.endswith(".json"):
         return data
     for enc in ("utf-8-sig", "utf-16"):
@@ -103,10 +103,10 @@ def decrypt(blob, passphrase):
     return bytes(a ^ b for a, b in zip(ct, _stream(ek, nonce, len(ct))))
 
 
-# ------------------------------------------------------------------ crear / leer
+# ------------------------------------------------------------------ create / read
 def build(home, inventory=None, version="", host="", include_logs=False, passphrase=None, config_extra=None):
-    """Crea la copia. `inventory`: lista de modelos instalados. Sin contraseña queda sin cifrar (hay que pedirlo
-    explícitamente: contiene el secreto del clúster)."""
+    """Create the backup. `inventory`: list of installed models. Without a password it is left unencrypted (this must be requested
+    explicitly: it contains the cluster secret)."""
     home = Path(home)
     files, names = {}, list(CORE) + (list(OPTIONAL) if include_logs else [])
     for n in names:
@@ -115,7 +115,7 @@ def build(home, inventory=None, version="", host="", include_logs=False, passphr
             data = _utf8_json(n, p.read_bytes())
             if data is not None:
                 files[n] = data
-    if config_extra:       # lo que de verdad está en uso (p. ej. el secreto dado con --secret y que no está en config.json)
+    if config_extra:       # what is really in use (e.g. the secret given with --secret that is not in config.json)
         try:
             cur = json.loads(files.get("config.json") or b"{}")
         except ValueError:
@@ -138,7 +138,7 @@ def build(home, inventory=None, version="", host="", include_logs=False, passphr
 
 
 def open_backup(blob, passphrase=None):
-    """Valida y abre una copia. Devuelve (manifest, {nombre: bytes}). Lanza BackupError si algo no cuadra."""
+    """Validate and open a backup. Returns (manifest, {name: bytes}). Raises BackupError if anything does not add up."""
     if not blob or len(blob) > MAX_BACKUP:
         raise BackupError("empty file or too large to be a DLLM backup")
     if is_encrypted(blob):
@@ -156,7 +156,7 @@ def open_backup(blob, passphrase=None):
         raise BackupError(f"unsupported backup format ({man.get('app')} v{man.get('format')})")
     files, total = {}, 0
     for name, meta in (man.get("files") or {}).items():
-        if name not in ALLOWED:           # lista cerrada: nada de rutas arbitrarias (zip-slip)
+        if name not in ALLOWED:           # closed list: no arbitrary paths (zip-slip)
             raise BackupError(f"the backup contains a file that is not allowed: {name}")
         try:
             info = z.getinfo("files/" + name)
@@ -187,7 +187,7 @@ def _j(files, name, default=None):
 
 
 def summary(man, files, home=None):
-    """Resumen legible de lo que contiene (y qué cambiaría) sin aplicar nada."""
+    """Readable summary of what it contains (and what would change) without applying anything."""
     cfg = _j(files, "config.json", {}) or {}
     cur = {}
     if home:
@@ -213,7 +213,7 @@ def summary(man, files, home=None):
     }
 
 
-# ------------------------------------------------------------------ restaurar
+# ------------------------------------------------------------------ restore
 def _write(path, data, mode=0o600):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -226,20 +226,20 @@ def _write(path, data, mode=0o600):
     os.replace(tmp, path)
 
 
-LOCAL_ORCH = ("host", "port", "beacon_port", "models_dir", "bin_dir")   # de la copia del activo NO se toma lo propio de cada equipo
+LOCAL_ORCH = ("host", "port", "beacon_port", "models_dir", "bin_dir")   # machine-specific settings are NOT taken from the active one's backup
 
 
 def merge_config(imported, local, keep_local=False):
-    """config.json restaurado: del clúster se toma lo que define su identidad (secreto, API key y ajustes del
-    orquestador y del agente); lo propio de este equipo (rol, nombre, rutas, versión de llama.cpp) se queda como está,
-    porque en un equipo nuevo las carpetas serán otras."""
+    """Restored config.json: from the cluster it takes what defines its identity (secret, API key and settings of the
+    orchestrator and the agent); what belongs to this machine (role, name, paths, llama.cpp version) stays as it is,
+    because on a new machine the folders will be different."""
     out = dict(local or {})
     for k in ("secret", "orchestrator", "agent"):
         if imported.get(k) is None:
             continue
         if keep_local and local:
-            # alta disponibilidad (0.49.0): el orquestador de reserva es OTRO equipo; su agente (dispositivo, memoria, hilos…) y sus
-            # puertos son suyos y no se pisan con los del activo
+            # high availability (0.49.0): the standby orchestrator is ANOTHER machine; its agent (device, memory, threads...) and its
+            # ports are its own and are not overwritten with the active one's
             if k == "agent" and local.get(k) is not None:
                 continue
             if k == "orchestrator":
@@ -248,15 +248,15 @@ def merge_config(imported, local, keep_local=False):
                 out[k] = merged
                 continue
         out[k] = imported[k]
-    if not local:          # no había configuración local: se toma entera
+    if not local:          # there was no local configuration: take it whole
         out = dict(imported)
-        out.pop("ha", None)    # salvo la identidad de alta disponibilidad (id, prioridad, miembros): es de CADA equipo, nunca se clona de otra copia
+        out.pop("ha", None)    # except the high-availability identity (id, priority, members): it belongs to EACH machine, never cloned from another backup
     return out
 
 
 def restore(files, home, safety=True, keep_local=False):
-    """Aplica la copia en `home`. Antes guarda una copia de seguridad de lo que había (home/backups/…). Devuelve las
-    acciones realizadas y la ruta de la copia previa."""
+    """Apply the backup in `home`. First saves a backup of what was there (home/backups/...). Returns the
+    actions performed and the path of the previous backup."""
     home = Path(home)
     actions, safety_path = [], None
     if safety:
@@ -284,20 +284,20 @@ def restore(files, home, safety=True, keep_local=False):
         sec = json.loads(files.get("config.json") or b"{}").get("secret")
     except ValueError:
         pass
-    if sec:  # que auth.load_secret() lo encuentre también si falta config.json
+    if sec:  # so that auth.load_secret() also finds it if config.json is missing
         _write(home / "cluster.json", json.dumps({"secret": sec}).encode())
     return actions, safety_path
 
 
 def make_safety(home):
-    """Copia del estado actual (sin cifrar, permisos 600) antes de pisarlo."""
+    """Copy of the current state (unencrypted, permissions 600) before overwriting it."""
     home = Path(home)
     blob = build(home, version="pre-restore", host="", include_logs=False)
     out = home / "backups"
     out.mkdir(parents=True, exist_ok=True)
     p = out / (time.strftime("before-restore-%Y%m%d-%H%M%S") + ".zip")
     _write(p, blob)
-    for old in sorted(out.glob("before-restore-*.zip"))[:-5]:   # conserva las 5 últimas
+    for old in sorted(out.glob("before-restore-*.zip"))[:-5]:   # keep the last 5
         try:
             old.unlink()
         except OSError:

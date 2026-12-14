@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: AGPL-3.0-or-later · Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later · Copyright (C) 2026 David Serrano Hernando and DLLM contributors -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -29,7 +29,7 @@ button{font:inherit;padding:10px 20px;border-radius:7px;border:0;background:var(
 <div class="hero"><h1>Uninstall DLLM</h1><div class="mut" id="sub">Checking what is installed…</div></div>
 
 <section id="v_none" class="hide"><div class="box"><b>DLLM is not installed on this computer.</b>
-<div class="mut">There is no configuration to remove. If leftovers from an old version remain, press «Clean leftovers».</div></div>
+<div class="mut">There is no configuration to remove. If leftovers from an old version remain, press “Clean leftovers”.</div></div>
 <div class="row"><button class="sec" onclick="quit()">Close</button><button onclick="run()">Clean leftovers</button></div></section>
 
 <section id="v_main" class="hide">
@@ -45,7 +45,7 @@ button{font:inherit;padding:10px 20px;border-radius:7px;border:0;background:var(
   <div id="bk" class="hide">
     <h3>2 · Backup (highly recommended)</h3>
     <div class="box"><label style="margin:0;font-weight:400"><input type="checkbox" id="bk_on" style="width:auto" checked onchange="pick()"> First save a backup of <b>all</b> the orchestrator’s configuration</label>
-      <div class="mut">With it you can recover everything (secret, nodes, models, settings) in minutes from the installer: «Restore from a backup».</div>
+      <div class="mut">With it you can recover everything (secret, nodes, models, settings) in minutes from the installer: “Restore from a backup”.</div>
       <div id="bk_f"><label>Folder to save it in</label><input type="text" id="bk_dir" value="~">
       <label>Password to encrypt it <span class="mut">(optional, but the backup contains the cluster secret)</span></label><input type="password" id="bk_pass" autocomplete="new-password"></div></div>
   </div>
@@ -56,7 +56,7 @@ button{font:inherit;padding:10px 20px;border-radius:7px;border:0;background:var(
 
 <section id="v_done" class="hide"><div class="box"><b class="ok">DLLM has been uninstalled.</b><div id="log" style="margin-top:8px"></div></div>
 <div id="bkdone" class="box hide"></div>
-<div class="mut">To install it again run the installer; if you saved a backup, choose «Restore from a backup» in the first step.</div>
+<div class="mut">To install it again run the installer; if you saved a backup, choose “Restore from a backup” in the first step.</div>
 <div class="row"><span></span><button class="sec" onclick="quit()">Close</button></div></section>
 </main>
 <footer class="mut" style="max-width:1000px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-align:center">

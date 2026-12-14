@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Actualizar el orquestador desde el panel: comprobación en GitHub (simulado), verificación sha256 del paquete
-publicado, construcción desde la rama main, instalación con copia anterior y marca para actualizar los nodos."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Updating the orchestrator from the panel: GitHub check (mocked), sha256 verification of the published
+package, build from the main branch, installation with a backup of the previous copy and a marker to update the nodes."""
 import hashlib
 import io
 import json
@@ -35,7 +35,7 @@ class FakeGitHub:
         self.zip = buf.getvalue()
         sha = "0" * 64 if bad_sha else hashlib.sha256(pyz).hexdigest()
         self.sums = f"{sha}  dllm.pyz\nabc  install.sh\n".encode()
-        # tarball de la rama main
+        # tarball of the main branch
         src = self.tmp / "src" / "DLLM-main"
         shutil.copytree(Path(ROOT) / "dllm", src / "dllm", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         init = src / "dllm" / "__init__.py"
@@ -62,7 +62,7 @@ class FakeGitHub:
             return self.init
         if "codeload" in url:
             return self.tgz
-        raise updater.UpdateError("url inesperada " + url)
+        raise updater.UpdateError("unexpected url " + url)
 
 
 class UpdaterTest(unittest.TestCase):
@@ -78,15 +78,15 @@ class UpdaterTest(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp(dir=self.tmp))
         self.pyz = self.home / "dllm.pyz"
-        self.pyz.write_bytes(b"#!vieja")
+        self.pyz.write_bytes(b"#!old")
 
-    def test_comprobar_canales_y_cache(self):
+    def test_check_channels_and_cache(self):
         u = updater.Updater(get=self.gh.get, home=self.home)
         r = u.check("release")
         self.assertEqual((r["latest"], r["newer"], r["current"]), ("9.9.9", True, __version__))
         n = len(self.gh.calls)
         u.check("release")
-        self.assertEqual(len(self.gh.calls), n)          # en caché
+        self.assertEqual(len(self.gh.calls), n)          # cached
         u.check("release", force=True)
         self.assertEqual(len(self.gh.calls), n + 1)
         self.assertEqual(u.check("main")["latest"], "9.9.9")
@@ -95,7 +95,7 @@ class UpdaterTest(unittest.TestCase):
             u.check("beta")
         self.assertGreater(updater.vtuple("0.10.0"), updater.vtuple("0.9.9"))
 
-    def test_release_verifica_sha256(self):
+    def test_release_verifies_sha256(self):
         u = updater.Updater(get=self.gh.get, home=self.home)
         data, sha = u.fetch_pyz(u.check("release"))
         self.assertEqual(hashlib.sha256(data).hexdigest(), sha)
@@ -104,7 +104,7 @@ class UpdaterTest(unittest.TestCase):
         with self.assertRaises(updater.UpdateError):
             ub.fetch_pyz(ub.check("release"))
 
-    def test_main_construye_y_aplica(self):
+    def test_main_builds_and_applies(self):
         u = updater.Updater(get=self.gh.get, home=self.home)
         with mock.patch.object(selfupdate, "current_pyz", return_value=self.pyz):
             u.apply("main", update_nodes=True, restart=False)
@@ -112,38 +112,38 @@ class UpdaterTest(unittest.TestCase):
             while u.state.get("state") == "running" and time.time() < end:
                 time.sleep(0.2)
         self.assertEqual(u.state["state"], "restarting", u.state)
-        self.assertEqual((self.home / "dllm.pyz.bak").read_bytes(), b"#!vieja")
+        self.assertEqual((self.home / "dllm.pyz.bak").read_bytes(), b"#!old")
         self.assertEqual(selfupdate.read_marker(self.home)["to"], "9.9.9")
         self.assertTrue((self.home / "update_nodes_after.json").exists())
-        self.assertFalse(updater.pending_node_update(self.home))  # la marca es para la 9.9.9, no para esta versión
+        self.assertFalse(updater.pending_node_update(self.home))  # the marker is for 9.9.9, not for this version
         self.assertFalse((self.home / "update_nodes_after.json").exists())
 
-    def test_desde_codigo_fuente_no(self):
+    def test_not_from_source_code(self):
         u = updater.Updater(get=self.gh.get, home=self.home)
         with mock.patch.object(selfupdate, "current_pyz", return_value=None):
             with self.assertRaises(updater.UpdateError):
                 u.apply("release")
 
-    def test_sin_versiones_publicadas(self):
+    def test_no_published_versions(self):
         def nf(url, **k):
             raise updater.UpdateError("GitHub could not be reached (api.github.com): HTTP Error 404: Not Found")
-        with self.assertRaisesRegex(updater.UpdateError, "Rama main"):
+        with self.assertRaisesRegex(updater.UpdateError, "main branch"):
             updater.Updater(get=nf).check("release")
 
-    def test_sin_internet(self):
+    def test_no_internet(self):
         def down(*a, **k):
-            raise updater.UpdateError("no se pudo consultar GitHub (api.github.com): sin red")
+            raise updater.UpdateError("GitHub could not be reached (api.github.com): no network")
         with self.assertRaises(updater.UpdateError):
             updater.Updater(get=down).check("release")
 
 
 class NodesAfterRestart(unittest.TestCase):
-    def test_actualiza_cada_nodo_en_cuanto_vuelve(self):
-        """Regresión: con una espera fija, los nodos que aún no habían vuelto se quedaban en la versión anterior."""
+    def test_updates_each_node_as_soon_as_it_returns(self):
+        """Regression: with a fixed wait, nodes that had not come back yet stayed on the previous version."""
         from types import SimpleNamespace
         from dllm import orchestrator
         a = SimpleNamespace(id="a", name="vAI1", info={"version": "0.1.0"}, up=True)
-        b = SimpleNamespace(id="b", name="vAI2", info={"version": "0.1.0"}, up=False)  # aún reiniciando
+        b = SimpleNamespace(id="b", name="vAI2", info={"version": "0.1.0"}, up=False)  # still restarting
         c = SimpleNamespace(id="c", name="vAI3", info={"version": __version__}, up=True)
         cl = orchestrator.Cluster.__new__(orchestrator.Cluster)
         cl.reg = SimpleNamespace(all=lambda: [a, b, c], is_up=lambda n: n.up)
@@ -153,13 +153,13 @@ class NodesAfterRestart(unittest.TestCase):
             seen.append(dict(cl.nodes_upd["sent"]))
             calls.append(node)
             if len(calls) == 1:
-                b.up = True  # vAI2 vuelve mientras tanto
+                b.up = True  # vAI2 comes back in the meantime
             return {"results": [{"node": node, "ok": True}]}
         cl.update_dllm_nodes = upd
         cl.update_nodes_after_restart(deadline=5, poll=0.01, settle=0)
-        self.assertEqual(calls, ["a", "b"])          # vAI3 ya estaba al día
-        self.assertIn("vAI1", seen[0])               # el panel lo ve «enviado» mientras se envía
-        self.assertIsNone(cl.nodes_upd)              # terminado: el panel deja de mostrar «en cola»
+        self.assertEqual(calls, ["a", "b"])          # vAI3 was already up to date
+        self.assertIn("vAI1", seen[0])               # the panel sees it as "sent" while it is being sent
+        self.assertIsNone(cl.nodes_upd)              # finished: the panel stops showing "queued"
 
 
 if __name__ == "__main__":

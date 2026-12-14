@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Motor: arranque de llama-server y rpc-server, vigilancia y recuperación."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Engine: starting llama-server and rpc-server, monitoring and recovery."""
 from .orch_base import *  # noqa: F401,F403
 
 
-SAFE_UBATCH, SAFE_BATCH = 64, 128   # lotes de procesamiento tras un ErrorDeviceLost (0.48.13)
+SAFE_UBATCH, SAFE_BATCH = 64, 128   # processing batches after an ErrorDeviceLost (0.48.13)
 
 
 def is_device_lost(raw):
-    """¿La respuesta de error de llama-server dice que la GPU se perdió (TDR de Windows, driver)?"""
+    """Does llama-server's error response say the GPU was lost (Windows TDR, driver)?"""
     t = (raw if isinstance(raw, str) else bytes(raw or b"").decode("utf-8", "replace")).lower().replace("_", "").replace(" ", "")
     return "devicelost" in t
 
@@ -31,15 +31,15 @@ class EngineMixin:
                     raise LoadError("llama-server not found (--bin-dir / --llama-bin)")
                 self.event(f"{'recovering' if recovering else 'loading'} {name} (ctx {ctx})")
                 if recovering:
-                    time.sleep(1.5)  # deja que los agentes liberen memoria antes de medir capacidad
-                with self.ledger.plan_lock:  # planificar y reservar de una vez: dos cargas no ven la misma memoria
+                    time.sleep(1.5)  # let the agents free memory before measuring capacity
+                with self.ledger.plan_lock:  # plan and reserve in one go: two loads must not see the same memory
                     mm_, plan = self.make_plan(path, ctx)
                     hint, self.layout_hint = (self.layout_hint if not self.targets else None), None
-                    if hint:   # restaurar «como estaba»: mismos nodos y dispositivos si siguen en línea y cabe
+                    if hint:   # restore "as it was": same nodes and devices if they are still online and it fits
                         mm2, p2 = self.make_plan(path, ctx, targets=hint)
                         names = ", ".join(f"{t['node']} ({t['device']})" for t in hint)
                         if not p2.get("ok") and any(k in t for t in hint for k in ("vram_gb", "ram_gb")):
-                            # con la memoria justa de antes no cabe (la RAM libre cambia): los mismos nodos y dispositivos, sin cifras
+                            # it does not fit with the exact memory used before (free RAM changes): same nodes and devices, without figures
                             mm3, p3 = self.make_plan(path, ctx, targets=self.layout_nocaps(hint))
                             if p3.get("ok"):
                                 mm2, p2 = mm3, p3
@@ -56,11 +56,11 @@ class EngineMixin:
                         raise LoadError(plan["reason"])
                     rsv = plan.get("reserve") or {}
                     self.ledger.reserve(self.slot, rsv.get("vram"), rsv.get("ram"))
-                hosts = list(dict.fromkeys(a["node_id"] for a in plan["assignments"]))  # equipos, en orden
+                hosts = list(dict.fromkeys(a["node_id"] for a in plan["assignments"]))  # machines, in order
                 used = [self.reg.get(h) for h in hosts]
                 self.direct = self._direct_device(plan, used)
                 if self.direct:
-                    if len(plan["assignments"]) > 1:  # GPU local + RAM local: -ngl con las capas de la GPU
+                    if len(plan["assignments"]) > 1:  # local GPU + local RAM: -ngl with the GPU layers
                         plan["ngl"] = plan["assignments"][0]["layers"]
                         self.event(f"local GPU ({self.direct['desc']}) + this computer's "
                                    f"RAM, without RPC: {plan['ngl']} layers on GPU", kind="load")
@@ -78,7 +78,7 @@ class EngineMixin:
                                    + (" with GPU and RAM" if dev == "gpu+cpu" else "")
                                    + (f" ({len(gidx)} GPU)" if len(gidx) > 1 else ""))
                         body = {"slot": self.slot, "device": dev}
-                        if gidx and gidx != [0]:   # servidor con varias GPU: cuáles expone este rpc-server
+                        if gidx and gidx != [0]:   # server with several GPUs: which ones this rpc-server exposes
                             body["gpus"] = gidx
                         call_agent(self.reg.secret, n, "POST", "/rpc/start", body, timeout=40)
                         self._chk(gen)
@@ -91,9 +91,9 @@ class EngineMixin:
                 self._wait_ready(gen)
                 self._set(READY)
                 self._oom_retries = 0
-                self.models.touch(name)  # para saber qué modelos hace tiempo que no se cargan
-                self.load_seconds = round(time.time() - t_load0)  # para estimar la pausa de una recarga
-                (self.parent or self).persist_slots()  # ya se conocen los nodos que usa
+                self.models.touch(name)  # to know which models have not been loaded for a while
+                self.load_seconds = round(time.time() - t_load0)  # to estimate the pause of a reload
+                (self.parent or self).persist_slots()  # the nodes it uses are known by now
                 self.event(f"{name} ready on {len(used)} node(s)"
                            + (f" · ~{plan['est_tok_s']} tok/s estimated" if plan.get("est_tok_s") else
                               " · on the orchestrator's CPU"))
@@ -106,7 +106,7 @@ class EngineMixin:
                 oom = OOM_RE.search(str(e) + " " + " ".join(list(self.logbuf)[-40:]))
                 self._teardown()
                 if oom and gpu_nodes and getattr(self, "_oom_retries", 0) < 1 and self.desired and gen == self.gen:
-                    # faltó VRAM: se aprende un margen mayor en esas GPU y se vuelve a planificar una vez
+                    # out of VRAM: a larger margin is learned on those GPUs and planning is retried once
                     self._oom_retries = 1
                     got = (self.parent or self).bump_vram_margin(gpu_nodes)
                     self.event("not enough VRAM while loading: wider VRAM margin on " + ", ".join(
@@ -117,12 +117,12 @@ class EngineMixin:
 
 
     def _direct_device(self, plan, used):
-        """GPU local en la que ejecutar el modelo sin RPC, o None. Solo si el reparto es un único nodo que es este mismo
-        equipo, en GPU, y llama-server local ve esa GPU. Evita el túnel y rpc-server; los demás modelos siguen
-        pudiendo usar el resto de nodos (y esta GPU: la reserva de VRAM es la misma).
-        Se puede decidir en tres niveles (de más a menos específico): ajuste del modelo `local_gpu` (auto|on|off),
-        ajuste del nodo `direct_local` (false = nunca directo en este equipo) y la opción global --no-direct-local.
-        `on` obliga: si no es posible, la carga falla con el motivo en vez de caer en silencio a RPC."""
+        """Local GPU on which to run the model without RPC, or None. Only if the split is a single node that is this very
+        machine, on GPU, and the local llama-server sees that GPU. Avoids the tunnel and rpc-server; other models can
+        still use the rest of the nodes (and this GPU: the VRAM reservation is the same).
+        It can be decided at three levels (from most to least specific): the model setting `local_gpu` (auto|on|off),
+        the node setting `direct_local` (false = never direct on this machine) and the global option --no-direct-local.
+        `on` is mandatory: if it is not possible, the load fails with the reason instead of silently falling back to RPC."""
         mode = self.models.settings(self.model).get("local_gpu", "auto")
         dev, why = self._direct_candidate(plan, used)
         if mode == "off":
@@ -146,11 +146,11 @@ class EngineMixin:
 
 
     def _direct_candidate(self, plan, used):
-        """(dispositivo, motivo): ¿puede este plan ejecutarse directo en la GPU local? Sin mirar las preferencias."""
+        """(device, reason): can this plan run directly on the local GPU? Ignoring the preferences."""
         if len(used) != 1 or not used[0]:
             return None, "the split uses more than one node"
         n, a = used[0], plan["assignments"][0]
-        if a.get("device") == "cpu" or a.get("backend") == "cpu":  # (la GPU va primero si también usa su RAM)
+        if a.get("device") == "cpu" or a.get("backend") == "cpu":  # (the GPU goes first if it also uses its RAM)
             return None, "the split is on CPU"
         if sum(1 for x in plan["assignments"] if x.get("device") == "gpu") > 1:
             return None, "the split uses several GPUs of this machine (done over RPC)"
@@ -174,10 +174,10 @@ class EngineMixin:
         self.driver = engine.driver_for(st)
         self.mmproj = None
         mp = None
-        if not {"embeddings", "rerank"} & self.driver.capabilities():  # embeddings/reranking: sin proyector
+        if not {"embeddings", "rerank"} & self.driver.capabilities():  # embeddings/reranking: no projector
             try:
                 mp = self.models.mmproj_for(self.model)
-            except (models.ModelError, OSError, ValueError) as e:  # un proyector roto no impide cargar el texto
+            except (models.ModelError, OSError, ValueError) as e:  # a broken projector does not prevent loading the text model
                 self.event(f"multimodal projector not available ({e}): loading text only")
         if mp:
             self.mmproj = os.path.basename(mp)
@@ -185,7 +185,7 @@ class EngineMixin:
         mode = st.get("tools", "auto")
         self.tools = mode == "on" or (mode == "auto" and bool(info.get("chat_template")))
         self.tool_template = bool(info.get("tool_template"))
-        self.thinking = bool(info.get("thinking_toggle")) and self.tools  # (necesita --jinja)
+        self.thinking = bool(info.get("thinking_toggle")) and self.tools  # (needs --jinja)
         if self.tools and not self.tool_template:
             self.event("warning: this model's template does not seem to support tools "
                        "(tool calling); --jinja is enabled but it may not return tool_calls", level="warn", kind="load")
@@ -206,9 +206,9 @@ class EngineMixin:
             "extra": self.cfg.llama_arg or []})
         if getattr(self, "safe_batch_for", None) == self.model and not (st.get("batch_size") or st.get("ubatch_size")) \
                 and "-ub" not in cmd:
-            cmd += ["-ub", str(SAFE_UBATCH), "-b", str(SAFE_BATCH)]  # tras perder la GPU (ErrorDeviceLost): lotes que no pasen del TDR
+            cmd += ["-ub", str(SAFE_UBATCH), "-b", str(SAFE_BATCH)]  # after losing the GPU (ErrorDeviceLost): batches that stay within the TDR
             self.event(f"small batches (-ub {SAFE_UBATCH} -b {SAFE_BATCH}) because the GPU was lost with the usual ones")
-        if CLOSING.is_set():  # el proceso se reinicia/apaga: no dejar un llama-server huérfano
+        if CLOSING.is_set():  # the process is restarting/shutting down: do not leave an orphan llama-server
             raise RuntimeError("the orchestrator is restarting")
         self.event("launching: " + " ".join(cmd))
         self.logbuf.clear()
@@ -217,8 +217,8 @@ class EngineMixin:
 
 
     def _read_log(self, proc):
-        """Registro de llama-server, leído a trozos (no por líneas): al cargar los pesos llama.cpp escribe un punto por
-        cada 1 % sin salto de línea, y así se puede mostrar el porcentaje mientras carga."""
+        """llama-server log, read in chunks (not by lines): when loading the weights llama.cpp writes one dot per
+        1 % without a newline, so the percentage can be shown while it loads."""
         part = b""
         while True:
             try:
@@ -233,7 +233,7 @@ class EngineMixin:
                 self._progress_line(ln, done=True)
                 self.logbuf.append(ln.decode("utf-8", "replace").rstrip())
             self._progress_line(part, done=False)
-            if len(part) > 65536:  # una línea sin fin: no se acumula
+            if len(part) > 65536:  # an endless line: do not accumulate it
                 self.logbuf.append(part.decode("utf-8", "replace").rstrip())
                 part = b""
         if part:
@@ -241,9 +241,9 @@ class EngineMixin:
 
 
     def _watch_progress(self, gen, path, plan):
-        """% de pesos cargados por otras vías, por si llama.cpp no escribe sus puntos de progreso: bytes enviados por
-        los túneles a los nodos (reparto por RPC) y, en Linux, lo que llama-server ya ha leído del fichero del modelo
-        (modo directo). Se queda con el mayor; el 100 % lo marca llama.cpp al terminar."""
+        """% of weights loaded by other means, in case llama.cpp does not write its progress dots: bytes sent through
+        the tunnels to the nodes (RPC split) and, on Linux, what llama-server has already read from the model file
+        (direct mode). The larger one is used; 100 % is set by llama.cpp when it finishes."""
         try:
             size = plan.get("model_bytes") or os.path.getsize(path)
         except OSError:
@@ -278,8 +278,8 @@ class EngineMixin:
 
 
     def _mmproj_device(self, plan):
-        """Dispositivo de llama-server para el proyector de visión según el plan: la GPU del orquestador (nombre local,
-        p. ej. Vulkan0) o el dispositivo RPC del nodo elegido. None = CPU (y se dice por qué)."""
+        """llama-server device for the vision projector according to the plan: the orchestrator's GPU (local name,
+        e.g. Vulkan0) or the RPC device of the chosen node. None = CPU (and the reason is reported)."""
         m = (plan or {}).get("mmproj") or {}
         name, where = None, None
         if m.get("device") == "gpu":
@@ -294,7 +294,7 @@ class EngineMixin:
                     loc = []
                 if loc:
                     name, where = loc[0]["name"], f"orchestrator GPU ({loc[0]['desc']})"
-            if not name:  # GPU de un nodo: su dispositivo RPC (en el orden de las entradas del reparto)
+            if not name:  # GPU of a node: its RPC device (in the order of the split entries)
                 idx = [i for i, a in enumerate(plan.get("assignments") or []) if a.get("entry") == m.get("entry")]
                 rem = getattr(self, "_rem", None) or []
                 if idx and idx[0] < len(rem):
@@ -310,10 +310,10 @@ class EngineMixin:
 
 
     def _device_args(self, plan):
-        """Fija los dispositivos de llama-server a los remotos (uno por nodo, en el orden de --rpc).
+        """Set llama-server's devices to the remote ones (one per node, in --rpc order).
 
-        Se listan los dispositivos sin y con --rpc: la diferencia son los remotos. Así la GPU local del orquestador no
-        entra en el reparto (rol Ambos en un PC con GPU) y no dependemos de cómo nombre llama.cpp a los RPC."""
+        Devices are listed without and with --rpc: the difference is the remote ones. This way the orchestrator's local
+        GPU does not enter the split (Both role on a PC with a GPU) and we do not depend on how llama.cpp names the RPCs."""
         rpc = [f"127.0.0.1:{t.port}" for t in self.tunnels]
         try:
             if self._local_devs is None:
@@ -374,13 +374,13 @@ class EngineMixin:
         self.used, self.direct = [], None
 
 
-    # ---------------------------------------------------------- vigilancia
+    # ---------------------------------------------------------- monitoring
     def cfg_auto_sync(self):
         return not getattr(self.cfg, "no_auto_sync", False)
 
 
     def sync_builds(self):
-        """Pide a los nodos con otra versión de llama.cpp que instalen la del orquestador."""
+        """Ask nodes with a different llama.cpp version to install the orchestrator's one."""
         if not (self.cfg_auto_sync() and self.llama_build):
             return
         tag = installer.tag_from_build(self.llama_build)
@@ -391,7 +391,7 @@ class EngineMixin:
             if (not self.reg.is_up(n) or not i.get("auto_update") or not i.get("rpc_build")
                     or same_build(i["rpc_build"], self.llama_build) or (i.get("update") or {}).get("state") == "downloading"):
                 continue
-            if time.time() - self._sync_tried.get(n.id, 0) < 900:  # como mucho un intento cada 15 min
+            if time.time() - self._sync_tried.get(n.id, 0) < 900:  # at most one attempt every 15 min
                 continue
             self._sync_tried[n.id] = time.time()
             try:
@@ -409,7 +409,7 @@ class EngineMixin:
         tick = 0
         while not self.dead:
             time.sleep(1)
-            if CLOSING.is_set():   # apagando: llama-server y rpc-server mueren con el servicio; no hay nada que recuperar
+            if CLOSING.is_set():   # shutting down: llama-server and rpc-server die with the service; nothing to recover
                 return
             tick += 1
             if tick % 5 == 0 and not self.slot:
@@ -432,7 +432,7 @@ class EngineMixin:
                             why = f"node {n.name if n else nid} down"
                             break
                 if why:
-                    # el estado cambia YA (no cuando arranque el worker): nadie debe ver READY con un nodo caído
+                    # the state changes NOW (not when the worker starts): nobody must see READY with a node down
                     self._set(RECOVERING)
                     self.recoveries += 1
                     self.event(f"{why}: replanning with the available nodes")
@@ -443,7 +443,7 @@ class EngineMixin:
 
 
     def _track_nodes(self):
-        """Registra altas, caídas y vueltas de los nodos."""
+        """Record nodes joining, going down and coming back."""
         for n in self.reg.all():
             up, prev = self.reg.is_up(n), self._node_up.get(n.id)
             self._node_up[n.id] = up
@@ -458,17 +458,17 @@ class EngineMixin:
 
 
     def _crash_report(self):
-        """Motivo de la caída de llama-server: código de salida y líneas relevantes de su log, que se borra al relanzar."""
+        """Reason llama-server went down: exit code and relevant lines of its log, which is deleted on relaunch."""
         rc = self.proc.poll() if self.proc else None
         tail = [l for l in list(self.logbuf)[-60:] if l.strip()]
         key = [l for l in tail if re.search(r"assert|error|abort|fail|out of memory|oom|exception|signal", l, re.I)]
-        # las líneas que parecen error y, siempre, las últimas de la salida (el motivo real suele ser lo último)
+        # the lines that look like errors and, always, the last ones of the output (the real reason is usually last)
         pick = key[-4:] + [l for l in tail[-4:] if l not in key[-4:]]
         lines = [l[:300] for l in pick]
         for l in lines:
             self.event(f"  llama-server: {l}")
         self.last_crash = {"t": time.time(), "code": rc, "lines": lines, "rpc": []}
-        # si en un nodo murió un rpc-server hace un momento, esa es la causa de fondo (llama-server solo se entera)
+        # if an rpc-server died on a node a moment ago, that is the underlying cause (llama-server only finds out)
         for n in self.reg.all():
             try:
                 info = call_agent(self.reg.secret, n, "GET", "/info", timeout=2.5)

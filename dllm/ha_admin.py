@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Administración del clúster de alta disponibilidad (0.49.x): crear (siempre con al menos dos orquestadores), disolver, lápida, reset total
-y liberar un nodo.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""High-availability cluster administration (0.49.x): create (always with at least two orchestrators), dissolve, tombstone, full reset
+and release a node.
 
-- **Crear**: el orquestador que empieza deja el clúster «pendiente» y genera la invitación para el segundo; el grupo (y la HA) solo se activa
-  cuando se une el segundo orquestador, que debe ser un orquestador DLLM alcanzable desde el primero.
-- **Disolver**: los nodos se quedan con UN orquestador (el activo, o el que se elija); los demás miembros salen con un secreto propio nuevo. Los
-  nodos que estaban apagados quedan en una **lápida**: el orquestador que se queda con ellos se lo comunica cuando vuelvan.
-- **Reset total**: además deja los nodos sin emparejar y el orquestador sin secreto de clúster, listo para enlazar de nuevo. Conserva usuarios,
-  claves de API, modelos y ajustes. Antes hace una copia de seguridad.
-Solo biblioteca estándar."""
+- **Create**: the orchestrator that starts leaves the cluster "pending" and generates the invitation for the second one; the group (and HA) is
+  only activated when the second orchestrator joins, which must be a DLLM orchestrator reachable from the first.
+- **Dissolve**: the nodes stay with ONE orchestrator (the active one, or the one chosen); the other members leave with a new secret of their own.
+  Nodes that were switched off are left in a **tombstone**: the orchestrator that keeps them tells them when they come back.
+- **Full reset**: also leaves the nodes unpaired and the orchestrator without a cluster secret, ready to link again. Keeps users,
+  API keys, models and settings. A backup is made first.
+Standard library only."""
 import json
 import shutil
 import threading
@@ -23,9 +23,9 @@ def log(*a):
     orch_base.log(*a)
 
 
-# ------------------------------------------------------------------ crear (pendiente hasta que se une el segundo)
+# ------------------------------------------------------------------ create (pending until the second one joins)
 def create(cluster_name, name=None, url=None, port=8080, beacon_port=None, vip_ip=None):
-    """Prepara el clúster en este orquestador. No hay HA todavía: hace falta que se una un segundo orquestador."""
+    """Prepares the cluster on this orchestrator. There is no HA yet: a second orchestrator must join."""
     c = ha.conf()
     if c["enabled"] or c.get("pending"):
         raise ValueError("this orchestrator already has a high-availability cluster (or a pending one)")
@@ -35,15 +35,15 @@ def create(cluster_name, name=None, url=None, port=8080, beacon_port=None, vip_i
     o = (config.load() or {}).get("orchestrator") or {}
     me = ha.new_identity(name, 1, url, port or o.get("port") or 8080, beacon_port or o.get("beacon_port") or 50999)
     conf = dict(ha.DEFAULTS, **me)
-    conf.update(enabled=False, pending=True, cluster_name=cluster_name, gen=int(c.get("gen") or 0) + 1)   # la generación no vuelve atrás entre clústeres
+    conf.update(enabled=False, pending=True, cluster_name=cluster_name, gen=int(c.get("gen") or 0) + 1)   # the generation never goes back between clusters
     conf["vip"] = designate_vip(vip_ip, me["host"])
     ha.save_conf(conf)
     return conf
 
 
 def designate_vip(wanted, lan_ip=None, taken=()):
-    """La IP fija del clúster: la que pide el usuario (validada) o, si no dice ninguna, una libre de la red designada automáticamente.
-    Si no se puede (red desconocida, sin hueco libre) queda sin IP fija: el clúster funciona igual."""
+    """The cluster's fixed IP: the one the user asks for (validated) or, if none is given, a free one of the network, chosen automatically.
+    If that is not possible (unknown network, no free address) there is no fixed IP: the cluster works the same."""
     from . import vip as vipmod
     try:
         if wanted and str(wanted).lower() not in ("auto", ""):
@@ -64,7 +64,7 @@ def cancel_pending():
 
 
 class Pending:
-    """Clúster creado a la espera del segundo orquestador: reparte invitaciones y, al unirse el primero, activa la HA y reinicia como activo."""
+    """Cluster created and waiting for the second orchestrator: hands out invitations and, when the first one joins, activates HA and restarts as active."""
 
     pending = True
 
@@ -98,7 +98,7 @@ class Pending:
 
 
 def probe_orchestrator(url, timeout=4.0):
-    """¿Es `url` un orquestador DLLM alcanzable y libre (sin HA)? Devuelve su información o lanza ValueError con el motivo."""
+    """Is `url` a reachable, free (no HA) DLLM orchestrator? Returns its information or raises ValueError with the reason."""
     import urllib.parse
     import http.client
     u = urllib.parse.urlsplit(url)
@@ -126,13 +126,13 @@ def probe_orchestrator(url, timeout=4.0):
     return data
 
 
-# ------------------------------------------------------------------ disolver
+# ------------------------------------------------------------------ dissolve
 def _owner_payload(member):
     return ha.nodes_payload([member])
 
 
 def dissolve(act, keep=None):
-    """Disuelve el clúster. `keep`: id del orquestador que se queda con los nodos (por defecto, este). Devuelve {"pending": N, "keep": nombre}."""
+    """Dissolves the cluster. `keep`: id of the orchestrator that keeps the nodes (this one by default). Returns {"pending": N, "keep": name}."""
     c = ha.conf()
     me = ha.member(c)
     grp = ha.group(c)
@@ -140,7 +140,7 @@ def dissolve(act, keep=None):
         target = next((m for m in grp if m["id"] == keep), None)
         if not target:
             raise ValueError("that orchestrator is not in the group")
-        # el que se queda con los nodos es otro: se le pasa el control y es él quien disuelve al asumirlo
+        # the one that keeps the nodes is another: control is handed to it and it dissolves the cluster when it takes over
         act.stepdown(keep, dissolve=True)
         return {"pending": None, "keep": target["name"], "handover": True}
     gen = ha.bump_gen(c)
@@ -150,11 +150,11 @@ def dissolve(act, keep=None):
         try:
             ha.peer_request(secret, p["url"], "POST", "/api/ha/peer/leave", {}, timeout=4)
         except (AgentError, OSError):
-            pass                                            # caído: al volver encontrará que ya no es del grupo y se aparta solo
+            pass                                            # down: when it comes back it will find it is no longer in the group and step aside by itself
     act.stopping = True
-    act.release_vip()                                       # el clúster ya no existe: la IP fija se suelta
+    act.release_vip()                                       # the cluster no longer exists: the fixed IP is released
     pending = []
-    end = time.time() + 8.0                                 # recién arrancado aún puede no haber visto a sus nodos
+    end = time.time() + 8.0                                 # just started, it may not have seen its nodes yet
     while time.time() < end and not nodes:
         time.sleep(0.5)
         nodes = [n for n in act.reg.all() if not ha.is_local(n.host)]
@@ -173,9 +173,9 @@ def dissolve(act, keep=None):
     return {"pending": len(pending), "keep": me["name"]}
 
 
-# ------------------------------------------------------------------ reset total
+# ------------------------------------------------------------------ full reset
 def reset_cluster(cl, act):
-    """Deja nodos y orquestador listos para enlazar de nuevo. Conserva usuarios, claves de API, modelos y ajustes. Devuelve un resumen."""
+    """Leaves nodes and orchestrator ready to link again. Keeps users, API keys, models and settings. Returns a summary."""
     home = config.home()
     safety = None
     try:
@@ -204,7 +204,7 @@ def reset_cluster(cl, act):
             released += 1
         except (AgentError, OSError):
             pending.append({"uid": getattr(n, "uid", None), "name": n.name or n.host, "host": n.host, "port": n.http_port})
-    # el orquestador: secreto propio nuevo, sin nodos, sin lo cargado y sin datos de HA
+    # the orchestrator: new secret of its own, no nodes, nothing loaded and no HA data
     fresh = auth.new_secret()
     cfg = config.load() or {}
     cfg["secret"] = fresh
@@ -229,7 +229,7 @@ def reset_cluster(cl, act):
     return {"released": released, "pending": len(pending), "safety_backup": safety}
 
 
-# ------------------------------------------------------------------ lápida: avisar a los nodos que faltaban cuando vuelvan
+# ------------------------------------------------------------------ tombstone: tell the nodes that were missing when they come back
 def tombstone_view():
     t = ha.conf().get("tombstone")
     if not t:
@@ -247,7 +247,7 @@ def tombstone_delete():
 
 
 class TombstoneWorker(threading.Thread):
-    """Mientras haya nodos pendientes, intenta avisarles de que el clúster se disolvió (o de que quedan liberados) en cuanto vuelvan."""
+    """While there are pending nodes, tries to tell them that the cluster was dissolved (or that they are released) as soon as they come back."""
 
     def __init__(self, cl, period=5.0):
         super().__init__(daemon=True, name="ha-tombstone")
@@ -311,9 +311,9 @@ class TombstoneWorker(threading.Thread):
             time.sleep(self.period)
 
 
-# ------------------------------------------------------------------ liberar un nodo (mover nodos entre clústeres)
+# ------------------------------------------------------------------ release a node (move nodes between clusters)
 def release_node(cl, node_id):
-    """El nodo olvida este orquestador y queda sin emparejar, listo para que lo reclame otro (o este de nuevo)."""
+    """The node forgets this orchestrator and is left unpaired, ready for another one (or this one again) to claim it."""
     n = cl.reg.get(node_id) if hasattr(cl.reg, "get") else None
     if n is None:
         n = next((x for x in cl.reg.all() if x.id == node_id or x.name == node_id), None)

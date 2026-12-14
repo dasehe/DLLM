@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Sustituir una función del orquestador en todos los módulos donde vive su código (orchestrator, orch_base, cl_*,
-api_http): el código de Cluster está repartido y cada módulo guarda su propia referencia al nombre."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Replace an orchestrator function in every module where its code lives (orchestrator, orch_base, cl_*,
+api_http): the Cluster code is spread out and each module keeps its own reference to the name."""
 import contextlib
 import sys
 from unittest import mock

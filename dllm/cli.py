@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 import argparse
 import json
 import os
@@ -19,12 +19,12 @@ from . import __version__, auth, config, hw, i18n, is_release, legal_notice, sho
 
 def _sigterm(*_):
     from .util import CLOSING
-    CLOSING.set()   # antes que nada: los vigilantes no deben «recuperar» los modelos que mueren con el apagado (0.47.1)
+    CLOSING.set()   # first of all: the watchers must not "recover" the models that die with the shutdown (0.47.1)
     raise KeyboardInterrupt
 
 
 def cmd_power(a):
-    """Ajustes de energía de este equipo (sin suspensión, sin ahorro de red/USB) con permisos de administrador/root."""
+    """Power settings of this computer (no suspend, no network/USB power saving) with administrator/root permissions."""
     from . import power
     code, lines = power.cli(a.action)
     for l in lines:
@@ -32,12 +32,12 @@ def cmd_power(a):
     return code
 
 
-# ---------------------------------------------------------------- cliente API
+# ---------------------------------------------------------------- API client
 def _api(args, method, path, body=None):
     key = args.api_key or os.environ.get("DLLM_API_KEY")
     if not key and urllib.parse.urlparse(args.url).hostname in ("127.0.0.1", "localhost", "::1"):
         from . import users
-        key = users.read_local_token()  # orquestador de este equipo: token local (equivale a admin)
+        key = users.read_local_token()  # orchestrator on this computer: local token (equivalent to admin)
     if not key:
         cfg = config.load()
         key = ((cfg or {}).get("orchestrator") or {}).get("api_key")
@@ -74,7 +74,7 @@ def print_plan(p):
         print("  !", w)
 
 
-# ---------------------------------------------------------------- comandos
+# ---------------------------------------------------------------- commands
 def cmd_init(a):
     s = auth.load_secret()
     if s is None or a.force:
@@ -96,7 +96,7 @@ def _ha_secret():
 
 
 def cmd_ha(a):
-    """Alta disponibilidad: varios orquestadores, uno manda y los demás esperan (init, join, status, stepdown, promote, leave)."""
+    """High availability: several orchestrators, one in charge and the others waiting (init, join, status, stepdown, promote, leave)."""
     from . import backup, ha
     act = a.action
     if act == "init":
@@ -134,7 +134,7 @@ def cmd_ha(a):
             me = ha.join_group(a.target, a.name, a.priority or None, a.url, a.port)
         except ValueError as e:
             sys.exit(str(e))
-        print(f"✓ «{me['name']}» has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
+        print(f"✓ “{me['name']}” has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
         print("  Its configuration is now a copy of the active one's. Restart DLLM here: it will start on STANDBY and watch the active one.")
         return
     if act == "join":
@@ -162,7 +162,7 @@ def cmd_ha(a):
             sys.exit(f"configuration copied, but this orchestrator could not be registered in the group: {e} (is high availability active on the other one? dllm ha init)")
         me["peers"] = [m for m in r["group"] if m["id"] != me["id"]]
         ha.save_conf(dict(ha.DEFAULTS, **me))
-        print(f"✓ «{me['name']}» has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
+        print(f"✓ “{me['name']}” has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
         print("  Its configuration is now a copy of the active one's. Restart DLLM here: it will start on STANDBY and watch the active one.")
         return
     if act == "leave":
@@ -196,7 +196,7 @@ def cmd_ha(a):
 
 
 def cmd_vip(a):
-    """IP flotante del clúster de alta disponibilidad: `dllm vip setup` (Linux, una vez, pide sudo) y `dllm vip status`."""
+    """Floating IP of the high-availability cluster: `dllm vip setup` (Linux, once, asks for sudo) and `dllm vip status`."""
     from . import ha, vip
     if a.action == "setup":
         if platform.system().lower() != "linux":
@@ -208,13 +208,13 @@ def cmd_vip(a):
     c = ha.conf()["vip"]
     iface, prefix = vip.iface_of()
     print(f"Fixed cluster IP: {c.get('ip') or ('(disabled)' if c.get('off') else '(unassigned)')}")
-    print(f"Network card of this computer: {iface or '?'}/{prefix or '?'} · set here now? {'sí' if c.get('ip') and vip.present(c['ip']) else 'no'}")
+    print(f"Network card of this computer: {iface or '?'}/{prefix or '?'} · set here now? {'yes' if c.get('ip') and vip.present(c['ip']) else 'no'}")
     if platform.system().lower() == "linux":
         print(f"Permission to set it: {'yes' if vip.helper_installed() or os.geteuid() == 0 else 'no (run “dllm vip setup”)'}")
 
 
 def cmd_handover(a):
-    """Traspasa los nodos de este orquestador a otro (que debe haber restaurado la copia de seguridad de este)."""
+    """Hands this orchestrator's nodes over to another one (which must have restored this one's backup)."""
     r = _api(a, "POST", "/api/nodes/handover", {"orch_ip": a.new_ip, "keep_old": a.keep_old})
     for x in r["results"]:
         print(f"  {'✓' if x['ok'] else '✗'} {x['node']}" + ("" if x["ok"] else f": {x.get('error')}"))
@@ -290,7 +290,7 @@ def log_fw(r):
 
 
 def cmd_firewall(a):
-    """dllm firewall status|setup|sync|remove: cortafuegos automático de DLLM (Linux: ufw/firewalld; Windows: reglas)."""
+    """dllm firewall status|setup|sync|remove: DLLM's automatic firewall (Linux: ufw/firewalld; Windows: rules)."""
     from . import firewall, installer
     cfg = config.load() or {}
     osn = platform.system().lower()
@@ -320,25 +320,25 @@ def cmd_firewall(a):
 
 
 def cmd_run(a):
-    """Arranca lo que diga config.json (lo usan los servicios de arranque automático)."""
+    """Starts whatever config.json says (used by the autostart services)."""
     cfg = config.load()
-    if not cfg or not (cfg.get("secret") or cfg.get("role") == "node"):  # un nodo sin secreto espera emparejarse
+    if not cfg or not (cfg.get("secret") or cfg.get("role") == "node"):  # a node without a secret waits to be paired
         sys.exit("there is no configuration: run `dllm setup`")
     from . import selfupdate
     from .util import kill_orphan_children, log
-    for pid in kill_orphan_children(root=config.llama_dir(cfg)):  # restos de antes de reiniciar o de un cierre brusco
+    for pid in kill_orphan_children(root=config.llama_dir(cfg)):  # leftovers from before the restart or from an abrupt shutdown
         log(f"terminating orphan process {pid} (llama-server/rpc-server left over from before the restart)")
-    selfupdate.startup_guard(config.home())  # ¿viene de una actualización? (vuelta atrás si no arranca bien)
+    selfupdate.startup_guard(config.home())  # does it come from an update? (roll back if it does not start properly)
     parser = build_parser()
     role = cfg["role"]
-    # cortafuegos automático: deja abiertos exactamente los puertos de esta configuración (Linux: con el ayudante,
-    # si está instalado; Windows: reglas por programa). Nunca bloquea el arranque
+    # automatic firewall: leaves exactly the ports of this configuration open (Linux: with the helper,
+    # if installed; Windows: per-program rules). It never blocks startup
     from . import firewall
     threading.Thread(target=lambda: log_fw(firewall.sync(cfg)), daemon=True).start()
     if role in ("node", "both"):
         ns = parser.parse_args(config.agent_argv(cfg))
-        # el agente guarda en config.json lo que cambia en marcha (secreto al emparejarse, llama.cpp actualizado,
-        # límites): sin esto, tras reiniciar el equipo el nodo volvía a pedir que lo reclamaran
+        # the agent saves in config.json whatever changes at runtime (secret when pairing, updated llama.cpp,
+        # limits): without this, after rebooting the computer the node went back to asking to be claimed
         ns.config_file = str(config.path())
         if role == "both":
             threading.Thread(target=_agent, args=(ns,), daemon=True).start()
@@ -364,15 +364,15 @@ def _local_json(port, path, timeout=3):
 
 
 def cmd_open(a):
-    """Abre el panel: arranca DLLM si está parado, abre el navegador y (con --hide-console) esconde la consola, que
-    vuelve a aparecer si se cierra el navegador con DLLM en marcha, para reabrirlo o pararlo."""
+    """Opens the panel: starts DLLM if it is stopped, opens the browser and (with --hide-console) hides the console, which
+    reappears if the browser is closed while DLLM is running, to reopen or stop it."""
     import webbrowser
     from . import installer, presence
     cfg = config.load()
     if not cfg:
         sys.exit("DLLM is not installed on this computer: run the wizard (Install-DLLM)")
     if cfg["role"] == "node":
-        if not cfg.get("secret"):  # aún sin clúster: confirmar aquí el emparejamiento
+        if not cfg.get("secret"):  # no cluster yet: confirm the pairing here
             from . import wizard
             if _local_pairing_up(cfg) is None:
                 installer.start_service()
@@ -385,7 +385,7 @@ def cmd_open(a):
     if _local_json(port, "/healthz") is None:
         print("Starting DLLM…", flush=True)
         ok, _ = installer.start_service()
-        if not ok:  # sin servicio instalado: se arranca aquí mismo, en segundo plano
+        if not ok:  # no service installed: it is started right here, in the background
             import subprocess
             cmd, env = installer.entry_cmd(installer.install_program() or None)
             child = subprocess.Popen(cmd, env=dict(os.environ, **env), stdout=subprocess.DEVNULL,
@@ -428,7 +428,7 @@ def _local_pairing_up(cfg):
 
 
 def cmd_pair(a):
-    """En un nodo instalado sin código: confirma la solicitud del orquestador que lo reclama."""
+    """On a node installed without a code: confirms the request from the orchestrator claiming it."""
     from . import wizard
     cfg = config.load()
     if not cfg or cfg["role"] != "node":
@@ -463,7 +463,7 @@ def cmd_tls(a):
             sys.exit("give both --cert and --key (or neither for a self-signed certificate)")
         if a.cert:
             cert, key = os.path.abspath(a.cert), os.path.abspath(a.key)
-            tls.make_context(cert, key)  # comprueba que se pueden cargar
+            tls.make_context(cert, key)  # checks that they can be loaded
             o["tls"] = {"cert": cert, "key": key}
         else:
             cert, _ = tls.self_signed(config.home() / "tls", hosts=[cfg.get("advertise_host"), config.lan_ip()])
@@ -502,7 +502,7 @@ def _passphrase(a, confirm=False):
 
 
 def cmd_backup(a):
-    """Copia de seguridad / restauración de toda la configuración, sin necesidad de que el orquestador esté en marcha."""
+    """Backup / restore of the whole configuration, without the orchestrator needing to be running."""
     from . import backup, models as models_mod
     home = config.home()
     if a.action == "export":
@@ -565,7 +565,7 @@ def cmd_uninstall(a):
     if a.gui and wizard.has_display():
         return wizard.main_uninstall(a)
     if a.gui:
-        a.interactive = True  # sin escritorio: preguntas en la terminal
+        a.interactive = True  # no desktop: questions in the terminal
     if a.interactive:
         cfg = config.load()
         if not cfg:
@@ -574,7 +574,7 @@ def cmd_uninstall(a):
         print(f"DLLM installed: role {cfg['role']} · {cfg.get('install_dir') or config.home()}")
 
         def yn(q, d):
-            s = input(f"{q} [{'S/n' if d else 's/N'}] ").strip().lower()
+            s = input(f"{q} [{'Y/n' if d else 'y/N'}] ").strip().lower()
             return d if not s else s in ("y", "yes")
         if not yn("Uninstall DLLM from this computer?", False):
             return
@@ -721,7 +721,7 @@ def build_parser():
     s.add_argument("--bin-dir", help="folder with rpc-server")
     s.add_argument("--rpc-bin")
     s.add_argument("--backend", choices=["auto", "cpu", "gpu"], default="auto")
-    s.add_argument("--gpu-index", type=int, default=0, help=argparse.SUPPRESS)  # obsoleto: usa --device
+    s.add_argument("--gpu-index", type=int, default=0, help=argparse.SUPPRESS)  # obsolete: use --device
     s.add_argument("--device", help="device to lend (e.g. CUDA0, Vulkan1 or part "
                                     "of its name); default: the accelerator with most memory")
     s.add_argument("--llama-backend", help="llama.cpp package to use when updating (cpu, "
@@ -740,7 +740,7 @@ def build_parser():
     s.add_argument("--share", type=float, help="share of the computer (RAM/VRAM and threads), 1-100")
     s.add_argument("--mem-gb", type=float, help="memory to offer in GiB (takes priority over --share)")
     s.add_argument("--reserve-gb", type=float, default=1.0, help="memory to leave free for the OS")
-    s.add_argument("--config-file", help=argparse.SUPPRESS)  # lo pasa `dllm run` para guardar cambios
+    s.add_argument("--config-file", help=argparse.SUPPRESS)  # passed by `dllm run` to save changes
     s.add_argument("--bw-gbps", type=float, help="forces the estimated memory bandwidth")
     s.add_argument("--threads", type=int, help="CPU threads for rpc-server (overrides --share)")
     s.add_argument("--cache", action="store_true", help="rpc-server -c: local tensor cache")
@@ -776,7 +776,7 @@ def build_parser():
                    help="do not run models that fit in the local GPU without RPC (default: yes)")
     s.add_argument("--min-mbps", type=float, default=800.0, help="minimum orchestrator↔node network (default 800)")
     s.add_argument("--on-demand", action="store_true",
-                   help="load on demand the model requested in «model» if it is in "
+                   help="load on demand the model requested in “model” if it is in "
                         "the models folder (evicts unpinned models by LRU if memory is short)")
     s.add_argument("--allow-ip", action="append", default=[],
                    help="only accept requests from this IP besides loopback (repeatable)")
@@ -803,7 +803,7 @@ def build_parser():
             s.add_argument("model", help=".gguf name relative to --models-dir")
             s.add_argument("--ctx", type=int, default=4096)
         if name == "load":
-            s.add_argument("--slot", help="slot number or «new» to load it alongside the existing ones")
+            s.add_argument("--slot", help="slot number or “new” to load it alongside the existing ones")
             s.add_argument("--on-demand", action="store_true", help="do not pin the model: it may be evicted by LRU")
         s.set_defaults(fn=fn)
     s = sub.add_parser("ha", help="high availability: several orchestrators, one in charge and the others waiting")
@@ -838,8 +838,8 @@ def build_parser():
 
 
 def utf8_output():
-    """Salida redirigida (SSH, tubería, fichero) con una codificación que no es UTF-8 (cp1252 en Windows): los «✓»
-    y «✗» harían caer el programa con UnicodeEncodeError. Se pasa a UTF-8; una consola real no se toca."""
+    """Output redirected (SSH, pipe, file) with a non-UTF-8 encoding (cp1252 on Windows): the "✓"
+    and "✗" would crash the program with UnicodeEncodeError. It is switched to UTF-8; a real console is left alone."""
     for s in (sys.stdout, sys.stderr):
         try:
             if s is None or s.isatty() or (s.encoding or "").lower().replace("-", "") == "utf8":
@@ -854,7 +854,7 @@ def main():
     utf8_output()
     if sys.platform == "darwin":
         sys.exit("DLLM runs on Linux and Windows; macOS is not supported for now")
-    if "--lang" in sys.argv[1:-1]:  # opción global: dllm --lang es status
+    if "--lang" in sys.argv[1:-1]:  # global option: dllm --lang es status
         i = sys.argv.index("--lang")
         os.environ["DLLM_LANG"] = sys.argv[i + 1]
         del sys.argv[i:i + 2]
@@ -863,7 +863,7 @@ def main():
         if not ok:
             print(msg, file=sys.stderr)
             os.environ["DLLM_LANG"] = "en"
-    i18n.install_terminal(always=sys.argv[1:2] == ["setup"])  # el asistente pregunta el idioma al empezar
+    i18n.install_terminal(always=sys.argv[1:2] == ["setup"])  # the wizard asks for the language at the start
     a = build_parser().parse_args()
     hw.quiet_windows_errors()
     hw.hide_child_consoles()

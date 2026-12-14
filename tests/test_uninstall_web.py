@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Desinstalador web separado (plan, copia previa, protecciones) y restauración desde copia en el instalador.
-Servidor simulado en proceso; las acciones destructivas de installer.uninstall_all se sustituyen por un doble."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Separate web uninstaller (plan, prior backup, safeguards) and restore from a backup in the installer.
+Simulated in-process server; the destructive actions of installer.uninstall_all are replaced by a double."""
 import base64
 import json
 import os
-os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
+os.environ["DLLM_NO_FIREWALL"] = "1"  # tests never touch the computer's firewall
 import secrets
 import sys
 import tempfile
@@ -69,22 +69,22 @@ class UninstallWeb(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
 
-    def test_pagina_propia_y_sin_instalar(self):
+    def test_own_page_and_not_installed(self):
         self.web = Web("uninstall")
         code, html = self.web.call("/")
         self.assertEqual(code, 200)
-        self.assertIn("Desinstalar DLLM", html)
+        self.assertIn("Uninstall DLLM", html)
         self.assertNotIn("__TOKEN__", html)
         self.assertEqual(self.web.call("/api/inspect")[1], {"installed": False})
 
-    def test_instalador_ya_no_desinstala(self):
+    def test_the_installer_no_longer_uninstalls(self):
         self.web = Web("install")
         self.assertNotIn("uninstall(", self.web.call("/")[1])
         code, r = self.web.call("/api/uninstall", {"purge": True})
         self.assertEqual(code, 400)
-        self.assertIn("programa", r["error"])
+        self.assertIn("separate program", r["error"])
 
-    def test_inspect_con_instalacion(self):
+    def test_inspect_with_an_installation(self):
         make_home(self.home, dict(CFG, install_dir=str(self.out), models_dir=str(self.out / "models")))
         (self.out / "models").mkdir()
         (self.out / "models" / "a.gguf").write_bytes(b"x" * 10)
@@ -95,38 +95,38 @@ class UninstallWeb(unittest.TestCase):
         self.assertEqual((r["models_count"], r["models_bytes"]), (1, 10))
         self.assertEqual(r["plan_all"], ["simulated"])
 
-    def test_copia_previa_cifrada_y_restauracion(self):
+    def test_encrypted_prior_backup_and_restore(self):
         make_home(self.home, dict(CFG, install_dir=str(self.out)))
         self.web = Web("uninstall")
         with self.fake as f:
             code, r = self.web.call("/api/uninstall", {"purge": True, "backup": True, "backup_dir": str(self.out),
-                                                       "backup_pass": "clave-larga-123"})
+                                                       "backup_pass": "long-key-123"})
         self.assertEqual(code, 200, r)
         self.assertEqual(r["done"], ["simulated"])
         f.assert_called_once()
         p = Path(r["backup"])
         self.assertTrue(p.exists() and p.parent == self.out)
-        if os.name != "nt":  # Windows no tiene permisos POSIX
+        if os.name != "nt":  # Windows has no POSIX permissions
             self.assertEqual(oct(p.stat().st_mode & 0o777), "0o600")
         blob = p.read_bytes()
         self.assertTrue(backup.is_encrypted(blob))
         with self.assertRaises(backup.BackupError):
-            backup.open_backup(blob, "otra")
-        man, files = backup.open_backup(blob, "clave-larga-123")
+            backup.open_backup(blob, "another")
+        man, files = backup.open_backup(blob, "long-key-123")
         self.assertEqual(json.loads(files["config.json"])["secret"], SECRET)
 
-    def test_protecciones_de_la_copia(self):
+    def test_backup_safeguards(self):
         make_home(self.home, dict(CFG, install_dir=str(self.out)))
         self.web = Web("uninstall")
         with self.fake as f:
             c, r = self.web.call("/api/uninstall", {"backup": True, "backup_dir": str(self.home)})
             self.assertEqual(c, 400)
-            self.assertIn("fuera", r["error"])
-            c, r = self.web.call("/api/uninstall", {"backup": True, "backup_dir": str(self.out / "no-existe")})
+            self.assertIn("outside", r["error"])
+            c, r = self.web.call("/api/uninstall", {"backup": True, "backup_dir": str(self.out / "does-not-exist")})
             self.assertEqual(c, 400)
-            f.assert_not_called()  # un error en la copia aborta: no se desinstala sin la copia pedida
+            f.assert_not_called()  # an error in the backup aborts: nothing is uninstalled without the requested backup
 
-    def test_nodo_no_tiene_copia(self):
+    def test_a_node_has_no_backup(self):
         make_home(self.home, dict(CFG, role="node"))
         self.web = Web("uninstall")
         with self.fake as f:
@@ -134,7 +134,7 @@ class UninstallWeb(unittest.TestCase):
         self.assertEqual(c, 400)
         f.assert_not_called()
 
-    def test_simulacion_no_escribe(self):
+    def test_simulation_writes_nothing(self):
         make_home(self.home, dict(CFG, install_dir=str(self.out)))
         self.web = Web("uninstall", dry=True)
         with self.fake:
@@ -144,45 +144,45 @@ class UninstallWeb(unittest.TestCase):
 
 
 class RestoreInInstaller(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "los binarios simulados de llama.cpp son scripts sin .exe")
-    def test_restaurar_en_instalacion_nueva(self):
+    @unittest.skipIf(os.name == "nt", "the simulated llama.cpp binaries are scripts without .exe")
+    def test_restore_into_a_new_installation(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            old = t / "viejo"
+            old = t / "old"
             make_home(old)
-            blob = backup.build(old, host="viejo", passphrase="pw-restaurar-1")
-            r = {"data": base64.b64encode(blob).decode(), "pass": "pw-restaurar-1"}
-            new = t / "nuevo"
+            blob = backup.build(old, host="old", passphrase="pw-restore-1")
+            r = {"data": base64.b64encode(blob).decode(), "pass": "pw-restore-1"}
+            new = t / "new"
             with mock.patch.dict(os.environ, {"DLLM_HOME": str(new)}):
                 w = Web("install")
                 try:
                     c, v = w.call("/api/restore/preview", r)
                     self.assertEqual(c, 200, v)
                     self.assertTrue(v["has_secret"] and v["encrypted"])
-                    c, v = w.call("/api/restore/preview", dict(r, **{"pass": "mal"}))
+                    c, v = w.call("/api/restore/preview", dict(r, **{"pass": "bad"}))
                     self.assertEqual(c, 400)
                     c, v = w.call("/api/restore/preview", {"data": "!!no-base64!!"})
                     self.assertEqual(c, 400)
                 finally:
                     w.close()
-                # instalación real (sin red: llama.cpp simulado con los binarios de prueba, sin servicio)
+                # real installation (no network: llama.cpp simulated with the test binaries, no service)
                 s = wizard.Setup()
-                res = s.install({"role": "orchestrator", "name": "nueva", "install_dir": str(t / "DLLM"),
+                res = s.install({"role": "orchestrator", "name": "new-name", "install_dir": str(t / "DLLM"),
                                  "bin_dir": os.path.join(HERE, "mockbin"), "autostart": False, "firewall": False,
-                                 "restore": r, "admin_password": "clave-admin-123"})
+                                 "restore": r, "admin_password": "admin-key-123"})
                 cfg = json.loads((new / "config.json").read_text())
-                self.assertEqual(cfg["secret"], SECRET)  # secreto del clúster recuperado
-                self.assertEqual(cfg["orchestrator"]["api_key"], "api-key-vieja")
-                self.assertEqual(cfg["name"], "nueva")  # rutas y nombre: los de esta máquina
+                self.assertEqual(cfg["secret"], SECRET)  # cluster secret recovered
+                self.assertEqual(cfg["orchestrator"]["api_key"], "old-api-key")
+                self.assertEqual(cfg["name"], "new-name")  # paths and name: those of this machine
                 self.assertEqual(cfg["install_dir"], str(t / "DLLM"))
-                self.assertEqual(res["api_key"], "api-key-vieja")
+                self.assertEqual(res["api_key"], "old-api-key")
                 self.assertTrue((new / "models.json").exists() and (new / "nodes.json").exists())
                 from dllm import users
                 um = users.Users(new / "users.json")
-                self.assertTrue(um.authenticate("admin", "clave-admin-123"))  # contraseña de admin del instalador
+                self.assertTrue(um.authenticate("admin", "admin-key-123"))  # admin password from the installer
                 self.assertFalse(um.is_default_password("admin"))
 
-    def test_copia_en_nodo_rechazada(self):
+    def test_backup_on_a_node_rejected(self):
         with tempfile.TemporaryDirectory() as t:
             old = Path(t) / "v"
             make_home(old)

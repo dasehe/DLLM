@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Copia de seguridad y restauración de la configuración: cifrado, integridad, fusión de config.json, CLI y API."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Backup and restore of the configuration: encryption, integrity, config.json merge, CLI and API."""
 import base64
 import hashlib
 import http.client
@@ -31,7 +31,7 @@ from _speed import slow  # noqa: E402
 SECRET = "secreto-backup-1234567890abcdefgh"
 CFG = {"version": 1, "role": "orchestrator", "name": "viejo", "secret": SECRET, "install_dir": "/viejo/DLLM",
        "models_dir": "/viejo/models", "llama_tag": "b1",
-       "orchestrator": {"host": "127.0.0.1", "port": 8080, "api_key": "api-key-vieja", "min_mbps": 500, "beacon_port": 50999},
+       "orchestrator": {"host": "127.0.0.1", "port": 8080, "api_key": "old-api-key", "min_mbps": 500, "beacon_port": 50999},
        "agent": {"port": 8765}}
 
 
@@ -50,18 +50,18 @@ def make_home(path, cfg=CFG):
 class TestCrypto(unittest.TestCase):
     def test_roundtrip_and_failures(self):
         data = os.urandom(5000)
-        blob = backup.encrypt(data, "contraseña larga")
+        blob = backup.encrypt(data, "long password")
         self.assertNotIn(data[:32], blob)
-        self.assertEqual(backup.decrypt(blob, "contraseña larga"), data)
+        self.assertEqual(backup.decrypt(blob, "long password"), data)
         with self.assertRaises(backup.BackupError):
-            backup.decrypt(blob, "otra contraseña")
+            backup.decrypt(blob, "another password")
         bad = bytearray(blob)
         bad[60] ^= 1
         with self.assertRaises(backup.BackupError):
-            backup.decrypt(bytes(bad), "contraseña larga")
+            backup.decrypt(bytes(bad), "long password")
         with self.assertRaises(backup.BackupError):
             backup.encrypt(b"x", "corta")
-        self.assertNotEqual(backup.encrypt(data, "contraseña larga"), blob)   # sal y nonce aleatorios
+        self.assertNotEqual(backup.encrypt(data, "long password"), blob)   # random salt and nonce
 
 
 class TestBuildOpen(unittest.TestCase):
@@ -72,19 +72,19 @@ class TestBuildOpen(unittest.TestCase):
 
     def test_encrypted_roundtrip_and_summary(self):
         inv = [{"name": "hf/a__b/m.gguf", "size": 5, "source": "hf", "hf": {"repo": "a/b", "file": "m.gguf"}}]
-        blob = backup.build(self.home, inv, "0.6.0", "equipo", False, "contraseña-segura")
+        blob = backup.build(self.home, inv, "0.6.0", "computer", False, "safe-password")
         self.assertTrue(backup.is_encrypted(blob))
         self.assertNotIn(SECRET.encode(), blob)
         with self.assertRaises(backup.BackupError):
-            backup.open_backup(blob)                      # falta la contraseña
-        man, files = backup.open_backup(blob, "contraseña-segura")
-        self.assertNotIn("events.jsonl", files)           # sin registros salvo que se pidan
+            backup.open_backup(blob)                      # the password is missing
+        man, files = backup.open_backup(blob, "safe-password")
+        self.assertNotIn("events.jsonl", files)           # no logs unless requested
         s = backup.summary(man, files)
         self.assertEqual((s["role"], s["model_settings"], s["node_settings"], s["nodes_added"], s["hf_token"]),
                          ("orchestrator", 1, 1, 1, True))
         self.assertEqual(s["models"], inv)
         _, files = backup.open_backup(backup.build(self.home, None, "x", "h", True, None))
-        self.assertIn("events.jsonl", files)              # con registros y sin cifrar
+        self.assertIn("events.jsonl", files)              # with logs and unencrypted
 
     def test_tampering_and_forbidden_members(self):
         raw = backup.build(self.home, None, "x", "h", False, None)
@@ -99,35 +99,35 @@ class TestBuildOpen(unittest.TestCase):
                     o.writestr(n, d)
             return b.getvalue()
         members = {"files/" + n: z.read("files/" + n) for n in man["files"]}
-        members["files/models.json"] = b'{"hf/x": {"temperature": 9}}'          # contenido cambiado
-        with self.assertRaisesRegex(backup.BackupError, "suma de comprobación"):
+        members["files/models.json"] = b'{"hf/x": {"temperature": 9}}'          # content changed
+        with self.assertRaisesRegex(backup.BackupError, "checksum"):
             backup.open_backup(rebuild(man, members))
         evil = dict(man, files=dict(man["files"], **{"../../.bashrc": {"sha256": hashlib.sha256(b"x").hexdigest(), "size": 1}}))
-        with self.assertRaisesRegex(backup.BackupError, "no permitido"):
+        with self.assertRaisesRegex(backup.BackupError, "not allowed"):
             backup.open_backup(rebuild(evil, dict({"files/" + n: z.read("files/" + n) for n in man["files"]},
                                                   **{"files/../../.bashrc": b"x"})))
         with self.assertRaises(backup.BackupError):
-            backup.open_backup(b"no es una copia")
+            backup.open_backup(b"not a backup")
         with self.assertRaises(backup.BackupError):
-            backup.open_backup(rebuild(dict(man, app="otro"), {}))
+            backup.open_backup(rebuild(dict(man, app="other"), {}))
 
     def test_restore_merges_config_and_keeps_safety_copy(self):
         blob = backup.build(self.home, None, "x", "h", False, None)
         _, files = backup.open_backup(blob)
-        new = make_home(self.tmp / "nuevo", dict(CFG, role="both", name="nuevo", secret="otro-secreto",
-                                                  install_dir="/nuevo/DLLM", models_dir="/nuevo/models", llama_tag="b9",
+        new = make_home(self.tmp / "new", dict(CFG, role="both", name="new", secret="other-secret",
+                                                  install_dir="/new/DLLM", models_dir="/new/models", llama_tag="b9",
                                                   orchestrator={"api_key": "nueva"}))
         (new / "models.json").write_text("{}")
         actions, safety = backup.restore(files, new)
         cfg = json.loads((new / "config.json").read_text())
         self.assertEqual((cfg["secret"], cfg["orchestrator"]["api_key"], cfg["orchestrator"]["min_mbps"]),
-                         (SECRET, "api-key-vieja", 500))                          # identidad del clúster restaurada
+                         (SECRET, "old-api-key", 500))                          # cluster identity restored
         self.assertEqual((cfg["role"], cfg["name"], cfg["install_dir"], cfg["models_dir"], cfg["llama_tag"]),
-                         ("both", "nuevo", "/nuevo/DLLM", "/nuevo/models", "b9"))  # lo propio del equipo se conserva
+                         ("both", "new", "/new/DLLM", "/new/models", "b9"))  # the machine's own settings are kept
         self.assertEqual(json.loads((new / "cluster.json").read_text())["secret"], SECRET)
         self.assertIn("hf/a__b/m.gguf", json.loads((new / "models.json").read_text()))
         self.assertTrue(safety and Path(safety).is_file())
-        self.assertEqual(json.loads(backup.open_backup(Path(safety).read_bytes())[1]["config.json"])["secret"], "otro-secreto")
+        self.assertEqual(json.loads(backup.open_backup(Path(safety).read_bytes())[1]["config.json"])["secret"], "other-secret")
         if os.name != "nt":
             self.assertEqual(os.stat(new / "config.json").st_mode & 0o777, 0o600)
         self.assertTrue(any("config.json" in a for a in actions))
@@ -144,27 +144,27 @@ class TestCli(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         home = make_home(tmp / "a")
         out = tmp / "c.dllmbak"
-        r = self.run_cli(home, "export", str(out), env={"DLLM_BACKUP_PASSPHRASE": "contraseña-cli-1"})
+        r = self.run_cli(home, "export", str(out), env={"DLLM_BACKUP_PASSPHRASE": "cli-password-1"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(backup.is_encrypted(out.read_bytes()))
-        r = self.run_cli(tmp / "b", "inspect", str(out), env={"DLLM_BACKUP_PASSPHRASE": "mala-contraseña"})
+        r = self.run_cli(tmp / "b", "inspect", str(out), env={"DLLM_BACKUP_PASSPHRASE": "bad-password"})
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("contraseña", r.stderr)
-        r = self.run_cli(tmp / "b", "inspect", str(out), env={"DLLM_BACKUP_PASSPHRASE": "contraseña-cli-1"})
+        self.assertIn("password", r.stderr)
+        r = self.run_cli(tmp / "b", "inspect", str(out), env={"DLLM_BACKUP_PASSPHRASE": "cli-password-1"})
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("1 nodo(s) añadidos por IP", r.stdout)
-        r = self.run_cli(tmp / "b", "import", str(out), "--yes", env={"DLLM_BACKUP_PASSPHRASE": "contraseña-cli-1"})
+        self.assertIn("1 node(s) added by IP", r.stdout)
+        r = self.run_cli(tmp / "b", "import", str(out), "--yes", env={"DLLM_BACKUP_PASSPHRASE": "cli-password-1"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads((tmp / "b" / "config.json").read_text())["secret"], SECRET)
         plain = tmp / "p.dllmbak"
         r = self.run_cli(home, "export", str(plain), "--plain")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("SIN CIFRAR", r.stdout)
+        self.assertIn("UNENCRYPTED", r.stdout)
         self.assertFalse(backup.is_encrypted(plain.read_bytes()))
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "binarios simulados con shebang y grupos de procesos POSIX")
+@unittest.skipIf(os.name == "nt", "simulated binaries with shebang and POSIX process groups")
 class BackupApi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -178,7 +178,7 @@ class BackupApi(unittest.TestCase):
         mb = os.path.join(HERE, "mockbin")
         base = dict(os.environ, PYTHONPATH=ROOT)
         cls.ohome = cls.tmp + "/o"
-        make_home(cls.ohome, dict(CFG, orchestrator=dict(CFG["orchestrator"], api_key=None)))  # un orquestador instalado tiene su configuración (config.json, models.json…)
+        make_home(cls.ohome, dict(CFG, orchestrator=dict(CFG["orchestrator"], api_key=None)))  # an installed orchestrator has its configuration (config.json, models.json...)
         cls.spawn("v", dict(base, DLLM_HOME=cls.tmp + "/v"),
                   ["agent", "--secret", SECRET, "--name", "vis", "--port", str(free_port()), "--rpc-port", str(free_port()),
                    "--bin-dir", mb, "--backend", "cpu", "--mem-gb", "6", "--announce-to", f"127.0.0.1:{cls.bp}",
@@ -191,7 +191,7 @@ class BackupApi(unittest.TestCase):
                   ["up", "--secret", SECRET, "--models-dir", cls.models, "--port", str(cls.op), "--bin-dir", mb,
                    "--beacon-port", str(cls.bp), "--node-timeout", "4", "--probe-interval", "0.5"])
         try:
-            cls.wait(lambda: any(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]), 40, "nodo")
+            cls.wait(lambda: any(n["up"] for n in cls.api("GET", "/api/state")[1]["nodes"]), 40, "node")
         except Exception:
             cls.tearDownClass()
             raise
@@ -245,37 +245,37 @@ class BackupApi(unittest.TestCase):
         self.assertIn(self.hidden, [x["port"] for x in json.loads((Path(self.ohome) / "nodes_added.json").read_text())])
         self.assertEqual(self.api("POST", "/api/models/settings", {"model": "hf/o__r/m.gguf",
                                                                    "settings": {"temperature": 0.2}})[0], 200)
-        # sin contraseña ni «plain» explícito: se rechaza
+        # without a password or an explicit "plain": rejected
         self.assertEqual(self.api("POST", "/api/backup/export", {})[0], 400)
-        st, blob, resp = self.raw("POST", "/api/backup/export", {"passphrase": "contraseña-api-1"})
+        st, blob, resp = self.raw("POST", "/api/backup/export", {"passphrase": "api-password-1"})
         self.assertEqual(st, 200)
         self.assertIn("attachment", resp.getheader("Content-Disposition"))
         self.assertTrue(backup.is_encrypted(blob))
         b64 = base64.b64encode(blob).decode()
-        # estropeamos el estado: otro parámetro, y borramos el nodo añadido
+        # we spoil the state: another parameter, and delete the added node
         self.api("POST", "/api/models/settings", {"model": "hf/o__r/m.gguf", "settings": {"temperature": 1.5}})
         nid = next(n["id"] for n in self.api("GET", "/api/state")[1]["nodes"] if n["name"] == "oculto")
         self.assertEqual(self.api("POST", "/api/nodes/forget", {"node": nid})[0], 200)
         self.assertNotIn(self.hidden, [x["port"] for x in json.loads((Path(self.ohome) / "nodes_added.json").read_text())])
         # vista previa
         self.assertEqual(self.api("POST", "/api/backup/preview", {"data": b64, "passphrase": "mala-mala-1"})[0], 400)
-        st, s = self.api("POST", "/api/backup/preview", {"data": b64, "passphrase": "contraseña-api-1"})
+        st, s = self.api("POST", "/api/backup/preview", {"data": b64, "passphrase": "api-password-1"})
         self.assertEqual(st, 200, s)
         self.assertEqual((s["nodes_added"], s["secret_changes"], s["missing_models"]), (2, False, []))
-        # importar exige confirmación
-        self.assertEqual(self.api("POST", "/api/backup/import", {"data": b64, "passphrase": "contraseña-api-1"})[0], 400)
-        st, r = self.api("POST", "/api/backup/import", {"data": b64, "passphrase": "contraseña-api-1", "confirm": True})
+        # importing requires confirmation
+        self.assertEqual(self.api("POST", "/api/backup/import", {"data": b64, "passphrase": "api-password-1"})[0], 400)
+        st, r = self.api("POST", "/api/backup/import", {"data": b64, "passphrase": "api-password-1", "confirm": True})
         self.assertEqual(st, 200, r)
-        self.assertFalse(r["restart_required"])               # mismo secreto: no hace falta reiniciar
+        self.assertFalse(r["restart_required"])               # same secret: no restart needed
         self.assertTrue(r["safety_backup"])
         st, ms = self.api("GET", "/api/models")
         item = next(m for m in (ms if isinstance(ms, list) else ms.get("models", ms)) if m["name"] == "hf/o__r/m.gguf")
-        self.assertEqual(item["settings"]["temperature"], 0.2)   # parámetro restaurado
+        self.assertEqual(item["settings"]["temperature"], 0.2)   # parameter restored
         self.wait(lambda: any(n["name"] == "oculto" and n["up"] for n in self.api("GET", "/api/state")[1]["nodes"]), 30,
-                  "nodo añadido restaurado")
+                  "added node restored")
 
-class LimpiezaDeJson(unittest.TestCase):
-    def test_la_copia_se_hace_aunque_el_estado_auxiliar_este_corrupto(self):
+class JsonCleanup(unittest.TestCase):
+    def test_the_backup_is_made_even_if_the_auxiliary_state_is_corrupt(self):
         import tempfile
         from pathlib import Path
         h = Path(tempfile.mkdtemp())
@@ -287,12 +287,12 @@ class LimpiezaDeJson(unittest.TestCase):
         self.assertNotIn("loaded.json", files)
         self.assertNotIn("nodes_added.json", files)
 
-    def test_json_de_otra_herramienta_se_normaliza_a_utf8(self):
+    def test_json_from_another_tool_is_normalized_to_utf8(self):
         self.assertEqual(backup._utf8_json("nodes_added.json", '[{"host": "a"}]'.encode("utf-16")), b'[{"host": "a"}]')       # PowerShell
         self.assertEqual(backup._utf8_json("nodes_added.json", b'\xef\xbb\xbf[1]'), b"[1]")                                  # BOM
-        self.assertIsNone(backup._utf8_json("nodes_added.json", b"basura"))                                                    # estado auxiliar roto: se omite
-        self.assertIsNone(backup._utf8_json("loaded.json", b"\x00" * 370))                                                     # relleno de ceros tras un apagado brusco
-        self.assertEqual(backup._utf8_json("users.json", b"basura"), b"basura")                                                # el resto se deja para que se rechace con claridad
+        self.assertIsNone(backup._utf8_json("nodes_added.json", b"garbage"))                                                    # broken auxiliary state: omitted
+        self.assertIsNone(backup._utf8_json("loaded.json", b"\x00" * 370))                                                     # zero padding after an abrupt shutdown
+        self.assertEqual(backup._utf8_json("users.json", b"garbage"), b"garbage")                                                # the rest is left so it is rejected clearly
         self.assertEqual(backup._utf8_json("x.gguf", b"\xff"), b"\xff")
 
 

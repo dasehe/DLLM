@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Reparto consciente de la topología de red: tiers, saltos mínimos y sonda del túnel."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Network-topology-aware split: tiers, minimum hops and tunnel probe."""
 import os
 import socket
 import sys
@@ -25,15 +25,15 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(c(True, 45, 100), 0)
         self.assertEqual(c(False, 0.3, 2500), 1)
         self.assertEqual(c(False, 0.3, 940), 2)    # 1 GbE
-        self.assertEqual(c(False, 2.0, 2500), 2)   # RTT ≥ 1 ms: ya no es «rápida»
-        self.assertEqual(c(False, 6.0, 940), 2)    # hueco 3-10 ms → tier 2
+        self.assertEqual(c(False, 2.0, 2500), 2)   # RTT ≥ 1 ms: no longer “fast”
+        self.assertEqual(c(False, 6.0, 940), 2)    # 3-10 ms gap → tier 2
         self.assertEqual(c(False, 45, 940), 3)
         self.assertEqual(c(False, None, None), 2)
 
 
 class TestTopologyPlan(unittest.TestCase):
     def test_lower_tier_filled_first_even_if_slower(self):
-        # a (tier 3) es el más rápido pero está lejos: se usan b (tier 0) y c (tier 2)
+        # a (tier 3) is the fastest but far away: b (tier 0) and c (tier 2) are used
         p = scheduler.plan(MODEL, [nd("a", 4.5, 200, rtt=45), nd("b", 4.5, 20, local=True, rtt=0.1),
                                    nd("c", 4.5, 50, rtt=0.5)])
         self.assertTrue(p["ok"], p["reason"])
@@ -47,30 +47,30 @@ class TestTopologyPlan(unittest.TestCase):
         self.assertTrue(p["ok"], p["reason"])
         self.assertEqual(p["max_tier"], 3)
         self.assertTrue(any("tier 3" in w for w in p["warnings"]))
-        self.assertEqual([a["tier"] for a in p["assignments"]], [0, 3])  # el remoto va último y con menos carga
+        self.assertEqual([a["tier"] for a in p["assignments"]], [0, 3])  # the remote one goes last and with less load
 
     def test_fewer_cuts_beats_more_nodes(self):
-        # «compact»: un solo nodo remoto grande en vez de tres pequeños del mismo tier
+        # “compact”: a single large remote node instead of three small ones of the same tier
         nodes = [nd("big", 8, 30), nd("s1", 3, 100), nd("s2", 3, 100), nd("s3", 3, 100)]
         p = scheduler.plan(MODEL, nodes, strategy="compact")
         self.assertEqual([a["node_id"] for a in p["assignments"]], ["big"])
-        # «speed»: los tres rápidos (≈3× más memoria por segundo compensa los dos saltos de más)
+        # “speed”: the three fast ones (≈3× more memory per second makes up for the two extra hops)
         p = scheduler.plan(MODEL, nodes)
         self.assertEqual(sorted(a["node_id"] for a in p["assignments"]), ["s1", "s2", "s3"])
-        # con la misma velocidad, el nodo grande: mismo tiempo y menos saltos
+        # at the same speed, the large node: same time and fewer hops
         p = scheduler.plan(MODEL, [nd("big", 8, 100), nd("s1", 3, 100), nd("s2", 3, 100), nd("s3", 3, 100)])
         self.assertEqual([a["node_id"] for a in p["assignments"]], ["big"])
 
     def test_local_gpus_do_not_count_as_cuts(self):
         p = scheduler.plan(MODEL, [nd("g1", 4.5, 100, local=True, rtt=0.1), nd("g2", 4.5, 100, local=True, rtt=0.1),
                                    nd("lan", 8, 100)])
-        self.assertEqual({a["node_id"] for a in p["assignments"]}, {"g1", "g2"})  # 0 saltos de red
+        self.assertEqual({a["node_id"] for a in p["assignments"]}, {"g1", "g2"})  # 0 network hops
         self.assertEqual(p["max_tier"], 0)
 
     def test_does_not_fit_message_unchanged(self):
         p = scheduler.plan(MODEL, [nd("a", 2, 100), nd("b", 2, 50, rtt=45)])
         self.assertFalse(p["ok"])
-        self.assertIn("no cabe", p["reason"])
+        self.assertIn("does not fit", p["reason"])
 
     def test_fixed_layers_still_respected(self):
         a = nd("a", 8, 100)
@@ -124,7 +124,7 @@ class TestProbe(unittest.TestCase):
         srv, port = self.serve("s3cret-s3cret-s3cret")
         try:
             with self.assertRaises(Exception):
-                util.probe_link("127.0.0.1", port, "otro-secreto-otro-secreto", size=1 << 16)
+                util.probe_link("127.0.0.1", port, "other-secret-other-secret", size=1 << 16)
         finally:
             srv.close()
 
@@ -136,7 +136,7 @@ class TestProbe(unittest.TestCase):
         t.start()
         import struct
         a.sendall(struct.pack(">II", auth.PROBE_MAX + 1, 0))
-        self.assertEqual(a.recv(1), b"")  # el servidor corta sin atender
+        self.assertEqual(a.recv(1), b"")  # the server hangs up without answering
         a.close()
         t.join(5)
 
@@ -154,10 +154,10 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestGpuSinAcelerador(unittest.TestCase):
-    """nvidia-smi ve una GPU pero llama.cpp (solo CPU) no ofrece ninguna: capacidad CPU/RAM y aviso, no VRAM fantasma."""
+class TestGpuWithoutAccelerator(unittest.TestCase):
+    """nvidia-smi sees a GPU but llama.cpp (CPU only) offers none: CPU/RAM capacity and a warning, no phantom VRAM."""
 
-    def test_probe_cae_a_cpu(self):
+    def test_probe_falls_back_to_cpu(self):
         from unittest import mock
         gpu = [{"name": "RTX 3060", "total": 12 << 30, "free": 11 << 30}]
         with mock.patch.object(hw, "nvidia_gpus", return_value=gpu):
@@ -166,11 +166,11 @@ class TestGpuSinAcelerador(unittest.TestCase):
             p.set_device(None)
             self.assertEqual(p.backend, "cpu")
             self.assertIsNone(p.hardware()["gpu"])
-            q = hw.Probe("gpu")  # explícito: se respeta
+            q = hw.Probe("gpu")  # explicit: respected
             q.set_device(None)
             self.assertEqual(q.backend, "gpu")
 
-    def test_telemetria_muestra_la_gpu_sin_usar(self):
+    def test_telemetry_shows_the_unused_gpu(self):
         from unittest import mock
         from dllm import telemetry
         gpu = [{"name": "RTX 3060", "vram_total": 12 << 30, "vram_used": 1 << 30, "util": 3.0}]

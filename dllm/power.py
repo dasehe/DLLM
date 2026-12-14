@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Que el equipo no deje caer el nodo (0.49.0): un portátil o un mini-PC que se suspende, o un adaptador de red USB que Windows o
-Linux «duermen» para ahorrar energía, hacen que el nodo desaparezca del clúster a ratos (visto con un adaptador USB de 2,5 G).
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Keep the machine from dropping the node (0.49.0): a laptop or mini-PC that suspends, or a USB network adapter that Windows or
+Linux "put to sleep" to save power, make the node disappear from the cluster at times (seen with a 2.5G USB adapter).
 
-Mientras el agente está activo y el ajuste `power_tweaks` esté encendido (por defecto sí; el instalador avisa y el orquestador lo
-puede apagar nodo a nodo) DLLM:
-  · impide la suspensión del sistema (Windows: SetThreadExecutionState; Linux: un bloqueo de systemd-inhibit que muere con el agente);
-  · Windows (con permisos de administrador): desactiva la suspensión selectiva del adaptador de red y la «eficiencia energética»
-    (EEE/Green Ethernet) de su driver, la suspensión selectiva de USB (corriente y batería) y suspender el equipo con corriente;
-  · Linux (con root): mantiene encendidos los adaptadores de red USB (power/control = on) y apaga el ahorro de energía del Wi-Fi.
-Lo anterior se guarda en `power_backup.json` y `revert()` lo deja como estaba. Todo es «mejor esfuerzo»: lo que no se puede (sin permisos,
-sin esa herramienta) se anota en `skipped` y no impide arrancar."""
+While the agent is active and the `power_tweaks` setting is on (default yes; the installer warns and the orchestrator can
+turn it off node by node) DLLM:
+  - prevents system suspend (Windows: SetThreadExecutionState; Linux: a systemd-inhibit lock that dies with the agent);
+  - Windows (with administrator rights): disables selective suspend of the network adapter and the "energy efficiency"
+    (EEE/Green Ethernet) of its driver, USB selective suspend (AC and battery) and suspending the machine on AC power;
+  - Linux (as root): keeps USB network adapters powered on (power/control = on) and turns off Wi-Fi power saving.
+All of the above is saved in `power_backup.json` and `revert()` restores it. Everything is "best effort": what cannot be done (no permissions,
+no such tool) is noted in `skipped` and does not prevent startup."""
 import json
 import os
 import re
@@ -26,10 +26,10 @@ ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
 USB_SUB, USB_SELECTIVE = "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226"
 SLEEP_SUB, STANDBY_IDLE = "238c9fa8-0aad-41ed-83f4-97be242c8f20", "29f6c1db-86da-48c5-9fdb-f2b67b1f44da"
 VIDEO_SUB, VIDEO_IDLE = "7516b95f-f776-4464-8c53-06167f40cc99", "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"
-BUTTONS_SUB, LID_ACTION = "4f971e89-eebd-4455-a8de-9e59040e7347", "5ca83367-6e45-459f-a27b-476b1d01c936"   # cerrar la tapa: 0 = no hacer nada
-CONSOLE_LOCK = "8ec4b3a5-6868-48c2-be75-4f3044be88a7"   # apagar la pantalla con la sesión bloqueada (oculto; 1 min por defecto)
+BUTTONS_SUB, LID_ACTION = "4f971e89-eebd-4455-a8de-9e59040e7347", "5ca83367-6e45-459f-a27b-476b1d01c936"   # closing the lid: 0 = do nothing
+CONSOLE_LOCK = "8ec4b3a5-6868-48c2-be75-4f3044be88a7"   # turn off the screen with the session locked (hidden; 1 min by default)
 
-# PowerShell: desactiva los ahorros de energía de los adaptadores físicos conectados y devuelve en JSON lo que había antes
+# PowerShell: disables the power savings of the connected physical adapters and returns in JSON what was there before
 PS_APPLY = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 $o = @{ admin = $false; adapters = @(); adv = @(); wmi = @(); skipped = @() }
@@ -86,7 +86,7 @@ class Power:
     def __init__(self, home=None, run=None, system=None, sysfs="/sys/class/net", admin=None):
         self.file = Path(home or config.home()) / "power_backup.json"
         self.run = run or _run
-        # DLLM_POWER_DRYRUN=1 (pruebas): no toca nada del equipo, solo lleva la cuenta
+        # DLLM_POWER_DRYRUN=1 (tests): touches nothing on the machine, only keeps count
         self.sys = system or ("dry" if os.environ.get("DLLM_POWER_DRYRUN") else "windows" if os.name == "nt" else "linux")
         self.sysfs = sysfs
         self._admin = admin
@@ -94,7 +94,7 @@ class Power:
         self.enabled, self.items, self.skipped = False, [], []
         self._stop = self._thread = self._inhibit = None
 
-    # ------------------------------------------------------------------ estado
+    # ------------------------------------------------------------------ state
     def status(self):
         with self.lock:
             return {"enabled": self.enabled, "items": list(self.items), "skipped": list(self.skipped), "os": self.sys}
@@ -116,8 +116,8 @@ class Power:
             pass
 
     def is_admin(self):
-        """¿Con permisos para tocar la red y la energía del sistema? El agente NO corre como administrador/root (por seguridad): esa
-        parte se aplica al instalar o con `dllm power on` desde una consola de administrador/root."""
+        """Do we have permissions to touch the network and system power? The agent does NOT run as administrator/root (for security): that
+        part is applied at install time or with `dllm power on` from an administrator/root console."""
         if self._admin is not None:
             return bool(self._admin() if callable(self._admin) else self._admin)
         try:
@@ -128,7 +128,7 @@ class Power:
         except (AttributeError, OSError):
             return False
 
-    # ------------------------------------------------------------------ aplicar / deshacer
+    # ------------------------------------------------------------------ apply / undo
     def apply(self):
         with self.lock:
             if self.enabled:
@@ -151,7 +151,7 @@ class Power:
                 self.skipped.append("network and USB power saving is still off: undoing it "
                                     "needs administrator rights (`dllm power off` in an administrator console)")
                 self.enabled, self.items = False, []
-                return self.status()   # se conserva la copia para poder deshacerlo luego
+                return self.status()   # the backup is kept so it can be undone later
             if self.sys != "dry":
                 (self._revert_windows if self.sys == "windows" else self._revert_linux)(backup)
             self._save({})
@@ -162,7 +162,7 @@ class Power:
     def _powercfg_get(self, sub, setting):
         rc, out = self.run(["powercfg", "/q", "SCHEME_CURRENT", sub, setting])
         v = _hex_values(out)
-        return (v[-2], v[-1]) if rc == 0 and len(v) >= 2 else None   # (corriente, batería)
+        return (v[-2], v[-1]) if rc == 0 and len(v) >= 2 else None   # (AC, battery)
 
     def _apply_windows(self, backup):
         self._hold_awake_windows()
@@ -175,7 +175,7 @@ class Power:
                                     "with administrator rights: run `dllm power on` in an administrator console")
             return
         w = backup.setdefault("windows", {})
-        if "wmi" in w or "adapters" in w:   # la parte de red ya está hecha: no se vuelve a leer (lo «actual» ya sería lo cambiado y se perdería el original)
+        if "wmi" in w or "adapters" in w:   # the network part is already done: it is not read again (the "current" value would already be the changed one and the original would be lost)
             self.items.append("network and USB power saving: already turned off")
         else:
             rc, out = self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_APPLY])
@@ -194,16 +194,16 @@ class Power:
                 for p in w["adv"]:
                     self.items.append(f"adapter {p['name']}: “{p['prop']}” disabled")
                 if w["wmi"]:
-                    self.items.append(f"«allow the computer to turn off this device» turned off on {len(w['wmi'])} device(s) (adapter, hubs and USB controller)")
-        # «display»: los portátiles con espera moderna (S0) entran en ella al apagarse la pantalla y entonces Windows apaga el
-        # adaptador de red USB (visto en un Latitude 5330): con corriente la pantalla no se apaga mientras el nodo esté activo
+                    self.items.append(f"'allow the computer to turn off this device' turned off on {len(w['wmi'])} device(s) (adapter, hubs and USB controller)")
+        # "display": laptops with modern standby (S0) enter it when the screen turns off and then Windows turns off the
+        # USB network adapter (seen on a Latitude 5330): on AC power the screen does not turn off while the node is active
         pc, changed = w.setdefault("powercfg", {}), False
         for key, sub, setting, both in (("usb", USB_SUB, USB_SELECTIVE, True), ("standby", SLEEP_SUB, STANDBY_IDLE, False),
                                         ("display", VIDEO_SUB, VIDEO_IDLE, False), ("lockdisplay", VIDEO_SUB, CONSOLE_LOCK, False),
                                         ("lid", BUTTONS_SUB, LID_ACTION, False)):
-            if key in pc:   # ya aplicado (su valor original está en la copia)
+            if key in pc:   # already applied (its original value is in the backup)
                 continue
-            if key in ("lockdisplay", "lid"):   # ajustes ocultos: se hace visible para poder leer su valor (no cambia nada más)
+            if key in ("lockdisplay", "lid"):   # hidden settings: made visible so its value can be read (nothing else changes)
                 self.run(["powercfg", "/attributes", sub, setting, "-ATTRIB_HIDE"])
             cur = self._powercfg_get(sub, setting)
             if cur is None:
@@ -247,7 +247,7 @@ class Power:
             try:
                 import ctypes
                 k = ctypes.windll.kernel32
-                k.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)   # es por hilo: este hilo vive mientras dure el nodo
+                k.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)   # it is per thread: this thread lives as long as the node does
                 stop.wait()
                 k.SetThreadExecutionState(ES_CONTINUOUS)
             except (OSError, AttributeError):
@@ -257,7 +257,7 @@ class Power:
 
     # ------------------------------------------------------------------ Linux
     def _usb_device(self, ifname):
-        """Directorio sysfs del dispositivo USB del que cuelga una interfaz de red (None si no es USB)."""
+        """sysfs directory of the USB device a network interface hangs from (None if it is not USB)."""
         try:
             p = Path(os.path.realpath(os.path.join(self.sysfs, ifname, "device")))
         except OSError:
@@ -277,7 +277,7 @@ class Power:
                      "--mode=block", "sh", "-c", f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 5; done"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
                 try:
-                    self._inhibit.wait(timeout=1.0)   # si systemd lo rechaza (sin sesión interactiva) termina enseguida
+                    self._inhibit.wait(timeout=1.0)   # if systemd refuses it (no interactive session) it ends right away
                     why = (self._inhibit.stderr.read() or "").strip().splitlines()
                     self._inhibit.stderr.close()
                     self._inhibit = None
@@ -329,7 +329,7 @@ class Power:
         for n in lx.get("wifi") or []:
             self.run(["iw", "dev", n, "set", "power_save", "on"])
 
-    # ------------------------------------------------------------------ común
+    # ------------------------------------------------------------------ common
     def _release_awake(self):
         if self._stop:
             self._stop.set()
@@ -344,8 +344,8 @@ class Power:
 
 
 def cli(action):
-    """`dllm power on|off|status` desde una consola de administrador/root: aplica o deshace la parte que el agente no puede hacer
-    (el agente no corre con esos permisos). Devuelve (código de salida, líneas de texto)."""
+    """`dllm power on|off|status` from an administrator/root console: applies or undoes the part the agent cannot do
+    (the agent does not run with those permissions). Returns (exit code, text lines)."""
     p = Power()
     if action == "status":
         b = p._load()
@@ -353,7 +353,7 @@ def cli(action):
                    "Administrator/root rights: " + ("yes" if p.is_admin() else "no")]
     if action == "on":
         st = p.apply()
-        p._release_awake()   # el bloqueo de suspensión es del agente, no de esta consola
+        p._release_awake()   # the suspend lock belongs to the agent, not to this console
     else:
         st = p.revert()
     lines = [("Done: " if action == "on" else "Undone: ") + i for i in st["items"]] or ([] if action == "off" else ["Nothing to change"])

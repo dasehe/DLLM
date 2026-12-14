@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Actualizar el orquestador desde el panel comprobando el repositorio de GitHub.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Update the orchestrator from the panel by checking the GitHub repository.
 
-Canales:
-- `release` (recomendado): la última versión publicada en GitHub Releases. Se descargan `dllm-package-X.zip` y
-  `SHA256SUMS` y se comprueba el sha256 de `dllm.pyz` antes de usarlo.
-- `main`: el código más reciente de la rama principal (para probar antes de que se publique). Se descarga el archivo
-  del código por HTTPS desde GitHub y se construye el `dllm.pyz` aquí (no hay sha256 publicado para la rama).
+Channels:
+- `release` (recommended): the latest version published on GitHub Releases. `dllm-package-X.zip` and
+    `SHA256SUMS` are downloaded and the sha256 of `dllm.pyz` is checked before using it.
+- `main`: the most recent code of the main branch (to test before it is published). The code archive is downloaded
+    over HTTPS from GitHub and `dllm.pyz` is built here (there is no published sha256 for the branch).
 
-En los dos casos el paquete nuevo se prueba (`--version`) antes de sustituir nada, se guarda el anterior
-(`dllm.pyz.bak`), DLLM se reinicia con el nuevo y vuelve solo al anterior si no aguanta en marcha (ver selfupdate).
-Opcionalmente, al volver a arrancar actualiza también los nodos con la nueva versión."""
+In both cases the new package is tested (`--version`) before replacing anything, the previous one is saved
+(`dllm.pyz.bak`), DLLM restarts with the new one and goes back to the previous one on its own if it does not hold up (see selfupdate).
+Optionally, on restart it also updates the nodes to the new version."""
 import hashlib
 import io
 import json
@@ -48,7 +48,7 @@ def _get(url, timeout=30, accept=None):
     try:
         with util.urlopen_roots(req, timeout=timeout) as r:
             data = r.read(MAX_DOWNLOAD + 1)
-    except Exception as e:  # sin Internet, GitHub caído, límite de la API…
+    except Exception as e:  # no Internet, GitHub down, API limit...
         raise UpdateError(f"GitHub could not be reached ({url.split('/')[2]}): {e}")
     if len(data) > MAX_DOWNLOAD:
         raise UpdateError("download too large")
@@ -58,15 +58,15 @@ def _get(url, timeout=30, accept=None):
 class Updater:
     def __init__(self, repo=REPO, get=_get, home=None, before_restart=None):
         self.repo, self.get, self.home = repo, get, Path(home) if home else None
-        self.before_restart = before_restart  # p. ej. parar los llama-server antes de reiniciar
+        self.before_restart = before_restart  # e.g. stop the llama-servers before restarting
         self.lock = threading.Lock()
-        self.cache = {}       # canal → (t, resultado de check)
+        self.cache = {}       # channel -> (t, check result)
         self.state = {"state": "idle"}
 
     def _home(self):
         return self.home or config.home()
 
-    # ------------------------------------------------------------------ comprobar
+    # ------------------------------------------------------------------ check
     def check(self, channel="release", force=False):
         if channel not in CHANNELS:
             raise UpdateError("invalid channel: release or main")
@@ -80,7 +80,7 @@ class Updater:
             except UpdateError as e:
                 if "404" in str(e):
                     raise UpdateError("there is no version published in GitHub Releases yet: choose the "
-                                      "«main branch» channel (or publish a version with Actions → release)")
+                                      "“main branch” channel (or publish a version with Actions → release)")
                 raise
             latest = (rel.get("tag_name") or "").lstrip("v")
             assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets") or []}
@@ -103,9 +103,9 @@ class Updater:
     def public(res):
         return {k: v for k, v in res.items() if not k.startswith("_")}
 
-    # ------------------------------------------------------------------ descargar
+    # ------------------------------------------------------------------ download
     def fetch_pyz(self, res):
-        """Devuelve (bytes del dllm.pyz nuevo, sha256) verificado."""
+        """Returns (bytes of the new dllm.pyz, sha256) verified."""
         info = res["_info"]
         if res["channel"] == "release":
             if not (info.get("zip") and info.get("sums")):
@@ -124,13 +124,13 @@ class Updater:
             if got != want:
                 raise UpdateError("the sha256 of dllm.pyz does not match SHA256SUMS: discarded")
             return data, got
-        # rama main: archivo del código por HTTPS y construcción local
+        # main branch: code archive over HTTPS and local build
         raw = self.get(f"https://codeload.github.com/{self.repo}/tar.gz/main", timeout=120)
         with tempfile.TemporaryDirectory() as tmp:
             arc = Path(tmp) / "src.tgz"
             arc.write_bytes(raw)
             out = Path(tmp) / "x"
-            installer.safe_extract(arc, out)  # sin rutas que se salgan de la carpeta ni enlaces peligrosos
+            installer.safe_extract(arc, out)  # no paths that escape the folder nor dangerous links
             top = next((p for p in out.iterdir() if p.is_dir()), None)
             if not top or not (top / "dllm" / "cli.py").is_file():
                 raise UpdateError("the download does not look like DLLM")
@@ -144,7 +144,7 @@ class Updater:
             data = pyz.read_bytes()
         return data, hashlib.sha256(data).hexdigest()
 
-    # ------------------------------------------------------------------ aplicar
+    # ------------------------------------------------------------------ apply
     def apply(self, channel="release", update_nodes=False, restart=True):
         with self.lock:
             if self.state.get("state") == "running":
@@ -182,7 +182,7 @@ class Updater:
 
 
 def pending_node_update(home):
-    """Tras reiniciar con la versión nueva: ¿hay que actualizar también los nodos? (y se borra la marca)"""
+    """After restarting with the new version: do the nodes also need updating? (and the marker is deleted)"""
     p = Path(home) / "update_nodes_after.json"
     try:
         want = json.loads(p.read_text()).get("version")

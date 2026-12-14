@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Pruebas del instalador: unitarias (assets, extracción segura, sha256, servicios, código de unión) y de
-extremo a extremo usando el .pyz REAL con una 'release' local falsa que contiene los binarios simulados.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Installer tests: unit tests (assets, safe extraction, sha256, services, join code) and end-to-end tests
+using the REAL .pyz with a fake local 'release' that contains the mock binaries.
 
-Dos "equipos" (orquestador+nodo y nodo) conviven en esta máquina con HOME/DLLM_HOME y puertos distintos."""
+Two "machines" (orchestrator+node and node) coexist on this host with different HOME/DLLM_HOME and ports."""
 import hashlib
 import http.client
 import io
 import json
 import os
-os.environ["DLLM_NO_FIREWALL"] = "1"  # los tests nunca tocan el cortafuegos del equipo
+os.environ["DLLM_NO_FIREWALL"] = "1"  # tests never touch the machine's firewall
 import shutil
 import signal
 import socket
@@ -42,7 +42,7 @@ ASSETS = [{"name": n, "url": "x", "size": 1, "sha256": None} for n in [
     "llama-b9999-bin-macos-arm64.tar.gz", "llama-b9999-bin-win-cpu-x64.zip", "llama-b9999-bin-win-vulkan-x64.zip",
     "llama-b9999-bin-win-cuda-12.4-x64.zip", "llama-b9999-bin-win-cuda-13.1-x64.zip",
     "cudart-llama-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-13.1-x64.zip",
-    # nombres reales de b12380 (nov. 2026)
+    # real names from b12380 (Nov. 2026)
     "llama-b9999-bin-ubuntu-cuda-12.8-x64.tar.gz", "cudart-llama-b9999-bin-ubuntu-cuda-12.8-x64.tar.gz",
     "llama-b9999-bin-ubuntu-cuda-13.5-x64.tar.gz", "cudart-llama-b9999-bin-ubuntu-cuda-13.5-x64.tar.gz",
     "llama-b9999-bin-ubuntu-sycl-fp16-x64.tar.gz", "llama-b9999-bin-win-rocm-10.0-x64.zip",
@@ -54,17 +54,17 @@ def names(lst):
 
 
 class TestJoinCode(unittest.TestCase):
-    d = {"secret": "s3cr3t-con-guiones_y_raros", "orch": "192.168.1.10", "beacon": 50999, "tag": "b1234"}
+    d = {"secret": "s3cr3t-with-dashes_and_oddities", "orch": "192.168.1.10", "beacon": 50999, "tag": "b1234"}
 
     def test_roundtrip_and_whitespace(self):
         code = config.encode_join(self.d)
         self.assertTrue(code.startswith("DLLM1-"))
-        spaced = " " + code[:20] + "\n" + code[20:] + " \n"  # como si se hubiera copiado con saltos de línea
+        spaced = " " + code[:20] + "\n" + code[20:] + " \n"  # as if copied with line breaks
         self.assertEqual(config.decode_join(spaced)["secret"], self.d["secret"])
 
     def test_detects_typos_and_garbage(self):
         code = config.encode_join(self.d)
-        for bad in (code[:-3], code[:12] + "X" + code[13:], "hola", "", "DLLM1-", "DLLM1-abc-00000000"):
+        for bad in (code[:-3], code[:12] + "X" + code[13:], "hello", "", "DLLM1-", "DLLM1-abc-00000000"):
             with self.assertRaises(ValueError):
                 config.decode_join(bad)
 
@@ -78,16 +78,16 @@ class TestAssets(unittest.TestCase):
         self.assertEqual(self.pick("linux", "x64", "vulkan"), ["llama-b9999-bin-ubuntu-vulkan-x64.tar.gz"])
         self.assertEqual(self.pick("linux", "x64", "rocm"), ["llama-b9999-bin-ubuntu-rocm-7.2-x64.tar.gz"])
         self.assertEqual(self.pick("linux", "arm64", "cpu"), ["llama-b9999-bin-ubuntu-arm64.tar.gz"])
-        self.assertEqual(self.pick("linux", "x64", "cuda", cuda="13.0"),  # la más alta que admite el driver
+        self.assertEqual(self.pick("linux", "x64", "cuda", cuda="13.0"),  # the highest the driver supports
                          ["llama-b9999-bin-ubuntu-cuda-12.8-x64.tar.gz",
                           "cudart-llama-b9999-bin-ubuntu-cuda-12.8-x64.tar.gz"])
         self.assertEqual(self.pick("linux", "x64", "cuda", cuda="13.5")[0], "llama-b9999-bin-ubuntu-cuda-13.5-x64.tar.gz")
         self.assertEqual(self.pick("linux", "x64", "sycl"), ["llama-b9999-bin-ubuntu-sycl-fp16-x64.tar.gz"])
-        with self.assertRaises(installer.InstallError):  # driver demasiado antiguo
+        with self.assertRaises(installer.InstallError):  # driver too old
             self.pick("linux", "x64", "cuda", cuda="12.2")
 
     def test_macos_no_soportado(self):
-        with self.assertRaises(installer.InstallError):  # macOS está fuera del proyecto
+        with self.assertRaises(installer.InstallError):  # macOS is out of scope for the project
             self.pick("macos", "arm64", "cpu")
 
     def test_windows_overlays(self):
@@ -98,7 +98,7 @@ class TestAssets(unittest.TestCase):
                          ["llama-b9999-bin-win-cpu-x64.zip", "llama-b9999-bin-win-cuda-12.4-x64.zip",
                           "cudart-llama-bin-win-cuda-12.4-x64.zip"])
         self.assertIn("llama-b9999-bin-win-cuda-13.1-x64.zip", self.pick("windows", "x64", "cuda", cuda="13.2"))
-        with self.assertRaises(installer.InstallError):  # driver demasiado antiguo
+        with self.assertRaises(installer.InstallError):  # driver too old
             self.pick("windows", "x64", "cuda", cuda="11.8")
         self.assertEqual(self.pick("windows", "x64", "rocm")[1], "llama-b9999-bin-win-rocm-10.0-x64.zip")
         self.assertEqual(self.pick("windows", "x64", "sycl")[1], "llama-b9999-bin-win-sycl-x64.zip")
@@ -106,7 +106,7 @@ class TestAssets(unittest.TestCase):
     def test_missing_asset_lists_available(self):
         with self.assertRaises(installer.InstallError) as c:
             installer.pick_assets(ASSETS[:2], "windows", "x64", "cpu")
-        self.assertIn("Disponibles", str(c.exception))
+        self.assertIn("Available", str(c.exception))
 
     def test_backend_suggestion(self):
         base = {"os": "linux", "nvidia": [], "other_gpu": [], "cuda": None}
@@ -133,9 +133,9 @@ FULL = ["llama-{t}-bin-win-cpu-x64.zip", "llama-{t}-bin-win-vulkan-x64.zip", "ll
 
 class TestReleaseChoice(unittest.TestCase):
     def test_skips_non_builds_drafts_and_incomplete(self):
-        # caso real (nov. 2026): v1.0.0 es «Latest» sin binarios y todas las bNNNN están marcadas como pre-release
+        # real case (Nov. 2026): v1.0.0 is “Latest” without binaries and every bNNNN is marked as pre-release
         rels = [_rel("v1.0.0", ["nightly-tag.txt"]),
-                _rel("b12380", [n for n in FULL if "win-vulkan" not in n], prerelease=True),  # incompleta
+                _rel("b12380", [n for n in FULL if "win-vulkan" not in n], prerelease=True),  # incomplete
                 _rel("b12381", FULL, draft=True, prerelease=True),
                 _rel("b12379", FULL, prerelease=True), _rel("b12378", FULL, prerelease=True)]
         self.assertEqual(installer.choose_release(rels)["tag"], "b12379")
@@ -153,7 +153,7 @@ class TestReleaseChoice(unittest.TestCase):
             with mock.patch.dict(os.environ, {"DLLM_RELEASE_FILE": str(f)}):
                 with self.assertRaises(installer.InstallError) as c:
                     installer.install_llama(tmp / "llama", "b7", "vulkan", info, lambda *a: None)
-            self.assertIn("la fija el orquestador", str(c.exception))
+            self.assertIn("is set by the orchestrator", str(c.exception))
             self.assertIn("Vulkan", str(c.exception))
             with mock.patch.dict(os.environ, {"DLLM_RELEASE_FILE": str(f)}):
                 with self.assertRaises(installer.InstallError):
@@ -168,9 +168,9 @@ class TestFolderPicker(unittest.TestCase):
         try:
             (tmp / "Models").mkdir()
             (tmp / ".oculta").mkdir()
-            (tmp / "fichero.txt").write_text("x")
+            (tmp / "file.txt").write_text("x")
             r = wizard.browse_dir(str(tmp))
-            self.assertEqual(r["dirs"], ["Models"])          # solo carpetas, sin ocultas
+            self.assertEqual(r["dirs"], ["Models"])          # folders only, no hidden ones
             self.assertIsNotNone(r["free"])
             self.assertEqual(wizard.browse_dir(str(tmp / "no" / "existe"))["path"], str(tmp.resolve()))
             r = wizard.make_dir(str(tmp), "dllm")
@@ -182,18 +182,18 @@ class TestFolderPicker(unittest.TestCase):
             shutil.rmtree(tmp)
 
     def test_windows_picker_script(self):
-        # la ruta y el título viajan por variables de entorno, nunca dentro del script
+        # the path and title travel through environment variables, never inside the script
         self.assertIn("$env:DLLM_PICK_INIT", wizard._WIN_PICK)
         self.assertIn("TopMost=$true", wizard._WIN_PICK)
         self.assertIn("$w.Show()", wizard._WIN_PICK)
-        if os.name == "nt":  # sintaxis de PowerShell válida (se analiza sin ejecutarlo: no abre ninguna ventana)
+        if os.name == "nt":  # valid PowerShell syntax (parsed without running it: no window opens)
             r = subprocess.run(["powershell", "-NoProfile", "-Command",
                                 "[void][scriptblock]::Create($env:S); 'ok'"],
                                env=dict(os.environ, S=wizard._WIN_PICK), capture_output=True, text=True,
                                    encoding="utf-8", errors="replace", timeout=60)
             self.assertEqual(r.stdout.strip(), "ok", r.stderr)
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "sin escritorio solo se puede comprobar en Linux")
+    @unittest.skipUnless(sys.platform.startswith("linux"), "the no-desktop case can only be checked on Linux")
     def test_no_desktop_falls_back_to_in_page_browser(self):
         env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
         with mock.patch.dict(os.environ, env, clear=True):
@@ -201,7 +201,7 @@ class TestFolderPicker(unittest.TestCase):
 
 
 class TestRpcServerName(unittest.TestCase):
-    """llama.cpp renombró rpc-server a ggml-rpc-server: se aceptan los dos nombres."""
+    """llama.cpp renamed rpc-server to ggml-rpc-server: both names are accepted."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -235,9 +235,9 @@ class TestRpcServerName(unittest.TestCase):
             installer.verify_bins(d, ("rpc-server",))
 
 
-    @unittest.skipIf(os.name == "nt", "simulados con shebang")
+    @unittest.skipIf(os.name == "nt", "mocks with a shebang")
     def test_rpc_server_without_version_flag(self):
-        # el rpc-server real no admite --version: se comprueba con --help y la build sale de llama-server
+        # the real rpc-server does not support --version: it is checked with --help and the build comes from llama-server
         d = self.tmp / "bin"
         d.mkdir()
         shutil.copy(HERE / "mockbin" / "llama-server", d / "llama-server")
@@ -247,7 +247,7 @@ class TestRpcServerName(unittest.TestCase):
         self.assertTrue(ok, out)
         self.assertEqual(hw.build_id(str(d / "ggml-rpc-server")), "12387 (mock)")
         self.assertEqual(installer.verify_bins(d, ("rpc-server",)), "12387 (mock)")
-        (d / "llama-server").unlink()  # solo el servidor RPC: arranca, pero no se sabe su build
+        (d / "llama-server").unlink()  # RPC server only: it starts, but its build is unknown
         self.assertTrue(installer.run_check(d / "ggml-rpc-server")[0])
         self.assertIsNone(hw.build_id(str(d / "ggml-rpc-server")))
 
@@ -267,15 +267,15 @@ class TestBuildFallback(unittest.TestCase):
             shutil.rmtree(tmp)
         self.assertTrue(orchestrator.same_build("12387 (?)", "12387 (a1b2c3)"))
         self.assertFalse(orchestrator.same_build("12386 (x)", "12387 (x)"))
-        hw.hide_child_consoles()  # en Linux no hace nada
+        hw.hide_child_consoles()  # does nothing on Linux
 
 
 class TestWindowsBlocked(unittest.TestCase):
-    """Smart App Control bloquea las DLL sin firmar: el error debe explicar qué hacer, no colgarse."""
+    """Smart App Control blocks unsigned DLLs: the error must explain what to do, not hang."""
 
     def test_explain_exit(self):
-        self.assertIn("Control inteligente", installer.explain_exit(0xC0E90002))
-        self.assertIn("Control inteligente", installer.explain_exit(-1058471934))  # mismo código con signo
+        self.assertIn("Smart App Control", installer.explain_exit(0xC0E90002))
+        self.assertIn("Smart App Control", installer.explain_exit(-1058471934))  # same code, signed
         self.assertIsNone(installer.explain_exit(1))
         self.assertIsNone(installer.explain_exit(0))
 
@@ -294,21 +294,21 @@ class TestWindowsBlocked(unittest.TestCase):
             with mock.patch.object(hw, "smart_app_control", return_value=None):
                 self.assertNotIn("Smart App Control", installer.run_check("x")[1])
 
-    def test_winerror_4551_es_bloqueo_de_politica(self):
+    def test_winerror_4551_is_a_policy_block(self):
         e = OSError(); e.winerror = 4551
         with mock.patch.object(installer.subprocess, "run", side_effect=e):
             ok, txt = installer.run_check("x")
         self.assertFalse(ok)
-        self.assertIn("Control inteligente", txt)
+        self.assertIn("Smart App Control", txt)
         with mock.patch.object(installer, "run_check", return_value=(False, installer.POLICY_HINT)), \
                 mock.patch.object(installer, "bin_path", return_value=Path(__file__)):
             with self.assertRaises(installer.PolicyBlocked):
                 installer.verify_bins("d", ("llama-server",))
 
-    def test_backend_warning_nvidia_sin_cuda(self):
+    def test_backend_warning_nvidia_without_cuda(self):
         info = {"os": "windows", "nvidia": [{"name": "RTX 3060"}], "cuda": "11.8"}
         self.assertIn("CUDA 11.8", installer.backend_warning("vulkan", info))
-        self.assertIn("no informa", installer.backend_warning("vulkan", dict(info, cuda=None)))
+        self.assertIn("does not report", installer.backend_warning("vulkan", dict(info, cuda=None)))
         self.assertIsNone(installer.backend_warning("cuda", dict(info, cuda="12.8")))
         self.assertIsNone(installer.backend_warning("vulkan", dict(info, nvidia=[])))
 
@@ -317,7 +317,7 @@ class TestWindowsBlocked(unittest.TestCase):
             self.assertIsNone(hw.smart_app_control())
         else:
             self.assertIn(hw.smart_app_control(), ("on", "eval", "off", None))
-        hw.quiet_windows_errors()  # no falla en ningún sistema
+        hw.quiet_windows_errors()  # does not fail on any system
 
 
 class TestFirewallAndFolders(unittest.TestCase):
@@ -332,26 +332,26 @@ class TestFirewallAndFolders(unittest.TestCase):
         self.assertEqual(installer.firewall_plan(both), [("DLLM-beacon", "UDP", "50999", "LocalSubnet")])
         both["orchestrator"]["host"] = "0.0.0.0"
         self.assertIn(("DLLM-API", "TCP", "8080", "LocalSubnet"), installer.firewall_plan(both))
-        both["advertise_host"] = "10.8.0.1"  # por VPN los nodos no están en la subred local
+        both["advertise_host"] = "10.8.0.1"  # over a VPN the nodes are not on the local subnet
         self.assertTrue(all(r[3] == "any" for r in installer.firewall_plan(both)))
 
-    def test_windows_reglas_por_programa_sin_puertos(self):
+    def test_windows_per_program_rules_without_ports(self):
         from dllm import firewall
         cfg = config.default("node")
         cfg["agent"]["allow_ip"] = ["192.168.1.10", "127.0.0.1"]
         rules = firewall.win_rules(cfg, [r"C:\Py\pythonw.exe", r"C:\Py\python.exe"])
-        self.assertEqual(len(rules), 4)                                     # 2 programas × TCP/UDP
+        self.assertEqual(len(rules), 4)                                     # 2 programs × TCP/UDP
         self.assertTrue(all("name=DLLM" in r and not any(x.startswith("localport=") for x in r) for r in rules))
         self.assertIn(r"program=C:\Py\pythonw.exe", rules[0])
-        self.assertIn("remoteip=192.168.1.10", rules[0])                    # un nodo: solo el orquestador
+        self.assertIn("remoteip=192.168.1.10", rules[0])                    # a node: the orchestrator only
         both = config.default("both")
         self.assertIn("remoteip=LocalSubnet", firewall.win_rules(both, ["p.exe"])[0])
         script = installer.firewall_script(cfg, programs=[r"C:\Mi Python\it's\pythonw.exe"])
-        self.assertIn("delete rule 'name=DLLM-agente'", script)            # quita las reglas por puerto antiguas
+        self.assertIn("delete rule 'name=DLLM-agente'", script)            # removes the old per-port rules
         self.assertIn("delete rule 'name=DLLM'", script)
-        self.assertIn("it''s", script)  # comillas escapadas para PowerShell
+        self.assertIn("it''s", script)  # quotes escaped for PowerShell
 
-    def test_open_firewall_respeta_el_interruptor_de_los_tests(self):
+    def test_open_firewall_respects_the_tests_switch(self):
         r = installer.open_firewall(config.default("node"))
         self.assertFalse(r["auto"])
         self.assertIn("DLLM_NO_FIREWALL", r["detail"])
@@ -382,12 +382,12 @@ class TestFirewallAndFolders(unittest.TestCase):
                     self.assertTrue((tmp / "DLLM" / "models" / "a.gguf").exists(), done)
                     installer.uninstall_all(cfg, purge=True, models=True)
                     self.assertFalse((tmp / "DLLM").exists())
-                    # una carpeta de modelos ajena a DLLM nunca se borra
+                    # a models folder not owned by DLLM is never deleted
                     (tmp / "suyos").mkdir()
                     cfg["models_dir"] = str(tmp / "suyos")
                     done = installer.uninstall_all(cfg, purge=True, models=True)
                     self.assertTrue((tmp / "suyos").exists())
-                    self.assertTrue(any("conservados" in x for x in done))
+                    self.assertTrue(any("models kept" in x for x in done))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -398,13 +398,13 @@ class TestPresence(unittest.TestCase):
         p = presence.Presence(timeout=0.3)
         self.assertEqual(p.view(), {"active": 0, "seen": False})
         p.touch("abc123")
-        p.touch("../mal")  # id no válido: se ignora
+        p.touch("../mal")  # invalid id: ignored
         self.assertEqual(p.view(), {"active": 1, "seen": True})
         p.bye("abc123")
         self.assertEqual(p.view()["active"], 0)
         p.touch("zzz999")
         time.sleep(0.4)
-        self.assertEqual(p.view()["active"], 0)  # sin avisos: se da por cerrada
+        self.assertEqual(p.view()["active"], 0)  # no warnings: considered closed
 
     def test_watch_reopens_and_stops(self):
         from dllm import presence
@@ -414,7 +414,7 @@ class TestPresence(unittest.TestCase):
             r = presence.watch(lambda: next(views), lambda: calls.append("open"), stop=lambda: calls.append("stop"),
                                ask=lambda _q, it=iter(["a", "p"]): next(it), out=out.append)
         self.assertEqual((r, calls), ("stopped", ["open", "stop"]))
-        self.assertTrue(any("sigue en marcha" in x for x in out))
+        self.assertTrue(any("is still running" in x for x in out))
         r = presence.watch(lambda: None, lambda: None)
         self.assertEqual(r, "finished")
 
@@ -469,13 +469,13 @@ class TestSafety(unittest.TestCase):
 
     def test_sha256(self):
         f = self.tmp / "a.bin"
-        f.write_bytes(b"hola")
-        good = hashlib.sha256(b"hola").hexdigest()
+        f.write_bytes(b"hello")
+        good = hashlib.sha256(b"hello").hexdigest()
         self.assertTrue(installer.download(f.as_uri(), self.tmp / "b.bin", good))
         with self.assertRaises(installer.InstallError):
             installer.download(f.as_uri(), self.tmp / "c.bin", "0" * 64)
-        self.assertFalse((self.tmp / "c.bin").exists())  # el archivo corrupto se descarta
-        self.assertFalse(installer.download(f.as_uri(), self.tmp / "d.bin", None))  # sin hash publicado
+        self.assertFalse((self.tmp / "c.bin").exists())  # the corrupt file is discarded
+        self.assertFalse(installer.download(f.as_uri(), self.tmp / "d.bin", None))  # no published hash
 
 
 class TestServices(unittest.TestCase):
@@ -484,18 +484,18 @@ class TestServices(unittest.TestCase):
         self.assertIn("ExecStart=/usr/bin/python3 '/home/u x/.dllm/dllm.pyz' run", u)
         self.assertIn("Restart=always", u)
         self.assertIn("NoNewPrivileges=true", u)
-        self.assertNotIn("secret", u.lower())  # el secreto vive en config.json (600), no en la unidad
+        self.assertNotIn("secret", u.lower())  # the secret lives in config.json (600), not in the unit
 
     def test_schtasks(self):
         c = installer.schtasks_create(["C:\\Python\\pythonw.exe", "C:\\Users\\a b\\dllm.pyz", "run"])
         self.assertIn("ONLOGON", c)
         self.assertIn('"C:\\Users\\a b\\dllm.pyz"', c[c.index("/TR") + 1])
-        # PowerShell: sin límite de 72 h, con batería y reinicio si falla; como administrador, con el equipo (S4U)
+        # PowerShell: no 72 h limit, runs on battery and restarts on failure; as administrator, with the machine (S4U)
         ps = installer.windows_task_ps(["C:\\Python\\pythonw.exe", "C:\\Users\\o'b\\dllm.pyz", "run"], True,
                                        "DSH\\admin")[-1]
         for frag in ("-AtStartup", "-LogonType S4U", "[TimeSpan]::Zero", "-AllowStartIfOnBatteries",
                      "-DontStopIfGoingOnBatteries", "-RestartCount 10", "$u = 'DSH\\admin'",
-                     "-Execute 'C:\\Python\\pythonw.exe'", "o''b"):  # comilla simple escapada
+                     "-Execute 'C:\\Python\\pythonw.exe'", "o''b"):  # escaped single quote
             self.assertIn(frag, ps)
         ps = installer.windows_task_ps(["pythonw.exe", "x.pyz", "run"])[-1]
         self.assertIn("-AtLogOn -User $u", ps)
@@ -503,7 +503,7 @@ class TestServices(unittest.TestCase):
         self.assertFalse(installer.is_windows_admin() and not sys.platform.startswith("win"))
         env = {k: os.environ.get(k) for k in ("USERNAME", "USERDOMAIN", "COMPUTERNAME")}
         try:
-            os.environ.update(USERNAME="admin", USERDOMAIN="WORKGROUP", COMPUTERNAME="DSH")  # caso real por SSH
+            os.environ.update(USERNAME="admin", USERDOMAIN="WORKGROUP", COMPUTERNAME="DSH")  # real case over SSH
             self.assertEqual(installer.windows_user(), "DSH\\admin")
             os.environ["USERDOMAIN"] = "EMPRESA"
             self.assertEqual(installer.windows_user(), "EMPRESA\\admin")
@@ -511,8 +511,8 @@ class TestServices(unittest.TestCase):
             for k, v in env.items():
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
-    def test_salida_redirigida_no_utf8(self):
-        # Windows por SSH o a un log: cp1252 no puede escribir «✓»; el programa pasa la salida a UTF-8
+    def test_redirected_output_not_utf8(self):
+        # Windows over SSH or to a log: cp1252 cannot write “✓”; the program switches the output to UTF-8
         import io
         from dllm import cli
         raw = io.BytesIO()
@@ -528,8 +528,8 @@ class TestServices(unittest.TestCase):
             w.detach()
         self.assertEqual(out.decode("utf-8").strip(), "✓ listo ✗")
 
-    def test_cortafuegos_abre_el_puerto_de_ollama(self):
-        # orquestador expuesto en Windows: antes solo se abría el puerto del panel y la API de Ollama no llegaba
+    def test_firewall_opens_the_ollama_port(self):
+        # orchestrator exposed on Windows: before, only the panel port was opened and the Ollama API did not get through
         cfg = config.default("both")
         cfg["orchestrator"]["host"] = "0.0.0.0"
         names = {n: ports for n, _, ports, _ in installer.firewall_plan(cfg)}
@@ -563,7 +563,7 @@ class TestDryRun(unittest.TestCase):
     def test_contribution_mode(self):
         s = wizard.Setup(dry_run=True)
         self.assertEqual(s.normalize({"role": "both"})["limits_mode"], "auto")
-        self.assertEqual(s.normalize({"role": "both", "share": 33})["limits_mode"], "manual")  # fijar ⇒ manual
+        self.assertEqual(s.normalize({"role": "both", "share": 33})["limits_mode"], "manual")  # pinning ⇒ manual
         self.assertEqual(s.normalize({"role": "both", "share": 33, "limits_mode": "auto"})["limits_mode"], "auto")
         for bad in ({"share": 0}, {"share": 101}, {"threads": 0}, {"threads": 2.5}, {"limits_mode": "x"}):
             with self.assertRaises(ValueError):
@@ -571,8 +571,8 @@ class TestDryRun(unittest.TestCase):
 
     def test_validation_messages(self):
         s = wizard.Setup(dry_run=True)
-        for bad, frag in (({}, "elige"), ({"role": "node", "join_code": "DLLM1-zz-00"}, "código"),
-                          ({"role": "both", "api_port": "99999"}, "rango"), ({"role": "both", "backend": "x"}, "backend")):
+        for bad, frag in (({}, "choose"), ({"role": "node", "join_code": "DLLM1-zz-00"}, "code"),
+                          ({"role": "both", "api_port": "99999"}, "out of range"), ({"role": "both", "backend": "x"}, "backend")):
             with self.assertRaises(ValueError) as c:
                 s.normalize(bad)
             self.assertIn(frag, str(c.exception))
@@ -580,7 +580,7 @@ class TestDryRun(unittest.TestCase):
 
 # =====================================================================================
 @slow
-@unittest.skipUnless(sys.platform.startswith("linux"), "e2e del instalador probado en Linux")
+@unittest.skipUnless(sys.platform.startswith("linux"), "installer e2e tested on Linux")
 class TestInstallE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -608,8 +608,8 @@ class TestInstallE2E(unittest.TestCase):
         info = installer.platform_info()
         name = f"llama-{tag}-bin-ubuntu-{info['arch']}.tar.gz"
         arc = tmp / name
-        with tarfile.open(arc, "w:gz") as t:  # estructura real de las releases: build/bin/…
-            # como las releases actuales de llama.cpp: el servidor RPC se llama ggml-rpc-server
+        with tarfile.open(arc, "w:gz") as t:  # real structure of the releases: build/bin/…
+            # like current llama.cpp releases: the RPC server is called ggml-rpc-server
             for b, dst in (("llama-server", "llama-server"), ("rpc-server", "ggml-rpc-server")):
                 t.add(HERE / "mockbin" / b, arcname=f"build/bin/{dst}")
         digest = "0" * 64 if bad_digest else hashlib.sha256(arc.read_bytes()).hexdigest()
@@ -663,7 +663,7 @@ class TestInstallE2E(unittest.TestCase):
             time.sleep(0.4)
         self.fail(f"timeout esperando: {what}\n{self.logs()}")
 
-    # ------------------------------------------------------------------ pruebas
+    # ------------------------------------------------------------------ tests
     def test_1_full_cluster_from_installer(self):
         p_api, p_beacon = free_port(), free_port()
         pa1, ra1, pa2, ra2 = free_port(), free_port(), free_port(), free_port()
@@ -671,9 +671,9 @@ class TestInstallE2E(unittest.TestCase):
         models.mkdir()
         write_gguf(str(models / "mock.gguf"), 6 * GiB)
 
-        # --- equipo A: orquestador + nodo, instalado con el .pyz
+        # --- machine A: orchestrator + node, installed with the .pyz
         envA = self.env("A")
-        r = self.run_pyz(envA, "setup", "--tui", "--yes", "--role", "both", "--backend", "cpu", "--name", "equipoA",
+        r = self.run_pyz(envA, "setup", "--tui", "--yes", "--role", "both", "--backend", "cpu", "--name", "machineA",
                          "--models-dir", str(models), "--no-service", "--api-port", str(p_api),
                          "--beacon-port", str(p_beacon), "--agent-port", str(pa1), "--rpc-port", str(ra1),
                          "--mem-gb", "4", "--bw-gbps", "100", "--limits-mode", "auto")
@@ -682,72 +682,72 @@ class TestInstallE2E(unittest.TestCase):
         cfgA = json.loads((Path(envA["DLLM_HOME"]) / "config.json").read_text())
         self.assertEqual(cfgA["role"], "both")
         self.assertEqual(oct((Path(envA["DLLM_HOME"]) / "config.json").stat().st_mode & 0o777), "0o600")
-        self.assertTrue((Path(envA["DLLM_HOME"]) / "dllm.pyz").exists())  # el programa se copió a un sitio estable
+        self.assertTrue((Path(envA["DLLM_HOME"]) / "dllm.pyz").exists())  # the program was copied to a stable location
         self.assertEqual(cfgA["llama_tag"], "b9999")
 
-        # --- equipo B: nodo, con SOLO el código de unión
+        # --- machine B: node, with ONLY the join code
         envB = self.env("B")
         r = self.run_pyz(envB, "setup", "--tui", "--yes", "--role", "node", "--join", code, "--backend", "cpu",
-                         "--name", "equipoB", "--no-service", "--agent-port", str(pa2), "--rpc-port", str(ra2),
+                         "--name", "machineB", "--no-service", "--agent-port", str(pa2), "--rpc-port", str(ra2),
                          "--mem-gb", "8", "--bw-gbps", "20")
         cfgB = json.loads((Path(envB["DLLM_HOME"]) / "config.json").read_text())
-        self.assertEqual(cfgB["secret"], cfgA["secret"])               # emparejados por el código
-        self.assertEqual(cfgB["llama_tag"], "b9999")                   # misma build que el orquestador
+        self.assertEqual(cfgB["secret"], cfgA["secret"])               # paired through the code
+        self.assertEqual(cfgB["llama_tag"], "b9999")                   # same build as the orchestrator
         self.assertEqual(cfgB["orchestrator"]["beacon_port"], p_beacon)
         self.assertIn("127.0.0.1", cfgB["agent"]["allow_ip"])
-        self.assertEqual((cfgB["agent"]["limits_mode"], cfgB["agent"]["mem_gb"]), ("manual", 8.0))  # fijado en el nodo
-        self.assertEqual(len(cfgB["agent"]["allow_ip"]), 2)            # solo el orquestador (+ loopback)
+        self.assertEqual((cfgB["agent"]["limits_mode"], cfgB["agent"]["mem_gb"]), ("manual", 8.0))  # pinned on the node
+        self.assertEqual(len(cfgB["agent"]["allow_ip"]), 2)            # the orchestrator only (+ loopback)
 
-        # --- arranque con `run` desde el .pyz instalado (lo mismo que ejecutaría el servicio)
+        # --- start with `run` from the installed .pyz (the same as the service would run)
         self.spawn(envA, str(Path(envA["DLLM_HOME"]) / "dllm.pyz"), "run")
         self.wait(lambda: self.http(p_api, "GET", "/healthz")[0] == 200, 30, "orquestador")
         self.spawn(envB, str(Path(envB["DLLM_HOME"]) / "dllm.pyz"), "run")
         self.wait(lambda: sum(n["up"] for n in self.http(p_api, "GET", "/api/state")[1]["nodes"]) == 2, 40,
-                  "2 nodos (A local + B por código de unión)")
+                  "2 nodes (A local + B via join code)")
 
-        # --- el panel se sirve desde dentro del .pyz
+        # --- the panel is served from inside the .pyz
         st, html = self.http(p_api, "GET", "/")
         self.assertEqual(st, 200)
         self.assertIn(b"DLLM", html)
 
-        # --- cargar el modelo y usarlo a través de ambos nodos
+        # --- load the model and use it through both nodes
         self.assertEqual(self.http(p_api, "POST", "/api/load", {"model": "mock.gguf", "ctx": 2048})[0], 202)
-        self.wait(lambda: self.http(p_api, "GET", "/api/state")[1]["state"] in ("READY", "ERROR"), 60, "carga")
+        self.wait(lambda: self.http(p_api, "GET", "/api/state")[1]["state"] in ("READY", "ERROR"), 60, "load")
         s = self.http(p_api, "GET", "/api/state")[1]
         self.assertEqual(s["state"], "READY", s.get("error"))
-        self.assertEqual(sorted(a["name"] for a in s["plan"]["assignments"]), ["equipoA", "equipoB"])
-        st, r = self.http(p_api, "POST", "/v1/chat/completions", {"messages": [{"role": "user", "content": "hola"}]})
+        self.assertEqual(sorted(a["name"] for a in s["plan"]["assignments"]), ["machineA", "machineB"])
+        st, r = self.http(p_api, "POST", "/v1/chat/completions", {"messages": [{"role": "user", "content": "hello"}]})
         self.assertEqual((st, r["mock"]["echo_ok"]), (200, [True, True]))
 
-        # --- diagnóstico local
+        # --- local diagnostics
         d = self.run_pyz(envA, "doctor", check=False)
         self.assertEqual(d.returncode, 0, d.stdout)
         self.assertIn("Program running", d.stdout)
-        # ajuste desde el panel del nodo local (modo auto): se aplica y se guarda en su config.json
+        # setting from the local node's panel (auto mode): applied and saved in its config.json
         st, r = self.http(p_api, "POST", "/api/node/limits", {"node": f"127.0.0.1:{pa1}", "share": 25})
         self.assertEqual(st, 200, r)
         saved = json.loads((Path(envA["DLLM_HOME"]) / "config.json").read_text())["agent"]
         self.assertEqual(saved["share"], 25.0)
-        # el nodo B está en modo manual: el panel no puede cambiarlo
+        # node B is in manual mode: the panel cannot change it
         st, r = self.http(p_api, "POST", "/api/node/limits", {"node": f"127.0.0.1:{pa2}", "share": 10})
         self.assertEqual(st, 400)
-        # el código de unión también se puede volver a ver
+        # the join code can also be viewed again
         self.assertEqual(self.run_pyz(envA, "join-code").stdout.strip(), code)
 
     def test_2_errors_are_clear(self):
         env = self.env("C")
-        r = self.run_pyz(env, "setup", "--tui", "--yes", "--role", "node", "--join", "DLLM1-corrupto-00000000",
+        r = self.run_pyz(env, "setup", "--tui", "--yes", "--role", "node", "--join", "DLLM1-corrupt-00000000",
                          "--backend", "cpu", "--no-service", check=False)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("código", r.stdout)
-        self.assertFalse((Path(env["DLLM_HOME"]) / "config.json").exists())  # no deja nada a medias
+        self.assertIn("code", r.stdout)
+        self.assertFalse((Path(env["DLLM_HOME"]) / "config.json").exists())  # leaves nothing half-done
 
         bad = self.make_release(self.tmp, "b9998", bad_digest=True)
         code = config.encode_join({"secret": "x", "orch": "127.0.0.1", "beacon": 50999})
         r = self.run_pyz(self.env("D", bad), "setup", "--tui", "--yes", "--role", "node", "--join", code,
                          "--backend", "cpu", "--no-service", check=False)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("sha256", r.stdout)  # descarga manipulada → se rechaza
+        self.assertIn("sha256", r.stdout)  # tampered download → rejected
         self.assertFalse((Path(self.env("D", bad)["DLLM_HOME"]) / "config.json").exists())
 
     def test_3_web_wizard(self):
@@ -756,7 +756,7 @@ class TestInstallE2E(unittest.TestCase):
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                  encoding="utf-8", errors="replace", start_new_session=True)
         self.procs.append(p)
-        url = p.stdout.readline().split("en: ", 1)[1].strip()
+        url = p.stdout.readline().split("at: ", 1)[1].strip()
         port, token = int(url.split(":")[2].split("/")[0]), url.split("t=")[1]
 
         def req(method, path, body=None, host=None, tok=token, origin=None):
@@ -773,9 +773,9 @@ class TestInstallE2E(unittest.TestCase):
             c.close()
             return r.status, d
 
-        # protecciones: sin token, token malo, Host ajeno (DNS rebinding) y Origin ajeno (CSRF)
+        # protections: no token, bad token, foreign Host (DNS rebinding) and foreign Origin (CSRF)
         self.assertEqual(req("GET", "/api/detect", tok=None)[0], 403)
-        self.assertEqual(req("GET", "/api/detect", tok="malo")[0], 403)
+        self.assertEqual(req("GET", "/api/detect", tok="bad")[0], 403)
         self.assertEqual(req("GET", "/api/detect", host="evil.example.com")[0], 403)
         self.assertEqual(req("POST", "/api/install", {"role": "node"}, origin="http://evil.example.com")[0], 403)
         st, d = req("GET", "/api/detect")
@@ -785,10 +785,10 @@ class TestInstallE2E(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertIn(token.encode(), html)
 
-        # validación en el formulario (400 con mensaje) y luego instalación real
+        # form validation (400 with message) and then a real install
         st, d = req("POST", "/api/install", {"role": "node", "join_code": "nope"})
         self.assertEqual(st, 400)
-        self.assertIn("código", json.loads(d)["error"])
+        self.assertIn("code", json.loads(d)["error"])
         code = config.encode_join({"secret": "web-secret", "orch": "127.0.0.1", "beacon": 50999, "tag": "b9999"})
         o = {"role": "node", "join_code": code, "backend": "cpu", "autostart": False, "name": "web-node",
              "agent_port": free_port(), "rpc_port": free_port()}
@@ -805,15 +805,15 @@ class TestInstallE2E(unittest.TestCase):
         self.assertEqual(last["result"]["role"], "node")
         cfg = json.loads((Path(env["DLLM_HOME"]) / "config.json").read_text())
         self.assertEqual((cfg["role"], cfg["secret"], cfg["name"]), ("node", "web-secret", "web-node"))
-        # explorador de carpetas del asistente (protegido por el token como el resto)
+        # the wizard's folder browser (protected by the token like the rest)
         self.assertEqual(req("GET", "/api/browse", tok=None)[0], 403)
         st, d = req("GET", "/api/browse?path=" + str(self.tmp).replace("/", "%2F"))
         self.assertEqual(st, 200)
         self.assertIn("dist", json.loads(d)["dirs"])
-        st, d = req("POST", "/api/mkdir", {"path": str(self.tmp), "name": "modelos-web"})
+        st, d = req("POST", "/api/mkdir", {"path": str(self.tmp), "name": "models-web"})
         self.assertEqual(st, 200)
-        self.assertTrue((self.tmp / "modelos-web").is_dir())
-        self.assertEqual(req("POST", "/api/mkdir", {"path": str(self.tmp), "name": "../fuera"})[0], 400)
+        self.assertTrue((self.tmp / "models-web").is_dir())
+        self.assertEqual(req("POST", "/api/mkdir", {"path": str(self.tmp), "name": "../outside"})[0], 400)
         self.assertEqual(req("POST", "/api/quit")[0], 200)
         p.wait(timeout=10)
 

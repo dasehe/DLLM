@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Avisos de licencia y atribución: deben estar en el código, en las interfaces y en el paquete."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""License and attribution notices: they must be in the code, in the interfaces and in the package."""
 import os
 import sys
 import unittest
@@ -22,9 +22,9 @@ class TestLicense(unittest.TestCase):
         self.assertIn("AGPL-3.0-or-later", n)
         self.assertIn("7.b", n)
         self.assertIn(dllm.ATTRIBUTION.split(" — ")[1], n)
-        # 0.37.4: atribución también en la documentación de los derivados, nombre (7.e) y versión en inglés
+        # 0.37.4: attribution also in the documentation of derivatives, name (7.e) and English version
         self.assertIn("7.e", n)
-        self.assertIn("documentación principal", n)
+        self.assertIn("main documentation", n)
         self.assertIn("ADDITIONAL TERMS", n)
         for readme in ("README.md",):
             self.assertIn("NOTICE", (ROOT / readme).read_text(encoding="utf-8"), readme)
@@ -34,7 +34,7 @@ class TestLicense(unittest.TestCase):
             list((ROOT / "tests").glob("*.py")) + list((ROOT / "tests" / "mockbin").iterdir())
         missing = [str(f.relative_to(ROOT)) for f in files
                    if "SPDX-License-Identifier: AGPL-3.0-or-later" not in f.read_text(encoding="utf-8")[:400]]
-        self.assertEqual(missing, [], "añade la cabecera SPDX (ver CONTRIBUTING.md)")
+        self.assertEqual(missing, [], "add the SPDX header (see CONTRIBUTING.md)")
 
     def test_interfaces_show_attribution_and_source(self):
         self.assertIn(AUTHOR, dllm.legal_notice())
@@ -43,7 +43,7 @@ class TestLicense(unittest.TestCase):
             html = (ROOT / "dllm" / page).read_text(encoding="utf-8")
             self.assertIn(AUTHOR, html, page)
             self.assertIn("AGPL-3.0-or-later", html, page)
-            self.assertIn("github.com/dasehe/dllm", html, page)  # sección 13: oferta del código fuente
+            self.assertIn("github.com/dasehe/dllm", html, page)  # section 13: source code offer
 
     def test_package_ships_legal_files(self):
         sys.path.insert(0, str(ROOT / "scripts"))

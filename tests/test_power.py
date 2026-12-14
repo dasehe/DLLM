@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Que el equipo no deje caer el nodo (0.49.0): sin suspensión y sin ahorro de energía en la red/USB, reversible."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Keeping the computer from dropping the node (0.49.0): no suspend and no network/USB power saving, reversible."""
 import json
 import os
 import shutil
@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dllm import power  # noqa: E402
 
+# powercfg output of a Spanish-locale Windows (deliberately non-ASCII test data)
 PCFG_USB = "Índice de configuración de CA actual: 0x00000001\\nÍndice de configuración de CC actual: 0x00000001"
 PCFG_SLEEP = ("Mínimo de configuración posible: 0x00000000\\nMáximo de configuración posible: 0xffffffff\\n"
               "Incremento de configuración posible: 0x00000001\\nÍndice de configuración de CA actual: 0x00000708\\n"
@@ -32,7 +33,7 @@ class Windows(unittest.TestCase):
             if cmd[0] == "powershell" and "Get-NetAdapter" in cmd[-1]:
                 if not admin:
                     return 0, json.dumps({"admin": False, "adapters": [], "adv": [], "skipped": []})
-                return 0, "ruido " + json.dumps({"admin": True, "adapters": [{"name": "Ethernet 2", "selective": "Enabled"}],
+                return 0, "noise " + json.dumps({"admin": True, "adapters": [{"name": "Ethernet 2", "selective": "Enabled"}],
                                                  "adv": [{"name": "Ethernet 2", "prop": "Green Ethernet", "value": "Enabled"}],
                                                  "wmi": [{"inst": "USB\\ROOT_HUB30\\4&1&0&0"}, {"inst": "PCI\\VEN_8086&DEV_51ED\\3&0&A0"}],
                                                  "skipped": []})
@@ -41,16 +42,16 @@ class Windows(unittest.TestCase):
             return 0, ""
         return run
 
-    def test_aplica_y_deshace_lo_que_habia(self):
+    def test_applies_and_undoes_what_there_was(self):
         p = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         st = p.apply()
         self.assertTrue(st["enabled"])
         txt = " | ".join(st["items"])
-        for frag in ("no system suspend", "Ethernet 2: no selective suspend", "«Green Ethernet» desactivado",
-                     "desactivado en 2 dispositivo(s)",
+        for frag in ("no system suspend", "Ethernet 2: no selective suspend", "“Green Ethernet” disabled",
+                     "turned off on 2 device(s)",
                      "USB selective suspend on AC power", "suspending the computer on AC power"):
             self.assertIn(frag, txt)
-        self.assertNotIn("suspending the computer on battery", txt)           # con batería no se toca el reposo
+        self.assertNotIn("suspending the computer on battery", txt)           # on battery the sleep setting is not touched
         sets = [c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")]
         self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "0"], sets)
         self.assertIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.USB_SUB, power.USB_SELECTIVE, "0"], sets)
@@ -61,9 +62,9 @@ class Windows(unittest.TestCase):
                                        "lockdisplay": [0x708, 0x384], "lid": [0x708, 0x384]})
         self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.VIDEO_SUB, power.VIDEO_IDLE, "0"], sets)
         self.assertNotIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.VIDEO_SUB, power.VIDEO_IDLE, "0"], sets)
-        self.assertIn("apagar la pantalla", txt)
-        self.assertIn("con la sesión bloqueada", txt)
-        self.assertIn("al cerrar la tapa con corriente", txt)
+        self.assertIn("turning off the screen", txt)
+        self.assertIn("while the session is locked", txt)
+        self.assertIn("suspending when the lid is closed on AC power", txt)
         self.assertIn(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", power.BUTTONS_SUB, power.LID_ACTION, "0"], sets)
         self.assertNotIn(["powercfg", "/setdcvalueindex", "SCHEME_CURRENT", power.BUTTONS_SUB, power.LID_ACTION, "0"], sets)
         self.assertIn(["powercfg", "/attributes", power.VIDEO_SUB, power.CONSOLE_LOCK, "-ATTRIB_HIDE"], self.calls)
@@ -75,57 +76,57 @@ class Windows(unittest.TestCase):
         ps = [c for c in self.calls if c[0] == "powershell"][0][-1]
         self.assertIn("Ethernet 2", ps)
         self.assertIn("Green Ethernet", ps)
-        self.assertIn("ROOT_HUB30", ps)              # el concentrador y el controlador USB vuelven a poder apagarse
+        self.assertIn("ROOT_HUB30", ps)              # the USB hub and controller can be powered off again
         self.assertIn("MSPower_DeviceEnable", ps)
         self.assertFalse(p.status()["enabled"])
-        self.assertFalse(Path(self.tmp, "power_backup.json").exists())     # nada pendiente de deshacer
+        self.assertFalse(Path(self.tmp, "power_backup.json").exists())     # nothing pending to undo
 
-    def test_sin_administrador_solo_impide_la_suspension_y_lo_dice(self):
+    def test_without_administrator_it_only_prevents_suspend_and_says_so(self):
         p = power.Power(home=self.tmp, run=self.runner(admin=False), system="windows", admin=False)
         st = p.apply()
         self.assertEqual(len(st["items"]), 1)
-        self.assertIn("administrador", " ".join(st["skipped"]))
+        self.assertIn("administrator", " ".join(st["skipped"]))
         self.assertIn("dllm power on", " ".join(st["skipped"]))
         self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
         p.revert()
 
-    def test_el_agente_sin_administrador_respeta_lo_aplicado_al_instalar(self):
-        """El agente no corre como administrador: lo que aplicó el instalador (o `dllm power on`) no se pierde ni se repite, y
-        deshacerlo desde el orquestador sin permisos lo dice y conserva la copia."""
+    def test_the_agent_without_administrator_respects_what_was_applied_at_install(self):
+        """The agent does not run as administrator: what the installer applied (or `dllm power on`) is neither lost nor repeated, and
+        undoing it from the orchestrator without permissions says so and keeps the backup."""
         adm = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         adm.apply()
         adm._release_awake()
         self.calls.clear()
         ag = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=False)
         st = ag.apply()
-        self.assertIn("ya desactivado", " ".join(st["items"]))
+        self.assertIn("already turned off", " ".join(st["items"]))
         self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
         st = ag.revert()
-        self.assertIn("administrador", " ".join(st["skipped"]))
-        self.assertTrue(Path(self.tmp, "power_backup.json").exists())       # sigue pudiendo deshacerse luego
+        self.assertIn("administrator", " ".join(st["skipped"]))
+        self.assertTrue(Path(self.tmp, "power_backup.json").exists())       # it can still be undone later
         self.assertEqual([c for c in self.calls if c[0] == "powercfg" and c[1].startswith("/set")], [])
         adm2 = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         adm2.revert()
         self.assertFalse(Path(self.tmp, "power_backup.json").exists())
 
-    def test_un_ajuste_nuevo_se_aplica_sobre_una_copia_antigua(self):
-        """Una copia hecha por una versión anterior (sin «display») no se pierde: se añade lo que falta sin tocar lo ya guardado."""
+    def test_a_new_setting_is_applied_over_an_old_backup(self):
+        """A backup made by an earlier version (without "display") is not lost: what is missing is added without touching what is already saved."""
         old = {"windows": {"adapters": [], "adv": [], "wmi": [], "powercfg": {"usb": [1, 1], "standby": [0x708, 0x384]}}}
         Path(self.tmp, "power_backup.json").write_text(json.dumps(old))
         p = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         st = p.apply()
-        self.assertIn("apagar la pantalla", " ".join(st["items"]))
+        self.assertIn("turning off the screen", " ".join(st["items"]))
         bk = json.loads(Path(self.tmp, "power_backup.json").read_text())["windows"]
-        self.assertEqual(bk["powercfg"]["usb"], [1, 1])             # lo original no se sobrescribe con lo ya modificado
+        self.assertEqual(bk["powercfg"]["usb"], [1, 1])             # the original is not overwritten with the already modified value
         self.assertIn("display", bk["powercfg"])
         p.revert()
 
     def test_cli_power(self):
         code, lines = power.cli("status")
         self.assertEqual(code, 0)
-        self.assertTrue(any("Permisos" in l for l in lines))
+        self.assertTrue(any("Administrator" in l for l in lines))
 
-    def test_aplicar_dos_veces_no_duplica(self):
+    def test_applying_twice_does_not_duplicate(self):
         p = power.Power(home=self.tmp, run=self.runner(), system="windows", admin=True)
         p.apply()
         n = len(self.calls)
@@ -134,7 +135,7 @@ class Windows(unittest.TestCase):
         p.revert()
 
 
-@unittest.skipIf(os.name == "nt", "simula /sys de Linux: sus nombres (1-2:1.0) y enlaces simbólicos no existen en Windows")
+@unittest.skipIf(os.name == "nt", "simulates Linux /sys: its names (1-2:1.0) and symbolic links do not exist on Windows")
 class Linux(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -155,22 +156,22 @@ class Linux(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_usb_siempre_encendido_y_se_deshace(self):
+    def test_usb_always_on_and_undone(self):
         p = power.Power(home=self.tmp, run=lambda *a, **k: (1, ""), system="linux", sysfs=self.net)
         st = p.apply()
         self.assertEqual(self.ctl.read_text().strip(), "on")
         self.assertIn("USB adapter enx1: always on", st["items"])
-        self.assertFalse(any("eth0" in i for i in st["items"]))             # el PCI no se toca
+        self.assertFalse(any("eth0" in i for i in st["items"]))             # PCI is not touched
         p.revert()
         self.assertEqual(self.ctl.read_text().strip(), "auto")
         self.assertFalse(Path(self.tmp, "power_backup.json").exists())
 
-    def test_sin_permisos_se_anota_y_no_falla(self):
+    def test_without_permissions_it_is_noted_and_does_not_fail(self):
         os.chmod(self.ctl, 0o444)
         try:
             p = power.Power(home=self.tmp, run=lambda *a, **k: (1, ""), system="linux", sysfs=self.net)
             if os.geteuid() == 0:
-                self.skipTest("root puede escribir igualmente")
+                self.skipTest("root can write anyway")
             st = p.apply()
             self.assertTrue(any("requires root" in s for s in st["skipped"]))
         finally:
@@ -178,17 +179,17 @@ class Linux(unittest.TestCase):
             p.revert()
 
 
-class Opciones(unittest.TestCase):
-    def test_el_instalador_lo_recuerda_en_la_configuracion_del_agente(self):
+class Options(unittest.TestCase):
+    def test_the_installer_remembers_it_in_the_agent_configuration(self):
         from dllm import config
         cfg = config.default("node")
         cfg.update(secret="s" * 20, bin_dir="/x")
-        self.assertNotIn("--no-power-tweaks", config.agent_argv(cfg))          # por defecto activado
+        self.assertNotIn("--no-power-tweaks", config.agent_argv(cfg))          # enabled by default
         cfg["agent"]["power_tweaks"] = False
         self.assertIn("--no-power-tweaks", config.agent_argv(cfg))
 
-    def test_un_secreto_que_empieza_por_guion_no_rompe_el_arranque(self):
-        """Antes `--secret -abc…` (1 de cada 64 secretos generados) lo tomaba argparse por otra opción y el agente no arrancaba."""
+    def test_a_secret_starting_with_a_dash_does_not_break_startup(self):
+        """Before, `--secret -abc…` (1 in 64 generated secrets) was taken by argparse as another option and the agent did not start."""
         from dllm import cli, config
         for sec in ("-" + "x" * 42, "_" + "y" * 42, "abc" + "z" * 40):
             cfg = config.default("both")
@@ -197,7 +198,7 @@ class Opciones(unittest.TestCase):
             self.assertEqual(p.parse_args(config.agent_argv(cfg)).secret, sec)
             self.assertEqual(p.parse_args(config.up_argv(cfg)).secret, sec)
 
-    def test_el_asistente_lo_activa_por_defecto_y_se_puede_apagar(self):
+    def test_the_wizard_enables_it_by_default_and_it_can_be_turned_off(self):
         from dllm import wizard
         base = {"role": "node", "name": "n1", "install_dir": tempfile.mkdtemp()}
         try:
@@ -211,27 +212,27 @@ class Opciones(unittest.TestCase):
 
 try:
     from test_restore import Cluster, slow  # noqa: E402
-except ImportError:   # al ejecutarse suelto desde otra carpeta
+except ImportError:   # when run standalone from another folder
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from test_restore import Cluster, slow  # noqa: E402
 
 
 @slow
-@unittest.skipIf(os.name == "nt", "usa grupos de procesos POSIX y mocks con shebang")
-class DesdeElOrquestador(Cluster):
-    def test_el_orquestador_activa_y_desactiva_los_ajustes_de_energia(self):
+@unittest.skipIf(os.name == "nt", "uses POSIX process groups and shebang mocks")
+class FromTheOrchestrator(Cluster):
+    def test_the_orchestrator_turns_the_power_settings_on_and_off(self):
         st, d = self.api("GET", "/api/state")
         n = d["nodes"][0]
-        self.assertIn("power", n)                                   # el agente informa de lo aplicado
+        self.assertIn("power", n)                                   # the agent reports what was applied
         self.assertTrue(n["power"]["wanted"])
         st, r = self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": False})
         self.assertEqual(st, 200, r)
-        self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is False, 20, "ajuste apagado")
+        self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is False, 20, "setting off")
         self.assertFalse(self.api("GET", "/api/state")[1]["nodes"][0]["power"]["enabled"])
         self.assertEqual(self.api("GET", "/api/state")[1]["nodes"][0]["settings"].get("power_tweaks"), False)
         st, r = self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": True})
         self.assertEqual(st, 200, r)
-        self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is True, 20, "ajuste encendido")
+        self.wait(lambda: self.api("GET", "/api/state")[1]["nodes"][0]["power"]["wanted"] is True, 20, "setting on")
         self.assertNotIn("power_tweaks", self.api("GET", "/api/state")[1]["nodes"][0]["settings"])
         self.assertEqual(self.api("POST", "/api/node/settings", {"node": n["id"], "power_tweaks": "yes"})[0], 400)
 

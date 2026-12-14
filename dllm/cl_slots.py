@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Huecos (slots): carga, recarga, enrutado por modelo, bajo demanda y descarga."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Slots: loading, reloading, per-model routing, on-demand loading and unloading."""
 from .orch_base import *  # noqa: F401,F403
 
 
 class SlotsMixin:
-    DEFAULT_PARALLEL = 4   # huecos paralelos que abre llama-server por su cuenta cuando no se fija `parallel`
-    GATE_TIMEOUT = float(os.environ.get("DLLM_QUEUE_WAIT", "300"))   # segundos máximos en cola antes de responder 429
-    KEYLESS_PRIORITY = 7   # quien usa los modelos sin clave pasa después de los usuarios con clave
+    DEFAULT_PARALLEL = 4   # parallel slots llama-server opens on its own when `parallel` is not set
+    GATE_TIMEOUT = float(os.environ.get("DLLM_QUEUE_WAIT", "300"))   # maximum seconds in the queue before answering 429
+    KEYLESS_PRIORITY = 7   # whoever uses the models without a key goes after the users with a key
     SESSIONS_MAX = 512
 
     def gate_capacity(self):
-        """(carriles, explícito) del modelo cargado: el ajuste `parallel` o, si no se fijó, los 4 huecos que abre
-        llama-server solo. Solo si es explícito DLLM sabe qué carriles existen y puede fijar la sesión a uno (id_slot);
-        no se pasa -np por su cuenta: con -np explícito llama.cpp reparte el contexto entre los huecos."""
+        """(lanes, explicit) of the loaded model: the `parallel` setting or, if not set, the 4 slots llama-server
+        opens by itself. Only when it is explicit does DLLM know which lanes exist and can pin the session to one (id_slot);
+        -np is not passed on its own: with an explicit -np llama.cpp splits the context among the slots."""
         st = self.models.settings(self.model) if self.model else {}
         n = st.get("parallel")
         return (int(n), True) if n else (self.DEFAULT_PARALLEL, False)
@@ -21,7 +21,7 @@ class SlotsMixin:
     # ---------------------------------------------------------- carga / descarga
     def request_load(self, name, ctx, pinned=None, targets=None):
         path = self.resolve_model(name)
-        self.parse_targets(targets)  # valida antes de tocar nada
+        self.parse_targets(targets)  # validate before touching anything
         for k, c in list(self.slots.items()):
             if k != self.slot and c.model == name and c.state in (LOADING, READY, RECOVERING):
                 raise Busy(f"{name} is already loaded in slot {k}")
@@ -34,31 +34,31 @@ class SlotsMixin:
             gen = self.gen
             self.desired = (name, ctx)
             self.targets = targets or None
-            # el estado cambia YA, antes de parar el llama-server anterior (0.38.1): si no, durante esa parada el
-            # vigilante veía «listo» con el proceso muerto y lo trataba como una caída (RECOVERING), y una recarga o
-            # redistribución dejaba de retener las peticiones nuevas (503 en vez de esperar en cola)
+            # the state changes NOW, before stopping the previous llama-server (0.38.1): otherwise, during that stop the
+            # watchdog saw "ready" with the process dead and treated it as a failure (RECOVERING), and a reload or
+            # redistribution stopped holding new requests (503 instead of waiting in the queue)
             self.state, self.error = LOADING, ""
         (self.parent or self).persist_slots()
         threading.Thread(target=self._load_worker, args=(path, name, ctx, gen, False), daemon=True).start()
 
 
-    # ---------------------------------------------------------- slots (varios modelos a la vez)
+    # ---------------------------------------------------------- slots (several models at once)
     def new_slot(self, pinned=True):
-        """Crea un slot vacío (solo en el coordinador). Cada slot tiene su llama-server, sus rpc-server y su túnel."""
+        """Create an empty slot (coordinator only). Each slot has its own llama-server, rpc-servers and tunnel."""
         with self.lock:
             free = [i for i in range(1, auth.MAX_SLOTS) if i not in self.slots]
             if not free:
                 raise Busy(f"maximum of {auth.MAX_SLOTS} concurrent models")
             c = type(self)(self.cfg, self.reg, slot=free[0], parent=self, pinned=pinned)
             self.slots[free[0]] = c
-        for fn in (c.watchdog,):  # las métricas de todos los huecos las lee el bucle del principal
+        for fn in (c.watchdog,):  # the metrics of all the slots are read by the main slot's loop
             threading.Thread(target=fn, daemon=True).start()
         return c
 
 
     def load_model(self, name, ctx, slot=0, pinned=True, targets=None, layout=None, rank=None):
-        """Carga `name` en un slot: 0 (principal), un número existente o «new» (slot nuevo).
-        targets: [{node, device}] para elegir nodos y GPU/CPU a mano (vacío = automático)."""
+        """Load `name` into a slot: 0 (main), an existing number or "new" (new slot).
+        targets: [{node, device}] to choose nodes and GPU/CPU by hand (empty = automatic)."""
         if slot in (None, 0, "0"):
             self.slots[0].layout_hint, self.slots[0].restore_rank = layout, rank
             self.slots[0].request_load(name, ctx, pinned, targets)
@@ -83,12 +83,12 @@ class SlotsMixin:
 
 
     def reload_slot(self, slot, drain_timeout=120.0, targets=_KEEP, why=None):
-        """Recarga en caliente: vuelve a cargar el modelo del slot con sus ajustes actuales (contexto, parámetros de
-        carga) y los mismos nodos. Las peticiones nuevas esperan en cola (no fallan ni van a otro modelo); las que
-        están en curso terminan antes de descargar (hasta `drain_timeout` s).
-        Con `targets` se redistribuye: el mismo modelo con otro reparto ([] = el que elija el planificador)."""
+        """Hot reload: load the slot's model again with its current settings (context, load
+        parameters) and the same nodes. New requests wait in the queue (they neither fail nor go to another model); those
+        in progress finish before unloading (up to `drain_timeout` s).
+        With `targets` it redistributes: the same model with another split ([] = whichever the planner chooses)."""
         if targets is not self._KEEP:
-            self.parse_targets(targets)  # valida antes de tocar nada
+            self.parse_targets(targets)  # validate before touching anything
         c = self.slots.get(int(slot))
         if c is None:
             raise ValueError(f"slot {slot} does not exist")
@@ -102,7 +102,7 @@ class SlotsMixin:
         ctx = int(self.models.settings(name).get("ctx") or (c.desired or (None, 0))[1] or c.ctx or 4096)
         old_targets = c.targets
         if targets is not self._KEEP:
-            # antes de tocar nada: ¿cabe con el reparto nuevo? (contando con la memoria que ya ocupa este modelo)
+            # before touching anything: does it fit with the new split? (counting the memory this model already uses)
             try:
                 path = c.resolve_model(name)
                 with self.ledger.plan_lock:
@@ -133,7 +133,7 @@ class SlotsMixin:
                 while c.state in (LOADING, RECOVERING) and time.time() < end:
                     time.sleep(0.2)
                 if targets is not self._KEEP and c.state == ERROR:
-                    # el reparto nuevo falló al cargar: se vuelve al anterior para no dejar el modelo caído
+                    # the new split failed to load: go back to the previous one so the model is not left down
                     c.event(f"the redistribution of {name} failed ({c.error}): going back to the previous split",
                             level="warn")
                     c.targets = old_targets
@@ -151,10 +151,10 @@ class SlotsMixin:
 
 
     def on_device_lost(self, c):
-        """llama-server contestó «ErrorDeviceLost» (la GPU dejó de responder: en Windows el TDR mata cálculos de más de ~2 s,
-        típico de una iGPU o una GPU antigua con un prompt largo; también un driver que cae). Tras eso toda petición falla
-        hasta relanzarlo: se recarga el slot con lotes pequeños (-ub 64 -b 128) salvo que el usuario fije los suyos.
-        True si hay una recarga en marcha (o ya la había) a la que esperar; False si no se puede."""
+        """llama-server answered "ErrorDeviceLost" (the GPU stopped responding: on Windows the TDR kills computations longer than ~2 s,
+        typical of an iGPU or an old GPU with a long prompt; also a crashing driver). After that every request fails
+        until it is relaunched: the slot is reloaded with small batches (-ub 64 -b 128) unless the user set their own.
+        True if a reload is in progress (or already was) to wait for; False if it cannot be done."""
         with c.lock:
             if c.reloading or c.state in (LOADING, RECOVERING):
                 return True
@@ -174,8 +174,8 @@ class SlotsMixin:
 
 
     def mark_gpu_lost(self, c):
-        """Apunta en los ajustes de cada nodo con GPU de este reparto que su GPU se perdió con los lotes normales. El reparto
-        automático deja de contar con ella (usa la CPU del nodo) hasta que se mida con lotes pequeños, que es como va a funcionar."""
+        """Record in the settings of each GPU node in this split that its GPU was lost with the normal batches. The automatic
+        split stops counting on it (uses the node's CPU) until it is measured with small batches, which is how it will run."""
         names = {a.get("name") for a in (c.plan or {}).get("assignments", []) if a.get("device") in ("gpu", "both", None)}
         allns = self.all_node_settings()
         for nm in filter(None, names):
@@ -189,8 +189,8 @@ class SlotsMixin:
 
 
     def _wait_reload(self, c, on_wait=None):
-        """La petición espera a que termine la recarga del slot `c` (cola). `on_wait(c, segundos)` se llama mientras
-        espera (el proxy lo usa para avisar al cliente en streaming de que su petición sigue en cola)."""
+        """The request waits for the reload of slot `c` to finish (queue). `on_wait(c, seconds)` is called while
+        waiting (the proxy uses it to tell a streaming client that its request is still queued)."""
         t0 = time.time()
         end = t0 + c.cfg.load_timeout + 180
         while time.time() < end:
@@ -205,7 +205,7 @@ class SlotsMixin:
 
 
     def drop_slot(self, slot):
-        """Descarga el slot; los secundarios además desaparecen (el 0 queda vacío)."""
+        """Unload the slot; secondary ones also disappear (slot 0 is left empty)."""
         c = self.slots.get(int(slot))
         if c is None:
             raise ValueError(f"slot {slot} does not exist")
@@ -218,13 +218,13 @@ class SlotsMixin:
                 c.dead = True
                 with self.lock:
                     self.slots.pop(c.slot, None)
-            if t:  # cancelando una carga: el slot desaparece cuando termine la limpieza
+            if t:  # cancelling a load: the slot disappears when the cleanup finishes
                 threading.Thread(target=done, daemon=True).start()
             else:
                 done()
 
 
-    # ---------------------------------------------------------- enrutado L7 por modelo y capacidad
+    # ---------------------------------------------------------- L7 routing by model and capability
     @staticmethod
     def _names(c):
         n = c.model or ""
@@ -242,7 +242,7 @@ class SlotsMixin:
 
 
     def default_slot(self, cap):
-        """Slot listo con esa capacidad: el principal si vale; si no, el usado más recientemente."""
+        """Ready slot with that capability: the main one if it qualifies; otherwise the most recently used."""
         ok = [c for c in self.slots.values() if c.state == READY and (cap is None or cap in c.driver.capabilities())]
         if not ok:
             return None
@@ -250,7 +250,7 @@ class SlotsMixin:
 
 
     def disk_model(self, model):
-        """Nombre de un .gguf de la carpeta de modelos que corresponde a `model` (o None)."""
+        """Name of a .gguf in the models folder that matches `model` (or None)."""
         m = (model or "").lower()
         if not m:
             return None
@@ -263,7 +263,7 @@ class SlotsMixin:
 
 
     def route(self, model, cap, on_wait=None):
-        """Elige el slot que atiende la petición. Lanza RouteError(estado, mensaje). `on_wait`: ver _wait_reload."""
+        """Pick the slot that serves the request. Raises RouteError(status, message). `on_wait`: see _wait_reload."""
         deadline = time.time() + getattr(self.cfg, "queue_timeout", 30.0)
         c = self.find_slot(model)
         if c is None and model and getattr(self.cfg, "on_demand", False):
@@ -272,12 +272,12 @@ class SlotsMixin:
                 c = self.load_on_demand(nm, deadline)
             elif nm:
                 c = self.wait_slot(nm)
-        if c is None and model:  # ese modelo se está recargando: la petición espera en cola
+        if c is None and model:  # that model is being reloaded: the request waits in the queue
             r = self.find_slot(model, (LOADING, RECOVERING))
             if r is not None and r.reloading:
                 c = self._wait_reload(r, on_wait)
         if c is None:
-            c = self.default_slot(cap)  # nombre desconocido o ausente: como siempre, el modelo cargado
+            c = self.default_slot(cap)  # unknown or missing name: as always, the loaded model
         if c is None:
             r = next((x for x in self.slots.values() if x.reloading), None)
             if r is not None:
@@ -306,20 +306,20 @@ class SlotsMixin:
 
 
     def lru_victim(self, exclude=None):
-        """Slot on-demand listo y sin peticiones en curso que lleva más tiempo sin usarse."""
+        """Ready on-demand slot with no requests in progress that has gone unused the longest."""
         cand = [c for c in self.slots.values() if c is not exclude and not c.pinned and c.state == READY
                 and c.inflight == 0]
         return min(cand, key=lambda c: c.last_used) if cand else None
 
 
     def load_on_demand(self, name, deadline=None):
-        """Carga `name` en un slot nuevo y espera a que esté listo.
+        """Load `name` into a new slot and wait until it is ready.
 
-        - Si falta memoria, expulsa por LRU los slots no fijados, listos y SIN peticiones en curso (nunca mata una
-          generación a medias).
-        - Si el modelo no cabría ni expulsando todo lo que no está fijado, se rechaza ANTES de lanzar nada (503).
-        - Si cabría pero los demás están ocupados, la petición espera en una cola acotada por `queue_timeout`;
-          vencido el plazo, 429 con Retry-After. La cola es el propio cerrojo: una carga a la vez."""
+        - If memory is short, evict by LRU the slots that are not pinned, are ready and have NO requests in progress (it never
+          kills a generation midway).
+        - If the model would not fit even after evicting everything that is not pinned, it is rejected BEFORE launching anything (503).
+        - If it would fit but the others are busy, the request waits in a queue bounded by `queue_timeout`;
+          once the time is up, 429 with Retry-After. The queue is the lock itself: one load at a time."""
         deadline = deadline or time.time() + getattr(self.cfg, "queue_timeout", 30.0)
         if not self.ondemand_lock.acquire(timeout=max(0.0, deadline - time.time())):
             raise RouteError(429, "another model load is in progress and the queue wait timed out",
@@ -338,7 +338,7 @@ class SlotsMixin:
                     break
                 movable = [c for c in self.slots.values() if c is not slot and not c.pinned
                            and c.state in (READY, LOADING, RECOVERING)]
-                # rechazo previo: si no cabe ni sin ningún modelo no fijado, no se expulsa nada en vano
+                # early rejection: if it does not fit even without any unpinned model, nothing is evicted in vain
                 _, p2 = slot.make_plan(path, ctx, force_bench=False, ignore={c.slot for c in movable})
                 if not p2["ok"]:
                     raise RouteError(503, f"{name} does not fit even excluding pinned models: {p2['reason']}")
@@ -350,7 +350,7 @@ class SlotsMixin:
                 if time.time() >= deadline:
                     raise RouteError(429, "all resources are taken by models in "
                                           f"use; {name} wait until one is free", retry_after=max(5, int(self.cfg.queue_timeout)))
-                time.sleep(0.3)  # cola: reintenta cuando algún slot pase a IDLE
+                time.sleep(0.3)  # queue: retry when some slot becomes IDLE
             self.event(f"on-demand load: {name}")
             slot.request_load(name, ctx, False)
             end = time.time() + self.cfg.load_timeout + 60
@@ -368,7 +368,7 @@ class SlotsMixin:
 
 
     def test_tools(self, slot):
-        """Prueba real de function calling contra un modelo cargado: le pide usar una herramienta de ejemplo."""
+        """Real function-calling test against a loaded model: asks it to use a sample tool."""
         c = self.slots.get(int(slot))
         if not c or c.state != READY or not c.llama_port:
             raise ValueError("the model is not ready")
@@ -438,7 +438,7 @@ class SlotsMixin:
 
     @staticmethod
     def _live(c):
-        """Último muestreo de /metrics de llama-server (tokens/s, uso de caché K/V, tokens totales)."""
+        """Latest sample of llama-server's /metrics (tokens/s, K/V cache usage, total tokens)."""
         h = c.llama_hist[-1] if c.llama_hist else {}
         return {"tok_s": h.get("tok_s"), "prompt_tok_s": h.get("prompt_tok_s"), "kv_usage": h.get("kv_usage"),
                 "tokens_total": h.get("tokens_total"), "prompt_tokens_total": h.get("prompt_total")}
@@ -464,8 +464,8 @@ class SlotsMixin:
 
 
     def unload(self):
-        """Descarga el modelo. Si hay una carga en curso la CANCELA sin esperar (devuelve un hilo que termina la
-        limpieza); si no, descarga y devuelve None."""
+        """Unload the model. If a load is in progress it CANCELS it without waiting (returns a thread that finishes the
+        cleanup); otherwise it unloads and returns None."""
         with self.lock:
             self.gen += 1
             self.desired = None
@@ -475,7 +475,7 @@ class SlotsMixin:
             p = self.proc
             if p and p.poll() is None:
                 try:
-                    p.terminate()  # que la espera de la carga se entere ya
+                    p.terminate()  # so the load wait notices right away
                 except OSError:
                     pass
             self._set(UNLOADING)

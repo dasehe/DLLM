@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Núcleos potentes y eficientes de una CPU híbrida (0.48.24): Intel 12ª gen en adelante, Apple y ARM big.LITTLE.
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Performance and efficiency cores of a hybrid CPU (0.48.24): Intel 12th gen onwards, Apple and ARM big.LITTLE.
 
-Solo se detecta y, si el usuario lo pide, se limita el rpc-server del nodo a un grupo de núcleos (`cpu_cores`: all, perf, eff). Por defecto
-se usan todos: medido en un i5-1245U (2 potentes + 8 eficientes) con llama3.2 3B, todos los hilos fueron lo más rápido leyendo y generando
-(184 / 17,5 tok/s), solo los potentes perdió un 18 % generando y solo los eficientes un 26 % leyendo el prompt."""
+It is only detected and, if the user asks, the node's rpc-server is limited to a group of cores (`cpu_cores`: all, perf, eff). By default
+all are used: measured on an i5-1245U (2 performance + 8 efficiency) with llama3.2 3B, all threads were fastest at both reading and generating
+(184 / 17.5 tok/s), performance-only lost 18 % when generating and efficiency-only 26 % when reading the prompt."""
 import os
 import re
 import struct
@@ -14,7 +14,7 @@ MODES = ("all", "perf", "eff")
 
 
 def parse_cpulist(text):
-    """'0-3,8,10-11' → [0, 1, 2, 3, 8, 10, 11] (formato de /sys/devices/system/cpu)."""
+    """'0-3,8,10-11' -> [0, 1, 2, 3, 8, 10, 11] (format of /sys/devices/system/cpu)."""
     out = []
     for part in re.split(r"[,\s]+", (text or "").strip()):
         if not part:
@@ -36,8 +36,8 @@ def _read(path):
 
 
 def parse_cpu_sets(buf):
-    """Windows: SYSTEM_CPU_SET_INFORMATION (GetSystemCpuSetInformation) → [(hilo lógico, núcleo físico, clase de eficiencia)].
-    A mayor clase de eficiencia, más potente el núcleo."""
+    """Windows: SYSTEM_CPU_SET_INFORMATION (GetSystemCpuSetInformation) -> [(logical thread, physical core, efficiency class)].
+    The higher the efficiency class, the more powerful the core."""
     rows, off = [], 0
     while off + 8 <= len(buf):
         size, typ = struct.unpack_from("<II", buf, off)
@@ -51,7 +51,7 @@ def parse_cpu_sets(buf):
 
 
 def _from_classes(rows):
-    """[(hilo, núcleo, clase)] → topología; híbrida solo si hay más de una clase de eficiencia."""
+    """[(thread, core, class)] -> topology; hybrid only if there is more than one efficiency class."""
     classes = sorted({c for _, _, c in rows}, reverse=True)
     if len(classes) < 2:
         return {"hybrid": False}
@@ -76,7 +76,7 @@ def _windows():
 
 
 def _linux(root="/sys/devices"):
-    perf = parse_cpulist(_read(f"{root}/cpu_core/cpus"))      # Intel híbrida
+    perf = parse_cpulist(_read(f"{root}/cpu_core/cpus"))      # hybrid Intel
     eff = parse_cpulist(_read(f"{root}/cpu_atom/cpus"))
     cpu = f"{root}/system/cpu"
 
@@ -84,7 +84,7 @@ def _linux(root="/sys/devices"):
         return len({_read(f"{cpu}/cpu{i}/topology/core_id") or str(i) for i in ids})
     if perf and eff:
         return {"hybrid": True, "perf": perf, "eff": eff, "perf_cores": cores(perf), "eff_cores": cores(eff)}
-    # ARM big.LITTLE y otros: la «capacidad» de cada CPU (la mayor = potente)
+    # ARM big.LITTLE and others: each CPU's "capacity" (the highest = performance)
     caps = {}
     for i in parse_cpulist(_read(f"{cpu}/online") or _read(f"{cpu}/possible")):
         c = _read(f"{cpu}/cpu{i}/cpu_capacity")
@@ -97,7 +97,7 @@ def _linux(root="/sys/devices"):
 
 
 def topology(system=None, root="/sys/devices"):
-    """{'hybrid': False} o {'hybrid': True, 'perf': [hilos], 'eff': [hilos], 'perf_cores': n, 'eff_cores': n}. Nunca lanza."""
+    """{'hybrid': False} or {'hybrid': True, 'perf': [threads], 'eff': [threads], 'perf_cores': n, 'eff_cores': n}. Never raises."""
     system = system or ("windows" if os.name == "nt" else "linux" if sys.platform.startswith("linux") else "other")
     try:
         if system == "windows":
@@ -110,7 +110,7 @@ def topology(system=None, root="/sys/devices"):
 
 
 def select(topo, mode):
-    """Hilos lógicos a usar según el modo, o None para «todos» (también si la CPU no es híbrida)."""
+    """Logical threads to use according to the mode, or None for "all" (also if the CPU is not hybrid)."""
     if not topo or not topo.get("hybrid") or mode not in ("perf", "eff"):
         return None
     return list(topo[mode]) or None
@@ -124,7 +124,7 @@ def mask(ids):
 
 
 def apply_affinity(pid, ids):
-    """Limita un proceso a esos hilos lógicos. True si se pudo (Linux: sched_setaffinity; Windows: SetProcessAffinityMask, hasta 64 hilos)."""
+    """Limits a process to those logical threads. True if it worked (Linux: sched_setaffinity; Windows: SetProcessAffinityMask, up to 64 threads)."""
     if not ids:
         return False
     try:

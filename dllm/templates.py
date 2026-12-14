@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 David Serrano Hernando y colaboradores de DLLM
-"""Plantillas de despliegue: guardar una forma de cargar un modelo (modelo, contexto, dónde ejecutarlo con sus
-deslizantes y prioridades, fijado, sustituir o añadir) y repetirla con un clic o `dllm template apply NOMBRE`.
-Se guardan en `~/.dllm/templates.json` (van en las copias de seguridad)."""
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Deployment templates: save a way of loading a model (model, context, where to run it with its
+sliders and priorities, pinned, replace or add) and repeat it with one click or `dllm template apply NAME`.
+They are stored in `~/.dllm/templates.json` (they go in the backups)."""
 import json
 import os
 import re
@@ -59,7 +59,7 @@ class Templates:
         return dict(t)
 
     def save(self, req, validate_targets=None):
-        """Crea o sustituye una plantilla. `validate_targets` comprueba el formato de los destinos."""
+        """Creates or replaces a template. `validate_targets` checks the target format."""
         if not isinstance(req, dict):
             raise TemplateError("invalid request")
         name = str(req.get("name") or "").strip()
@@ -76,7 +76,7 @@ class Templates:
             raise TemplateError("invalid context (between 256 and 2097152)")
         slot = req.get("slot", "new")
         if slot not in ("new", 0, "0"):
-            raise TemplateError("invalid target: «new» (add) or 0 (replace the main one)")
+            raise TemplateError("invalid target: “new” (add) or 0 (replace the main one)")
         targets = req.get("targets") or []
         if validate_targets:
             validate_targets(targets)
