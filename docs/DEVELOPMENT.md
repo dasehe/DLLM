@@ -1,6 +1,5 @@
 # Development
 
-**English** · [Español](es/DESARROLLO.md)
 
 ## Layout
 
@@ -30,7 +29,7 @@ dllm/                 Python package (standard library only)
 packaging/            launchers and README of the distributable package
 scripts/              build_package.py, install.sh / install.ps1, i18n_extract.py, build-llamacpp.sh, systemd example
 tests/                unittest + simulated binaries (mockbin/) + fake GGUF generator
-docs/                 documentation in English · docs/es/ in Spanish
+docs/                 documentation (English only)
 .github/workflows/    tests.yml (CI, manual only, not used) · release.yml (publishing)
 ```
 
@@ -96,7 +95,7 @@ It packs `dllm/` into a `dllm.pyz` (zipapp) and adds the launchers from `packagi
 
 1. Update the version in `dllm/__init__.py` **and** `pyproject.toml`.
 2. Add the `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md` (it is the release text).
-3. Update the affected documentation **in English and Spanish** (`docs/` and `docs/es/`, `README.md` and `README.es.md`).
+3. Update the affected documentation (`docs/`, `README.md`).
 4. `python -m unittest discover -s tests` green.
 5. Commit and push to `main`.
 6. Only the package built by the release workflow (`DLLM_RELEASE=1`, which writes `dllm/_channel.py`) calls itself a **release**; the code in `main` and any
@@ -131,8 +130,8 @@ and `alert/confirm`. The user picks the language with the header selector (remem
 - Python: messages are written in Spanish and `dllm/i18n` translates them on output (terminal: `install_terminal()` wraps
   stdout/stderr and argparse help; API: `tr_error()` according to `X-DLLM-Lang`/`?lang=`). Language: `--lang`,
   `DLLM_LANG`, `lang` in `config.json`, English by default.
-- Documentation: English in `README.md` and `docs/`, Spanish in `README.es.md` and `docs/es/`; both are updated in the
-  same commit.
+- Documentation: English only (`README.md`, `docs/`), updated in the same commit as the change. Spanish exists only as the
+  interface translation file that DLLM downloads on request.
 
 ## License in the code
 

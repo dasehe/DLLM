@@ -1,6 +1,5 @@
 # Install DLLM
 
-[Español: LEEME-INSTALAR.md](LEEME-INSTALAR.md)
 
 This package is **the same on every computer**. The wizard asks which role each one will have. The interface is in
 English by default; switch to Spanish (Spain) with the selector at the top of the wizard.

@@ -1,6 +1,5 @@
 # Roadmap and pending work
 
-**English** · [Español](es/ROADMAP.md)
 
 The current version is in `dllm/__init__.py`; releases are listed on GitHub and in the [CHANGELOG](../CHANGELOG.md).
 This is intent, not commitment.

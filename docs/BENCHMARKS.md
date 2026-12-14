@@ -1,6 +1,5 @@
 # Reference measurements
 
-**English** · [Español](es/MEDICIONES.md)
 
 Real speeds measured while calibrating the scheduler (0.33–0.34). They are **one cluster's numbers**, useful as a
 reference for what to expect and for how good the estimate is; your GPUs, CPUs and network will give other values (that

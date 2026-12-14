@@ -26,7 +26,7 @@ class TestLicense(unittest.TestCase):
         self.assertIn("7.e", n)
         self.assertIn("documentación principal", n)
         self.assertIn("ADDITIONAL TERMS", n)
-        for readme in ("README.md", "README.es.md"):
+        for readme in ("README.md",):
             self.assertIn("NOTICE", (ROOT / readme).read_text(encoding="utf-8"), readme)
 
     def test_every_source_file_has_spdx_header(self):

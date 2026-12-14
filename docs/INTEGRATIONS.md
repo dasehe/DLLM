@@ -1,6 +1,5 @@
 # Integrations: front-ends and tools
 
-**English** · [Español](es/INTEGRACIONES.md)
 
 DLLM exposes the OpenAI API at `http://<orchestrator>:8080/v1`. Test and configure it from the panel's **Connect** tab,
 which fills in these values with your URL and key.
