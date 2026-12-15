@@ -836,6 +836,10 @@ def make_handler(cfg, cl):
                     return self._send(202, cl.reload_slot(req.get("slot") or 0, targets=req.get("targets") or []))
                 if path == "/api/cluster/tiers" and self.command == "POST":
                     return self._send(200, cl.set_tiers(req))
+                if path == "/api/calibration/run" and self.command == "POST":
+                    return self._send(202 if req.get("confirm") else 200, cl.start_calibration(req.get("model"), req.get("ctx"), bool(req.get("confirm"))))
+                if path == "/api/calibration/cancel" and self.command == "POST":
+                    return self._send(200, cl.cancel_calibration())
                 if path == "/api/calibration":
                     if self.command == "POST":
                         return self._send(200, cl.set_calibration(req))

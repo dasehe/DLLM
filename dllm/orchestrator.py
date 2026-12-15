@@ -19,11 +19,12 @@ from .cl_nodes import NodesMixin
 from .cl_metrics import MetricsMixin
 from .cl_persist import PersistMixin
 from .cl_optimize import OptimizeMixin
+from .cl_calibrate import CalibrateMixin
 from .orch_base import _SCRATCH
 from .api_http import extract_model, perm_for, audited, make_handler, _ui_page  # noqa: F401
 
 
-class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, NodesMixin, MetricsMixin, PersistMixin, OptimizeMixin):
+class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, NodesMixin, MetricsMixin, PersistMixin, OptimizeMixin, CalibrateMixin):
     """A model SLOT: one llama-server and, on each node it uses, its own rpc-server and its own HMAC tunnel.
     Slot 0 (the "main" one) also acts as coordinator: it creates and gathers the others (`self.slots`) and shares with
     them the node registry, the model manager and the memory ledger (`ledger`)."""
