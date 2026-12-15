@@ -131,12 +131,58 @@ def stats_line(info, dur):
     return " · ".join(parts)
 
 
+class Status:
+    """A line that shows what the model is doing while nothing is being written yet (waiting, thinking, loading...), with the seconds
+    that have passed. Only on a terminal; it is erased as soon as the answer (or the reasoning, if shown) starts."""
+    FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+    def __init__(self, on):
+        import threading
+        self.on, self.text, self.t0, self.stop_ev, self.th = on, "processing your message", time.time(), threading.Event(), None
+        self.lock = threading.Lock()
+        self.shown = False
+
+    def start(self):
+        if not self.on:
+            return
+        import threading
+        self.th = threading.Thread(target=self._run, daemon=True)
+        self.th.start()
+
+    def set(self, text):
+        self.text = text
+
+    def _run(self):
+        i = 0
+        while not self.stop_ev.wait(0.1):
+            with self.lock:
+                if self.stop_ev.is_set():
+                    break
+                sys.stdout.write(f"\r\033[K{DIM}{self.FRAMES[i % len(self.FRAMES)]} {self.text} · {time.time() - self.t0:.0f} s{RST}")
+                sys.stdout.flush()
+                self.shown = True
+            i += 1
+
+    def stop(self):
+        if not self.on or self.stop_ev.is_set():
+            return
+        self.stop_ev.set()
+        if self.th:
+            self.th.join(1)
+        with self.lock:
+            if self.shown:
+                sys.stdout.write("\r\033[K")
+                sys.stdout.flush()
+
+
 def ask(cl, model, messages, show_reasoning, tty):
     """One turn: prints the answer as it arrives. Returns the answer text or None (interrupted / error)."""
     t0 = time.time()
-    state = {"reasoning": False}
+    state = {"reasoning": False, "rc": 0}
+    st = Status(tty)
 
     def on_text(s):
+        st.stop()
         if state["reasoning"]:
             sys.stdout.write(RST + "\n")
             state["reasoning"] = False
@@ -144,21 +190,31 @@ def ask(cl, model, messages, show_reasoning, tty):
         sys.stdout.flush()
 
     def on_reason(s):
-        if not show_reasoning:
+        if s.lstrip().startswith("⏳"):        # the orchestrator says why it is waiting (queue, loading the model...)
+            st.set(s.strip().lstrip("⏳").strip()[:100] or "waiting")
             return
+        state["rc"] += 1
+        if not show_reasoning:
+            st.set(f"thinking… ({state['rc']} chunks of reasoning)")
+            return
+        st.stop()
         if not state["reasoning"]:
             sys.stdout.write(DIM if tty else "")
             state["reasoning"] = True
         sys.stdout.write(s)
         sys.stdout.flush()
+    st.start()
     try:
         text, info = cl.stream(model, messages, on_text, on_reason)
     except KeyboardInterrupt:
+        st.stop()
         sys.stdout.write(RST + "\n[stopped]\n")
         return None
     except (RuntimeError, OSError) as e:
+        st.stop()
         sys.stdout.write(RST + f"\nerror: {e}\n")
         return None
+    st.stop()
     sys.stdout.write(RST + "\n")
     if tty:
         sys.stdout.write(f"{DIM}{stats_line(info, time.time() - t0)}{RST}\n")
