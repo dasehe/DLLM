@@ -165,44 +165,54 @@ class OptsMixin:
         return r
 
 
-    def open_inference(self):
-        """Access to inference (/v1 and Ollama API) WITHOUT an API key: {"any": bool, "networks": [...]}. By default nothing
-        (only from this very machine, as always). The panel and administration always require a user or key."""
+    def inference_require_key(self):
+        """Does chat/inference (/v1 and the Ollama API) need an API key of a user? By default NO: anyone who can reach the orchestrator can
+        use the models (the panel and the administration always need a user or a key; requests from this same computer are always accepted).
+        An installation that had configured the old «keyless networks» list keeps what it had: any/trusted networks → no key, otherwise key."""
         root = self.parent or self
-        if getattr(root, "_open_inf", None) is None:
-            o = root.cluster_opts().get("open_inference") or {}
-            root._open_inf = {"any": bool(o.get("any")), "networks": [n for n in o.get("networks") or [] if n]}
-        return dict(root._open_inf)
+        if getattr(root, "_req_key", None) is None:
+            o = root.cluster_opts()
+            if "inference_require_key" in o:
+                v = bool(o["inference_require_key"])
+            elif "open_inference" in o:
+                oi = o.get("open_inference") or {}
+                v = not (oi.get("any") or oi.get("networks"))
+            else:
+                v = False
+            root._req_key = v
+        return root._req_key
 
+    def open_inference(self):
+        """View for the panel: {"require_key": bool} (and, for old clients, "any"/"networks")."""
+        rk = self.inference_require_key()
+        return {"require_key": rk, "any": not rk, "networks": []}
 
     def set_open_inference(self, req):
         root = self.parent or self
-        cur = self.open_inference()
-        if "any" in req:
+        if "require_key" in req:
+            if not isinstance(req["require_key"], bool):
+                raise ValueError("'require_key' must be true or false")
+            rk = req["require_key"]
+        elif "any" in req:          # old clients: «any network without a key» is the opposite
             if not isinstance(req["any"], bool):
                 raise ValueError("'any' must be true or false")
-            cur["any"] = req["any"]
-        if "networks" in req:
-            cur["networks"] = parse_networks(req["networks"])
-        opts = root.cluster_opts()
-        opts["open_inference"] = cur
-        root._save_cluster_opts(opts)
-        root._open_inf = dict(cur)
-        if cur["any"]:
-            self.event("inference WITHOUT an API key from any network: "
-                       "anyone who reaches the orchestrator can use the models", level="warn", kind="security")
-        elif cur["networks"]:
-            self.event("inference without an API key from the trusted networks: " + ", ".join(cur["networks"]),
-                       level="warn", kind="security")
+            rk = not req["any"]
         else:
-            self.event("inference without an API key disabled (only from this computer)", kind="security")
-        return cur
-
+            rk = self.inference_require_key()
+        opts = root.cluster_opts()
+        opts["inference_require_key"] = rk
+        opts.pop("open_inference", None)
+        root._save_cluster_opts(opts)
+        root._req_key = rk
+        if rk:
+            self.event("an API key is now required to use the models", kind="security")
+        else:
+            self.event("the models can be used without an API key: anyone who reaches the orchestrator can use them", level="warn", kind="security")
+        return self.open_inference()
 
     def open_ok(self, ip):
-        """Can this IP use inference without an API key?"""
-        o = self.open_inference()
-        return bool(o["any"] or (o["networks"] and ip_in_networks(ip, o["networks"])))
+        """Can this IP use inference without an API key? (yes unless the administrator requires keys)"""
+        return not self.inference_require_key()
 
 
     def calib(self):

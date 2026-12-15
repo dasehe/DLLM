@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [0.49.1] - 2026-12-15
 
+### Changed (API key for apps: open by default)
+- **Apps connect without an API key by default**; the option is now the opposite and easy to find: *Connect → API key for apps → Require an API key to connect to DLLM*. When ticked, chat and the models (`/v1`, Ollama API) need the key of a user (own permissions, rate limit and audit); the panel and the administration always did. This replaces the *Access to the models without an API key* section (trusted-networks list and «any network» box); `POST /api/users/open-inference` takes `{"require_key": bool}` (old `any` still works). An installation that had configured the old list keeps its behaviour. **Security note**: with the default, anyone who reaches an exposed orchestrator can use the models.
+
 ### Fixed (load failures show their cause)
 - When `llama-server` dies while loading, the error is now the **real cause in one sentence** (e.g. «not enough memory while loading (… cudaMalloc failed: out of memory). The context (8128) may be too large for the free memory: try a smaller context, or let part of the model go to RAM») instead of the last six lines of its output, which on a crash are the stack trace (`…libllama-server-impl.so(+0x11f3fe) […]`). Stack frames are never used as the message; the full output stays in *Logs → last failure*.
 

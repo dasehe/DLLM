@@ -43,7 +43,7 @@ Under **Manage**:
 | **Nodes** | Node cards (loaded models, network, contribution) or a **List** view (one collapsible row per node; the choice and the open rows are remembered), **Add by IP**, **Search the network**, **🔑 Join code**, **Measure the network** (its result box stays closed once you close or hide it until you measure again; the measurement continues in the background), **⚙ Network classification (T0–T3)** (administrators: the thresholds of T1 fast LAN — Mbps and RTT —, of T3 Wi-Fi/VPN/WAN — RTT — and the minimum speed to use a node, with **Default values**), **Delete**, and **Configure** each one (see [Configuring each node](#configuring-each-node)); **Computers waiting to join** to claim the ones installed without a code ([INSTALLATION](INSTALLATION.md#joining-a-node-without-a-code-claiming-it-from-the-orchestrator)) |
 | **Models** | Cluster resources, load or **simulate** a model choosing nodes and GPU/CPU, models in memory, per-model parameters, add from Hugging Face or Ollama, downloads (with a clearable history) (see [Models tab](#models-tab)) |
 | **Users** | Users, groups, roles and API keys (see [Users](#users-groups-and-roles)) |
-| **Connect** | URL, key and snippets for front-ends; tool test; access to the models without an API key from trusted networks (administrators) (see [Connect](#connecting-front-ends-and-tools)) |
+| **Connect** | URL, key and snippets for front-ends; tool test; **API key for apps** (administrators: off by default, apps connect without a key; turn it on to require the key of a user) (see [Connect](#connecting-front-ends-and-tools)) |
 | **Backup** | Backup and restore (see [Backup](#backup-and-recovery)) |
 
 ### Models tab
@@ -562,7 +562,7 @@ with an explicit `-np`, llama.cpp splits the context among the slots). When ther
 in a queue **ordered by priority** (1 = first … 9 = last; the same priority by arrival) instead of the internal FIFO of
 `llama-server`:
 
-- **Priority per user**: *Users → Priority* (5 by default). Requests without an API key (trusted networks) go at 7.
+- **Priority per user**: *Users → Priority* (5 by default). Requests without an API key (when keys are not required) go at 7.
   An administrator can set it per request with the header `X-DLLM-Priority: 1…9` (batch jobs, urgent ones).
 - **What you see**: the *Models* table shows, per model, requests waiting, p95 wait and slots in use; Prometheus:
   `dllm_slot_queued_requests`, `dllm_slot_queue_wait_p95_ms`. A streaming client receives the notice "⏳ In queue: N
@@ -581,7 +581,7 @@ real Ollama installed on the same computer), DLLM opens its Ollama API on the **
 10 more), logs a warning and the panel (*Connect → Ollama*) shows the real port: point the client to that one, or the
 client will be talking to the other Ollama and will only see its models. `keep_alive` is accepted and ignored: DLLM
 decides which models stay in memory. In advanced mode, *Connect* lets you **change its port** live (no restart; saved in
-`config.json`; `0` disables it). For clients that cannot send an API key, see *Inference without an API key* in
+`config.json`; `0` disables it). For clients that cannot send an API key, see *API key for apps* in
 [SECURITY](SECURITY.md#what-it-does-not-protect-accepted-risks).
 
 | Ollama | What DLLM does |
