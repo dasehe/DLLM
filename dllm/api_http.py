@@ -3,6 +3,7 @@
 """Orchestrator HTTP API: per-route permissions, auditing and the request handler (panel, control API and /v1 proxy)."""
 from .orch_base import *  # noqa: F401,F403
 from .cl_engine import is_device_lost
+from . import cl_nodes
 
 
 # ============================================================ HTTP
@@ -817,7 +818,10 @@ def make_handler(cfg, cl):
                         return self._send(200, cl.optimize_dismiss())
                     return self._send(400, {"error": "action must be plan, apply or dismiss"})
                 if path == "/api/node/devbench" and self.command == "POST":
-                    return self._send(200, cl.start_device_bench(req.get("node"), free=bool(req.get("free"))))
+                    try:
+                        return self._send(200, cl.start_device_bench(req.get("node"), free=bool(req.get("free")), download=bool(req.get("download"))))
+                    except cl_nodes.NeedsModel as e:      # nothing small is installed: the panel proposes to download the standard one
+                        return self._send(409, {"error": str(e), "needs_model": e.model})
                 if path == "/api/node/devbench" and self.command == "GET":
                     return self._send(200, cl.jobs.get("devbench") or {})
                 if path == "/api/nodes/backend" and self.command == "POST":

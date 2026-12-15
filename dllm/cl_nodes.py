@@ -6,6 +6,19 @@ from . import __version__  # noqa: F401
 from .cl_engine import SAFE_BATCH, SAFE_UBATCH
 
 
+# The model used to measure when none is installed: always the same one, so the figures of all nodes are comparable.
+BENCH_MODEL = {"repo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF", "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf", "label": "Qwen2.5-0.5B-Instruct (Q4_K_M)",
+               "size": 491400032}
+
+
+class NeedsModel(ValueError):
+    """The measurement needs a small model and none is installed: `model` says which one DLLM proposes to download."""
+
+    def __init__(self, msg, model):
+        super().__init__(msg)
+        self.model = model
+
+
 class NodesMixin:
 
     # ---------------------------------------------------------- state / metrics
@@ -298,7 +311,7 @@ class NodesMixin:
         return {"ok": True, "range": cidr, "total": len(hosts)}
 
 
-    def start_device_bench(self, node_id, free=False):
+    def start_device_bench(self, node_id, free=False, download=False):
         """On a node with an integrated (or old) GPU, measure its GPU speed against its CPU with a small
         model: llama-bench against the node's rpc-server, once with each device. The result is stored in the node
         settings and decides, in the automatic split, whether the GPU or the CPU is used."""
@@ -319,12 +332,15 @@ class NodesMixin:
         bench = hw.find_bin("llama-bench", os.path.dirname(self.cfg.llama_bin or ""))
         if not bench:
             raise ValueError("llama-bench not found next to llama-server (install the full llama.cpp)")
-        cap = min(int(i.get("cap_bytes") or 0), 8 * hw.GiB)
-        cands = sorted((m for m in self.models.list() if not {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}.get("embeddings")
-                        and not {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}.get("reranking") and 50 << 20 < (m.get("size") or 0) <= cap * 0.7),
-                       key=lambda m: m["size"])
+        cands = self._bench_candidates(i)
         if not cands:
-            raise ValueError("a small model is needed to measure (under about 5 GiB and fitting on the node)")
+            if not download:
+                raise NeedsModel("a small model is needed to measure (under about 5 GiB and fitting on the node)", BENCH_MODEL)
+            job.clear()
+            job.update(state="running", node=n.name, id=n.id, phase="downloading " + BENCH_MODEL["label"], model=BENCH_MODEL["label"], t=time.time(),
+                       result=None, unloaded=[])
+            threading.Thread(target=self._bench_download_then_run, args=(n, bench, free, job), daemon=True).start()
+            return {"ok": True, "node": n.name, "model": BENCH_MODEL["label"], "downloading": True, "unloaded": []}
         model = cands[0]
         saved = self._bench_unload(n, used) if used else None      # `free`: the models are unloaded now and reloaded as they were afterwards
         job.clear()
@@ -332,6 +348,38 @@ class NodesMixin:
                    unloaded=[e["model"] for e in saved or []])
         threading.Thread(target=self._device_bench_worker, args=(n, bench, model, job, saved), daemon=True).start()
         return {"ok": True, "node": n.name, "model": model["name"], "unloaded": [e["model"] for e in saved or []]}
+
+    def _bench_candidates(self, i):
+        """Models that can be used to measure the node, the standard one first (so the figures of every node come from the same model)."""
+        cap = min(int(i.get("cap_bytes") or 0), 8 * hw.GiB)
+        eff = lambda m: {**(m.get("auto_settings") or {}), **(m.get("settings") or {})}
+        c = sorted((m for m in self.models.list() if not eff(m).get("embeddings") and not eff(m).get("reranking")
+                    and 50 << 20 < (m.get("size") or 0) <= cap * 0.7), key=lambda m: m["size"])
+        c.sort(key=lambda m: not m["name"].endswith(BENCH_MODEL["file"]))
+        return c
+
+    def _bench_download_then_run(self, n, bench, free, job):
+        """No small model was installed and the administrator agreed: download the standard measuring model, then measure with it."""
+        try:
+            dj = self.models.add_hf(BENCH_MODEL["repo"], BENCH_MODEL["file"])
+            self.event(f"{n.name}: downloading {BENCH_MODEL['label']} (a small model, to measure the CPU and the GPU)", kind="node")
+            while dj.status in ("queued", "downloading"):
+                job["phase"] = f"downloading {BENCH_MODEL['label']} " + (f"{100 * dj.done // dj.total} %" if dj.total else "")
+                time.sleep(1)
+            if dj.status != "completed":
+                raise RuntimeError(f"the model could not be downloaded: {dj.error or dj.status}")
+            cands = self._bench_candidates(n.info or {})
+            if not cands:
+                raise RuntimeError("the downloaded model does not fit on the node")
+            used = [c for c in list(self.slots.values()) if n.id in c.used]
+            saved = self._bench_unload(n, used) if used and free else None
+            if used and not free:
+                raise RuntimeError(f"{n.name} has models loaded: unload them before measuring")
+            job.update(unloaded=[e["model"] for e in saved or []])
+            self._device_bench_worker(n, bench, cands[0], job, saved)
+        except Exception as e:   # noqa: BLE001
+            self.event(f"{n.name}: the CPU/GPU measurement failed: {str(e)[:160]}", level="warn", kind="node")
+            job.update(state="error", error=str(e)[:200])
 
     def _bench_unload(self, n, used):
         """Unloads the models that use the node for a measurement, remembering how they were placed so they can be reloaded the same way."""
