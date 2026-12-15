@@ -3312,7 +3312,6 @@
  "To rank nodes by speed. E.g.: RTX 3060 = 360, RX 7600 XT = 288. Empty = estimated.": "Para ordenar los nodos por velocidad. Ej.: RTX 3060 = 360, RX 7600 XT = 288. Vacío = estimado.",
  "▶ Run models": "▶ Ejecutar modelos",
  "📦 Model library": "📦 Biblioteca de modelos",
- "Run: load, simulate and watch models in memory · Library: install, download, configure and delete": "Ejecutar: cargar, simular y ver los modelos en memoria · Biblioteca: instalar, descargar, configurar y eliminar",
  "👤 Users": "👤 Usuarios",
  "👥 Groups": "👥 Grupos",
  "🛡️ Roles": "🛡️ Roles",
