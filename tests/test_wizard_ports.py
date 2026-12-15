@@ -38,6 +38,12 @@ class Ports(unittest.TestCase):
         with self.busy(8080), mock.patch.object(wizard, "_own_ports", lambda: {8080}):
             self.assertEqual(wizard.plan_ports({"api_port": 8080}, "orchestrator")[0][2], 8080)
 
+    def test_reinstalling_keeps_the_ports_already_installed(self):
+        with self.busy(8080, 8081), mock.patch.object(wizard, "_current_ports", lambda: {"api_port": 8081, "agent_port": 8765}):
+            rows = wizard.plan_ports({}, "both")
+        self.assertEqual({k: p for k, _l, p, _n in rows}["api_port"], 8081)
+        self.assertEqual([n for *_x, n in rows], ["", "", ""])
+
     def test_only_the_ports_of_the_role_are_planned(self):
         with self.busy(), mock.patch.object(wizard, "_own_ports", lambda: set()):
             self.assertEqual([r[0] for r in wizard.plan_ports({}, "node")], ["agent_port", "rpc_port"])
