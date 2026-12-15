@@ -358,6 +358,41 @@ def make_handler(cfg, cl):
             code, out = ha.peer_route(ctx, self.command, self.path, body)
             return self._send(code, raw=out, ctype="application/octet-stream") if isinstance(out, bytes) else self._send(code, out)
 
+        def _tls_api(self, path, req):
+            """HTTPS from the panel ("system" permission): status, try a certificate (generated or uploaded), keep it or roll it back."""
+            from . import config as _config, tls
+            m = getattr(cl, "tlsm", None)
+            if m is None:
+                return self._send(409, {"error": "HTTPS can only be managed on the orchestrator"})
+            try:
+                if path == "/api/tls" and self.command == "GET":
+                    st = m.status()
+                    st["lan_ip"], st["port"] = _config.lan_ip(), cfg.port
+                    return self._send(200, st)
+                if path == "/api/tls/ca" and self.command == "GET":
+                    p = m.ca_path()
+                    if not p:
+                        return self._send(404, {"error": "there is no private CA yet"})
+                    return self._send(200, raw=p.read_bytes(), ctype="application/x-pem-file",
+                                      headers={"Content-Disposition": 'attachment; filename="dllm-ca.pem"'})
+                if self.command != "POST":
+                    return self._send(404, {"error": "route not found"})
+                if path == "/api/tls/test":
+                    st = m.start_trial(req)
+                    cl.event(f"HTTPS trial: {req.get('mode')}", kind="security")
+                    return self._send(200, st)
+                if path == "/api/tls/confirm":
+                    return self._send(200, m.confirm())
+                if path == "/api/tls/cancel":
+                    return self._send(200, m.cancel())
+                if path == "/api/tls/disable":
+                    return self._send(200, m.disable())
+            except tls.TLSError as e:
+                return self._send(400, {"error": str(e)})
+            except (ValueError, TypeError) as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(404, {"error": "route not found"})
+
         def _ha_admin(self, path, req):
             """Panel high-availability wizard ("system" permission)."""
             from . import __version__, config, ha, ha_admin
@@ -701,6 +736,8 @@ def make_handler(cfg, cl):
                 if path == "/api/node/release" and self.command == "POST":
                     from . import ha_admin
                     return self._send(200, ha_admin.release_node(cl, str(req.get("node") or "")))
+                if path.startswith("/api/tls"):
+                    return self._tls_api(path, req)
                 if path == "/api/i18n/download" and self.command == "POST":
                     ok, msg = i18n.download(str(req.get("lang") or "es"))
                     return self._send(200 if ok else 502, {"ok": True, "message": msg} if ok else {"ok": False, "error": msg})
