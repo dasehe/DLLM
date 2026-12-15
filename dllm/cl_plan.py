@@ -445,6 +445,8 @@ class PlanMixin:
                     else:
                         rcap = self.ledger.available_ram(n.id, int(i.get("ram_total") or 0), i.get("ram_free"), skip)
                         rcap = max(0, rcap - scheduler.IO_RAM)
+                        if i.get("ram_cap_bytes") is not None:   # the node's own RAM limit (0.49.7)
+                            rcap = min(rcap, int(i["ram_cap_bytes"]))
                         if ns.get("ram_gb"):
                             rcap = min(rcap, int(ns["ram_gb"] * hw.GiB))
                         if caps.get("ram") is not None:

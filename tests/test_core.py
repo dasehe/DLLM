@@ -97,7 +97,7 @@ class TestLimits(unittest.TestCase):
         r = limits.resolve({}, self.hw)
         self.assertEqual(r["mem_source"], "recommended")
         self.assertEqual(r["cap_bytes"], 11 * GiB)          # min(free - reserve, 75 % of total)
-        self.assertEqual(r["threads"], 6)                  # ~ physical cores
+        self.assertEqual(r["threads"], 9)                  # 75 % of the threads
         self.assertEqual(limits.resolve({"mem_gb": 64, "threads": 99}, self.hw)["cap_bytes"], 15 * GiB)
         self.assertEqual(limits.resolve({"threads": 99}, self.hw)["threads"], 12)
 
@@ -105,10 +105,29 @@ class TestLimits(unittest.TestCase):
         h = dict(self.hw, gpu={"name": "x", "total": 8 * GiB, "free": 7 * GiB})
         self.assertEqual(limits.resolve({"share": 50}, h)["cap_bytes"], 4 * GiB)  # the % applies to the VRAM
 
+    def test_independent_shares(self):
+        """0.49.7: GPU, RAM and CPU are independent; defaults are the whole GPU and 75 % of RAM and CPU."""
+        h = dict(self.hw, cores=8, ram_total=32 * GiB, ram_free=30 * GiB,
+                 gpu={"name": "x", "total": 4 * GiB, "free": 4 * GiB})
+        r = limits.resolve({}, h)
+        self.assertEqual(r["threads"], 6)
+        self.assertEqual(r["ram_cap_bytes"], 24 * GiB)
+        self.assertGreaterEqual(r["cap_bytes"], int(3.7 * GiB))   # all the VRAM minus the margin
+        r = limits.resolve({"gpu_share": 100, "ram_share": 50, "cpu_share": 25}, h)
+        self.assertEqual((r["cap_bytes"], r["ram_cap_bytes"], r["threads"]), (4 * GiB - limits.reserve_for(h), 16 * GiB, 2))
+        r = limits.resolve({"ram_share": 50}, self.hw)   # no GPU: RAM is the memory pool
+        self.assertEqual(r["cap_bytes"], 8 * GiB)
+        v = limits.validate({"gpu_share": "100", "ram_share": 50}, h)
+        self.assertEqual((v["gpu_share"], v["ram_share"], v["cpu_share"]), (100.0, 50.0, None))
+        with self.assertRaises(ValueError):
+            limits.validate({"ram_share": 0}, h)
+
     def test_validate(self):
         self.assertEqual(limits.validate({"share": "25", "threads": "3"}, self.hw),
-                         {"share": 25.0, "mem_gb": None, "threads": 3})
-        self.assertEqual(limits.validate({"reset": True}, self.hw), {"share": None, "mem_gb": None, "threads": None})
+                         {"share": 25.0, "mem_gb": None, "threads": 3,
+                          "gpu_share": None, "ram_share": None, "cpu_share": None})
+        self.assertEqual(limits.validate({"reset": True}, self.hw), {"share": None, "mem_gb": None, "threads": None,
+                                                                    "gpu_share": None, "ram_share": None, "cpu_share": None})
         for bad in ({"share": 0}, {"share": 150}, {"threads": 13}, {"threads": 1.5}, {"mem_gb": 99}, {"mem_gb": "x"}):
             with self.assertRaises(ValueError):
                 limits.validate(bad, self.hw)

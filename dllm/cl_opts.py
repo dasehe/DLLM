@@ -542,7 +542,7 @@ class OptsMixin:
         n = self.reg.get(req.get("node") or "")
         if not n:
             raise ValueError("unknown node")
-        body = {k: req.get(k) for k in ("share", "mem_gb", "threads", "reset", "device") if k in req}
+        body = {k: req.get(k) for k in ("share", "gpu_share", "ram_share", "cpu_share", "mem_gb", "threads", "reset", "device") if k in req}
         try:
             r = call_agent(self.reg.secret, n, "POST", "/limits", body, timeout=5)
         except AgentError as e:

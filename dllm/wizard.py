@@ -830,7 +830,7 @@ def _ask_contribution(o, d):
         o["limits_mode"] = "auto"
         return
     o["limits_mode"] = "manual"
-    o["share"] = _ask("Share of the computer (1-100)", "50")
+    o["share"] = _ask("Share of the computer (1-100)", "75")
     print("  Optional: exact values (they override the percentage). Leave empty to use the %.")
     o["mem_gb"] = _ask("  Memory in GiB", "") or None
     o["threads"] = _ask("  CPU threads", "") or None

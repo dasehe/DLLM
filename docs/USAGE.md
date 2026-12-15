@@ -520,10 +520,12 @@ nodes contribute, capped at what the model supports. Start with 4096 and raise i
 Each node shares memory (RAM, or VRAM if it uses an NVIDIA GPU) and CPU threads. When installing it you choose:
 
 - **Automatic (recommended):** managed by the orchestrator. In the panel, the node's **Configure** button:
-  - *Share of the computer:* e.g. 33 % of a computer with 16 GiB and 12 threads → ~5.3 GiB and 4 threads.
-  - *Exact memory / threads:* they override the percentage.
-  - *Use recommended:* RAM: up to 75 % (not above the free one minus 1 GiB). GPU VRAM: the free one minus a margin of 4 % of
-    the VRAM (256 MiB–1 GiB; max. 95 %). Threads: half.
+  - Three independent sliders: *GPU memory to lend* (only with a dedicated GPU), *RAM to lend* (on a GPU node it is the RAM
+    used together with the GPU for what does not fit in its memory) and *CPU threads to lend*. E.g. 100 % of the GPU with only
+    50 % of RAM and CPU is possible.
+  - *Exact memory / threads:* they override the percentages.
+  - *Use recommended:* GPU: all its VRAM minus a margin of 4 % (256 MiB–1 GiB). RAM: 75 % (not above the free one minus
+    1 GiB). Threads: 75 % (8 cores → 6).
 - **Manual:** the limits are set on the node itself and the panel only shows them. To change them, run the wizard again
   on that node, or use `dllm setup --role node --join … --share 33` (or `--mem-gb`, `--threads`).
 
