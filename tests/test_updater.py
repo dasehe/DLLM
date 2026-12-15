@@ -80,6 +80,25 @@ class UpdaterTest(unittest.TestCase):
         self.pyz = self.home / "dllm.pyz"
         self.pyz.write_bytes(b"#!old")
 
+    def test_a_dev_build_follows_main_and_main_is_rechecked_every_ten_minutes(self):
+        import time
+        from unittest import mock
+        with mock.patch("dllm.is_release", return_value=False):
+            self.assertEqual(updater.default_channel(), "main")
+        with mock.patch("dllm.is_release", return_value=True):
+            self.assertEqual(updater.default_channel(), "release")
+        u = updater.Updater(get=self.gh.get, home=self.home)
+        u.check("main")
+        n = len(self.gh.calls)
+        u.cache["main"] = (time.time() - 11 * 60, u.cache["main"][1])     # a new commit may have been pushed since
+        u.check("main")
+        self.assertEqual(len(self.gh.calls), n + 1)
+        u.check("release")
+        m = len(self.gh.calls)
+        u.cache["release"] = (time.time() - 11 * 60, u.cache["release"][1])
+        u.check("release")
+        self.assertEqual(len(self.gh.calls), m)                          # releases stay cached for hours
+
     def test_check_channels_and_cache(self):
         u = updater.Updater(get=self.gh.get, home=self.home)
         r = u.check("release")

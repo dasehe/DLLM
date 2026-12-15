@@ -31,11 +31,17 @@ REPO = "dasehe/DLLM"
 CHANNELS = ("release", "main")
 _VER = re.compile(r'__version__\s*=\s*"(\d+\.\d+\.\d+[^"]*)"')
 MAX_DOWNLOAD = 64 << 20
-CHECK_TTL = 6 * 3600
+CHECK_TTL = {"release": 6 * 3600, "main": 10 * 60}      # main moves all the time: look again after 10 minutes (GitHub's own cache is ~5)
 
 
 class UpdateError(RuntimeError):
     pass
+
+
+def default_channel():
+    """The channel that matches this build: a published release follows releases; a development build (installed from `main`) follows `main`."""
+    from . import is_release
+    return "release" if is_release() else "main"
 
 
 def vtuple(v):
@@ -71,7 +77,7 @@ class Updater:
         if channel not in CHANNELS:
             raise UpdateError("invalid channel: release or main")
         hit = self.cache.get(channel)
-        if hit and not force and time.time() - hit[0] < CHECK_TTL:
+        if hit and not force and time.time() - hit[0] < CHECK_TTL[channel]:
             return hit[1]
         if channel == "release":
             try:

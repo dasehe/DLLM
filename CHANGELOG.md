@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.3] - 2026-12-15
+
+### Fixed (updates were not detected)
+- **A development build now looks for updates on `main`.** The *Update DLLM* channel selector always started on «Release», so a build installed from `main` was compared with the last *published* release and said «you have the latest version» (and the «new version» badge also used Release). Now the channel defaults to the one of the running build (Dev → `main`, release → release), the choice is remembered, and the badge uses it. The `main` check is repeated after 10 minutes (it was 6 hours, so a version pushed after the last check did not show up for hours); releases keep 6 hours; *Check for updates* always looks again.
+
 ## [0.49.2] - 2026-12-15
 
 ### Changed (API key for apps: open by default)
