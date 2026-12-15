@@ -181,6 +181,7 @@ async function init(){
   $('hwbox').innerHTML=`<b>Your computer</b><br>${gib(p.ram_total)} of RAM · ${p.cores} cores · ${gpu}<br><span class="mut">Suggested backend: <b>${D.suggested_backend}</b>${D.existing?` · <span class="warn">there is already a configuration (${D.existing.role}); it will be replaced</span>`:''}</span>`;
   if(D.sac_warning)$('hwbox').innerHTML+=`<div class="err" style="margin-top:8px">⚠️ ${(window.L||(x=>x))(D.sac_warning)}</div>`;
   if(D.vcredist_warning)$('hwbox').innerHTML+=`<div class="mut" style="margin-top:8px">ℹ️ ${(window.L||(x=>x))(D.vcredist_warning)}</div>`;
+  if(D.autostart&&D.autostart.installed&&!D.autostart.enabled)$('autostart').checked=false;
   if(D.existing){$('exist').classList.remove('hide');$('exist_info').textContent=`(rol ${D.existing.role}${D.existing.install_dir?' · '+D.existing.install_dir:''})`;
     if(D.existing.install_dir)D.default_install_dir=D.existing.install_dir;
     else if(D.existing.role!=='node'&&D.existing.models_dir)D.default_install_dir=D.keep_models=D.existing.models_dir}  // from <=0.3.5: same folder, the models stay where they are

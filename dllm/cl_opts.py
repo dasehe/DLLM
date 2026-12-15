@@ -480,6 +480,15 @@ class OptsMixin:
                 cur.pop("power_tweaks", None)
             else:
                 cur["power_tweaks"] = False
+        if "autostart" in req:   # start with the node's computer (system service / startup task); it is system state, not a stored setting
+            if req["autostart"] not in (True, False):
+                raise ValueError("'autostart' must be true or false")
+            if not self.reg.is_up(n):
+                raise ValueError(f"{n.name} is down: it cannot be changed now")
+            try:
+                call_agent(self.reg.secret, n, "POST", "/autostart", {"enabled": req["autostart"]}, timeout=120)
+            except AgentError as e:
+                raise ValueError(f"{n.name}: {e}" + (" (its DLLM version cannot change it from here; update it)" if "404" in str(e) else ""))
         if "cpu_aware" in req:  # in automatic mode, discount from the CPU the load other programs put on it (no by default: speed rules)
             if req["cpu_aware"] not in (True, False, None):
                 raise ValueError("'cpu_aware' must be true or false")
