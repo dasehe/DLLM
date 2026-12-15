@@ -217,7 +217,7 @@ class SignIn(ChatCli):
         r = self.run_as(["hi"], {"DLLM_USER": "nochat", "DLLM_PASSWORD": "pw"})
         self.assertNotEqual(r.returncode, 0)                                                         # it signed in as nochat, not as david
         self.assertIn("not allowed to chat", r.stderr)
-        r = self.run_as(["hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "bad"})
+        r = self.run_as(["hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "bad"})                    # even for the saved user
         self.assertIn("wrong user or password", r.stderr)
 
     def test_wrong_password_and_a_user_without_the_chat_permission_are_refused(self):

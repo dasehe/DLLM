@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.35] - 2026-12-15
+
+### Fixed
+- `dllm chat`: a user and password given explicitly (`--user`, `DLLM_USER`/`DLLM_PASSWORD`) are always checked by the orchestrator; a saved session is only reused when none is given (before, a wrong password for the saved user was accepted).
+
 ## [0.49.34] - 2026-12-15
 
 ### Fixed
