@@ -1,6 +1,6 @@
 # Single winget manifest (validate with `winget validate` and fill in the hash before submitting; status in docs/ROADMAP.md).
 PackageIdentifier: dasehe.DLLM
-PackageVersion: 0.49.24
+PackageVersion: 0.49.25
 PackageLocale: en-US
 Publisher: DLLM contributors
 PackageName: DLLM
@@ -10,7 +10,7 @@ PackageUrl: https://github.com/dasehe/DLLM
 Installers:
   - Architecture: x64
     InstallerType: zip
-    InstallerUrl: https://github.com/dasehe/DLLM/archive/refs/tags/v0.49.24.zip
+    InstallerUrl: https://github.com/dasehe/DLLM/archive/refs/tags/v0.49.25.zip
     InstallerSha256: REPLACE-WITH-RELEASE-SHA256
     Dependencies:
       PackageDependencies: [{PackageIdentifier: Python.Python.3.12}]

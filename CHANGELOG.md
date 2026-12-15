@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.25] - 2026-12-15
+
+### Changed
+- **The terminal chat card is tidier**: a status badge (*Ready* / *Not prepared*) with one button (*Prepare this computer* / *Remove*) instead of a checkbox, and the three `ssh` commands in boxes, each with a *Copy* button.
+
 ## [0.49.24] - 2026-12-15
 
 ### Changed (`dllm chat` like the panel's chat)
