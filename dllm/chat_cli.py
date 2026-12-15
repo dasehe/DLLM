@@ -78,11 +78,12 @@ class Client:
             raise RuntimeError(f"HTTP {r.status}: {raw[:200].decode('utf-8', 'replace')}")
         return [m["id"] for m in json.loads(raw).get("data", [])]
 
-    def stream(self, model, messages, on_text, on_reason=None):
+    def stream(self, model, messages, on_text, on_reason=None, params=None):
         """Streams one answer. Returns (text, timings/usage dict). KeyboardInterrupt closes the connection."""
         body = {"messages": messages, "stream": True, "stream_options": {"include_usage": True}}
         if model:
             body["model"] = model
+        body.update(params or {})
         c = self.conn()
         try:
             c.request("POST", "/v1/chat/completions", body=json.dumps(body), headers=self.headers())
@@ -131,6 +132,58 @@ def stats_line(info, dur, model="", ttft=None, rchunks=0):
     return " · ".join(x for x in parts if x)
 
 
+# ------------------------------------------------------------------ attachments and per-chat parameters
+TEXT_EXT = {".txt", ".md", ".json", ".csv", ".tsv", ".log", ".yaml", ".yml", ".xml", ".html", ".htm", ".py", ".js", ".ts", ".c", ".h",
+            ".cpp", ".java", ".go", ".rs", ".sh", ".sql", ".ini", ".toml", ".cfg", ".conf", ".css", ".rb", ".php", ".tex"}
+IMAGE_EXT = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+AUDIO_EXT = {".wav": "wav", ".mp3": "mp3"}
+MAX_TEXT, MAX_MEDIA = 300 << 10, 8 << 20
+
+
+def read_attachment(path):
+    """("text", name, str) for a text file; ("part", name, dict) for an image or audio (OpenAI content part). ValueError if not usable."""
+    import base64
+    p = os.path.expanduser(path)
+    if not os.path.isfile(p):
+        raise ValueError(f"{path}: no such file")
+    ext = os.path.splitext(p)[1].lower()
+    name, size = os.path.basename(p), os.path.getsize(p)
+    if ext in IMAGE_EXT or ext in AUDIO_EXT:
+        if size > MAX_MEDIA:
+            raise ValueError(f"{name}: too large (maximum {MAX_MEDIA >> 20} MiB)")
+        b = base64.b64encode(open(p, "rb").read()).decode()
+        if ext in IMAGE_EXT:
+            return "part", name, {"type": "image_url", "image_url": {"url": f"data:{IMAGE_EXT[ext]};base64,{b}"}}
+        return "part", name, {"type": "input_audio", "input_audio": {"data": b, "format": AUDIO_EXT[ext]}}
+    if ext in TEXT_EXT or ext == "":
+        if size > MAX_TEXT:
+            raise ValueError(f"{name}: too large for a text file (maximum {MAX_TEXT >> 10} KiB)")
+        return "text", name, open(p, "r", encoding="utf-8", errors="replace").read()
+    raise ValueError(f"{name}: unsupported type (text, image png/jpg/gif/webp or audio wav/mp3)")
+
+
+def user_content(text, files):
+    """Content of a user message with attachments: a string when only text files, otherwise a list of parts."""
+    atts = [read_attachment(f) for f in files]
+    body = text + "".join(f"\n\n--- {n} ---\n{t}" for k, n, t in atts if k == "text")
+    parts = [x for k, n, x in atts if k == "part"]
+    return body if not parts else [{"type": "text", "text": body or "Describe this."}] + parts
+
+
+def trim(msgs, keep):
+    """The last `keep` messages (0 = all), never starting with an answer; the system prompt is always kept."""
+    if not keep:
+        return msgs
+    sysm = [m for m in msgs[:1] if m.get("role") == "system"]
+    rest = msgs[len(sysm):][-int(keep):]
+    while rest and rest[0].get("role") != "user":
+        rest = rest[1:]
+    return sysm + rest
+
+
+PARAMS = {"temperature": float, "top_p": float, "max_tokens": int, "seed": int}
+
+
 class Status:
     """A line that shows what the model is doing while nothing is being written yet (waiting, thinking, loading...), with the seconds
     that have passed. Only on a terminal; it is erased as soon as the answer (or the reasoning, if shown) starts."""
@@ -175,7 +228,7 @@ class Status:
                 sys.stdout.flush()
 
 
-def ask(cl, model, messages, show_reasoning, tty):
+def ask(cl, model, messages, show_reasoning, tty, params=None):
     """One turn: prints the answer as it arrives. Returns the answer text or None (interrupted / error)."""
     t0 = time.time()
     state = {"reasoning": False, "rc": 0, "tfirst": None}
@@ -207,7 +260,7 @@ def ask(cl, model, messages, show_reasoning, tty):
         sys.stdout.flush()
     st.start()
     try:
-        text, info = cl.stream(model, messages, on_text, on_reason)
+        text, info = cl.stream(model, messages, on_text, on_reason, params)
     except KeyboardInterrupt:
         st.stop()
         sys.stdout.write(RST + "\n[stopped]\n")
@@ -498,6 +551,9 @@ def pick_model(cl, requested, ms, tty_in, force_choose=False):
 HELP = """/models          list the loaded models
 /model NAME      talk to another model
 /system TEXT     set the system prompt (starts a new conversation)
+/file PATH       attach a text, image or audio file to your next message
+/set NAME VALUE  temperature, top_p, max_tokens, seed, keep (last N messages sent), system
+/params          show this chat's settings
 /think on|off    show or hide the model's reasoning (shown by default)
 /new             start a new conversation
 /save FILE       save the conversation as text
@@ -533,6 +589,10 @@ def run(a):
         return 0
     model = pick_model(cl, a.model, ms, tty_in)
     system = a.system
+    params = {k: v for k, v in (("temperature", getattr(a, "temperature", None)), ("top_p", getattr(a, "top_p", None)),
+                                ("max_tokens", getattr(a, "max_tokens", None))) if v is not None}
+    keep = 0
+    pending = list(getattr(a, "file", None) or [])
     out_tty = sys.stdout.isatty()
     # like the panel: the reasoning is shown while the model thinks (only on a terminal: piped output stays just the answer)
     show = not getattr(a, "no_reasoning", False) and out_tty
@@ -541,8 +601,11 @@ def run(a):
         prompt = sys.stdin.read().strip()
     msgs = [{"role": "system", "content": system}] if system else []
     if prompt:       # one answer and exit
-        msgs.append({"role": "user", "content": prompt})
-        return 0 if ask(cl, model, msgs, show, out_tty) is not None else 1
+        try:
+            msgs.append({"role": "user", "content": user_content(prompt, pending)})
+        except ValueError as e:
+            sys.exit(str(e))
+        return 0 if ask(cl, model, msgs, show, out_tty, params) is not None else 1
     try:
         import readline  # noqa: F401  (line editing and history)
     except ImportError:
@@ -577,6 +640,43 @@ def run(a):
                     print(f"now talking to {model}")
                 else:
                     print("not loaded. /models lists them")
+            elif cmd == "/file":
+                if not arg:
+                    print("usage: /file PATH  (text, image or audio; sent with your next message)")
+                    continue
+                try:
+                    k, n, _ = read_attachment(arg)
+                except ValueError as e:
+                    print(f"error: {e}")
+                    continue
+                pending.append(arg)
+                print(f"attached {n} ({k}); it goes with your next message ({len(pending)} pending)")
+            elif cmd == "/set":
+                name, _, val = arg.partition(" ")
+                name, val = name.lower(), val.strip()
+                try:
+                    if name in PARAMS:
+                        if val in ("", "default", "none"):
+                            params.pop(name, None)
+                        else:
+                            params[name] = PARAMS[name](val)
+                    elif name == "keep":
+                        keep = int(val or 0)
+                    elif name == "system":
+                        system = val or None
+                        msgs = [{"role": "system", "content": system}] if system else []
+                        print("system prompt set; new conversation")
+                        continue
+                    else:
+                        print("usage: /set temperature|top_p|max_tokens|seed|keep|system VALUE  (empty or `default` clears it)")
+                        continue
+                except ValueError:
+                    print("not a valid value")
+                    continue
+                print("ok")
+            elif cmd == "/params":
+                print(f"model: {model}\nsystem: {system or '(the model default)'}\n" + "\n".join(f"{k}: {v}" for k, v in params.items())
+                      + f"\nkeep: {keep or 'all messages'}\nfiles pending: {len(pending)}")
             elif cmd == "/think":
                 show = arg.lower() not in ("off", "no", "0", "hide")
                 print("reasoning " + ("shown" if show else "hidden"))
@@ -601,8 +701,15 @@ def run(a):
             else:
                 print("unknown command; /help")
             continue
-        msgs.append({"role": "user", "content": line})
-        text = ask(cl, model, msgs, show, True)
+        try:
+            msgs.append({"role": "user", "content": user_content(line, pending)})
+        except ValueError as e:
+            print(f"error: {e}")
+            continue
+        if pending:
+            print(f"(sent with {len(pending)} file(s))")
+        pending = []
+        text = ask(cl, model, trim(msgs, keep), show, True, params)
         if text is None:
             msgs.pop()
         else:

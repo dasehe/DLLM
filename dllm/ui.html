@@ -77,7 +77,7 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form .help{font-size:11px;color:var(--mut)}
 body.popout header,body.popout #nav,body.popout #subnav,body.popout #chat_pop{display:none!important}body.popout main{max-width:none}.cmdrow{margin:8px 0 2px}.cmdrow .cl{font-size:12px;color:var(--mut);margin-bottom:3px}.cmd{display:flex;gap:8px;align-items:center;background:var(--track);border:1px solid var(--bd);border-radius:8px;padding:6px 6px 6px 12px}.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font-size:13px;background:none;padding:0}
 .csec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px}.csec>summary::-webkit-details-marker{display:none}.csec>summary h2{margin:0}.csec>summary::before{content:"▾";color:var(--mut)}.csec:not([open])>summary::before{content:"▸"}
-body.popout #term_sec{display:none!important}
+body.popout #term_sec,body.popout #tools_sec{display:none!important}
 .pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
 .oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
 .opts{display:flex;flex-direction:column}
@@ -406,15 +406,32 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div id="term_how" class="hide"></div>
     <div class="mut" id="term_msg" style="font-size:12px;margin-top:6px"></div>
   </details></section>
+  <section id="tools_sec" class="adm-sys"><details class="csec" data-k="tools"><summary><h2>Tools and MCP servers</h2></summary>
+    <div class="mut" style="line-height:1.6">Prepared for chats that use tools (MCP servers, web search…): servers can be registered, enabled and tested here. The test chats do not call them yet. Only HTTP (Streamable HTTP) MCP servers are supported.</div>
+    <div class="scroll" style="max-height:none;margin-top:8px"><table><thead><tr><th>Name</th><th>URL</th><th>Enabled</th><th></th></tr></thead><tbody id="ts_list"></tbody></table></div>
+    <div class="oh">Add a server</div>
+    <div class="row"><input id="ts_name" class="notr" placeholder="Name" style="width:160px"><input id="ts_url" class="notr" placeholder="https://host/mcp" style="flex:1;min-width:220px"><input id="ts_tok" type="password" autocomplete="off" placeholder="Token (optional)" style="width:170px"><button onclick="toolsAdd()">Add</button></div>
+    <div class="mut" id="ts_msg" style="font-size:12px;margin-top:6px"></div>
+  </details></section>
   <section id="chat_sec"><details class="csec" data-k="chat" open><summary><h2>Test chat</h2></summary>
     <div class="row" style="justify-content:flex-end;margin:6px 0"><label class="mut">Model <select id="chat_model" class="notr" style="min-width:220px" title="With several models loaded, choose which one to talk to in this tab" onchange="chatModel(this.value)"></select></label><label class="switch" title="Shows the model’s reasoning and, live, where it runs (GPU/VRAM, RAM, CPU), the tokens and the power draw"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Details</label><label class="switch hide" id="nothink_l" title="Asks the model to answer without reasoning first (faster). Works with models whose template supports it (e.g. Qwen3 or GLM; gpt-oss reasons less); others ignore it"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> No reasoning</label><button class="sec sm" onclick="newChat()">New conversation</button><button class="sec sm" id="chat_pop" onclick="chatPopout()" title="Opens this conversation in its own window; it keeps working if you reload this page">⧉ Pop out</button></div>
+    <details class="optd" id="chat_cfg"><summary>Chat settings</summary>
+      <div class="opts">
+        <div class="orow" style="align-items:flex-start"><span class="ot"><b>System prompt</b><span class="help">Instructions for this conversation only. Empty = the model’s own (Manage → Models → Parameters).</span></span><textarea id="cc_system" rows="3" style="width:min(420px,55%)" oninput="chatCfg()"></textarea></div>
+        <label class="orow"><span class="ot"><b>Temperature</b><span class="help">0.2 precise · 0.8 balanced · &gt;1 creative. Empty = the model’s own.</span></span><input id="cc_temp" type="number" step="0.05" min="0" max="5" oninput="chatCfg()"></label>
+        <label class="orow adv"><span class="ot"><b>Top-p</b></span><input id="cc_topp" type="number" step="0.01" min="0" max="1" oninput="chatCfg()"></label>
+        <label class="orow"><span class="ot"><b>Max. tokens per answer</b><span class="help">Empty = no limit.</span></span><input id="cc_max" type="number" step="1" min="1" oninput="chatCfg()"></label>
+        <label class="orow"><span class="ot"><b>History sent (messages)</b><span class="help">Only the last N messages go to the model, to save context. Empty = all of them.</span></span><input id="cc_keep" type="number" step="1" min="1" oninput="chatCfg()"></label>
+      </div>
+      <div class="mut" style="font-size:12px;margin-top:6px">These are test chats to try a model, not a full front-end: the settings belong to this tab. The context size is set when the model is loaded.</div>
+    </details>
     <div class="ctabs" id="chat_tabs"></div>
     <div id="chatwrap" style="margin-top:6px"></div>
     <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
     <div id="chat_det" class="hide"></div>
     <div class="row" style="margin-top:10px"><input id="msg" style="flex:1;min-width:200px" placeholder="Type a message" onkeydown="if(event.key==='Enter')send()">
-      <input type="file" id="att" accept="image/*,audio/wav,audio/mpeg,.wav,.mp3" class="hide" onchange="attName()">
-      <button class="sec hide" id="attb" onclick="$('att').click()" title="Attach image or audio">📎 Attach</button><button onclick="send()">Send</button></div>
+      <input type="file" id="att" accept="image/*,audio/wav,audio/mpeg,.wav,.mp3,.txt,.md,.json,.csv,.tsv,.log,.yaml,.yml,.xml,.html,.py,.js,.ts,.c,.h,.cpp,.java,.go,.rs,.sh,.sql,.ini,.toml,.css" class="hide" onchange="attName()">
+      <button class="sec" id="attb" onclick="$('att').click()" title="Attach a text file (any model) or an image or audio (multimodal models)">📎 Attach</button><button onclick="send()">Send</button></div>
     <div class="mut" id="attn" style="font-size:12px"></div>
   </details></section>
 </div>
@@ -706,7 +723,7 @@ function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';cur=t;const 
   $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
   try{history.replaceState(null,'','#'+t)}catch(e){}
-  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat')termLoad()}
+  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat'){termLoad();toolsLoad()}}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 document.querySelectorAll('#subnav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
 
@@ -737,7 +754,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
     if(rd.some(x=>x.model===v))cs.value=v;cs.dataset.k=key}
   if(!CH.length&&cs.value)chatNew(cs.value);thinkVis();
   const csel=rd.find(x=>x.model===cs.value);
-  $('attb').classList.toggle('hide',!(csel&&csel.multimodal!=null?csel.multimodal:s.multimodal));
+  window.CHAT_MM=!!(csel&&csel.multimodal!=null?csel.multimodal:s.multimodal);
   $('k_state').textContent=s.state;$('k_model').textContent=s.model||'no model';
   renderNodes();renderSlots();
   if(!$('plan').dataset.manual)planOfSelected(s);
@@ -1183,6 +1200,16 @@ async function termLoad(){let r;try{r=await api('GET','/api/terminal')}catch(e){
   if(r.installed){const host=location.hostname,u=r.user||'user',row=(t,c)=>`<div class="cmdrow"><div class="cl">${t}</div><div class="cmd"><code class="notr">${esc(c)}</code><button class="sec sm" onclick="copyText(this.previousElementSibling.textContent,this)">📋 ${L('Copy')}</button></div></div>`;
     h.innerHTML=`<div class="oh">${L('How to use it')}</div>`+row(L('Interactive chat'),`ssh -t ${u}@${host} dllm chat`)+row(L('One answer'),`ssh -t ${u}@${host} dllm chat "${L('your message')}"`)+row(L('Choose the model (it is remembered)'),`ssh -t ${u}@${host} dllm chat model`)+
       `<div class="mut" style="font-size:12px;margin-top:8px;line-height:1.5">${L('First you sign in to the computer (SSH); then DLLM asks for your DLLM user and password and checks that your user can chat. The session is kept for a while; “dllm chat logout” forgets it.')}</div>`}}
+let TS=[];
+async function toolsLoad(){try{TS=(await api('GET','/api/tool-servers')).servers}catch(e){$('tools_sec').classList.add('hide');return}toolsRender()}
+function toolsRender(){$('ts_list').innerHTML=TS.length?TS.map(x=>`<tr><td class="notr">${esc(x.name)}${x.has_token?' 🔑':''}</td><td class="notr" style="font-size:12px">${esc(x.url)}</td><td><input type="checkbox" ${x.enabled?'checked':''} onchange="toolsSet('${x.id}',{enabled:this.checked})"></td><td><button class="sec sm" onclick="toolsTest('${x.id}',this)">${L('Test')}</button> <button class="sec sm" onclick="toolsDel('${x.id}')">${L('Delete')}</button></td></tr>`).join(''):`<tr><td colspan="4" class="mut">${L('No servers yet.')}</td></tr>`}
+function tsMsg(t,k){const m=$('ts_msg');m.className=k||'mut';m.textContent=t||''}
+async function toolsAdd(){const b={name:$('ts_name').value,url:$('ts_url').value,token:$('ts_tok').value};
+  try{const r=await api('POST','/api/tool-servers/set',b);TS=r.servers;$('ts_name').value=$('ts_url').value=$('ts_tok').value='';tsMsg(L('Added.'),'ok');toolsRender()}catch(e){tsMsg(e.message,'err')}}
+async function toolsSet(id,ch){const x=TS.find(s=>s.id===id);if(!x)return;try{const r=await api('POST','/api/tool-servers/set',Object.assign({id,name:x.name,url:x.url,enabled:x.enabled},ch));TS=r.servers;toolsRender()}catch(e){tsMsg(e.message,'err')}}
+async function toolsDel(id){if(!confirm(L('Delete this server?')))return;try{TS=(await api('POST','/api/tool-servers/delete',{id})).servers;toolsRender()}catch(e){tsMsg(e.message,'err')}}
+async function toolsTest(id,btn){btn.disabled=true;tsMsg(L('Connecting…'));try{const r=await api('POST','/api/tool-servers/test',{id});
+  if(r.ok)tsMsg(`✔ ${r.tools.length} ${L('tools')}: `+r.tools.map(t=>t.name).join(', '),'ok');else tsMsg(r.error,'err')}catch(e){tsMsg(e.message,'err')}btn.disabled=false}
 async function termToggle(on){TERMWANT=on;termMsg('');await termRun(null)}
 async function termRun(pw){const on=TERMWANT;
   try{const r=await api('POST',on?'/api/terminal/setup':'/api/terminal/remove',pw?{sudo_password:pw}:{});
@@ -1594,7 +1621,7 @@ async function initTok(){try{const r=await api('GET','/api/hf/token');$('hftok')
 let CH=[],CA=0,CHN=0;
 function chatNew(model){const el=document.createElement('div');el.className='chat notr';el.innerHTML='<div class="mut">Available when the state is READY. The model’s parameters are applied.</div>';
   $('chatwrap').appendChild(el);CH.push({id:++CHN,model:model||$('chat_model').value||'',hist:[],el,busy:false,stats:[],det:false,live:null});chatShow(CH.length-1)}
-function chatShow(i){CA=i;CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c){$('chat_detck').checked=c.det;$('chat_nothink').checked=!!c.nothink}thinkVis();chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
+function chatShow(i){CA=i;chatCfgLoad();CH.forEach((c,k)=>c.el.classList.toggle('hide',k!==i));const c=CH[i];if(c){$('chat_detck').checked=c.det;$('chat_nothink').checked=!!c.nothink}thinkVis();chatDetRender();if(c&&c.model&&[...$('chat_model').options].some(o=>o.value===c.model))$('chat_model').value=c.model;chatTabs()}
 function chatClose(i,e){e.stopPropagation();if(CH.length<2)return newChat();CH[i].el.remove();CH.splice(i,1);chatShow(Math.min(CA>i?CA-1:CA,CH.length-1))}
 function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs();thinkVis()}
 // "No reasoning" only if the model's template for this tab supports it
@@ -1603,10 +1630,10 @@ function thinkVis(){const c=CH[CA],sl=c&&((S&&S.slots)||[]).find(x=>x.model===c.
 const POP=/[?&]popout=chat/.test(location.search),CHKEY=POP?'dllm_chats_pop':'dllm_chats';
 if(POP){document.body.classList.add('popout');document.title='DLLM · Chat';document.querySelectorAll('details.csec').forEach(d=>d.open=true)}
 const chatStrip=h=>h.map(m=>Array.isArray(m.content)?{role:m.role,content:m.content.filter(p=>p.type==='text').map(p=>p.text).join(' ')+' [attachment omitted]'}:m);
-const chatData=c=>({model:c.model,hist:chatStrip(c.hist),stats:c.stats.map(x=>({text:x.text,tps:x.tps,out:x.out,inp:x.inp,wh:x.wh})),noth:!!c.nothink});
+const chatData=c=>({cfg:c.cfg||null,model:c.model,hist:chatStrip(c.hist),stats:c.stats.map(x=>({text:x.text,tps:x.tps,out:x.out,inp:x.inp,wh:x.wh})),noth:!!c.nothink});
 // conversations survive a reload (images and audio are not kept): the main page and the pop-out window each have their own
 function chatSave(){try{localStorage.setItem(CHKEY,JSON.stringify({act:CA,chats:CH.map(chatData)}))}catch(e){}}
-function chatLoad(d){chatNew(d.model);const c=CH[CH.length-1];c.hist=d.hist||[];c.stats=d.stats||[];c.nothink=!!d.noth;
+function chatLoad(d){chatNew(d.model);const c=CH[CH.length-1];c.cfg=d.cfg||null;c.hist=d.hist||[];c.stats=d.stats||[];c.nothink=!!d.noth;
   if(c.hist.length){c.el.innerHTML='';let k=0;c.hist.forEach(m=>{bubble(m.role==='user'?'user':'assistant',typeof m.content==='string'?m.content:'',c.el);
     if(m.role==='assistant'){const st=c.stats[k++];if(st){const e=document.createElement('div');e.className='mstat notr';e.textContent=st.text;c.el.appendChild(e)}}})}}
 function chatRestore(){try{const d=JSON.parse(localStorage.getItem(CHKEY)||'null');if(!d||!(d.chats||[]).length)return false;d.chats.forEach(chatLoad);chatShow(Math.min(d.act||0,CH.length-1));chatTabs();return true}catch(e){return false}}
@@ -1619,6 +1646,14 @@ function chatPopout(){const c=CH[CA];if(!c)return;
   if(!w)return alert(L('The browser blocked the window. Allow pop-ups for this page.'));
   if(c.hist.length){try{localStorage.setItem('dllm_chat_in',JSON.stringify({t:Date.now(),chat:chatData(c)}))}catch(e){}chatClose(CA,{stopPropagation(){}})}
   w.focus()}
+// per-tab settings of a test chat: system prompt, sampling and how much history is sent
+const numOrNull=id=>{const v=$(id).value;return v===''?null:+v};
+function chatCfgLoad(){const g=(CH[CA]&&CH[CA].cfg)||{};if(!$('cc_system'))return;$('cc_system').value=g.system||'';$('cc_temp').value=g.temp??'';$('cc_topp').value=g.topp??'';$('cc_max').value=g.max??'';$('cc_keep').value=g.keep??'';
+  const any=Object.values(g).some(v=>v!=null&&v!=='');$('chat_cfg').querySelector('summary').textContent=L('Chat settings')+(any?' ●':'')}
+function chatCfg(){const c=CH[CA];if(!c)return;c.cfg={system:$('cc_system').value.trim()||null,temp:numOrNull('cc_temp'),topp:numOrNull('cc_topp'),max:numOrNull('cc_max'),keep:numOrNull('cc_keep')};
+  $('chat_cfg').querySelector('summary').textContent=L('Chat settings')+(Object.values(c.cfg).some(v=>v!=null)?' ●':'');chatSave()}
+function chatMsgs(c){const g=c.cfg||{};let h=c.hist;if(g.keep>0){h=h.slice(-g.keep);while(h.length&&h[0].role!=='user')h=h.slice(1)}return(g.system?[{role:'system',content:g.system}]:[]).concat(h)}
+function chatParams(c){const g=c.cfg||{},o={};if(g.temp!=null)o.temperature=g.temp;if(g.topp!=null)o.top_p=g.topp;if(g.max)o.max_tokens=g.max;return o}
 function chatTabs(){chatSave();$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Close tab">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Open another chat tab (e.g. to test another model at the same time)">＋</button>';
   const c=CH[CA],st=c?c.stats:[];if(!st.length){$('chat_sum').textContent='';return}
   const tps=st.filter(x=>x.tps).map(x=>x.tps),wh=st.reduce((a,x)=>a+(x.wh||0),0);
@@ -1676,17 +1711,21 @@ async function send(){const t=$('msg').value.trim();const f=$('att').files[0];if
   if(!CH.length)chatNew();const C=CH[CA],hist=C.hist,box=C.el;if(C.busy)return;
   if(!hist.length)box.innerHTML='';
   let content=t;
-  if(f){const url=await b64(f);content=[{type:'text',text:t||'Describe this.'}];
-    if(f.type.startsWith('image/'))content.push({type:'image_url',image_url:{url}});
-    else content.push({type:'input_audio',input_audio:{data:url.split(',')[1],format:/mpeg|mp3/.test(f.type+f.name)?'mp3':'wav'}});
-    $('att').value='';attName()}
+  if(f){const media=/^(image|audio)\//.test(f.type)||/\.(wav|mp3)$/i.test(f.name);
+    if(!media){if(f.size>300*1024){$('msg').value=t;return alert(L('Text files up to 300 KB.'))}
+      content=(t||'')+`\n\n--- ${f.name} ---\n`+await f.text();$('att').value='';attName()}
+    else{if(!window.CHAT_MM){$('msg').value=t;return alert(L('This model is not multimodal: only text files can be attached.'))}
+      const url=await b64(f);content=[{type:'text',text:t||'Describe this.'}];
+      if(f.type.startsWith('image/'))content.push({type:'image_url',image_url:{url}});
+      else content.push({type:'input_audio',input_audio:{data:url.split(',')[1],format:/mpeg|mp3/.test(f.type+f.name)?'mp3':'wav'}});
+      $('att').value='';attName()}}
   bubble('user',(t||'')+(f?`  📎 ${f.name}`:''),box);hist.push({role:'user',content});
   const th=document.createElement('details');th.className='think';th.classList.add('hide');th.innerHTML='<summary></summary><div></div>';th.firstChild.textContent=L('💭 Reasoning');box.appendChild(th);
   const out=bubble('assistant','…',box);let acc='',racc='',waitmsg='',tim=null,usage=null,nchunks=0,rchunks=0,tfirst=null;
   const model=C.model||$('chat_model').value||'';C.busy=true;chatTabs();
   const g={model,p:[]};GEN.add(g);const t0=performance.now();C.live={t0,out:0,reason:0,tfirst:null,phase:'generating'};chatPoll();
   const h={'Content-Type':'application/json'};if(key())h['Authorization']='Bearer '+key();
-  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify(Object.assign({model:model||undefined,messages:hist,stream:true,stream_options:{include_usage:true}},
+  try{const r=await fetch('/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify(Object.assign({model:model||undefined,messages:chatMsgs(C),stream:true,stream_options:{include_usage:true}},chatParams(C),
       C.nothink&&!$('nothink_l').classList.contains('hide')?{chat_template_kwargs:{enable_thinking:false,reasoning_effort:'low'}}:{}))});
     if(!r.ok){out.textContent='Error: '+(await r.text());hist.pop();return}
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
