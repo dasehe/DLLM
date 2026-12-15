@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.32] - 2026-12-15
+
+### Fixed
+- **A Windows orchestrator that uses DHCP lost its own address when it took control.** Adding the floating IP with `New-NetIPAddress` on a DHCP card switches DHCP off, so the computer fell back to a 169.254.x.x address and became unreachable (found in the real lab with a Windows 11 orchestrator on standby: after taking over it vanished and the next one had to take over). DLLM now checks first: on a DHCP card it does **not** touch the network card and reports why («give it a fixed IP on this network card to use the floating IP»); if it cannot check, it changes nothing.
+
 ## [0.49.31] - 2026-12-15
 
 ### Fixed
