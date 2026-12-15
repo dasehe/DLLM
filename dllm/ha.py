@@ -247,6 +247,13 @@ class HAActive:
                         log(f"HA: could not give {n.name} the list of orchestrators ({e})")
                 except OSError as e:
                     log(f"HA: could not give {n.name} the list of orchestrators ({e})")
+        for n in self.reg.all():       # this machine's own agent («both»): not leased, but it must know the other orchestrators
+            if is_local(n.host) and self.reg.is_up(n) and self.pushed.get(n.id) != sig:
+                try:
+                    call_agent(self.secret, n, "POST", "/ha/peers", dict(meta, enabled=True, peers=nodes_payload([m for m in grp if m.get("id") != self.id])), timeout=5)
+                    self.pushed[n.id] = sig
+                except (AgentError, OSError) as e:
+                    log(f"HA: could not give this machine's own node the list of orchestrators ({e})")
         self.held, self.lost, self.held_hosts = held, lost, held_hosts
         if lost and not held:
             self.lost_ticks += 1

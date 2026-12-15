@@ -308,5 +308,30 @@ class PeerRoutes(unittest.TestCase):
         self.assertEqual(ha.peer_route(ctx, "GET", "/api/ha/peer/nothing", b"")[0], 404)
 
 
+class BothMachineAgent(unittest.TestCase):
+    """The agent of an orchestrator + node machine must be reachable by the other orchestrators of its HA cluster."""
+
+    def cfg(self, **kw):
+        h = {"enabled": True, "gen": 4, "cluster_id": "abc", "cluster_name": "Lab",
+             "peers": [{"id": "p1", "name": "wlab11", "host": "192.168.1.222", "beacon_port": 50999},
+                       {"id": "p2", "name": "vW", "host": "192.168.1.154"}]}
+        h.update(kw)
+        return {"role": "both", "ha": h}
+
+    def test_peers_are_accepted_announced_to_and_leases_are_required(self):
+        from dllm import agent
+        ha, ips, ann = agent.ha_from_config(self.cfg(), 50999)
+        self.assertEqual(ips, {"192.168.1.222", "192.168.1.154"})
+        self.assertEqual(ann, ["192.168.1.222:50999", "192.168.1.154:50999"])
+        self.assertEqual((ha["enabled"], ha["gen"], ha["cluster_id"]), (True, 4, "abc"))
+
+    def test_it_does_not_apply_to_other_roles_or_without_a_cluster(self):
+        from dllm import agent
+        self.assertIsNone(agent.ha_from_config(dict(self.cfg(), role="node"), 50999))
+        self.assertIsNone(agent.ha_from_config(self.cfg(enabled=False), 50999))
+        self.assertIsNone(agent.ha_from_config(self.cfg(peers=[]), 50999))
+        self.assertIsNone(agent.ha_from_config({"role": "both"}, 50999))
+
+
 if __name__ == "__main__":
     unittest.main()

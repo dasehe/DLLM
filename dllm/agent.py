@@ -52,6 +52,25 @@ class Rpc:
         return self.proc is not None and self.proc.poll() is None
 
 
+def ha_from_config(cfg, beacon_port):
+    """A «both» machine (orchestrator + node in one) that belongs to a high-availability cluster: its own agent must be reachable by the other
+    orchestrators, or the machine's GPU is lost to whoever takes control (found in the real lab: after a restart it listened only on
+    127.0.0.1). Returns (ha, ips, announce) from the orchestrator's cluster section, or None when it does not apply."""
+    h = (cfg or {}).get("ha") or {}
+    if (cfg or {}).get("role") != "both" or not h.get("enabled") or not h.get("peers"):
+        return None
+    peers = [{"id": str(p.get("id") or "")[:64], "name": str(p.get("name") or "")[:40], "host": p["host"],
+              "beacon_port": int(p.get("beacon_port") or beacon_port)} for p in h["peers"] if p.get("host")]
+    if not peers:
+        return None
+    ips = set()
+    for p in peers:
+        ips |= _peer_ips(p["host"])
+    ha = {"enabled": True, "peers": peers, "gen": int(h.get("gen") or 0), "cluster_id": str(h.get("cluster_id") or "")[:32],
+          "cluster_name": str(h.get("cluster_name") or "")[:40]}
+    return ha, ips, [f"{p['host']}:{p['beacon_port']}" for p in peers]
+
+
 class Agent:
     def __init__(self, a):
         self.a = a
@@ -95,6 +114,16 @@ class Agent:
             self.ha = dict(self.ha, **((config.load() or {}).get("agent", {}).get("ha") or {})) if getattr(a, "config_file", None) else self.ha
         except Exception:
             pass
+        try:   # «both» machine in an HA cluster: its agent must be reachable by the other orchestrators
+            boot = ha_from_config(config.load(), self.beacon_port) if getattr(a, "config_file", None) else None
+            if boot and not self.ha.get("enabled"):
+                self.ha, ips, ann = boot
+                self._resolved = ips
+                if self.allow:
+                    self.allow |= ips
+                self.announce = list(dict.fromkeys(self.announce + ann))
+        except Exception as e:   # noqa: BLE001
+            log("HA: could not open this machine's node to the other orchestrators:", e)
         # no secret: waits for an orchestrator to claim it (see pairing.py)
         self.pairing = None if self.secret else pairing.NodePairing(self.adopt)
         # if only this machine itself is accepted ("both" role), it does not even listen on the network
