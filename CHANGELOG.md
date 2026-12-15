@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.22] - 2026-12-15
+
+### Added (terminal chat prepared from the panel, with sign-in)
+- **«Chat from a terminal (SSH)» in the Chat tab.** One checkbox, *Prepare this computer for terminal chat*, creates the `dllm` command in `/usr/local/bin` on the orchestrator's computer (asking once for the computer user's sudo password if it is neither root nor has passwordless sudo; the password goes straight to `sudo -S`, never stored or logged) and shows the exact `ssh` commands for this host. Unticking removes it. `GET /api/terminal`, `POST /api/terminal/setup|remove` (system permission).
+- **`dllm chat` signs in with a DLLM user.** After the SSH connection, `dllm chat` asks for the DLLM user and password, checks that the user has the `chat` permission and keeps the session until it expires (`~/.dllm/chat_session.json`, mode 600; `dllm chat logout` forgets it). It no longer uses the orchestrator's local admin token, so having a shell on the computer is not the same as being allowed to chat. Without a terminal: `--api-key`, or `DLLM_USER` and `DLLM_PASSWORD`.
+
 ## [0.49.21] - 2026-12-15
 
 ### Changed (`dllm chat`)

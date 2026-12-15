@@ -403,6 +403,15 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <button class="sec hide" id="attb" onclick="$('att').click()" title="Attach image or audio">📎 Attach</button><button onclick="send()">Send</button></div>
     <div class="mut" id="attn" style="font-size:12px"></div>
   </section>
+  <section id="term_sec" class="adm-sys"><h2>Chat from a terminal (SSH)</h2>
+    <div class="mut" style="line-height:1.6">Chat with the models from any computer with an SSH client, without the web panel. You connect over SSH, DLLM asks for your DLLM user and password (to check your permissions) and you can chat.</div>
+    <div class="opts" style="margin-top:6px">
+      <label class="orow"><span class="ot"><b>Prepare this computer for terminal chat</b><span class="help" id="term_info"></span></span><input type="checkbox" id="term_on" onchange="termToggle(this.checked)"></label>
+      <div class="orow hide" id="term_pw"><span class="ot"><b id="term_pwt"></b><span class="help">It is used once to create the command and is never stored.</span></span><span class="ctl"><input id="term_pwi" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')termGo()"><button class="sm" onclick="termGo()">Continue</button><button class="sec sm" onclick="termCancel()">Cancel</button></span></div>
+    </div>
+    <div id="term_how" class="hide" style="margin-top:8px"></div>
+    <div class="mut" id="term_msg" style="font-size:12px;margin-top:6px"></div>
+  </section>
 </div>
 
 <!-- ============================== CONNECT ============================== -->
@@ -691,7 +700,7 @@ function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';cur=t;const 
   $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
   try{history.replaceState(null,'','#'+t)}catch(e){}
-  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad()}
+  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat')termLoad()}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 document.querySelectorAll('#subnav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
 
@@ -1153,6 +1162,26 @@ function renderCalib(){const c=((S&&S.jobs)||{}).calib||{},bx=$('calibbox');
   if(c.state==='running')bx.innerHTML=`<div class="row" style="justify-content:space-between"><span>⏳ ${L('Calibrating')} <b class="notr">${esc(c.model)}</b> · ${c.i}/${c.n}${c.phase?': <span class="notr">'+esc(c.phase)+'</span>':''}</span><button class="sec sm" onclick="calibCancel()">${L('Cancel')}</button></div><div class="track" style="margin-top:6px"><div class="fill" style="width:${100*Math.max(0,c.i-1)/Math.max(1,c.n)}%"></div></div>${tbl}`;
   else bx.innerHTML=`<div class="row" style="justify-content:space-between"><b>${c.state==='error'?'❌ '+esc(c.error||''):c.state==='cancelled'?L('Calibration cancelled'):L('Calibration result')+' · '+esc(c.model)+' · '+L('context')+' '+c.ctx}</b><button class="sec sm" onclick="calibClose()">${L('Close')}</button></div>${tbl}`+
     (c.state==='done'&&c.best?`<div class="mut" style="font-size:12px;margin-top:6px">${L('The fastest placement is the one in bold; each row shows what was really loaded (layers on each device). Nothing is changed until you press Load. The models that were loaded before have been loaded again.')}</div>`:'')}
+/* ---------- terminal chat (SSH) ---------- */
+let TERM=null,TERMWANT=null;
+function termMsg(t,k){const m=$('term_msg');m.className=k||'mut';m.textContent=t||''}
+async function termLoad(){let r;try{r=await api('GET','/api/terminal')}catch(e){$('term_sec').classList.add('hide');return}
+  TERM=r;if(!r.supported){$('term_on').disabled=true;$('term_info').textContent=L(r.reason||'Not available on this computer.');$('term_how').classList.add('hide');return}
+  $('term_on').checked=!!r.installed;
+  $('term_info').textContent=r.installed?L('Ready')+': '+r.paths.join(', ')+(r.system?'':' · '+L('only for this user: for “ssh host dllm …” it must be in /usr/local/bin (turn it off and on again with the computer’s password)')):
+    (r.program?L('Creates the “dllm” command in /usr/local/bin so “ssh host dllm chat” works. It needs administrator rights on this computer once.'):L('DLLM is running from source here: it needs the installed program.'));
+  $('term_on').disabled=!r.program&&!r.installed;
+  const h=$('term_how');h.classList.toggle('hide',!r.installed);
+  if(r.installed){const host=location.hostname,u=esc(r.user||'user');
+    h.innerHTML=`<div class="oh">${L('How to use it')}</div><div class="mut" style="font-size:13px;line-height:1.7">${L('From any computer with an SSH client')}:<br><code>ssh -t ${u}@${esc(host)} dllm chat</code> · ${L('interactive chat')}<br><code>ssh -t ${u}@${esc(host)} dllm chat "${L('your message')}"</code> · ${L('one answer')}<br><code>ssh -t ${u}@${esc(host)} dllm chat model</code> · ${L('choose the model (it is remembered)')}<br>${L('First you sign in to the computer (SSH); then DLLM asks for your DLLM user and password and checks that your user can chat. The session is kept for a while; “dllm chat logout” forgets it.')}</div>`}}
+async function termToggle(on){TERMWANT=on;termMsg('');await termRun(null)}
+async function termRun(pw){const on=TERMWANT;
+  try{const r=await api('POST',on?'/api/terminal/setup':'/api/terminal/remove',pw?{sudo_password:pw}:{});
+    if(r.need_password){$('term_pwt').textContent=L('Password of the computer’s user')+' “'+r.user+'” (sudo)';$('term_pw').classList.remove('hide');$('term_pwi').value='';$('term_pwi').focus();return}
+    $('term_pw').classList.add('hide');termMsg(L(on?'Prepared. You can chat over SSH now.':'Removed.'),'ok');termLoad()}
+  catch(e){termMsg(e.message,'err');if(/password/i.test(e.message)){$('term_pw').classList.remove('hide');$('term_pwi').value='';$('term_pwi').focus()}else{$('term_pw').classList.add('hide');termLoad()}}}
+async function termGo(){const pw=$('term_pwi').value;if(!pw)return;$('term_pwi').value='';await termRun(pw)}
+function termCancel(){$('term_pw').classList.add('hide');$('term_pwi').value='';termLoad()}
 async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}
     // first check that it fits (and, if not, suggest how to complete it) without touching the model
     try{const x=((S&&S.slots)||[]).find(y=>y.slot===RD)||{};$('plan').dataset.manual='1';
