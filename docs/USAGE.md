@@ -487,6 +487,7 @@ projector.
 | `dllm pair` | On a node installed without a code: confirms the orchestrator claiming it |
 | `dllm run` | Starts what the configuration says (used by autostart) |
 | `dllm status` | State, nodes and current split |
+| `dllm chat` | Chat with the loaded models from the terminal (see below) |
 | `dllm plan MODEL [--ctx N]` | Simulates the split without loading anything |
 | `dllm load MODEL [--ctx N]` | Loads the model (asynchronous; follow with `status`) |
 | `dllm unload` | Unloads the model and frees the nodes |
@@ -514,6 +515,22 @@ model qwen2.5-32b · ctx 4096 · needs 20.7 GiB (KV 1.0 GiB)
 **Context (`--ctx`)**: the model's "working memory" within a conversation. More context = more memory (KV cache, split
 among the nodes) and slightly slower answers. The split shows the **maximum context** that fits with the memory the
 nodes contribute, capped at what the model supports. Start with 4096 and raise it if you need to.
+
+## Chat from the terminal (SSH)
+
+`dllm chat` talks to the loaded models without the web panel, so it works over SSH or on a computer with no browser:
+
+```bash
+dllm chat                          # interactive chat with the orchestrator of this computer
+dllm chat "What is a GGUF file?"   # one answer and exit
+echo "Summarise this" | dllm chat  # the same, from a pipe
+ssh user@orchestrator dllm chat    # from another computer (use `ssh -t` if the terminal looks odd)
+dllm chat --url http://192.168.1.10:8080 --api-key KEY --model NAME   # another orchestrator
+```
+
+On the orchestrator's own computer no key is needed (the local token is used). Inside the chat: `/models`, `/model NAME`,
+`/system TEXT`, `/new`, `/save FILE` and `/quit`; Ctrl-C stops an answer and Ctrl-D leaves. `--reasoning` also shows the
+model's reasoning, dimmed. If the program is not on the `PATH`, use `python3 ~/.dllm/dllm.pyz chat`.
 
 ## Managing what each node contributes
 

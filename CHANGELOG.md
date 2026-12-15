@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.17] - 2026-12-15
+
+### Added
+- **`dllm chat`: chat with the loaded models from a terminal, also over SSH.** Interactive (`dllm chat`), one answer (`dllm chat "question"`) or from a pipe; streams the answer, shows tokens/s, keeps the conversation and has `/models`, `/model`, `/system`, `/new`, `/save` and `/quit` (Ctrl-C stops an answer). On the orchestrator's computer it needs no key; elsewhere `--url`, `--api-key` (or `DLLM_API_KEY`), `--insecure` for a self-signed HTTPS certificate. Stdlib only.
+
 ## [0.49.16] - 2026-12-15
 
 ### Fixed
