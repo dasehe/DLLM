@@ -123,10 +123,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <header>
   <div class="top"><div class="logo">DLLM <span>·</span> Distributed LLM</div>
     <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
-    <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('sys')" title="A new DLLM version is available: see System"></button><label class="advsw" title="Shows all technical parameters (split, cache, sampling, versions…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Advanced mode</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="My account">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
+    <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('abt')" title="A new DLLM version is available: see About DLLM"></button><label class="advsw" title="Shows all technical parameters (split, cache, sampling, versions…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Advanced mode</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="My account">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
-    <button data-t="mon" class="on">📊 Monitor</button><button data-t="nod">🖥️ Nodes</button><button data-t="mod">🧠 Models</button>
-    <button data-t="chat">💬 Chat</button><button data-t="with">🔌 Connect</button><button data-t="ev">📜 Logs</button><button data-t="sys">⚙️ System</button><button data-t="usr" class="hide" id="nav_usr">👥 Users</button>
+    <button data-t="mon" class="on">📊 Monitor</button><button data-t="chat">💬 Chat</button><button data-t="man">🧰 Manage</button>
+    <button data-t="clu">🧩 Cluster</button><button data-t="not">🔔 Notifications</button><button data-t="ev">📜 Logs</button>
+    <button data-t="sys">⚙️ System</button><button data-t="abt">ℹ️ About DLLM</button>
   </nav>
 </header>
 <div id="pwwarn" class="slowbox hide" style="max-width:1240px;margin:8px auto">⚠️ <b>You are using admin’s default password.</b> Anyone who knows it can administer DLLM. <button class="sm" onclick="userMenu()">Change password</button></div>
@@ -157,6 +158,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </div>
 </div>
 <main>
+<div id="subnav" class="tabs hide" style="margin-bottom:12px"><button class="sec" data-s="nod">🖥️ Nodes</button><button class="sec" data-s="mod">🧠 Models</button><button class="sec hide" data-s="usr" id="sn_usr">👥 Users</button><button class="sec" data-s="with">🔌 Connect</button><button class="sec" data-s="bak">💾 Backup</button></div>
 
 <!-- ============================== MONITOR ============================== -->
 <div id="t-mon" class="tab">
@@ -439,6 +441,13 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 </div>
 
 <div id="t-sys" class="tab hide">
+  <section><h2>HTTPS</h2><div id="tls_st"></div>
+    <div class="mut" style="font-size:12px;margin-top:6px">Enable it on the orchestrator with <code>dllm tls enable</code> (self-signed certificate) or <code>dllm tls enable --cert cert.pem --key key.pem</code> and restarting DLLM. With HTTPS, only HTTPS is accepted from the network (HTTP redirects); from the computer itself HTTP keeps working for the terminal and local apps. With a self-signed certificate the browser warns the first time: check that the fingerprint matches before accepting it.</div>
+  </section>
+</div>
+
+<!-- ============================== MANAGE · BACKUP ============================== -->
+<div id="t-bak" class="tab hide">
   <section><h2>Backup</h2>
     <div class="mut">A single file with <b>the whole configuration</b>: cluster secret (nodes reconnect on their own), API key, each model’s parameters, node settings, nodes added by IP, Hugging Face token and the list of installed models (the models themselves are not included: they are too large; they can be downloaded again).</div>
     <div class="grid" style="margin-top:12px">
@@ -474,6 +483,40 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
         <div class="mut" style="font-size:12px;margin-top:8px">Always encrypted. The password is stored on this computer (<code>backup_schedule.json</code>, permissions 600) so they can run unattended: it protects the copies you take elsewhere (NAS, cloud). Keep the password somewhere safe: without it they cannot be restored. Only old backups created here are deleted (<code>dllm-auto-*.dllmbak</code>).</div></div>
     </div>
   </section>
+  <section><h2>Disaster recovery</h2>
+    <div class="mut" style="line-height:1.7">1. On the new computer, install DLLM with the <b>Installer</b> and choose <b>Restore from a backup</b> (or, with DLLM already installed, use “Restore backup” here or <code>dllm backup import</code>).<br>
+    2. Nodes keep working: the backup carries the cluster secret, so they reconnect on their own (if they were not on the same network, they stay listed because nodes added by IP are remembered).<br>
+    3. Download again any missing models (button in the restore result).</div>
+  </section>
+</div>
+
+<!-- ============================== CLUSTER ============================== -->
+<div id="t-clu" class="tab hide">
+  <section id="ha_sec"><h2>High availability</h2>
+    <div class="mut" style="line-height:1.6">A second orchestrator waits on standby and, if the main one goes down (or you shut it down on purpose), <b>takes control by itself</b> within seconds, with the same configuration, users and models. Nodes obey only one at a time, so there are no conflicts. You can have several on standby.</div>
+    <div id="ha_body" style="margin-top:12px"><span class="mut">Checking…</span></div>
+    <div id="ha_msg" style="margin-top:8px"></div>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="clk_strict" onchange="clkStrict(this.checked)"> Strict clock (extra security)</label>
+    <div class="mut" style="font-size:12.5px;margin-top:4px;line-height:1.5">By default DLLM compensates mismatched clocks by itself and needs no NTP. If you tick this, every computer must have the correct time (±60 s): an NTP service on the network or internet access is required; captured messages can then never be replayed later.</div>
+  </section>
+</div>
+
+<!-- ============================== NOTIFICATIONS ============================== -->
+<div id="t-not" class="tab hide">
+  <section><h2>Alerts (webhooks)</h2>
+    <div class="mut">Sends the events you choose (node down, model failure, security…) by HTTP POST to another application: Slack, Mattermost, Discord, n8n, Home Assistant or your own service. Every delivery is signed: <code>X-DLLM-Signature: sha256=HMAC(secret, “timestamp.body”)</code> with <code>X-DLLM-Timestamp</code>.</div>
+    <table style="margin-top:10px"><thead><tr><th>Name</th><th>URL</th><th>Format</th><th>From level</th><th>Types</th><th>Last delivery</th><th></th></tr></thead><tbody id="wh_t"></tbody></table>
+    <div class="tool" style="margin-top:8px"><input id="wh_name" placeholder="name" style="width:120px"><input id="wh_url" placeholder="https://…" style="min-width:260px">
+      <select id="wh_fmt" class="notr"><option>generic</option><option>slack</option><option>discord</option></select>
+      <select id="wh_lvl"><option value="warn">warnings and errors</option><option value="error">errors only</option><option value="info">everything</option></select>
+      <input id="wh_kinds" placeholder="types (empty = all)" class="notr" style="width:170px"><button onclick="whAdd()">＋ Add</button></div>
+    <div class="mut notr" style="font-size:12px;margin-top:6px" id="wh_kl"></div>
+    <div id="wh_msg" style="margin-top:6px"></div>
+  </section>
+</div>
+
+<!-- ============================== ABOUT ============================== -->
+<div id="t-abt" class="tab hide">
   <section><h2>Update DLLM</h2>
     <div class="row"><span>Installed version: <b class="notr" id="up_cur"></b></span>
       <label class="mut">Channel <select id="up_ch" onchange="upCheck(true)"><option value="release">Release: published version (recommended)</option><option value="main">Dev: main branch (unreleased, may have bugs)</option></select></label>
@@ -483,30 +526,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div id="up_st" style="margin-top:6px"></div>
     <div class="mut" style="font-size:12px;margin-top:6px">Checks the GitHub repository. “Published versions” downloads the package of the latest version and checks its sha256; “main branch” builds the newest code here (to test before it is published). The new package is tested before anything is replaced, the previous one is kept and DLLM restarts (models are unloaded for a moment); if the new version does not start properly, it goes back to the previous one by itself. The orchestrator needs Internet access.</div>
   </section>
-  <section><h2>HTTPS</h2><div id="tls_st"></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">Enable it on the orchestrator with <code>dllm tls enable</code> (self-signed certificate) or <code>dllm tls enable --cert cert.pem --key key.pem</code> and restarting DLLM. With HTTPS, only HTTPS is accepted from the network (HTTP redirects); from the computer itself HTTP keeps working for the terminal and local apps. With a self-signed certificate the browser warns the first time: check that the fingerprint matches before accepting it.</div>
-  </section>
-  <section><h2>Alerts (webhooks)</h2>
-    <div class="mut">Sends the events you choose (node down, model failure, security…) by HTTP POST to another application: Slack, Mattermost, Discord, n8n, Home Assistant or your own service. Every delivery is signed: <code>X-DLLM-Signature: sha256=HMAC(secret, “timestamp.body”)</code> with <code>X-DLLM-Timestamp</code>.</div>
-    <table style="margin-top:10px"><thead><tr><th>Name</th><th>URL</th><th>Format</th><th>From level</th><th>Types</th><th>Last delivery</th><th></th></tr></thead><tbody id="wh_t"></tbody></table>
-    <div class="tool" style="margin-top:8px"><input id="wh_name" placeholder="nombre" style="width:120px"><input id="wh_url" placeholder="https://…" style="min-width:260px">
-      <select id="wh_fmt" class="notr"><option>generic</option><option>slack</option><option>discord</option></select>
-      <select id="wh_lvl"><option value="warn">warnings and errors</option><option value="error">errors only</option><option value="info">everything</option></select>
-      <input id="wh_kinds" placeholder="types (empty = all)" class="notr" style="width:170px"><button onclick="whAdd()">＋ Add</button></div>
-    <div class="mut notr" style="font-size:12px;margin-top:6px" id="wh_kl"></div>
-    <div id="wh_msg" style="margin-top:6px"></div>
-  </section>
-  <section id="ha_sec"><h2>High availability</h2>
-    <div class="mut" style="line-height:1.6">A second orchestrator waits on standby and, if the main one goes down (or you shut it down on purpose), <b>takes control by itself</b> within seconds, with the same configuration, users and models. Nodes obey only one at a time, so there are no conflicts. You can have several on standby.</div>
-    <div id="ha_body" style="margin-top:12px"><span class="mut">Checking…</span></div>
-    <div id="ha_msg" style="margin-top:8px"></div>
-    <label class="switch" style="margin-top:12px"><input type="checkbox" id="clk_strict" onchange="clkStrict(this.checked)"> Strict clock (extra security)</label>
-    <div class="mut" style="font-size:12.5px;margin-top:4px;line-height:1.5">By default DLLM compensates mismatched clocks by itself and needs no NTP. If you tick this, every computer must have the correct time (±60 s): an NTP service on the network or internet access is required; captured messages can then never be replayed later.</div>
-  </section>
-  <section><h2>Disaster recovery</h2>
-    <div class="mut" style="line-height:1.7">1. On the new computer, install DLLM with the <b>Installer</b> and choose <b>Restore from a backup</b> (or, with DLLM already installed, use “Restore backup” here or <code>dllm backup import</code>).<br>
-    2. Nodes keep working: the backup carries the cluster secret, so they reconnect on their own (if they were not on the same network, they stay listed because nodes added by IP are remembered).<br>
-    3. Download again any missing models (button in the restore result).</div>
+  <section><h2>About DLLM</h2>
+    <div>DLLM <b id="ab_ver" class="notr"></b> · free software under <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0-or-later</a>, without warranty ·
+      <a href="https://github.com/dasehe/dllm" target="_blank" rel="noopener">source code</a></div>
+    <div class="mut" style="margin-top:6px">DLLM — original idea and initial development by David Serrano Hernando<br>© 2026 David Serrano Hernando and DLLM contributors<br>
+      Free software under the GNU AGPL-3.0-or-later with additional attribution terms (NOTICE file). Without any warranty.</div>
   </section>
 </div>
 
@@ -544,6 +568,21 @@ Free software under the GNU AGPL-3.0-or-later with additional attribution terms 
 </footer>
 <script>
 const $=id=>document.getElementById(id);
+/* Re-rendering a panel (the periodic refreshes) must not close the <details> the user opened, nor lose what they were typing or the focus:
+   every innerHTML assignment over a container that holds details/fields keeps their state across the replacement. */
+(()=>{const d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+  addEventListener('input',e=>{const t=e.target;if(t&&t.dataset)t.dataset.touched='1'},true);
+  const q=id=>'#'+(window.CSS&&CSS.escape?CSS.escape(id):id);
+  Object.defineProperty(Element.prototype,'innerHTML',{get:d.get,configurable:true,set(v){
+    if(!this.firstElementChild||!this.querySelector('details,input,select,textarea')){d.set.call(this,v);return}
+    const open=[...this.querySelectorAll('details')].map(x=>[(x.querySelector('summary')||{}).textContent,x.open]).filter(x=>x[1]).map(x=>x[0]);
+    const vals={};this.querySelectorAll('input[id],select[id],textarea[id]').forEach(e=>{if(e.dataset.touched)vals[e.id]=(e.type==='checkbox'||e.type==='radio')?e.checked:e.value});
+    const a=document.activeElement,foc=a&&a.id&&this.contains(a)?[a.id,a.selectionStart,a.selectionEnd]:null;
+    d.set.call(this,v);
+    this.querySelectorAll('details').forEach(x=>{if(open.includes((x.querySelector('summary')||{}).textContent))x.open=true});
+    for(const id in vals){const e=this.querySelector(q(id));if(!e)continue;e.dataset.touched='1';
+      if(e.type==='checkbox'||e.type==='radio')e.checked=vals[id];else if(e.tagName!=='SELECT'||[...e.options].some(o=>o.value===vals[id]))e.value=vals[id]}
+    if(foc){const e=this.querySelector(q(foc[0]));if(e){e.focus();try{e.setSelectionRange(foc[1],foc[2])}catch(x){}}}}})})();
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gib=b=>{b=b||0;return b>=2**30||b===0?(b/2**30).toFixed(1)+' GiB':(b/2**20).toFixed(b<10*2**20?1:0)+' MB'};
 const na='<span class="mut" title="Not available on this system">—</span>';
@@ -571,11 +610,15 @@ const fmt=(x,d=0,u='')=>x==null?na:`${(+x).toFixed(d)}${u}`;
 const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+' KB/s');
 
 /* ---------- tabs ---------- */
-function show(t){cur=t;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+const MAN=['nod','mod','usr','with','bak'];let lastMan=null;try{lastMan=sessionStorage.getItem('dllm_man')}catch(e){}
+function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';cur=t;const inMan=MAN.includes(t);if(inMan){lastMan=t;try{sessionStorage.setItem('dllm_man',t)}catch(e){}}
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(inMan?'man':t)));
+  $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
   try{history.replaceState(null,'','#'+t)}catch(e){}
-  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')sysLoad();if(t==='usr')uLoad()}
+  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad()}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+document.querySelectorAll('#subnav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
 
 /* ---------- overall state ---------- */
 let OFF=0;
@@ -592,7 +635,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   // header: ALL loaded models (the /v1 proxy serves each one by its name), and the state that matters most
   const sl=(s.slots||[]).filter(x=>x.model||x.state!=='IDLE'),rank={ERROR:5,LOADING:4,RECOVERING:3,READY:2,IDLE:1};
   const top=sl.reduce((a,x)=>(rank[x.state]||0)>(rank[a]||0)?x.state:a,s.state);
-  $('state').textContent=top;$('state').className='badge '+top;$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`);
+  $('state').textContent=top;$('state').className='badge '+top;if($('ab_ver'))$('ab_ver').textContent='v'+s.version;$('ver').innerHTML='v'+esc(s.version)+(s.channel==='release'?'':` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`);
   // with several models: an "N models ▾" button that opens the list with each one's state (it does not fit in the header)
   if(sl.length>1){const cnt={};sl.forEach(x=>cnt[x.state]=(cnt[x.state]||0)+1);
     $('model').innerHTML=`<button class="sec sm" onclick="slotPop(event)" title="State of each model">${sl.length} models${Object.entries(cnt).filter(([k])=>k!=='READY').map(([k,v])=>` · ${v} ${k}`).join('')} ▾</button>`}
@@ -1027,7 +1070,7 @@ function renderSlots(){renderOpt();const sl=(S&&S.slots||[]).filter(x=>x.model||
 async function unload(){if(!confirm('Unload this model and free its memory? Requests in progress are cut off.'))return;try{await api('POST','/api/unload');renderPlan(null);refresh()}catch(e){alert(e.message)}}
 
 /* ---------- system: backup ---------- */
-function sysLoad(){clkLoad();haLoad();whLoad();bsLoad();tlsLoad();upCheck(false)}
+function sysLoad(){tlsLoad()}
 
 /* ---------- high availability ---------- */
 let HAB=false;
@@ -1048,20 +1091,21 @@ function haAdvanced(r,withDissolve){
       <div class="form" style="margin-top:10px"><label>${L('Orchestrator that keeps the nodes')}<select id="ha_keep"><option value="">${L('This one (the one in charge now)')}</option>${mem.map(m=>`<option value="${esc(m.id)}" class="notr">${esc(m.name||m.id)}</option>`).join('')}</select></label>
       <label><span>${L('Type the cluster name to confirm')} (<b class="notr">${esc(r.cluster_name||'')}</b>)</span><input id="ha_dname" class="notr" autocomplete="off"></label></div>
       <div class="row" style="margin-top:10px"><button class="sec" onclick="haDissolve()">${L('Dissolve cluster')}</button></div></div>`:'';
-  const name=r.cluster_name||'ELIMINAR';
+  const name=r.cluster_name||'DELETE';
   return `<details class="adv-box" style="margin-top:14px"><summary class="mut">${L('Advanced and dangerous options')}</summary><div class="grid" style="margin-top:10px">${diss}
     <div class="card"><h3>🧹 ${L('Delete the cluster and clean everything')}</h3>
       <div class="mut" style="font-size:13px;margin-top:6px">${L('Leaves the nodes unpaired and this orchestrator without a cluster or nodes, ready to link again. Users, API keys, models and settings are kept. A backup is saved first.')}</div>
       <div class="form" style="margin-top:10px"><label><span>${L('Type')} <b class="notr">${esc(name)}</b> ${L('to confirm')}</span><input id="ha_rname" class="notr" autocomplete="off"></label>
       <label>${L('Your administrator password')}<input id="ha_rpw" type="password" autocomplete="current-password"></label></div>
       <div class="row" style="margin-top:10px"><button class="sec" onclick="haReset()">${L('Delete and clean')}</button></div></div></div></details>`}
-async function haLoad(){if(HAB)return;const b=$('ha_body');if(!b)return;
+async function haLoad(auto){if(HAB)return;const b=$('ha_body');if(!b)return;
+  {const a=document.activeElement;if(auto&&a&&b.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))return}   // do not touch the form while the user is typing in it
   let r;try{r=await api('GET','/api/ha/status')}catch(e){b.innerHTML=`<span class="err">${esc(e.message)}</span>`;return}
   const open=b.querySelector('details')&&b.querySelector('details').open;const keep=$('ha_inv')?$('ha_inv').innerHTML:'';
   if(r.role==='pending'){
     const inv=keep||'';
     b.innerHTML=`<div class="slowbox" style="margin:0 0 10px">⏳ ${L('Cluster')} “<b class="notr">${esc(r.cluster_name)}</b>” ${L('created. A cluster needs at least 2 orchestrators: the second one is missing.')} <span class="mut">ID <span class="notr">${esc(r.cluster_id)}</span></span></div>
-      <div class="mut" style="line-height:1.6">${L('On the other machine: install DLLM as an orchestrator, open its panel → System → High availability → “Join an existing cluster” and paste the code. I will check it is a reachable DLLM orchestrator before accepting it.')}</div>
+      <div class="mut" style="line-height:1.6">${L('On the other machine: install DLLM as an orchestrator, open its panel → Cluster → High availability → “Join an existing cluster” and paste the code. I will check it is a reachable DLLM orchestrator before accepting it.')}</div>
       <div id="ha_inv" style="margin-top:10px">${inv}</div>
       <div class="row" style="margin-top:12px"><button onclick="haInvite()">${L('Generate invitation code')}</button><button class="sec" onclick="haCancel()">${L('Cancel creation')}</button></div>`;
     if(!inv)haInvite();return}
@@ -1118,7 +1162,7 @@ async function haJoin(){if(!$('ha_jok').checked){haMsg(L('Tick the box to confir
 async function haInvite(){haMsg('');try{const r=await api('POST','/api/ha/invite',{});
   $('ha_inv').innerHTML=`<div class="card"><b>${L('Invitation code')}</b> <span class="mut">(${L('valid for 15 minutes, single use')})</span>
     <div class="row" style="margin-top:8px"><input id="ha_c" class="notr" readonly value="${esc(r.code)}" style="flex:1;min-width:280px" onclick="this.select()"><button class="sec sm" onclick="navigator.clipboard&&navigator.clipboard.writeText($('ha_c').value);haMsg(L('Copied.'),'ok')">📋 ${L('Copy')}</button></div>
-    <div class="mut" style="font-size:12.5px;margin-top:8px;line-height:1.6">${L('On the other machine: install DLLM as an orchestrator, open its panel → System → High availability → “Join an existing cluster” and paste this code. Or from the console:')} <code class="notr">dllm ha join &lt;code&gt;</code></div></div>`}catch(e){haMsg(e.message,'err')}}
+    <div class="mut" style="font-size:12.5px;margin-top:8px;line-height:1.6">${L('On the other machine: install DLLM as an orchestrator, open its panel → Cluster → High availability → “Join an existing cluster” and paste this code. Or from the console:')} <code class="notr">dllm ha join &lt;code&gt;</code></div></div>`}catch(e){haMsg(e.message,'err')}}
 async function haPrio(id,v){try{await api('POST','/api/ha/priority',{id,priority:+v});haMsg(L('Priority changed.'),'ok');haLoad()}catch(e){haMsg(e.message,'err');haLoad()}}
 async function haRemove(id,name){if(!confirm(L('Remove this orchestrator from the cluster?')+'\n'+name+'\n'+L('If only one is left, the cluster is dissolved.')))return;
   try{await api('POST','/api/ha/remove',{id});haLoad()}catch(e){haMsg(e.message,'err')}}
@@ -1141,7 +1185,7 @@ async function haTombDel(){if(!confirm(L('Dismiss the notice? The pending nodes 
   try{await api('POST','/api/ha/tombstone/delete',{});haLoad()}catch(e){haMsg(e.message,'err')}}
 async function releaseNode(id){if(!confirm(L('Release this node? It stops obeying this orchestrator and becomes unpaired, ready for another to claim it.')))return;
   try{await api('POST','/api/node/release',{node:id});refresh()}catch(e){alert(e.message)}}
-setInterval(()=>{if(cur==='sys'&&!document.hidden)haLoad()},6000);
+setInterval(()=>{if(cur==='clu'&&!document.hidden)haLoad(true)},6000);
 let UPV=null;
 async function upCheck(force){$('up_cur').textContent=S?S.version+(S.channel==='release'?'':' ('+L('Dev')+')'):'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Checking GitHub…</span>';
   try{const r=await api('GET',`/api/update/check?channel=${$('up_ch').value}${force?'&force=1':''}`);UPV=r;
@@ -1460,7 +1504,7 @@ function chatStats(tim,usage,dur,ttft,nchunks,g,model,rchunks){
 /* ---------- startup ---------- */
 let ME=null,BOOTED=false;
 function applyMe(m){ME=m;$('userbtn').textContent='👤 '+m.user;$('pwwarn').classList.toggle('hide',!m.default_pw);
-  $('nav_usr').classList.toggle('hide',!m.perms.includes('users'));
+  $('sn_usr').classList.toggle('hide',!m.perms.includes('users'));
   document.querySelectorAll('.adm-usr').forEach(e=>e.classList.toggle('hide',!m.perms.includes('users')));
   document.querySelector('#nav button[data-t="sys"]').classList.toggle('hide',!m.perms.includes('system'));
   document.querySelectorAll('.adm-sys').forEach(e=>e.classList.toggle('hide',!m.perms.includes('system')))}
@@ -1520,7 +1564,7 @@ function rToggle(r,p,on){const ps=new Set(U.roles[r]);on?ps.add(p):ps.delete(p);
 function rDel(r){if(confirm('Delete the role '+r+'?'))uPost('/api/roles/delete',{name:r})}
 function boot(){if(BOOTED)return;BOOTED=true;
   if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel=release').then(updBadge).catch(()=>{}),4000);
-  const start=(location.hash||'#mon').slice(1);show(['mon','nod','mod','chat','with','ev','sys','usr'].includes(start)?start:'mon');
+  const start=(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','sys','abt'].concat(MAN).includes(start)?start:'mon');
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
   chatNew();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
