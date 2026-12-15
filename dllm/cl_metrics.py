@@ -160,6 +160,7 @@ class MetricsMixin:
                           "version": i.get("version"), "dllm_update": i.get("dllm_update"), "pyz": i.get("pyz"),
                           "llama_backend": i.get("llama_backend"), "llama_backends": i.get("llama_backends"),
                           "llama_backend_suggested": i.get("llama_backend_suggested"), "cap_eff": self.vram_cap(n),
+                          "vram_margin": int((self.cluster_opts().get("vram_margin") or {}).get(n.name) or 0),
                           "dllm_backup": i.get("dllm_backup"), "dllm_last": i.get("dllm_last"),
                           "telemetry": i.get("telemetry"), "power": i.get("power"), "autostart": i.get("autostart"),
                           "channel": i.get("channel"), "cpu_topology": i.get("cpu_topology"), "cpu_cores": i.get("cpu_cores"),

@@ -334,6 +334,6 @@ class Probe:
         return {"os": f"{platform.system()} {platform.release()}", "cpu": self.cpu, "cores": self.cores,
                 "ram_total": h["ram_total"], "ram_free": h["ram_free"], "backend": self.backend, "gpu": h["gpu"],
                 "reserve": self.reserve, "cap_bytes": eff["cap_bytes"], "threads": eff["threads"],
-                "mem_source": eff["mem_source"], "threads_source": eff["threads_source"],
+                "ram_cap_bytes": eff["ram_cap_bytes"], "ram_source": eff["ram_source"], "mem_source": eff["mem_source"], "threads_source": eff["threads_source"],
                 "recommended": eff["recommended"], "ceiling": eff["ceiling"], "bw_gbps": round(bw, 1),
                 "ram_bw_gbps": round(getattr(self, "ram_bw", 0) or 0, 1) or None}

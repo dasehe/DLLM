@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.7] - 2026-12-15
+
+### Changed (node resource manager)
+- **GPU, RAM and CPU are now independent controls.** The single «Share of the computer» slider is replaced by three: *GPU memory to lend* (dedicated GPUs only), *RAM to lend* (on a GPU node, the RAM used together with the GPU for what does not fit in its VRAM) and *CPU threads to lend*, each with the real amount shown (e.g. «24 GiB of 32 GiB», «6 of 8 threads»). 100 % of the GPU with 50 % of RAM and CPU is now possible. New fields `gpu_share`, `ram_share`, `cpu_share` (agent `--gpu-share/--ram-share/--cpu-share`); the old `share` still works and applies to all three.
+- **Better defaults:** the whole GPU (minus the safety margin) instead of 95 %, 75 % of RAM and 75 % of the CPU threads (8 cores → 6) instead of half. The node reports `ram_cap_bytes`, which the planner uses as the upper bound of the RAM it lends next to the GPU.
+- **The node card now explains why the cluster may see less than the node contributes.** When DLLM ran out of VRAM loading a model it learns an extra safety margin for that node (512 MiB steps, up to 3 GiB) that is silently subtracted from the cluster's VRAM: the card shows «Usable by the cluster: 2.5 GiB (−1.0 GiB learned safety margin)» with a *Reset* link. The «CPU cores» tile of the cluster resources is now «CPU threads» (contributed, with the machines' total).
+- Fixed Spanish leftovers («y … hilos») in the node panel messages.
+
 ## [0.49.6] - 2026-12-15
 
 ### Changed (measuring without a small model installed)
