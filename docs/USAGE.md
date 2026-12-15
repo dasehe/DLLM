@@ -536,7 +536,14 @@ which one to use. The choice is remembered (per orchestrator); change it with `d
 SSH use `ssh -t` so it can ask), or with `/model NAME` inside the chat. Without a terminal it never asks: it uses the remembered
 model, the only one loaded, or the first one and says so on stderr, so scripts get a clean answer.
 
-On the orchestrator's own computer no key is needed (the local token is used). Inside the chat: `/models`, `/model NAME`,
+**Sign-in.** Connect over SSH first; then `dllm chat` asks for your **DLLM user and password** and checks that your user has the
+`chat` permission (the same users, groups and roles as the panel). The session is kept until it expires (`~/.dllm/chat_session.json`,
+readable only by you); `dllm chat logout` forgets it. Use `ssh -t` so it can ask. Without a terminal, give `--api-key KEY` (or
+`DLLM_API_KEY`) or the environment variables `DLLM_USER` and `DLLM_PASSWORD`.
+
+**Prepare the orchestrator from the panel.** In the *Chat* tab, *Chat from a terminal (SSH)* → tick *Prepare this computer for
+terminal chat*: DLLM creates the `dllm` command in `/usr/local/bin` (it asks once for the sudo password of the computer's user, unless it runs as root or has
+passwordless sudo; the password is never stored) and shows the exact commands for this computer. Inside the chat: `/models`, `/model NAME`,
 `/system TEXT`, `/new`, `/save FILE` and `/quit`; Ctrl-C stops an answer and Ctrl-D leaves. `--reasoning` also shows the
 model's reasoning, dimmed. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
 
