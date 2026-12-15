@@ -3,7 +3,10 @@
 
 ## The `dllm` command
 
-After installing, the program is at `~/.dllm/dllm.pyz`. To type just `dllm`, create an alias:
+After installing, the program is at `~/.dllm/dllm.pyz`. On Linux the installer also creates the `dllm` command
+(`/usr/local/bin/dllm`, or `~/.local/bin/dllm` without administrator rights); on an installation made before that, run
+`python3 ~/.dllm/dllm.pyz command` once (with `sudo` to put it in `/usr/local/bin`). It works in any session, also
+`ssh host dllm chat`, where an alias is not seen. Otherwise create an alias:
 
 ```bash
 # Linux (add it to ~/.bashrc)
@@ -530,7 +533,7 @@ dllm chat --url http://192.168.1.10:8080 --api-key KEY --model NAME   # another 
 
 On the orchestrator's own computer no key is needed (the local token is used). Inside the chat: `/models`, `/model NAME`,
 `/system TEXT`, `/new`, `/save FILE` and `/quit`; Ctrl-C stops an answer and Ctrl-D leaves. `--reasoning` also shows the
-model's reasoning, dimmed. If the program is not on the `PATH`, use `python3 ~/.dllm/dllm.pyz chat`.
+model's reasoning, dimmed. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
 
 ## Managing what each node contributes
 

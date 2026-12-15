@@ -95,5 +95,32 @@ class ChatCli(unittest.TestCase):
         self.assertEqual([s[0] for s in H.seen], ["m1", "m2", "m2"])
 
 
+class CommandLauncher(unittest.TestCase):
+    def test_launcher_is_created_runs_and_is_removed(self):
+        import tempfile
+        from pathlib import Path
+        sys.path.insert(0, ROOT)
+        from dllm import installer
+        if os.name == "nt":
+            self.skipTest("POSIX launcher")
+        tmp = Path(tempfile.mkdtemp())
+        pyz = tmp / "dllm.pyz"
+        pyz.write_text("import sys;print('args', sys.argv[1:])\n")
+        old_home, old_priv, old_sys = os.environ.get("HOME"), installer._privileged, installer.COMMAND_SYSTEM
+        try:
+            os.environ["HOME"] = str(tmp)
+            installer._privileged = lambda cmd, **k: None             # no administrator rights: ~/.local/bin
+            installer.COMMAND_SYSTEM = tmp / "nowhere" / "dllm"
+            made = installer.install_command(pyz)
+            self.assertEqual(made, str(tmp / ".local/bin/dllm"))
+            r = subprocess.run([made, "chat", "hi there"], capture_output=True, text=True)
+            self.assertEqual(r.stdout.strip(), "args ['chat', 'hi there']")
+            installer.remove_command()
+            self.assertFalse(Path(made).exists())
+        finally:
+            installer._privileged, installer.COMMAND_SYSTEM = old_priv, old_sys
+            os.environ["HOME"] = old_home or ""
+
+
 if __name__ == "__main__":
     unittest.main()
