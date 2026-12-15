@@ -79,7 +79,7 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
 .opts{display:flex;flex-direction:column}
 .orow{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:18px;padding:10px 2px;border-top:1px solid var(--bd);color:var(--fg);font-size:13px}.opts>.orow:first-child{border-top:0}
-.orow .ot{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.orow .ot b{font-weight:600}.orow .help{font-size:12px;color:var(--mut);font-weight:400}.orow .help:empty{display:none}
+.orow .ot{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.orow .ot b{font-weight:600}.orow .help{font-size:12px;color:var(--mut);font-weight:400}.orow .help:empty{display:none}.orow .ctl{display:flex;gap:6px;align-items:center;flex:none}.orow .ctl.wrap{flex-wrap:wrap;justify-content:flex-end;max-width:60%}.orow .ctl input[type=number]{width:80px}.orow select#models{width:min(360px,55%)}
 .orow input[type=number],.orow select{width:min(240px,45%);flex:none}.orow input[type=range]{width:min(240px,45%);flex:none}.orow input[type=checkbox]{flex:none;width:18px;height:18px}.orow button{flex:none}
 @media(max-width:600px){.orow{flex-wrap:wrap}.orow input[type=number],.orow select{width:100%}}
 fieldset{border:1px solid var(--bd);border-radius:9px;padding:12px 16px 16px;margin:16px 0 0}legend{color:var(--mut);font-size:12px;padding:0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -285,26 +285,42 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="mut" id="res_note" style="font-size:12px;margin-top:4px"></div>
   </section>
   <section data-grp="mod" data-pane="run"><h2>Load or simulate a model</h2>
-    <div class="row"><select id="models" onchange="pickModel()" style="min-width:260px;max-width:100%"></select>
-      <label class="mut">Context <input id="ctx" type="number" value="4096" step="256" style="width:100px"></label>
-      <label class="mut">Target <select id="slotsel"><option value="0">Replace the main model</option><option value="new">Add another model (at the same time)</option></select></label>
-      <label class="mut" title="A pinned model is never evicted for lack of memory"><input id="pinned" type="checkbox" checked> Pin</label></div>
-    <div class="row" style="margin-top:8px"><label class="mut">Where to run <select id="wh" onchange="whChange()"><option value="auto">Automatic (the planner decides)</option><option value="manual">Choose nodes and device (GPU or CPU)</option></select></label></div>
+    <div class="oh">Model</div>
+    <div class="opts">
+      <label class="orow"><span class="ot"><b>Model</b><span class="help">Which installed model to load or simulate.</span></span><select id="models" onchange="pickModel()"></select></label>
+      <label class="orow"><span class="ot"><b>Context (tokens)</b><span class="help">Working memory of the conversation; more context uses more memory.</span></span><input id="ctx" type="number" value="4096" step="256"></label>
+      <label class="orow"><span class="ot"><b>Target</b><span class="help">Replace the main model, or keep it and load this one at the same time.</span></span><select id="slotsel"><option value="0">Replace the main model</option><option value="new">Add another model (at the same time)</option></select></label>
+      <label class="orow" title="A pinned model is never evicted for lack of memory"><span class="ot"><b>Pin</b><span class="help">A pinned model is never evicted for lack of memory.</span></span><input id="pinned" type="checkbox" checked></label>
+    </div>
+    <div class="oh">Where to run</div>
+    <div class="opts">
+      <label class="orow"><span class="ot"><b>Placement</b><span class="help">Automatic lets the planner decide; manual lets you choose nodes and device.</span></span><select id="wh" onchange="whChange()"><option value="auto">Automatic (the planner decides)</option><option value="manual">Choose nodes and device (GPU or CPU)</option></select></label>
+    </div>
     <div id="wh_box" class="hide"></div>
-    <div class="row" style="margin-top:10px"><button class="sec" onclick="plan()">Simulate (loads nothing)</button><button onclick="load()" id="loadbtn">Load</button><button class="sec hide" id="rdcancel" onclick="redistEnd()">Cancel the redistribution</button></div>
+    <div class="row" style="margin-top:14px"><button class="sec" onclick="plan()">Simulate (loads nothing)</button><button onclick="load()" id="loadbtn">Load</button><button class="sec hide" id="rdcancel" onclick="redistEnd()">Cancel the redistribution</button></div>
     <div id="rdnote" class="slowbox hide" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:10px"><label class="mut" title="Saves this way of loading (model, context, target, where to run with its sliders and priorities) to repeat it with one click">Templates <select id="tp_sel" class="notr" style="min-width:180px"></select></label>
-      <button class="sec sm" onclick="tpApply()">▶ Deploy</button><button class="sec sm" onclick="tpFill()">Fill in the form</button><button class="sec sm" onclick="tpSave()">💾 Save as template</button><button class="sec sm" onclick="tpDel()">🗑️</button><span id="tp_msg" class="mut"></span></div>
     <div id="plan"></div>
+    <details class="optd" style="margin-top:14px"><summary>Templates</summary>
+      <div class="opts"><div class="orow" title="Saves this way of loading (model, context, target, where to run with its sliders and priorities) to repeat it with one click"><span class="ot"><b>Templates</b><span class="help">Save this way of loading (model, context, target, where to run) to repeat it with one click.</span><span id="tp_msg" class="help"></span></span><span class="ctl wrap"><select id="tp_sel" class="notr"></select><button class="sec sm" onclick="tpApply()">▶ Deploy</button><button class="sec sm" onclick="tpFill()">Fill in the form</button><button class="sec sm" onclick="tpSave()">💾 Save as template</button><button class="sec sm" onclick="tpDel()">🗑️</button></span></div></div>
+    </details>
   </section>
-  <section id="slotsec" data-grp="mod" data-pane="run"><h2>Models in memory <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· each row uses memory; the /v1 proxy picks one by the “model” field</span></h2>
+  <section id="slotsec" data-grp="mod" data-pane="run"><h2>Models in memory</h2>
+    <div class="mut" style="font-size:12px;margin:-4px 0 8px">Each row uses memory; the /v1 proxy picks one by the “model” field.</div>
     <details class="optd"><summary>Placement and restore options</summary>
-    <label class="switch" style="margin:4px 0 8px" title="When faster memory becomes free (e.g. a GPU’s VRAM after unloading another model), models with an automatic split reload themselves with the faster split (requests wait in the queue). When off, it is only suggested"><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"> Redistribute automatically when faster memory becomes free</label>
-    <div class="adv mut" style="margin:0 0 8px;font-size:13px"><span>Automatic redistribution is only applied if it gains at least</span> <input id="rb_gain" type="number" min="15" max="500" style="width:70px" onchange="setRbPolicy()"> % <span>and the model has had no activity for</span> <input id="rb_idle" type="number" min="0" max="1440" style="width:70px" onchange="setRbPolicy()"> <span>min (reloading interrupts the chat for a while)</span></div>
-    <label class="switch" style="margin:0 0 8px" title="When DLLM restarts (update, reboot, power cut) the models that were loaded are reloaded on their own once the nodes they used are back. Whatever you unload by hand is not reloaded."><input type="checkbox" id="restoreon" onchange="setRestore(this.checked)"> Reload the models when DLLM restarts</label>
-    <label style="margin:0 0 8px" title="How the automatic split chooses nodes and devices. “Fastest” estimates the time per token of each combination (memory of each device and network hops) and picks the fastest: first the computer’s GPU; if it does not fit, whichever is faster between its RAM and another computer’s GPU; and so on with more computers. “Compact” fills all GPUs before any RAM and prefers fewer computers.">Automatic split strategy <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">fastest (recommended)</option><option value="compact">compact: all GPUs before RAM, fewer computers</option></select></label>
-    <label class="switch" style="margin:0 0 4px" title="Compares the real speed of the loaded models with the estimated one and corrects the estimate of each node and device (GPU or RAM; dense and MoE models separately). That way the automatic split gets better with use."><input type="checkbox" id="autocal" onchange="setAutoCal(this.checked)"> Auto-calibrate the estimate with the real speed</label> <button class="sec sm" onclick="resetCal()">Reset calibration</button>
-    <div id="calinfo" class="mut" style="font-size:12px;margin:0 0 8px"></div>
+    <div class="oh">Restore</div>
+    <div class="opts">
+      <label class="orow" title="When DLLM restarts (update, reboot, power cut) the models that were loaded are reloaded on their own once the nodes they used are back. Whatever you unload by hand is not reloaded."><span class="ot"><b>Reload the models when DLLM restarts</b><span class="help">After an update, reboot or power cut, once the nodes they used are back. Whatever you unload by hand is not reloaded.</span></span><input type="checkbox" id="restoreon" onchange="setRestore(this.checked)"></label>
+    </div>
+    <div class="oh">Redistribution</div>
+    <div class="opts">
+      <label class="orow" title="When faster memory becomes free (e.g. a GPU’s VRAM after unloading another model), models with an automatic split reload themselves with the faster split (requests wait in the queue). When off, it is only suggested"><span class="ot"><b>Redistribute automatically when faster memory becomes free</b><span class="help">Models with an automatic split reload with the faster split (requests wait in the queue). When off, it is only suggested.</span></span><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"></label>
+      <div class="orow adv"><span class="ot"><b>When to apply it</b><span class="help">Only if it gains at least this % and the model has had no activity for this many minutes (reloading interrupts the chat for a while).</span></span><span class="ctl"><input id="rb_gain" type="number" min="15" max="500" onchange="setRbPolicy()"> %<input id="rb_idle" type="number" min="0" max="1440" onchange="setRbPolicy()"> min</span></div>
+      <label class="orow" title="How the automatic split chooses nodes and devices. “Fastest” estimates the time per token of each combination (memory of each device and network hops) and picks the fastest: first the computer’s GPU; if it does not fit, whichever is faster between its RAM and another computer’s GPU; and so on with more computers. “Compact” fills all GPUs before any RAM and prefers fewer computers."><span class="ot"><b>Automatic split strategy</b><span class="help">Fastest picks the quickest combination of devices; compact fills all GPUs before any RAM and prefers fewer computers.</span></span><select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">fastest (recommended)</option><option value="compact">compact: all GPUs before RAM, fewer computers</option></select></label>
+    </div>
+    <div class="oh">Estimate</div>
+    <div class="opts">
+      <div class="orow" title="Compares the real speed of the loaded models with the estimated one and corrects the estimate of each node and device (GPU or RAM; dense and MoE models separately). That way the automatic split gets better with use."><span class="ot"><b>Auto-calibrate the estimate with the real speed</b><span class="help">The automatic split gets better with use.</span><span id="calinfo" class="help"></span></span><span class="ctl"><button class="sec sm" onclick="resetCal()">Reset calibration</button><input type="checkbox" id="autocal" onchange="setAutoCal(this.checked)"></span></div>
+    </div>
     </details>
     <div id="optbox"></div>
     <div class="row" style="margin:0 0 8px"><button class="sec sm" id="optbtn" onclick="optPlan()" title="Computes the best placement of all loaded models at once (according to each one’s priority) and proposes it; nothing changes until you confirm.">Optimize placement</button><span class="mut" id="optmsg" style="font-size:12px"></span></div>
