@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.6] - 2026-12-15
+
+### Changed (measuring without a small model installed)
+- **«Measure CPU and GPU» proposes the model it needs.** When no small model is installed, instead of failing with «a small model is needed» the panel asks: download **Qwen2.5-0.5B-Instruct (Q4_K_M)** (≈0.46 GiB, from Hugging Face) and measure with it, or cancel and leave everything as it is. It is always the same model, so the figures of every node are comparable; when it is installed it is the one used even if there are other small models. The download and the measurement run in one go (phase «downloading … %»), and a failed download is reported. `POST /api/node/devbench` answers `409 {needs_model}` and accepts `{"download": true}`.
+
 ## [0.49.5] - 2026-12-15
 
 ### Changed (measure with models loaded; CPU-load option explained)
