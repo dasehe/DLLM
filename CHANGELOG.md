@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.16] - 2026-12-15
+
+### Fixed
+- **The *Reset* of the learned VRAM margin did nothing** (its function had been lost in 0.49.8 while the node drawer was reorganised); it works again and asks for confirmation.
+- Every reset button now asks for confirmation first: the node settings on the orchestrator, the recommended contribution (*Use recommended*) and a model's parameters (the calibration and network classification resets already did).
+
 ## [0.49.15] - 2026-12-15
 
 ### Changed (the learned VRAM margin shrinks by itself)
