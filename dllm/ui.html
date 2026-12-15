@@ -954,7 +954,7 @@ function renderRes(){if(!R)return;const X=PROJ||R,t=X.totals,K=R.totals;
   $('res_tot').innerHTML=k('Free cluster VRAM',gib(Math.max(0,K.vram_cap-t.vram_after)),`de ${gib(K.vram_cap)} · reserved ${gib(K.vram_reserved)}${t.vram_after>K.vram_reserved?` · +${gib(t.vram_after-K.vram_reserved)} simulated`:''}`)
    +k('Free cluster RAM',gib(Math.max(0,K.ram_total-t.ram_after)),`de ${gib(K.ram_total)} · reserved ${gib(K.ram_reserved)}${t.ram_after>K.ram_reserved?` · +${gib(t.ram_after-K.ram_reserved)} simulated`:''}`)
    +k('CPU cores',K.cores,`${K.threads} threads contributed`);
-  const rows=X.nodes.map(n=>{const o=R.nodes.find(x=>x.id===n.id)||n;return `<tr><td><span class="dot ${o.up?'up':''}"></span><b>${esc(o.name)}</b><br><span class="mut">${esc(o.device_desc||(or.gpu?'GPU':'CPU only'))}</span></td>
+  const rows=X.nodes.map(n=>{const o=R.nodes.find(x=>x.id===n.id)||n;return `<tr><td><span class="dot ${o.up?'up':''}"></span><b>${esc(o.name)}</b><br><span class="mut">${esc(o.device_desc||(o.gpu?'GPU':'CPU only'))}</span></td>
     <td>${o.gpu?rcell(n.vram_reserved,n.vram_after,o.vram_cap):'<span class="mut">no GPU</span>'}</td>
     <td>${rcell(n.ram_reserved,n.ram_after,o.ram_cap||o.ram_total)}</td><td>${o.cores||'—'}${o.threads?` <span class="mut">(${o.threads} contributed)</span>`:''}</td>
     <td class="mut">${o.net&&o.net.mbps!=null?o.net.mbps+' Mbps · '+o.net.rtt_ms+' ms':'—'}</td></tr>`}).join('');
@@ -1540,8 +1540,8 @@ async function uLoad(){try{U=await api('GET','/api/users')}catch(e){$('u_msg').i
   const sc=U.security||{};$('sec_mf').value=sc.max_fails;$('sec_w').value=sc.window;$('sec_l').value=sc.lockout;$('sec_u').checked=!!sc.user_lockout}
 function uPrio(n,v){uPost('/api/users/priority',{name:n,priority:Number(v)},'Priority saved.')}
 function kLim(id,cur){const v=prompt('Requests per minute for this key (0 = no limit)',cur);if(v!==null)uPost('/api/keys/limit',{id,rpm:Number(v)},'Limit saved.')}
-function oiFill(){const o=(U&&U.open_inference)||{};if(document.activeElement!==$('oi_nets'))$('oi_nets').value=(or.networks||[]).join(', ');$('oi_any').checked=!!o.any;
-  $('oi_st').innerHTML=o.any?' <span class="err">'+L('Active: no key from any network')+'</span>':(or.networks||[]).length?' <span class="pill w">'+L('Active for')+' <span class="notr">'+esc(o.networks.join(', '))+'</span></span>':' '+L('Disabled: an API key is needed from the network')}
+function oiFill(){const o=(U&&U.open_inference)||{};if(document.activeElement!==$('oi_nets'))$('oi_nets').value=(o.networks||[]).join(', ');$('oi_any').checked=!!o.any;
+  $('oi_st').innerHTML=o.any?' <span class="err">'+L('Active: no key from any network')+'</span>':(o.networks||[]).length?' <span class="pill w">'+L('Active for')+' <span class="notr">'+esc(o.networks.join(', '))+'</span></span>':' '+L('Disabled: an API key is needed from the network')}
 function oiAny(el){if(el.checked&&!confirm(L('Allow using the models WITHOUT an API key from any network? Anyone who reaches the orchestrator will be able to use them and take up the GPUs without identifying themselves. It is less secure.')))el.checked=false}
 async function oiSave(){const nets=$('oi_nets').value.split(/[\s,;]+/).filter(Boolean);
   if(nets.length&&!$('oi_any').checked&&!confirm(L('Allow using the models without an API key from these networks? Anyone on them will be able to use them without identifying themselves.')))return;
