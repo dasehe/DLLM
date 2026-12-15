@@ -242,6 +242,14 @@ def up(ip, prefix=None, iface=None, ttl=TTL):
         if present(ip):
             cmd = f"Set-NetIPAddress -IPAddress {ip} -ValidLifetime ({life}) -PreferredLifetime ({life}) -ErrorAction Stop | Out-Null"
         else:
+            # On an interface that gets its address by DHCP, New-NetIPAddress switches DHCP off and the computer loses its own address
+            # (found in the real lab: a Windows 11 orchestrator became unreachable the moment it took control)
+            rc, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                            f"(Get-NetIPInterface -InterfaceAlias '{iface}' -AddressFamily IPv4 -ErrorAction Stop).Dhcp"], timeout=30)
+            if rc != 0 or "enabled" in out.lower():
+                return False, ("this Windows computer gets its address by DHCP: a floating IP would turn DHCP off and the computer would lose "
+                               "its own address. Give it a fixed IP on this network card to use the floating IP" if rc == 0 else
+                               "could not check whether this network card uses DHCP: " + out[:100])
             cmd = (f"New-NetIPAddress -IPAddress {ip} -PrefixLength {int(prefix)} -InterfaceAlias '{iface}' -SkipAsSource $true "
                    f"-ValidLifetime ({life}) -PreferredLifetime ({life}) -ErrorAction Stop | Out-Null")
         rc, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], timeout=30)
