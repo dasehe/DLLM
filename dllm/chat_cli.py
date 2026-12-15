@@ -312,8 +312,10 @@ def signin(cl, a, tty_in):
             user = getattr(a, "user", None) or os.environ.get("DLLM_USER")
             pw = os.environ.get("DLLM_PASSWORD")
             if not user and tty_in:
+                last = saved.get("user")
                 try:
-                    user = input(f"DLLM user [{saved.get('user') or 'admin'}]: ").strip() or saved.get("user") or "admin"
+                    while not user:
+                        user = input("DLLM user" + (f" [{last}]" if last else "") + ": ").strip() or last
                 except (EOFError, KeyboardInterrupt):
                     print()
                     sys.exit(1)
@@ -342,7 +344,7 @@ def signin(cl, a, tty_in):
                 sys.exit("could not sign in")
             _save_session(cl, me[0], cl.cookie)
     if "chat" not in me[1]:
-        sys.exit(f"the DLLM user {me[0]!r} is not allowed to chat (ask an administrator for a role with the chat permission)")
+        sys.exit(f"the DLLM user {me[0]!r} is not allowed to chat: ask an administrator for a role with the chat permission")
     return me[0]
 
 
