@@ -90,6 +90,23 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
+    def test_vision_projector_is_a_separate_hatched_segment_with_an_explanation(self):
+        plan = {"model": "m", "need_bytes": 3 * 2**30, "kv_bytes": 2**26, "ok": True, "est_tok_s": 10,
+                "mmproj": {"device": "gpu", "node": "n1", "bytes": 2 * 2**30},
+                "assignments": [{"name": "n1", "device": "gpu", "gidx": 0, "share": 1.0, "bytes": 2**30, "layers": 10, "backend": "cuda"}]}
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.evaluate("p=>renderPlan(p)", plan)
+            self.assertEqual(pg.locator("#plan .bar .vis").count(), 1)
+            self.assertIn("Vision 2.0 GiB", pg.locator("#plan .bar .vis").inner_text())
+            self.assertIn("reserves 2.0 GiB of the GPU memory of n1", pg.locator("#plan .infobox").inner_text())
+            self.assertIn("Vision projector", pg.locator("#plan table").inner_text())
+            plan.pop("mmproj")
+            pg.evaluate("p=>renderPlan(p)", plan)
+            self.assertEqual(pg.locator("#plan .bar .vis").count(), 0)
+            b.close()
+        self.assertEqual(self.errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()
