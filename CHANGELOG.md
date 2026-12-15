@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.36] - 2026-12-15
+
+### Changed
+- **Real screenshots in the documentation**, taken in the real lab (RTX 3060 on CUDA, RX 7600 XT on Vulkan, an integrated GPU, a CPU node and three orchestrators — two of them Windows): Monitor with a model split across the CUDA and the Vulkan GPU generating, Nodes, node settings, Models (with a real placement calibration), model library, Connect, Cluster (high availability, including the warning for a Windows orchestrator on DHCP), Logs and Users. IP addresses are replaced with examples. The other captures remain simulated and say so.
+- The model table showed Spanish «peticiones» and «media» in the English panel: now «requests» and «avg».
+
 ## [0.49.35] - 2026-12-15
 
 ### Fixed
