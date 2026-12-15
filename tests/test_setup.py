@@ -487,31 +487,65 @@ class TestServices(unittest.TestCase):
         self.assertIn("NoNewPrivileges=true", installer.systemd_unit(["x"], None, system=True))
         self.assertNotIn("secret", u.lower())  # the secret lives in config.json (600), not in the unit
 
-    def test_root_installs_a_system_service(self):
-        """As root there is usually no user bus (`su -`, Proxmox consoles): a system unit is installed instead of `systemctl --user`."""
+    def run_install_linux(self, root, priv):
+        """install_service on 'Linux' with every command recorded; returns (result, calls, unit text written)."""
         import tempfile
         from pathlib import Path
         d = Path(tempfile.mkdtemp())
-        calls = []
-        with mock.patch.object(installer, "_is_root", lambda: True), \
+        calls, units = [], []
+
+        def fake_run(c, dry):
+            calls.append(list(c))
+            if "install" in c and str(installer.SYSTEM_UNIT) in c:
+                units.append(Path(c[c.index("install") + 7]).read_text())     # install -m 0644 -o root -g root SRC DST
+            return True, ""
+        with mock.patch.object(installer, "_is_root", lambda: root), \
+                mock.patch.object(installer, "_current_user", lambda: "ana"), \
                 mock.patch.object(installer.Path, "home", lambda: d), \
-                mock.patch.object(installer, "_run", lambda c, dry: calls.append(list(c)) or (True, "")), \
+                mock.patch.object(installer, "_run", fake_run), \
+                mock.patch.object(installer, "_privileged", lambda c, **k: priv(c)), \
                 mock.patch.object(installer.shutil, "which", lambda n: "/bin/" + n), \
-                mock.patch.object(installer.platform, "system", lambda: "Linux"), \
-                mock.patch.object(installer, "systemd_scope", lambda: ("system", ["systemctl"], d / "dllm.service")):
-            r = installer.install_service(["/usr/bin/python3", "/root/.dllm/dllm.pyz", "run"])
-        self.assertTrue(r["ok"])
-        self.assertIn("system service", r["note"])
-        self.assertIn("WantedBy=multi-user.target", (d / "dllm.service").read_text())
+                mock.patch.object(installer.platform, "system", lambda: "Linux"):
+            r = installer.install_service(["/usr/bin/python3", "/home/ana/.dllm/dllm.pyz", "run"])
+        return r, calls, units
+
+    def test_root_installs_a_system_service_that_runs_as_root(self):
+        r, calls, units = self.run_install_linux(True, lambda c: c)
+        self.assertTrue(r["ok"] and r["boot"])
+        self.assertIn("runs as root", r["note"])
+        self.assertIn("WantedBy=multi-user.target", units[0])
+        self.assertNotIn("User=", units[0])
+        self.assertIn("NoNewPrivileges=true", units[0])
         self.assertIn(["systemctl", "enable", "dllm.service"], calls)
         self.assertFalse(any("--user" in c or "loginctl" in c for c in calls))
 
-    def test_scope_follows_the_user(self):
-        with mock.patch.object(installer, "_is_root", lambda: True):
-            self.assertEqual(installer.systemd_scope()[0], "system")
-            self.assertEqual(str(installer.systemd_scope()[2]), "/etc/systemd/system/dllm.service")
-        with mock.patch.object(installer, "_is_root", lambda: False):
-            self.assertEqual(installer.systemd_scope()[1], ["systemctl", "--user"])
+    def test_an_administrator_also_gets_a_system_service_running_as_that_user(self):
+        r, calls, units = self.run_install_linux(False, lambda c: ["sudo"] + c)
+        self.assertTrue(r["ok"] and r["boot"])
+        self.assertIn("runs as ana", r["note"])
+        self.assertIn("User=ana", units[0])
+        self.assertNotIn("NoNewPrivileges", units[0])        # its `sudo` helpers (firewall, fixed IP) must work
+        self.assertIn(["sudo", "systemctl", "restart", "dllm.service"], calls)
+        self.assertFalse(any("loginctl" in c for c in calls))
+
+    def test_without_administrator_rights_it_falls_back_to_a_user_service_and_says_so(self):
+        r, calls, units = self.run_install_linux(False, lambda c: None)
+        self.assertEqual(units, [])
+        self.assertTrue(r["ok"])
+        self.assertIn("no administrator rights", r["note"])
+        self.assertIn(["systemctl", "--user", "restart", "dllm.service"], calls)
+
+    def test_scope(self):
+        import tempfile
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp())
+        with mock.patch.object(installer, "SYSTEM_UNIT", d / "none.service"), mock.patch.object(installer.Path, "home", lambda: d):
+            self.assertEqual(installer.systemd_scope()[0], "system")           # nothing installed yet: it will be a system service
+            u = d / ".config/systemd/user/dllm.service"
+            u.parent.mkdir(parents=True)
+            u.write_text("x")
+            with mock.patch.object(installer, "_is_root", lambda: False):
+                self.assertEqual(installer.systemd_scope()[0], "user")         # an older install
 
     def test_schtasks(self):
         c = installer.schtasks_create(["C:\\Python\\pythonw.exe", "C:\\Users\\a b\\dllm.pyz", "run"])

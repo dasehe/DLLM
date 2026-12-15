@@ -156,7 +156,7 @@ class CrossPlatformPreflight(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "Linux only")
 class Linger(unittest.TestCase):
-    """0.48.32: a node on a server must keep running when the last session closes: `linger` is enabled, with sudo if needed."""
+    """Without administrator rights the service falls back to a user service; `linger` keeps it running when the last session closes."""
 
     def run_install(self, results, priv):
         calls = []
@@ -168,20 +168,22 @@ class Linger(unittest.TestCase):
                 unittest.mock.patch.object(installer, "_privileged", lambda c, **k: priv(c)), \
                 unittest.mock.patch.object(installer.shutil, "which", lambda n: "/bin/" + n), \
                 unittest.mock.patch.object(installer.platform, "system", lambda: "Linux"), \
+                unittest.mock.patch.object(installer, "_current_user", lambda: "ana"), \
+                unittest.mock.patch.object(installer, "_is_root", lambda: False), \
                 unittest.mock.patch.object(installer.Path, "home", lambda: __import__("pathlib").Path(__import__("tempfile").mkdtemp())), \
                 unittest.mock.patch.dict(os.environ, {"USER": "ana"}):
             r = installer.install_service(["dllm", "run"])
         return r, calls
 
-    def test_with_sudo_enables_linger_and_does_not_warn(self):
-        res = {"loginctl": (False, "denied")}
-        r, calls = self.run_install(res, lambda c: ["sudo"] + c)
-        self.assertEqual(r["note"], "")
-        self.assertIn(["sudo", "loginctl", "enable-linger", "ana"], calls)
-
-    def test_without_a_way_to_elevate_it_leaves_the_warning(self):
+    def test_without_a_way_to_elevate_the_user_service_warns_that_it_starts_at_login(self):
         r, calls = self.run_install({"loginctl": (False, "denied")}, lambda c: None)
         self.assertIn("sudo loginctl enable-linger ana", r["note"])
+        self.assertFalse(r["boot"])
+
+    def test_without_a_way_to_elevate_but_with_linger_it_starts_with_the_computer(self):
+        r, calls = self.run_install({}, lambda c: None)
+        self.assertTrue(r["boot"])
+        self.assertIn(["loginctl", "enable-linger", "ana"], calls)
 
 
 class WindowsRoots(unittest.TestCase):
