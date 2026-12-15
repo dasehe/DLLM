@@ -531,6 +531,11 @@ ssh user@orchestrator dllm chat    # from another computer (use `ssh -t` if the 
 dllm chat --url http://192.168.1.10:8080 --api-key KEY --model NAME   # another orchestrator
 ```
 
+The first time, if nothing is loaded it offers the installed models and loads the one you choose; if several are loaded it asks
+which one to use. The choice is remembered (per orchestrator); change it with `dllm chat model` (or `dllm chat model NAME`; over
+SSH use `ssh -t` so it can ask), or with `/model NAME` inside the chat. Without a terminal it never asks: it uses the remembered
+model, the only one loaded, or the first one and says so on stderr, so scripts get a clean answer.
+
 On the orchestrator's own computer no key is needed (the local token is used). Inside the chat: `/models`, `/model NAME`,
 `/system TEXT`, `/new`, `/save FILE` and `/quit`; Ctrl-C stops an answer and Ctrl-D leaves. `--reasoning` also shows the
 model's reasoning, dimmed. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.

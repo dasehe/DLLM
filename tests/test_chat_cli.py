@@ -15,18 +15,31 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class H(http.server.BaseHTTPRequestHandler):
     seen = []
+    loaded = ["m1", "m2"]
+    posts = []
 
     def log_message(self, *a):
         pass
 
-    def do_GET(self):
+    def _j(self, o):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(json.dumps({"data": [{"id": "m1"}, {"id": "m2"}]}).encode())
+        self.wfile.write(json.dumps(o).encode())
+
+    def do_GET(self):
+        if self.path == "/api/models":
+            return self._j([{"name": "inst1.gguf"}, {"name": "inst2.gguf"}])
+        if self.path == "/api/state":
+            return self._j({"state": "READY", "slots": [{"slot": 0, "model": H.loaded[0] if H.loaded else None, "state": "READY"}]})
+        self._j({"data": [{"id": m} for m in H.loaded]})
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/load":
+            H.posts.append(body)
+            H.loaded = [body["model"]]
+            return self._j({"accepted": True})
         H.seen.append((body.get("model"), body["messages"], self.headers.get("Authorization")))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -49,8 +62,14 @@ class ChatCli(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
 
+    def setUp(self):
+        import tempfile
+        self.home = tempfile.mkdtemp()
+        H.loaded = ["m1", "m2"]
+        H.posts = []
+
     def run_chat(self, args, stdin=""):
-        env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=os.path.join(ROOT, ".nohome-chat"))
+        env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=self.home)
         return subprocess.run([sys.executable, "-m", "dllm", "chat", "--url", self.url, "--api-key", "k1"] + args,
                               input=stdin, capture_output=True, text=True, env=env, timeout=30)
 
@@ -75,7 +94,7 @@ class ChatCli(unittest.TestCase):
         from dllm import chat_cli
 
         class A:
-            url, api_key, model, system, reasoning, insecure, prompt = self.url, "k1", None, None, False, False, []
+            url, api_key, model, system, reasoning, insecure, prompt = self.url, "k1", "m1", None, False, False, []
         lines = iter(["/models", "first", "/model m2", "second", "/new", "third", "/quit"])
         real_in, real_tty, real_out = __builtins__["input"] if isinstance(__builtins__, dict) else __builtins__.input, sys.stdin, sys.stdout
         out = io.StringIO()
@@ -93,6 +112,42 @@ class ChatCli(unittest.TestCase):
         self.assertIn("now talking to m2", text)
         self.assertEqual([len(s[1]) for s in H.seen], [1, 3, 1])           # history grows, /new starts again
         self.assertEqual([s[0] for s in H.seen], ["m1", "m2", "m2"])
+
+
+class ModelChoice(ChatCli):
+    def test_several_loaded_and_no_terminal_uses_the_first_and_says_so_without_polluting_the_answer(self):
+        r = self.run_chat(["hello"])
+        self.assertIn("echo hello", r.stdout)
+        self.assertNotIn("several", r.stdout)
+        self.assertIn("dllm chat model", r.stderr)
+
+    def test_model_is_remembered_and_can_be_changed(self):
+        r = self.run_chat(["model", "m2"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        H.seen.clear()
+        self.run_chat(["hello"])
+        self.assertEqual(H.seen[0][0], "m2")                                  # remembered
+        H.loaded = ["m1"]                                                      # no longer loaded: falls back to the only one
+        H.seen.clear()
+        self.run_chat(["hello"])
+        self.assertEqual(H.seen[0][0], "m1")
+
+    def test_a_single_loaded_model_is_used_and_remembered(self):
+        H.loaded = ["only"]
+        H.seen.clear()
+        self.run_chat(["hi"])
+        self.assertEqual(H.seen[0][0], "only")
+        H.loaded = ["only", "other"]
+        H.seen.clear()
+        self.run_chat(["hi"])
+        self.assertEqual(H.seen[0][0], "only")
+
+    def test_nothing_loaded_without_a_terminal_lists_the_installed_models(self):
+        H.loaded = []
+        r = self.run_chat(["hi"])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("inst1.gguf", r.stderr)
+        self.assertEqual(H.posts, [])
 
 
 class CommandLauncher(unittest.TestCase):

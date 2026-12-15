@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.21] - 2026-12-15
+
+### Changed (`dllm chat`)
+- **The model is chosen once and remembered.** `dllm chat model` (or `dllm chat model NAME`) shows the loaded models and lets you pick; the first time, with several loaded it asks, with one it uses it, and with **none loaded it offers the installed models and loads the one you choose** (waiting until it is ready). The choice is stored per orchestrator in `~/.dllm/chat.json` and also by `/model` inside the chat. Without a terminal (`ssh host dllm chat "message"`) it never asks and prints its notes on stderr, so the answer stays clean.
+- **The `dllm` command is created by DLLM itself at startup** if it is missing (installations from before 0.49.20 included): in `/usr/local/bin` when the service runs as root or has passwordless `sudo`, otherwise in `~/.local/bin`.
+
 ## [0.49.20] - 2026-12-15
 
 ### Fixed
