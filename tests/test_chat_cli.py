@@ -34,7 +34,9 @@ class H(http.server.BaseHTTPRequestHandler):
             if self.headers.get("Authorization") == "Bearer k1":
                 return self._j({"user": "keyuser", "perms": ["chat"]})
             if "dllm_session=tok-david" in ck:
-                return self._j({"user": "david", "perms": ["chat"]})
+                return self._j({"user": "david", "perms": ["chat", "terminal"]})
+            if "dllm_session=tok-noterm" in ck:
+                return self._j({"user": "noterm", "perms": ["chat"]})
             if "dllm_session=tok-nochat" in ck:
                 return self._j({"user": "nochat", "perms": ["view"]})
             self.send_response(401)
@@ -49,10 +51,16 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/api/login":
-            tok = {"david": "tok-david", "nochat": "tok-nochat"}.get(body.get("user")) if body.get("password") == "pw" else None
+            tok = {"david": "tok-david", "nochat": "tok-nochat", "noterm": "tok-noterm"}.get(body.get("user")) if body.get("password") == "pw" else None
             if not tok:
                 self.send_response(401)
                 self.end_headers()
+                return
+            if body.get("client") == "terminal" and body["user"] == "noterm":        # the orchestrator refuses the session
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"error": "the DLLM user “noterm” is not allowed to chat from a terminal"}).encode())
                 return
             H.logins.append(body["user"])
             self.send_response(200)
@@ -94,6 +102,7 @@ class ChatCli(unittest.TestCase):
         self.home = tempfile.mkdtemp()
         H.loaded = ["m1", "m2"]
         H.posts = []
+        H.logins = []
 
     def run_chat(self, args, stdin=""):
         env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=self.home)
@@ -243,6 +252,14 @@ class StatusLine(unittest.TestCase):
         finally:
             sys.stdout = real
         self.assertEqual(out.getvalue(), "")
+
+
+class TerminalPermission(SignIn):
+    def test_a_user_without_the_terminal_permission_is_refused_by_the_orchestrator(self):
+        r = self.run_as(["hi"], {"DLLM_USER": "noterm", "DLLM_PASSWORD": "pw"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not allowed to chat from a terminal", r.stderr)
+        self.assertNotIn("noterm", H.logins)                                  # no session was opened
 
 
 class CommandLauncher(unittest.TestCase):
