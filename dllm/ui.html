@@ -75,7 +75,8 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
-body.popout header,body.popout #nav,body.popout #subnav,body.popout #chat_pop{display:none!important}body.popout main{max-width:none}.pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
+body.popout header,body.popout #nav,body.popout #subnav,body.popout #chat_pop{display:none!important}body.popout main{max-width:none}.cmdrow{margin:8px 0 2px}.cmdrow .cl{font-size:12px;color:var(--mut);margin-bottom:3px}.cmd{display:flex;gap:8px;align-items:center;background:var(--track);border:1px solid var(--bd);border-radius:8px;padding:6px 6px 6px 12px}.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font-size:13px;background:none;padding:0}
+.pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
 .oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
 .opts{display:flex;flex-direction:column}
 .orow{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:18px;padding:10px 2px;border-top:1px solid var(--bd);color:var(--fg);font-size:13px}.opts>.orow:first-child{border-top:0}
@@ -405,11 +406,12 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
   <section id="term_sec" class="adm-sys"><h2>Chat from a terminal (SSH)</h2>
     <div class="mut" style="line-height:1.6">Chat with the models from any computer with an SSH client, without the web panel. You connect over SSH, DLLM asks for your DLLM user and password (to check your permissions) and you can chat.</div>
-    <div class="opts" style="margin-top:6px">
-      <label class="orow"><span class="ot"><b>Prepare this computer for terminal chat</b><span class="help" id="term_info"></span></span><input type="checkbox" id="term_on" onchange="termToggle(this.checked)"></label>
+    <div class="oh">This computer</div>
+    <div class="opts">
+      <div class="orow"><span class="ot"><b>Terminal chat <span id="term_pill" class="pill"></span></b><span class="help" id="term_info"></span></span><span class="ctl"><button id="term_btn" class="sm" onclick="termToggle(!(TERM&&TERM.installed))"></button></span></div>
       <div class="orow hide" id="term_pw"><span class="ot"><b id="term_pwt"></b><span class="help">It is used once to create the command and is never stored.</span></span><span class="ctl"><input id="term_pwi" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')termGo()"><button class="sm" onclick="termGo()">Continue</button><button class="sec sm" onclick="termCancel()">Cancel</button></span></div>
     </div>
-    <div id="term_how" class="hide" style="margin-top:8px"></div>
+    <div id="term_how" class="hide"></div>
     <div class="mut" id="term_msg" style="font-size:12px;margin-top:6px"></div>
   </section>
 </div>
@@ -1166,14 +1168,17 @@ function renderCalib(){const c=((S&&S.jobs)||{}).calib||{},bx=$('calibbox');
 let TERM=null,TERMWANT=null;
 function termMsg(t,k){const m=$('term_msg');m.className=k||'mut';m.textContent=t||''}
 async function termLoad(){let r;try{r=await api('GET','/api/terminal')}catch(e){$('term_sec').classList.add('hide');return}
-  TERM=r;if(!r.supported){$('term_on').disabled=true;$('term_info').textContent=L(r.reason||'Not available on this computer.');$('term_how').classList.add('hide');return}
-  $('term_on').checked=!!r.installed;
-  $('term_info').textContent=r.installed?L('Ready')+': '+r.paths.join(', ')+(r.system?'':' · '+L('only for this user: for “ssh host dllm …” it must be in /usr/local/bin (turn it off and on again with the computer’s password)')):
+  TERM=r;const pill=$('term_pill'),btn=$('term_btn');
+  if(!r.supported){pill.className='pill';pill.textContent=L('Not available');btn.classList.add('hide');$('term_info').textContent=L(r.reason||'Not available on this computer.');$('term_how').classList.add('hide');return}
+  btn.classList.remove('hide');btn.disabled=!r.program&&!r.installed;
+  pill.className='pill '+(r.installed?'g':'w');pill.textContent=r.installed?L('Ready'):L('Not prepared');
+  btn.textContent=r.installed?L('Remove'):L('Prepare this computer');btn.className=r.installed?'sec sm':'sm';
+  $('term_info').textContent=r.installed?r.paths.join(', ')+(r.system?'':' · '+L('only for this user: for “ssh host dllm …” it must be in /usr/local/bin (remove it and prepare it again with the computer’s password)')):
     (r.program?L('Creates the “dllm” command in /usr/local/bin so “ssh host dllm chat” works. It needs administrator rights on this computer once.'):L('DLLM is running from source here: it needs the installed program.'));
-  $('term_on').disabled=!r.program&&!r.installed;
   const h=$('term_how');h.classList.toggle('hide',!r.installed);
-  if(r.installed){const host=location.hostname,u=esc(r.user||'user');
-    h.innerHTML=`<div class="oh">${L('How to use it')}</div><div class="mut" style="font-size:13px;line-height:1.7">${L('From any computer with an SSH client')}:<br><code>ssh -t ${u}@${esc(host)} dllm chat</code> · ${L('interactive chat')}<br><code>ssh -t ${u}@${esc(host)} dllm chat "${L('your message')}"</code> · ${L('one answer')}<br><code>ssh -t ${u}@${esc(host)} dllm chat model</code> · ${L('choose the model (it is remembered)')}<br>${L('First you sign in to the computer (SSH); then DLLM asks for your DLLM user and password and checks that your user can chat. The session is kept for a while; “dllm chat logout” forgets it.')}</div>`}}
+  if(r.installed){const host=location.hostname,u=r.user||'user',row=(t,c)=>`<div class="cmdrow"><div class="cl">${t}</div><div class="cmd"><code class="notr">${esc(c)}</code><button class="sec sm" onclick="copyText(this.previousElementSibling.textContent,this)">📋 ${L('Copy')}</button></div></div>`;
+    h.innerHTML=`<div class="oh">${L('How to use it')}</div>`+row(L('Interactive chat'),`ssh -t ${u}@${host} dllm chat`)+row(L('One answer'),`ssh -t ${u}@${host} dllm chat "${L('your message')}"`)+row(L('Choose the model (it is remembered)'),`ssh -t ${u}@${host} dllm chat model`)+
+      `<div class="mut" style="font-size:12px;margin-top:8px;line-height:1.5">${L('First you sign in to the computer (SSH); then DLLM asks for your DLLM user and password and checks that your user can chat. The session is kept for a while; “dllm chat logout” forgets it.')}</div>`}}
 async function termToggle(on){TERMWANT=on;termMsg('');await termRun(null)}
 async function termRun(pw){const on=TERMWANT;
   try{const r=await api('POST',on?'/api/terminal/setup':'/api/terminal/remove',pw?{sudo_password:pw}:{});
