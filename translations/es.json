@@ -3322,5 +3322,21 @@
  "layers": "capas",
  "random": "aleatoria",
  "▶ Load…": "▶ Cargar…",
- "Go to Run models with this model selected": "Ir a Ejecutar modelos con este modelo seleccionado"
+ "Go to Run models with this model selected": "Ir a Ejecutar modelos con este modelo seleccionado",
+ "Which installed model to load or simulate.": "Qué modelo instalado cargar o simular.",
+ "Working memory of the conversation; more context uses more memory.": "Memoria de trabajo de la conversación; más contexto usa más memoria.",
+ "Replace the main model, or keep it and load this one at the same time.": "Reemplazar el modelo principal, o mantenerlo y cargar este a la vez.",
+ "Placement": "Reparto",
+ "Automatic lets the planner decide; manual lets you choose nodes and device.": "Automático deja decidir al planificador; manual permite elegir nodos y dispositivo.",
+ "Save this way of loading (model, context, target, where to run) to repeat it with one click.": "Guarda esta forma de cargar (modelo, contexto, destino, dónde ejecutar) para repetirla con un clic.",
+ "Each row uses memory; the /v1 proxy picks one by the “model” field.": "Cada fila usa memoria; el proxy /v1 elige una por el campo «model».",
+ "Redistribution": "Redistribución",
+ "Estimate": "Estimación",
+ "When to apply it": "Cuándo aplicarla",
+ "After an update, reboot or power cut, once the nodes they used are back. Whatever you unload by hand is not reloaded.": "Tras una actualización, reinicio o corte de luz, cuando vuelvan los nodos que usaban. Lo que descargues a mano no se recarga.",
+ "Models with an automatic split reload with the faster split (requests wait in the queue). When off, it is only suggested.": "Los modelos con reparto automático se recargan con el reparto más rápido (las peticiones esperan en cola). Desactivado, solo se sugiere.",
+ "Only if it gains at least this % and the model has had no activity for this many minutes (reloading interrupts the chat for a while).": "Solo si gana al menos este % y el modelo lleva estos minutos sin actividad (recargar interrumpe el chat un rato).",
+ "Fastest picks the quickest combination of devices; compact fills all GPUs before any RAM and prefers fewer computers.": "Fastest elige la combinación de dispositivos más rápida; compact llena todas las GPU antes que la RAM y prefiere menos equipos.",
+ "The automatic split gets better with use.": "El reparto automático mejora con el uso.",
+ "A pinned model is never evicted for lack of memory.": "Un modelo fijado nunca se expulsa por falta de memoria."
 }
