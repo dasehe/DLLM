@@ -295,7 +295,7 @@ keep only `DLLM`.
 | Linux service | `~/.config/systemd/user/dllm.service` (`systemctl --user status dllm`) |
 | Windows service | Scheduled task `DLLM` (no time limit, also on battery, restarts if it fails): installed as administrator, **at computer startup** as that user, whether or not anyone logs on (no password stored); otherwise at that user's logon |
 
-On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo loginctl enable-linger $USER`.
+On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo loginctl enable-linger $USER`. If you install **as root** (e.g. a Proxmox console), DLLM is installed as a system service (`/etc/systemd/system/dllm.service`, starts at boot) because a root shell usually has no user bus.
 
 ## Updating
 
