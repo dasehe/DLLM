@@ -19,6 +19,39 @@ HELPER = Path(__file__).resolve().parent.parent / "dllm" / "vip_helper.sh"
 SECRET = "test-secret-123456789012345"
 
 
+class WindowsDhcp(unittest.TestCase):
+    """Found in the real lab: on a DHCP card New-NetIPAddress switched DHCP off and the Windows orchestrator lost its own address."""
+
+    def run_up(self, dhcp_out, rc=0):
+        calls = []
+
+        def fake(cmd, timeout=20):
+            text = cmd[-1] if isinstance(cmd, list) else str(cmd)
+            calls.append(text)
+            if "Get-NetIPInterface" in text:
+                return rc, dhcp_out
+            return 0, ""
+        with mock.patch.dict(os.environ, {"DLLM_VIP_DRYRUN": "0"}), mock.patch.object(vip, "_osn", return_value="windows"), \
+                mock.patch.object(vip, "_run", side_effect=fake), mock.patch.object(vip, "present", return_value=False):
+            return vip.up("192.168.1.250", 24, "Ethernet"), calls
+
+    def test_a_dhcp_card_is_not_touched(self):
+        (ok, why), calls = self.run_up("Enabled")
+        self.assertFalse(ok)
+        self.assertIn("DHCP", why)
+        self.assertFalse(any("New-NetIPAddress" in c for c in calls))
+
+    def test_a_fixed_ip_card_gets_the_floating_ip(self):
+        (ok, _), calls = self.run_up("Disabled")
+        self.assertTrue(ok)
+        self.assertTrue(any("New-NetIPAddress" in c for c in calls))
+
+    def test_if_it_cannot_be_checked_nothing_is_changed(self):
+        (ok, _), calls = self.run_up("error", rc=1)
+        self.assertFalse(ok)
+        self.assertFalse(any("New-NetIPAddress" in c for c in calls))
+
+
 class Validation(unittest.TestCase):
     def test_the_ip_must_be_on_the_same_network_and_not_reserved(self):
         self.assertEqual(vip.validate("192.168.1.200", "192.168.1.10", 24), "192.168.1.200")
