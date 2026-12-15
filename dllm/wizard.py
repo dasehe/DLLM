@@ -139,6 +139,7 @@ class Setup:
                           for k, dflt, lbl, roles in PORTS},
                 "default_install_dir": config.default_install_dir(), "existing": config.redacted(cfg),
                 "existing_version": installer.installed_version(cfg) if cfg else None,
+                "autostart": installer.autostart_status() if cfg else None,
                 "pyz": installer.running_from_pyz(), "sac_warning": installer.sac_warning(),
                 "vcredist_warning": installer.vcredist_warning()}
 
@@ -914,6 +915,10 @@ def run_tui(a):
     if o["role"] in ("node", "both") and not a.yes and not o["limits_mode"] \
             and all(o[k] is None for k in ("share", "mem_gb", "threads")):
         _ask_contribution(o, d)
+    cur = (d.get("autostart") or {}) if d.get("existing") else {}
+    if cur.get("installed") and not cur.get("enabled") and o.get("autostart") is True:
+        o["autostart"] = False
+        print("  Start with the computer is OFF in the current installation: it stays off (`dllm autostart on` or advanced options).")
     print(f"\nStep 3/4 · Summary\n  role: {o['role']} "
           f"· llama.cpp: {o['backend']} · start with the computer: {'yes' if o['autostart'] else 'no'}")
     try:

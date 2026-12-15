@@ -1072,24 +1072,88 @@ def install_service(cmd, env=None, dry_run=False):
         # starts with the machine even if nobody logs in (needs administrator: if the installer is not elevated, Windows asks once);
         # if that is not possible, at logon
         startup_ps = windows_task_ps(cmd, True, windows_user())
+        refused = False
         if is_windows_admin() or dry_run:
             ok, out = _run(startup_ps, dry_run)
         else:
             ok, out = _run_elevated_ps(startup_ps[-1])
+            refused = not ok and "not granted" in out
         startup = ok
         if not ok:
             ok, out = _run(windows_task_ps(cmd), dry_run)
             if not ok:  # no usable PowerShell: schtasks (with its 72 h limit)
                 ok, out = _run(schtasks_create(cmd), dry_run)
             if ok:
-                notes.append("it will only start when this user logs on; to start with the computer "
-                             "(nobody has to log in), accept the administrator prompt or run the installer as administrator")
+                notes.append(("administrator permission was refused: DLLM will only start when this user logs on" if refused else
+                              "DLLM will only start when this user logs on (it could not be set to start with the computer)")
+                             + "; to start with the computer, accept the administrator prompt: run `dllm autostart on` or the installer again")
         if ok:
             _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)
         path = "Scheduled task 'DLLM'" + (" (at computer startup)" if startup else " (at logon)")
         return {"kind": "schtasks", "ok": ok, "path": path, "manual": manual, "boot": bool(ok and startup),
                 "note": "; ".join(notes) if ok else f"schtasks failed: {out[:160]}"}
     return {"kind": "none", "ok": False, "path": None, "note": f"unsupported system: {osn}", "manual": manual}
+
+
+def autostart_status():
+    """How DLLM starts on this computer: {installed, enabled, boot, kind}. `boot` = it starts with the computer, nobody has to log in."""
+    osn = platform.system().lower()
+    if osn == "linux":
+        scope, sc, unit = systemd_scope()
+        if not unit.exists():
+            return {"installed": False, "enabled": False, "boot": False, "kind": "none"}
+        ok, out = _run(sc + ["is-enabled", "dllm.service"], False)
+        enabled = ok and out.strip().startswith("enabled")
+        boot = enabled and (scope == "system" or os.path.exists(f"/var/lib/systemd/linger/{_current_user()}"))
+        return {"installed": True, "enabled": bool(enabled), "boot": bool(boot), "kind": f"systemd-{scope}"}
+    if osn == "windows":
+        ps = ("$t = Get-ScheduledTask -TaskName DLLM -ErrorAction SilentlyContinue; if (-not $t) { 'none' } else { "
+              "$b = ($t.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }) -ne $null; "
+              "($t.State.ToString()) + ' ' + $b }")
+        ok, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], False)
+        out = (out or "").strip()
+        if not ok or out.startswith("none") or not out:
+            return {"installed": False, "enabled": False, "boot": False, "kind": "none"}
+        enabled = not out.lower().startswith("disabled")
+        return {"installed": True, "enabled": enabled, "boot": enabled and out.lower().endswith("true"), "kind": "task"}
+    return {"installed": False, "enabled": False, "boot": False, "kind": "none"}
+
+
+def set_autostart(enabled, pyz=None, dry_run=False):
+    """Turns the start with the computer on or off WITHOUT touching the rest of the configuration. (ok, detail, status)
+    On: enables the service (or installs it if it is missing, asking for administrator permission when needed)."""
+    osn = platform.system().lower()
+    st = autostart_status()
+    ok, detail = False, ""
+    if osn == "linux":
+        if st["installed"]:
+            ok, detail = _sysctl("enable" if enabled else "disable", "dllm.service", dry_run=dry_run)
+            if ok and st["kind"] == "systemd-user" and enabled:
+                okl, _ = _run(["loginctl", "enable-linger", _current_user()], dry_run)
+                detail = "" if okl else "it will only start when you log in; to start with the computer: sudo loginctl enable-linger " + _current_user()
+        elif enabled:
+            cmd, env = entry_cmd(pyz)
+            r = install_service(cmd, env, dry_run=dry_run)
+            ok, detail = r["ok"], r.get("note", "")
+        else:
+            ok = True
+    elif osn == "windows":
+        if enabled and not (st["installed"] and st["boot"]):
+            cmd, env = entry_cmd(pyz)
+            r = install_service(cmd, env, dry_run=dry_run)     # (re)creates the startup task: Windows asks for administrator permission
+            ok, detail = r["ok"], r.get("note", "")
+        elif st["installed"]:
+            verb = "Enable" if enabled else "Disable"
+            ps = f"{verb}-ScheduledTask -TaskName DLLM | Out-Null"
+            cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]
+            ok, detail = _run(cmd, dry_run)
+            if not ok and not is_windows_admin() and not dry_run:
+                ok, detail = _run_elevated_ps(ps)
+        else:
+            ok = not enabled
+    else:
+        return False, f"unsupported system: {osn}", st
+    return ok, detail, autostart_status()
 
 
 def start_service(dry_run=False):
