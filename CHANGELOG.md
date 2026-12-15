@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.8] - 2026-12-15
+
+### Changed (node settings panel tidied up)
+- **The node's «Configure» drawer is now organised into titled groups with one setting per row** (name and explanation on the left, control on the right) instead of a loose grid where long texts pushed other options around: *Role in the cluster*, *Memory and speed*, *Integrated GPU* (only when it applies), *This computer*, and the *On the node* limits (device and the GPU / RAM / CPU sliders, each showing percentage and real amount). Advanced options keep hiding as before.
+- Fixed a duplicated element id that made the node limits block hide the wrong control in manual mode.
+- Spanish leftover «estimado» in the bandwidth field is now «estimated».
+
 ## [0.49.7] - 2026-12-15
 
 ### Changed (node resource manager)

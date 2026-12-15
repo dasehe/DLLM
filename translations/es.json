@@ -3293,5 +3293,21 @@
  "DLLM ran out of VRAM loading a model on this node and now keeps this extra margin. It is subtracted from what the cluster can use.": "DLLM se quedó sin VRAM al cargar un modelo en este nodo y ahora deja este margen extra. Se resta de lo que el clúster puede usar.",
  "Usable by the cluster": "Utilizable por el clúster",
  "learned safety margin": "margen de seguridad aprendido",
- "Clear the learned VRAM safety margin of all nodes? If a model then runs out of VRAM on load, it will be learned again.": "¿Borrar el margen de seguridad de VRAM aprendido de todos los nodos? Si un modelo se queda sin VRAM al cargar, se volverá a aprender."
+ "Clear the learned VRAM safety margin of all nodes? If a model then runs out of VRAM on load, it will be learned again.": "¿Borrar el margen de seguridad de VRAM aprendido de todos los nodos? Si un modelo se queda sin VRAM al cargar, se volverá a aprender.",
+ "of": "de",
+ "used together with the GPU for what does not fit in its memory": "se usa junto con la GPU para lo que no cabe en su memoria",
+ "RAM to lend (together with the GPU)": "RAM a ceder (junto con la GPU)",
+ "RAM to lend": "RAM a ceder",
+ "GPU memory to lend": "Memoria de GPU a ceder",
+ "CPU threads to lend": "Hilos de CPU a ceder",
+ "Role in the cluster": "Papel en el clúster",
+ "Memory and speed": "Memoria y velocidad",
+ "This computer": "Este equipo",
+ "Speed measurement": "Medición de velocidad",
+ "Off: the node stays connected but no model is placed on it.": "Desactivado: el nodo sigue conectado pero no se le asigna ningún modelo.",
+ "Only for the orchestrator’s own computer: a model that fits runs locally without the network hop.": "Solo para el equipo del propio orquestador: un modelo que cabe se ejecuta en local sin salto de red.",
+ "GPU nodes only. Same computer, no extra network hop.": "Solo nodos con GPU. Mismo equipo, sin salto de red extra.",
+ "Overrides the memory percentage. Empty = per the %.": "Sustituye al porcentaje de memoria. Vacío = según el %.",
+ "Overrides the CPU percentage. Empty = per the %.": "Sustituye al porcentaje de CPU. Vacío = según el %.",
+ "To rank nodes by speed. E.g.: RTX 3060 = 360, RX 7600 XT = 288. Empty = estimated.": "Para ordenar los nodos por velocidad. Ej.: RTX 3060 = 360, RX 7600 XT = 288. Vacío = estimado."
 }
