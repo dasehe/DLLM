@@ -28,13 +28,23 @@ model, live tokens/s, the **Advanced mode** switch and the **language selector**
 | Tab | Purpose |
 |---|---|
 | **Monitor** | Real-time state of the cluster and of each node, with the models loaded on it (see below) |
+| **Chat** | Test conversations (with history) in **tabs** (＋ opens another): each tab has its own **Model**, so several models can be tested at once. Under each reply: tok/s, time to first token, prompt and reply tokens, duration and, if the nodes report GPU power, approximate W and Wh; plus a per-tab summary. **Details** (per tab) shows the model's reasoning (thinking models) and a live panel: where it runs (node, GPU or RAM, layers, memory) and, for each part, what applies: on GPU its use, VRAM, clock, temperature and power; on RAM/CPU the CPU use, RAM, frequency and CPU power (Linux, when RAPL is readable); plus the tokens being generated and the tab's totals. **No reasoning** (per tab, shown only when the model's template supports it) asks the model to answer without thinking first (`chat_template_kwargs.enable_thinking=false`; only models whose template supports it, e.g. Qwen3 or GLM). Attach image/audio if it is multimodal |
+| **Manage** | Sub-tabs: **Nodes**, **Models**, **Users**, **Connect** and **Backup** (the last one chosen is remembered); the main nav keeps *Manage* highlighted. Details of each below |
+| **Cluster** | High availability (create or join a cluster, standbys, maintenance, fixed IP, strict clock, dissolve/reset) — see [High availability](#high-availability-several-orchestrators-only-one-in-charge) |
+| **Notifications** | Alerts (webhooks): the events you choose sent to Slack, Discord, n8n… |
+| **Logs** | What happened, where and why: events with level, model and node, filters and search, last failure with its cause (see [Logs](#logs)) |
+| **System** | HTTPS of the panel/API |
+| **About DLLM** | Version, **Update DLLM** (checks GitHub, can update the nodes), license and authorship |
+
+Under **Manage**:
+
+| Sub-tab | Purpose |
+|---|---|
 | **Nodes** | Node cards (loaded models, network, contribution) or a **List** view (one collapsible row per node; the choice and the open rows are remembered), **Add by IP**, **Search the network**, **🔑 Join code**, **Measure the network** (its result box stays closed once you close or hide it until you measure again; the measurement continues in the background), **⚙ Network classification (T0–T3)** (administrators: the thresholds of T1 fast LAN — Mbps and RTT —, of T3 Wi-Fi/VPN/WAN — RTT — and the minimum speed to use a node, with **Default values**), **Delete**, and **Configure** each one (see [Configuring each node](#configuring-each-node)); **Computers waiting to join** to claim the ones installed without a code ([INSTALLATION](INSTALLATION.md#joining-a-node-without-a-code-claiming-it-from-the-orchestrator)) |
 | **Models** | Cluster resources, load or **simulate** a model choosing nodes and GPU/CPU, models in memory, per-model parameters, add from Hugging Face or Ollama, downloads (with a clearable history) (see [Models tab](#models-tab)) |
-| **Chat** | Test conversations (with history) in **tabs** (＋ opens another): each tab has its own **Model**, so several models can be tested at once. Under each reply: tok/s, time to first token, prompt and reply tokens, duration and, if the nodes report GPU power, approximate W and Wh; plus a per-tab summary. **Details** (per tab) shows the model's reasoning (thinking models) and a live panel: where it runs (node, GPU or RAM, layers, memory) and, for each part, what applies: on GPU its use, VRAM, clock, temperature and power; on RAM/CPU the CPU use, RAM, frequency and CPU power (Linux, when RAPL is readable); plus the tokens being generated and the tab's totals. **No reasoning** (per tab, shown only when the model's template supports it) asks the model to answer without thinking first (`chat_template_kwargs.enable_thinking=false`; only models whose template supports it, e.g. Qwen3 or GLM). Attach image/audio if it is multimodal |
-| **Connect** | URL, key and snippets for front-ends; tool test; access to the models without an API key from trusted networks (administrators) (see [Connect](#connecting-front-ends-and-tools)) |
-| **Logs** | What happened, where and why: events with level, model and node, filters and search, last failure with its cause (see [Logs](#logs)) |
-| **System** | Backup and restore (see [Backup](#backup-and-recovery)) |
 | **Users** | Users, groups, roles and API keys (see [Users](#users-groups-and-roles)) |
+| **Connect** | URL, key and snippets for front-ends; tool test; access to the models without an API key from trusted networks (administrators) (see [Connect](#connecting-front-ends-and-tools)) |
+| **Backup** | Backup and restore (see [Backup](#backup-and-recovery)) |
 
 ### Models tab
 
@@ -269,7 +279,7 @@ remembered by the browser.
 
 ### Updating DLLM from the panel
 
-*System* → **Update DLLM** checks the GitHub repository (when the panel opens, an administrator also sees a **⬆ X.Y.Z**
+*About DLLM* → **Update DLLM** checks the GitHub repository (when the panel opens, an administrator also sees a **⬆ X.Y.Z**
 button in the header if there is a newer version). Channels: **Release (published version)** (recommended: downloads the
 package of the latest release and checks the sha256 of `dllm.pyz` against its `SHA256SUMS`) or **Dev (main branch, may have bugs)** (builds
 the newest code here, to test before it is published; there is no published sha256 for the branch). **⬆ Update now**
@@ -674,7 +684,7 @@ orchestrator and the nodes does not change (authenticated, not encrypted: see [S
 
 ## Webhook alerts
 
-*System* → **Alerts (webhooks)** sends the events you choose by HTTP `POST` to other applications (Slack, Mattermost,
+*Notifications* → **Alerts (webhooks)** sends the events you choose by HTTP `POST` to other applications (Slack, Mattermost,
 Discord, n8n, Home Assistant, your own service). Each webhook has a URL (`http://` or `https://`, no user/password in
 it), a **format** (`generic`: JSON `{"source","version","origin","event":{t,level,kind,msg,node,slot,detail}}`;
 `slack`: `{"text"}`, also Mattermost/Rocket.Chat; `discord`: `{"content"}`), a **minimum level** (all, warnings and
@@ -778,9 +788,9 @@ members share the cluster secret and sign their messages with it.
 
 A cluster needs **at least two orchestrators**: high availability with a single one makes no sense, so it only starts when the second one joins.
 
-1. **Main orchestrator** → *System → High availability* → **Create cluster** (give it a name). The cluster stays *pending* and shows an **invitation code**
+1. **Main orchestrator** → *Cluster → High availability* → **Create cluster** (give it a name). The cluster stays *pending* and shows an **invitation code**
    (`dllmha.…`, valid 15 minutes, **single use**). Nothing restarts yet.
-2. **Second computer** (install DLLM as an orchestrator there, nothing else) → *System → High availability* → **Join an existing cluster** → paste the code, tick the
+2. **Second computer** (install DLLM as an orchestrator there, nothing else) → *Cluster → High availability* → **Join an existing cluster** → paste the code, tick the
    confirmation and press **Join as standby**. The main one first checks that it is a **reachable DLLM orchestrator** that is not in another cluster; then the new one
    copies the main one's configuration (the one it had is saved first in `backups/`), keeps its own ports and its own node agent, **confirms** the join and restarts on
    standby. Only when it confirms does the cluster come alive (the main one restarts as *active*); if anything fails halfway, nothing is left half done.
@@ -808,7 +818,7 @@ The orchestrator in charge changes (failure, maintenance, hand-over), but your a
 that only the orchestrator in charge puts on its network card, and that every member knows:
 
 - When you **create the cluster**, DLLM picks a **free IP of your network** for you (from the end of the subnet: `.254`, `.253`…) unless you type one. You can change it any time
-  in *System → High availability → Fixed cluster address* (type another one, *Pick a free one* or *Remove*), or with `dllm ha vip [IP|auto|off]`.
+  in *Cluster → High availability → Fixed cluster address* (type another one, *Pick a free one* or *Remove*), or with `dllm ha vip [IP|auto|off]`.
 - The active orchestrator adds it, announces it to the network (gratuitous ARP) and **renews it every cycle**: the IP expires by itself a few seconds after the active process dies (even if the machine is alive); a standby never has it. It is released on a hand-over, maintenance, stop (`systemctl stop`),
   when the orchestrator loses its nodes (it steps aside) or when the cluster is dissolved. If it dies, the IP disappears with it and the next one in charge adds it (a few seconds).
 - Use `http://FIXED_IP:PORT/` in AnythingLLM, scripts and apps (the panel shows it with a *Copy* button). Use the **same port on every orchestrator**.
@@ -829,7 +839,7 @@ What is **not** fixed is the computer's own time: logs, file dates and HTTPS cer
 difference only as information. If you can, sync it with NTP (Windows `w32tm /resync`, Linux `timedatectl set-ntp true`; VMs usually follow their host; on a network without internet,
 point everything to one local NTP server, your router often has one). A `401` between orchestrators now points to a different secret, not to the clock.
 
-**Strict clock (optional, off by default).** *System → High availability → Strict clock*: DLLM stops compensating and requires every computer to be within ±60 s (needs an NTP service on
+**Strict clock (optional, off by default).** *Cluster → High availability → Strict clock*: DLLM stops compensating and requires every computer to be within ±60 s (needs an NTP service on
 the network or internet access). It is an extra security measure: a captured message can never be replayed outside that window. It is off by default because a LAN may have no NTP. It is stored in the
 orchestrator settings (and so reaches the standbys); `GET/POST /api/cluster/clock`.
 
@@ -840,7 +850,7 @@ orchestrator settings (and so reaches the standbys); `GET/POST /api/cluster/cloc
   Nodes that were **switched off** are noted in a **tombstone** (the final list, one generation newer): the orchestrator that kept the nodes tells each of them as soon as it
   returns. The panel shows *nodes still to be reunited* while any remains; an administrator can **dismiss** the tombstone by hand.
 - **Delete the cluster and clean everything**: leaves the nodes **unpaired** and the orchestrator without cluster, nodes or loaded models, ready to link again. It keeps users,
-  API keys, models and settings, makes a backup first and needs two confirmations: the cluster name (or `ELIMINAR` if there is none) and the **administrator's password**.
+  API keys, models and settings, makes a backup first and needs two confirmations: the cluster name (or `DELETE` if there is none) and the **administrator's password**.
   Nodes that were switched off are released when they return (the old secret is kept only for that, and deleted at the end or when you dismiss the tombstone).
 - **Release node** (Nodes tab): one node forgets this orchestrator and becomes unpaired, ready for another orchestrator or cluster to claim it.
 
@@ -912,7 +922,7 @@ of one cluster and another one on a Windows 11 computer, each with its own nodes
 | **Run side by side** | Each orchestrator has its own secret, panel, users and nodes. | Cluster A (CUDA GPU node) and cluster B (CPU node) served at the same time at 83 tok/s and 15 tok/s: the same figures as alone. |
 | **Copy models from one to the other** | *Add models → Another DLLM* (or `POST /api/downloads {"source":"dllm","url":"http://HOST:8080","key":"API_KEY","name":"…"}`) with an API key of a user with the `models` permission on the source. | 1.88 GiB in about 20 s (≈85 MB/s over the LAN), resumable, and the SHA-256 is identical in both. The copy is usable straight away. |
 | **Manage several from one terminal** | `dllm status --url http://HOST:8080 --api-key KEY` (also `load`, `plan`, `unload`…). | Works against both at the same time. |
-| **Clone or move an orchestrator** | *System → Create backup* on one and *Restore backup* on the other (or `dllm backup export|import`). | The restored orchestrator takes the identity of the original: its secret, API key, users and passwords, node settings and the list of models. Models are not included: copy them with *Another DLLM*. A safety copy of the previous state is saved first and can be restored the same way. |
+| **Clone or move an orchestrator** | *Manage → Backup → Create backup* on one and *Restore backup* on the other (or `dllm backup export|import`). | The restored orchestrator takes the identity of the original: its secret, API key, users and passwords, node settings and the list of models. Models are not included: copy them with *Another DLLM*. A safety copy of the previous state is saved first and can be restored the same way. |
 | **Move a node from one to the other** | Uninstall DLLM on the node (`dllm uninstall --purge`) and install it again without a join code; then claim it from the other orchestrator. | Works; a node never belongs to two orchestrators. |
 
 What there is **not**: a node belongs to **one** orchestrator (it trusts only its secret and its IP). Adding it to another one is refused (`that agent is
@@ -933,19 +943,19 @@ of a real cluster (CUDA GPU node) and a replacement on another computer:
 | **Already dead, different IP — claim again** | On each node: `dllm setup --tui --yes --role node` (no code) leaves it waiting; claim it from the new orchestrator and confirm the code with `dllm pair`. No secret is typed anywhere. | Worked. |
 | **Prepare it in advance** | Install the nodes with `dllm setup --role node --no-restrict-ip` (or untick *Accept connections only from the orchestrator* in the wizard): they accept any IP that knows the secret. The replacement, restored from the backup, adds them with *Add by IP*. | Worked: an orchestrator with the same secret and another IP added the node and ran a model on it; a node installed with the restriction was refused. |
 
-Two recommendations: take **scheduled backups** on a NAS (*System → Scheduled backups*) so there is always a recent one, and keep the orchestrator on a **fixed IP**
+Two recommendations: take **scheduled backups** on a NAS (*Manage → Backup → Scheduled backups*) so there is always a recent one, and keep the orchestrator on a **fixed IP**
 (a router reservation). Models are not in the backup: copy them with *Another DLLM* or let the backup's list download them again.
 
 ## Backup and recovery
 
-*System* → **Create backup** downloads a single `.dllmbak` file (ZIP with sha256 per file; encrypted with
+*Manage → Backup* → **Create backup** downloads a single `.dllmbak` file (ZIP with sha256 per file; encrypted with
 PBKDF2-HMAC-SHA256 + HMAC, standard library only) with: cluster secret, API key, model and node settings, nodes added by
 IP, Hugging Face token, users and keys, webhook alerts and the list of installed models with their source. Models are not included (they are
 re-downloaded). **Restore backup** shows what it contains and what would change; before applying it, it saves the
 current state in `~/.dllm/backups/` (keeps 5). Terminal equivalent: `dllm backup export|inspect|import`. If the restore
 changes the secret or the API key, it asks for a restart. On a new computer: installer → *Restore from a backup*.
 
-**Scheduled backups** (*System* → *🕒 Scheduled backups*): every N hours (1–720, default 24) it creates an
+**Scheduled backups** (*Manage → Backup* → *🕒 Scheduled backups*): every N hours (1–720, default 24) it creates an
 **always encrypted** backup in the chosen folder (absolute path; default `~/.dllm/scheduled-backups`, e.g. a NAS mount)
 with permissions 600 and keeps the latest N (1–100, default 7). When enabled, the first one is made within a minute; *Back up
 now* makes one at any time. Only old backups created by the schedule (`dllm-auto-*.dllmbak`) are deleted. The encryption
