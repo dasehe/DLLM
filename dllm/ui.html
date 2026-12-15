@@ -223,7 +223,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <div id="ne_igpu" class="hide">
             <div class="mut" id="ne_igpu_info" style="font-size:12px;margin:2px 0"></div>
             <label>Integrated GPU<select id="ne_igpu_mode"><option value="auto">Automatic (based on the measurement)</option><option value="gpu">Use the integrated GPU (leaves the CPU free, even if it is slower)</option><option value="cpu">Use the CPU only</option></select><span class="help">Its memory is the computer’s RAM: it is not added to the node’s RAM. In automatic mode speed decides.</span></label>
-            <label class="switch" title="If other programs are using this computer’s CPU, its measured CPU speed is discounted proportionally and the integrated GPU may win even if it is less powerful. It only counts when the node is not already serving a model."><input type="checkbox" id="ne_cpuaware"> Take the CPU load into account in automatic mode</label>
+            <label class="switch"><input type="checkbox" id="ne_cpuaware"> Count only the free part of the CPU (automatic mode)</label>
+          <div class="mut" style="font-size:12px;margin:2px 0 8px 22px;line-height:1.5">If other programs are using this computer’s CPU, DLLM discounts that share when it estimates how fast the CPU is, so the integrated GPU may be chosen even if it is less powerful. Off by default: DLLM assumes the CPU is free. It only counts while this node is not serving a model.</div>
             <div><button class="sec sm" id="ne_igpu_btn" onclick="devBench()">Measure CPU and GPU</button> <span id="ne_igpu_res" class="mut" style="font-size:12px"></span></div>
           </div>
           <label>Priority (0-10)<input id="ne_prio" type="number" min="0" max="10" step="1" placeholder="0"><span class="help">Nodes with higher priority are filled first (their GPU and, if needed, their RAM); what does not fit goes to the others. 0 = normal: the planner picks the most efficient option.</span></label>
@@ -925,8 +926,11 @@ function nodeIgpu(n,s){const el=$('ne_igpu'),show=!!(n.igpu||n.gpu_old||n.bench_
   $('ne_igpu_mode').value=s.igpu_mode||'auto';$('ne_cpuaware').checked=!!s.cpu_aware;
   $('ne_igpu_info').innerHTML=(n.igpu?`<b>${L('Integrated GPU')}</b>: ${L('shares the machine’s RAM')}. `:'')+(n.gpu_old?`⚠️ ${esc(n.gpu_old)}: ${L('it may be slower than the CPU; measure before using it.')}`:'');
   if(document.activeElement!==$('ne_igpu_btn')&&!$('ne_igpu_btn').dataset.run)$('ne_igpu_res').innerHTML=benchTxt(s.igpu_bench,n)||L('Not measured yet.')}
-async function devBench(){if(!editing)return;const b=$('ne_igpu_btn'),r=$('ne_igpu_res');b.disabled=true;b.dataset.run='1';r.textContent=L('Measuring… (loads a small model on the node, a few minutes)');
-  try{await api('POST','/api/node/devbench',{node:editing});
+async function devBench(){if(!editing)return;const b=$('ne_igpu_btn'),r=$('ne_igpu_res');
+  const nn=(S&&S.nodes||[]).find(x=>x.id===editing),mods=[...new Set(((nn&&nn.models)||[]).filter(x=>!x.vision).map(x=>shortName(x.model)))];
+  if(mods.length&&!confirm(L('This node has models loaded')+' ('+mods.join(', ')+').\n\n'+L('To measure, DLLM must unload them, measure (a few minutes) and reload them afterwards as they were. Requests in progress are cut off.')+'\n\n'+L('OK = unload, measure and reload · Cancel = leave everything as it is')))return;
+  b.disabled=true;b.dataset.run='1';r.textContent=L('Measuring… (loads a small model on the node, a few minutes)');
+  try{await api('POST','/api/node/devbench',{node:editing,free:mods.length>0});
     for(let i=0;i<300;i++){await new Promise(z=>setTimeout(z,2000));const j=await api('GET','/api/node/devbench');
       if(j.state==='done'){r.innerHTML=benchTxt(j.result,S.nodes.find(x=>x.id===editing));break}if(j.state==='error'){r.className='err';r.textContent=j.error;break}
       r.textContent=L('Measuring…')+' '+(j.phase||'')}}
