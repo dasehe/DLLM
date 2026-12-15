@@ -18,11 +18,12 @@ import threading
 import time
 from pathlib import Path
 
-PERMS = ("view", "chat", "models", "nodes", "system", "users", "audit")
+PERMS = ("view", "chat", "models", "nodes", "system", "users", "audit", "terminal")
 PERM_INFO = {"view": "view the panel, the monitor and the logs", "chat": "panel chat and API (/v1, Ollama)",
              "models": "load, download and configure models", "nodes": "add, claim, measure and configure nodes",
              "system": "backups, join code and system settings",
-             "users": "manage users, groups, roles and API keys", "audit": "view the audit log"}
+             "users": "manage users, groups, roles and API keys", "audit": "view the audit log",
+             "terminal": "chat from a terminal over SSH (`dllm chat`); needs chat too"}
 DEFAULT_ROLES = {"administrator": list(PERMS), "operator": ["view", "chat", "models", "nodes"],
                  "user": ["view", "chat"], "viewer": ["view"]}
 DEFAULT_GROUPS = {"administrators": ["administrator"], "operators": ["operator"], "users": ["user"]}

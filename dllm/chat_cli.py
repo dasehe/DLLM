@@ -275,7 +275,7 @@ def whoami(cl):
 def login(cl, user, password):
     c = cl.conn(30)
     try:
-        c.request("POST", "/api/login", body=json.dumps({"user": user, "password": password}), headers={"Content-Type": "application/json"})
+        c.request("POST", "/api/login", body=json.dumps({"user": user, "password": password, "client": "terminal"}), headers={"Content-Type": "application/json"})
         r = c.getresponse()
         raw = r.read()
         cookie = r.getheader("Set-Cookie") or ""
@@ -283,6 +283,12 @@ def login(cl, user, password):
         c.close()
     if r.status == 429:
         raise RuntimeError(json.loads(raw).get("error", "too many failed attempts"))
+    if r.status == 403:
+        try:
+            msg = json.loads(raw).get("error")
+        except ValueError:
+            msg = None
+        sys.exit(msg or "this user is not allowed to chat from a terminal")
     if r.status != 200:
         raise RuntimeError("wrong user or password")
     tok = next((p.split("=", 1)[1] for p in cookie.split(";") if p.strip().startswith("dllm_session=")), None)
@@ -345,6 +351,10 @@ def signin(cl, a, tty_in):
             _save_session(cl, me[0], cl.cookie)
     if "chat" not in me[1]:
         sys.exit(f"the DLLM user {me[0]!r} is not allowed to chat: ask an administrator for a role with the chat permission")
+    if "terminal" not in me[1] and not cl.key:
+        _save_session(cl, None, None)
+        sys.exit(f"the DLLM user {me[0]!r} is not allowed to chat from a terminal: ask an administrator to add the “terminal” permission "
+                 "to one of its roles (Manage → Users → Roles)")
     return me[0]
 
 

@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.27] - 2026-12-15
+
+### Added
+- **«terminal» permission.** Chatting from a terminal (`dllm chat` over SSH) is now a permission of its own that a role can have: off by default and included in the *administrator* role (operator, user and viewer do not get it). **The orchestrator enforces it**: the terminal client signs in saying so (`client: "terminal"` in `POST /api/login`) and the orchestrator refuses the session (403, and a security event in the logs) to a user without `terminal`, even if it can chat in the panel. Tick it in *Manage → Users → Roles*.
+
 ## [0.49.26] - 2026-12-15
 
 ### Changed
