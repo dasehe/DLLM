@@ -609,13 +609,13 @@ def make_handler(cfg, cl):
                         return self._send(404, {"error": "not found"})
                     try:
                         if path == "/api/update/check":
-                            return self._send(200, U.public(U.check(q.get("channel") or "release",
+                            return self._send(200, U.public(U.check(q.get("channel") or updater.default_channel(),
                                                                     force=q.get("force") in ("1", "true"))))
                         if path == "/api/update/status":
                             return self._send(200, U.state)
                         if path == "/api/update/apply" and self.command == "POST":
-                            st = U.apply(req.get("channel") or "release", bool(req.get("nodes")))
-                            cl.event(f"DLLM update requested from the panel (channel {req.get('channel') or 'release'})",
+                            st = U.apply(req.get("channel") or updater.default_channel(), bool(req.get("nodes")))
+                            cl.event(f"DLLM update requested from the panel (channel {req.get('channel') or updater.default_channel()})",
                                      kind="security")
                             return self._send(202, st)
                     except updater.UpdateError as e:

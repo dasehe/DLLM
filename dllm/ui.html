@@ -1207,7 +1207,9 @@ async function releaseNode(id){if(!confirm(L('Release this node? It stops obeyin
   try{await api('POST','/api/node/release',{node:id});refresh()}catch(e){alert(e.message)}}
 setInterval(()=>{if(cur==='clu'&&!document.hidden)haLoad(true)},6000);
 let UPV=null;
-async function upCheck(force){$('up_cur').textContent=S?S.version+(S.channel==='release'?'':' ('+L('Dev')+')'):'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Checking GitHub…</span>';
+function upChan(){let c=null;try{c=localStorage.getItem('dllm_upch')}catch(e){}return c==='release'||c==='main'?c:(S&&S.channel==='release'?'release':'main')}
+async function upCheck(force){if(!$('up_ch').dataset.set){$('up_ch').value=upChan();$('up_ch').dataset.set='1'}try{localStorage.setItem('dllm_upch',$('up_ch').value)}catch(e){}
+  $('up_cur').textContent=S?S.version+(S.channel==='release'?'':' ('+L('Dev')+')'):'';const m=$('up_res');if(force)m.innerHTML='<span class="mut">Checking GitHub…</span>';
   try{const r=await api('GET',`/api/update/check?channel=${$('up_ch').value}${force?'&force=1':''}`);UPV=r;
     m.innerHTML=r.newer?`<span class="pill w">⬆ ${L('A new version is available')}: <b class="notr">${esc(r.latest)}</b></span> ${chTag(r.channel)} ${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">see changes</a>`:''}${r.can_apply?'':' <span class="mut">(this orchestrator runs from source code: update it with git)</span>'}`
       :`<span class="pill g">✓ You have the latest version</span> <span class="mut">(GitHub: <span class="notr">${esc(r.latest)}</span>)</span> ${chTag(r.channel)}`;
@@ -1607,7 +1609,7 @@ function rSet(n,perms){n=(n||'').trim();if(n)uPost('/api/roles/set',{name:n,perm
 function rToggle(r,p,on){const ps=new Set(U.roles[r]);on?ps.add(p):ps.delete(p);uPost('/api/roles/set',{name:r,perms:[...ps]})}
 function rDel(r){if(confirm('Delete the role '+r+'?'))uPost('/api/roles/delete',{name:r})}
 function boot(){if(BOOTED)return;BOOTED=true;
-  if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel=release').then(updBadge).catch(()=>{}),4000);
+  if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel='+upChan()).then(updBadge).catch(()=>{}),4000);
   const start=(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','sys','abt'].concat(MAN).includes(start)?start:'mon');
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
   chatNew();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
