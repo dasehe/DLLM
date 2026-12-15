@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.31] - 2026-12-15
+
+### Fixed
+- **`dllm chat` reused the saved session of another user.** With `DLLM_USER`/`--user` naming a different user than the one saved (or with a wrong password), it still chatted as the saved user. A saved session is now used only when no user is asked for or it is the same one; otherwise it signs in again (and the orchestrator checks the password and the `terminal` permission). Found in the real-lab test.
+
 ## [0.49.30] - 2026-12-15
 
 ### Changed

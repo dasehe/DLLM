@@ -360,7 +360,8 @@ def signin(cl, a, tty_in):
     else:
         saved = _sessions().get(_pref_key(cl)) or {}
         me = None
-        if saved.get("token") and not getattr(a, "user", None):
+        asked = getattr(a, "user", None) or os.environ.get("DLLM_USER")
+        if saved.get("token") and (not asked or asked == saved.get("user")):    # a different user asked for: sign in again
             cl.cookie = saved["token"]
             me = whoami(cl)
             if not me:

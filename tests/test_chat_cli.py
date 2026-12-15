@@ -212,6 +212,14 @@ class SignIn(ChatCli):
         r4 = self.run_as(["hi"], {})
         self.assertNotEqual(r4.returncode, 0)
 
+    def test_asking_for_another_user_does_not_reuse_the_saved_session(self):
+        self.run_as(["--model", "m1", "hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "pw"})           # saves david's session
+        r = self.run_as(["hi"], {"DLLM_USER": "nochat", "DLLM_PASSWORD": "pw"})
+        self.assertNotEqual(r.returncode, 0)                                                         # it signed in as nochat, not as david
+        self.assertIn("not allowed to chat", r.stderr)
+        r = self.run_as(["hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "bad"})
+        self.assertIn("wrong user or password", r.stderr)
+
     def test_wrong_password_and_a_user_without_the_chat_permission_are_refused(self):
         r = self.run_as(["hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "bad"})
         self.assertNotEqual(r.returncode, 0)
