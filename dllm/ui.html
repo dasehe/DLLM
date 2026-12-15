@@ -276,7 +276,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="oh">Model</div>
     <div class="opts">
       <label class="orow"><span class="ot"><b>Model</b><span class="help">Which installed model to load or simulate.</span></span><select id="models" onchange="pickModel()"></select></label>
-      <label class="orow"><span class="ot"><b>Context (tokens)</b><span class="help">Working memory of the conversation; more context uses more memory.</span></span><input id="ctx" type="number" value="4096" step="256"></label>
+      <label class="orow"><span class="ot"><b>Context (tokens)</b><span class="help">Working memory of the conversation; more context uses more memory.</span><span class="help" id="ctx_help"></span></span><input id="ctx" type="number" value="4096" step="256"></label>
       <label class="orow"><span class="ot"><b>Target</b><span class="help">Replace the main model, or keep it and load this one at the same time.</span></span><select id="slotsel"><option value="0">Replace the main model</option><option value="new">Add another model (at the same time)</option></select></label>
       <label class="orow" title="A pinned model is never evicted for lack of memory"><span class="ot"><b>Pin</b><span class="help">A pinned model is never evicted for lack of memory.</span></span><input id="pinned" type="checkbox" checked></label>
     </div>
@@ -1030,7 +1030,11 @@ const dev=d=>d==='cpu'?'CPU':d==='gpu'?'GPU':'';
 function planOfSelected(s){s=s||S;if(!s)return;const m=$('models').value,sl=(s.slots||[]).find(x=>x.model===m&&x.plan&&x.state!=='IDLE');
   renderPlan(sl?sl.plan:null)}
 function gnameOf(n){return `<span class="notr">${esc(n)}</span>`}
-function renderPlan(p){if(!p){$('plan').innerHTML='';return}
+// context row: the most the nodes' memory allows and a safer recommended value, with one click to use them
+function ctxHelp(p){const e=$('ctx_help');if(!e)return;if(!p||!p.max_ctx){e.innerHTML='';return}
+  const mx=p.max_ctx,rec=Math.max(512,Math.min(p.ctx_train||mx,Math.floor(mx*0.85/1024)*1024||mx));
+  e.innerHTML=`${L('Recommended')}: <b>${rec}</b> <button class="sec sm" onclick="$('ctx').value=${rec};plan()">${L('Use')}</button> · ${L('maximum with the nodes’ memory')}: <b>${mx}</b>${p.ctx_train?` (${L('the model supports up to')} ${p.ctx_train})`:''} <button class="sec sm" onclick="$('ctx').value=${mx};plan()">${L('Use maximum')}</button>`}
+function renderPlan(p){ctxHelp(p);if(!p){$('plan').innerHTML='';return}
   let h=`<div class="mut" style="margin-top:10px">${esc(p.model)} · needs ${gib(p.need_bytes)} (KV ${gib(p.kv_bytes)}${p.kv_types&&(p.kv_types[0]!=='f16'||p.kv_types[1]!=='f16')?' en '+p.kv_types.join('/'):''})</div>`;
   if(p.mmproj)h+=`<div class="infobox" style="font-size:12.5px;margin:6px 0">👁 ${p.mmproj.device==='gpu'?`<b>Vision projector (image input)</b> reserves <b>${gib(p.mmproj.bytes)}</b> of the GPU memory of <b class="notr">${esc(p.mmproj.node)}</b>: that is why the model’s layers do not use all the VRAM. It is the hatched part of the bar.`:`<b>Vision projector (image input)</b> runs on the orchestrator CPU (${gib(p.mmproj.bytes)} of RAM, hatched in the bar)${p.mmproj.why?' · '+esc(L(p.mmproj.why)):''}`}</div>`;
   if(!p.ok)h+=`<div class="err">✗ ${esc(p.reason)}</div>`;
