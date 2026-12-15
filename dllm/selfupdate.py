@@ -71,6 +71,28 @@ def validate(pyz, expected, timeout=60):
         raise UpdateError("the new package is not the expected version: " + (out.splitlines() or ["(no output)"])[0][:120])
 
 
+def fsync_file(path):
+    """Forces the file's data to disk: without it a power cut right after an update leaves a zero-length dllm.pyz (ext4 delayed allocation)."""
+    fd = os.open(str(path), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def fsync_dir(path):
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(str(path), os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
 def install(data, sha256, version, home, current_version, pyz=None):
     """Installs `data` (a dllm.pyz) in place of the current one. Returns the path. Does not restart (see restart_soon)."""
     pyz = Path(pyz) if pyz else current_pyz()
@@ -83,7 +105,10 @@ def install(data, sha256, version, home, current_version, pyz=None):
     if hashlib.sha256(data).hexdigest() != (sha256 or "").lower():
         raise UpdateError("the sha256 of the received package does not match: discarded")
     new = pyz.with_name(pyz.name + ".new")
-    new.write_bytes(data)
+    with open(new, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
     try:
         os.chmod(new, 0o755)
     except OSError:
@@ -97,6 +122,7 @@ def install(data, sha256, version, home, current_version, pyz=None):
     if pyz.exists():
         os.replace(pyz, bak)
     os.replace(new, pyz)
+    fsync_dir(pyz.parent)
     _write_marker(home, {"from": current_version, "to": version, "pyz": str(pyz), "bak": str(bak),
                          "t": int(time.time()), "attempts": 0})
     return pyz

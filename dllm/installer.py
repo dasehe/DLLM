@@ -878,7 +878,13 @@ def install_program():
             cleanup.kill_all([config.home()])
         tmp = dst.with_name(dst.name + ".tmp")
         shutil.copy2(src, tmp)
-        os.replace(tmp, dst)
+        try:   # data on disk before the rename: a power cut must never leave an empty dllm.pyz
+            from . import selfupdate
+            selfupdate.fsync_file(tmp)
+            os.replace(tmp, dst)
+            selfupdate.fsync_dir(dst.parent)
+        except OSError:
+            os.replace(tmp, dst)
     return dst
 
 

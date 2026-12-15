@@ -70,6 +70,15 @@ class SelfUpdateUnit(unittest.TestCase):
         with self.assertRaises(selfupdate.UpdateError):
             selfupdate.rollback(self.home, pyz=self.pyz)  # there is no previous copy any more
 
+    def test_the_new_package_is_flushed_to_disk_before_it_replaces_the_old_one(self):
+        """Found in the real lab: a power cut right after an update left a zero-length dllm.pyz and the service flapped."""
+        sha = hashlib.sha256(self.new).hexdigest()
+        synced = []
+        real = os.fsync
+        with mock.patch("os.fsync", side_effect=lambda fd: (synced.append(fd), real(fd))[1]):
+            selfupdate.install(self.new, sha, "9.9.9", self.home, "1.0.0", pyz=self.pyz)
+        self.assertGreaterEqual(len(synced), 1 if os.name == "nt" else 2)            # the package and (POSIX) the folder
+
     def test_rejections_without_touching_anything(self):
         sha = hashlib.sha256(self.new).hexdigest()
         for data, s, v in ((self.new, "0" * 64, "9.9.9"),          # different sha256

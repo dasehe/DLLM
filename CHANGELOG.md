@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.34] - 2026-12-15
+
+### Fixed
+- **A power cut right after an update left an empty `dllm.pyz` and the service flapped forever.** The new package was renamed into place without being flushed to disk first, so after a hard power-off (found in the real lab, three minutes after updating from the panel) the file existed with length 0 and `systemd` restarted a program that exited immediately. The update (and the installer's copy of the program) now writes to a temporary file, flushes it to disk, renames it and flushes the folder.
+
 ## [0.49.33] - 2026-12-15
 
 ### Fixed
