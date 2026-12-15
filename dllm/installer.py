@@ -1109,13 +1109,14 @@ def autostart_status():
     if osn == "windows":
         ps = ("$t = Get-ScheduledTask -TaskName DLLM -ErrorAction SilentlyContinue; if (-not $t) { 'none' } else { "
               "$b = ($t.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }) -ne $null; "
-              "($t.State.ToString()) + ' ' + $b }")
+              "($t.Settings.Enabled.ToString()) + ' ' + $b }")
         ok, out = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], False)
         out = (out or "").strip()
         if not ok or out.startswith("none") or not out:
             return {"installed": False, "enabled": False, "boot": False, "kind": "none"}
-        enabled = not out.lower().startswith("disabled")
-        return {"installed": True, "enabled": enabled, "boot": enabled and out.lower().endswith("true"), "kind": "task"}
+        enabled = out.lower().startswith("true")
+        trig = out.lower().endswith("true")           # the task has a startup trigger (not only a logon one)
+        return {"installed": True, "enabled": enabled, "boot": enabled and trig, "boot_task": trig, "kind": "task"}
     return {"installed": False, "enabled": False, "boot": False, "kind": "none"}
 
 
@@ -1138,7 +1139,7 @@ def set_autostart(enabled, pyz=None, dry_run=False):
         else:
             ok = True
     elif osn == "windows":
-        if enabled and not (st["installed"] and st["boot"]):
+        if enabled and not (st["installed"] and st.get("boot_task")):
             cmd, env = entry_cmd(pyz)
             r = install_service(cmd, env, dry_run=dry_run)     # (re)creates the startup task: Windows asks for administrator permission
             ok, detail = r["ok"], r.get("note", "")
