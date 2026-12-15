@@ -186,6 +186,23 @@ class Linger(unittest.TestCase):
         self.assertIn(["loginctl", "enable-linger", "ana"], calls)
 
 
+class UninstallHonesty(unittest.TestCase):
+    """The uninstaller must not say «removed» when sudo refused to remove the helpers or the system service."""
+
+    def test_reports_what_could_not_be_removed(self):
+        with unittest.mock.patch.object(installer, "uninstall_service", lambda dry: "sudo is needed"), \
+                unittest.mock.patch.object(installer, "close_firewall", lambda *a, **k: (False, "no administrator permission")), \
+                unittest.mock.patch.object(installer, "remove_shortcuts"), \
+                unittest.mock.patch.object(installer.cleanup, "remove_legacy_service", lambda d: []), \
+                unittest.mock.patch.object(installer.cleanup, "kill_all", lambda *a, **k: ([], [])), \
+                unittest.mock.patch.object(installer.platform, "system", lambda: "Linux"):
+            done = installer.uninstall_all(cfg={"role": "node"}, purge=False)
+        txt = "\n".join(done)
+        self.assertIn("autostart NOT removed: sudo is needed", txt)
+        self.assertIn("firewall helper NOT removed (no administrator permission)", txt)
+        self.assertNotIn("firewall rules removed", txt)
+
+
 class WindowsRoots(unittest.TestCase):
     """0.48.34: on a freshly installed Windows, Python does not see roots that Windows has not yet added (Hugging Face, Ollama…)."""
 
