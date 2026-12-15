@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.11] - 2026-12-15
+
+### Changed (Run models laid out like the node settings)
+- **«Load or simulate a model»** now has titled groups with one setting per row (*Model*: model, context, target, pin; *Where to run*), then Simulate / Load, and the templates folded below.
+- **«Models in memory»** keeps the table up front; its options are grouped in the folded «Placement and restore options» (*Restore*, *Redistribution*, *Estimate*) with an explanation under each.
+
 ## [0.49.10] - 2026-12-15
 
 ### Changed
