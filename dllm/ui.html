@@ -76,6 +76,8 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
 body.popout header,body.popout #nav,body.popout #subnav,body.popout #chat_pop{display:none!important}body.popout main{max-width:none}.cmdrow{margin:8px 0 2px}.cmdrow .cl{font-size:12px;color:var(--mut);margin-bottom:3px}.cmd{display:flex;gap:8px;align-items:center;background:var(--track);border:1px solid var(--bd);border-radius:8px;padding:6px 6px 6px 12px}.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font-size:13px;background:none;padding:0}
+.csec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px}.csec>summary::-webkit-details-marker{display:none}.csec>summary h2{margin:0}.csec>summary::before{content:"▾";color:var(--mut)}.csec:not([open])>summary::before{content:"▸"}
+body.popout #term_sec{display:none!important}
 .pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
 .oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
 .opts{display:flex;flex-direction:column}
@@ -394,17 +396,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Test chat</h2><div class="row"><label class="mut">Model <select id="chat_model" class="notr" style="min-width:220px" title="With several models loaded, choose which one to talk to in this tab" onchange="chatModel(this.value)"></select></label><label class="switch" title="Shows the model’s reasoning and, live, where it runs (GPU/VRAM, RAM, CPU), the tokens and the power draw"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Details</label><label class="switch hide" id="nothink_l" title="Asks the model to answer without reasoning first (faster). Works with models whose template supports it (e.g. Qwen3 or GLM; gpt-oss reasons less); others ignore it"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> No reasoning</label><button class="sec sm" onclick="newChat()">New conversation</button><button class="sec sm" id="chat_pop" onclick="chatPopout()" title="Opens this conversation in its own window; it keeps working if you reload this page">⧉ Pop out</button></div></div>
-    <div class="ctabs" id="chat_tabs"></div>
-    <div id="chatwrap" style="margin-top:6px"></div>
-    <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
-    <div id="chat_det" class="hide"></div>
-    <div class="row" style="margin-top:10px"><input id="msg" style="flex:1;min-width:200px" placeholder="Type a message" onkeydown="if(event.key==='Enter')send()">
-      <input type="file" id="att" accept="image/*,audio/wav,audio/mpeg,.wav,.mp3" class="hide" onchange="attName()">
-      <button class="sec hide" id="attb" onclick="$('att').click()" title="Attach image or audio">📎 Attach</button><button onclick="send()">Send</button></div>
-    <div class="mut" id="attn" style="font-size:12px"></div>
-  </section>
-  <section id="term_sec" class="adm-sys"><h2>Chat from a terminal (SSH)</h2>
+  <section id="term_sec" class="adm-sys"><details class="csec" data-k="term" open><summary><h2>Chat from a terminal (SSH)</h2></summary>
     <div class="mut" style="line-height:1.6">Chat with the models from any computer with an SSH client, without the web panel. You connect over SSH, DLLM asks for your DLLM user and password (to check your permissions) and you can chat.</div>
     <div class="oh">This computer</div>
     <div class="opts">
@@ -413,7 +405,18 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     </div>
     <div id="term_how" class="hide"></div>
     <div class="mut" id="term_msg" style="font-size:12px;margin-top:6px"></div>
-  </section>
+  </details></section>
+  <section id="chat_sec"><details class="csec" data-k="chat" open><summary><h2>Test chat</h2></summary>
+    <div class="row" style="justify-content:flex-end;margin:6px 0"><label class="mut">Model <select id="chat_model" class="notr" style="min-width:220px" title="With several models loaded, choose which one to talk to in this tab" onchange="chatModel(this.value)"></select></label><label class="switch" title="Shows the model’s reasoning and, live, where it runs (GPU/VRAM, RAM, CPU), the tokens and the power draw"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Details</label><label class="switch hide" id="nothink_l" title="Asks the model to answer without reasoning first (faster). Works with models whose template supports it (e.g. Qwen3 or GLM; gpt-oss reasons less); others ignore it"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> No reasoning</label><button class="sec sm" onclick="newChat()">New conversation</button><button class="sec sm" id="chat_pop" onclick="chatPopout()" title="Opens this conversation in its own window; it keeps working if you reload this page">⧉ Pop out</button></div>
+    <div class="ctabs" id="chat_tabs"></div>
+    <div id="chatwrap" style="margin-top:6px"></div>
+    <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
+    <div id="chat_det" class="hide"></div>
+    <div class="row" style="margin-top:10px"><input id="msg" style="flex:1;min-width:200px" placeholder="Type a message" onkeydown="if(event.key==='Enter')send()">
+      <input type="file" id="att" accept="image/*,audio/wav,audio/mpeg,.wav,.mp3" class="hide" onchange="attName()">
+      <button class="sec hide" id="attb" onclick="$('att').click()" title="Attach image or audio">📎 Attach</button><button onclick="send()">Send</button></div>
+    <div class="mut" id="attn" style="font-size:12px"></div>
+  </details></section>
 </div>
 
 <!-- ============================== CONNECT ============================== -->
@@ -691,6 +694,7 @@ const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+'
 
 /* ---------- tabs ---------- */
 const MAN=['nod','mod','usr','with','bak'];let lastMan=null;try{lastMan=sessionStorage.getItem('dllm_man')}catch(e){}
+document.querySelectorAll('details.csec').forEach(d=>{try{if(localStorage.getItem('dllm_csec_'+d.dataset.k)==='0')d.open=false}catch(e){}d.addEventListener('toggle',()=>{try{localStorage.setItem('dllm_csec_'+d.dataset.k,d.open?'1':'0')}catch(e){}})});
 const PANES={mod:'run',usr:'users'};
 function setPane(g,p){PANES[g]=p;try{sessionStorage.setItem('dllm_pane_'+g,p)}catch(e){}
   document.querySelectorAll(`[data-grp="${g}"]`).forEach(e=>e.classList.toggle('pane-off',e.dataset.pane!==p));
@@ -1597,7 +1601,7 @@ function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs();thinkVis()}
 function thinkVis(){const c=CH[CA],sl=c&&((S&&S.slots)||[]).find(x=>x.model===c.model),ok=!!(sl&&sl.thinking_toggle);
   $('nothink_l').classList.toggle('hide',!ok);if(!ok&&c)c.nothink=false}
 const POP=/[?&]popout=chat/.test(location.search),CHKEY=POP?'dllm_chats_pop':'dllm_chats';
-if(POP){document.body.classList.add('popout');document.title='DLLM · Chat'}
+if(POP){document.body.classList.add('popout');document.title='DLLM · Chat';document.querySelectorAll('details.csec').forEach(d=>d.open=true)}
 const chatStrip=h=>h.map(m=>Array.isArray(m.content)?{role:m.role,content:m.content.filter(p=>p.type==='text').map(p=>p.text).join(' ')+' [attachment omitted]'}:m);
 const chatData=c=>({model:c.model,hist:chatStrip(c.hist),stats:c.stats.map(x=>({text:x.text,tps:x.tps,out:x.out,inp:x.inp,wh:x.wh})),noth:!!c.nothink});
 // conversations survive a reload (images and audio are not kept): the main page and the pop-out window each have their own
