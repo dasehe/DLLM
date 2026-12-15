@@ -59,9 +59,6 @@ class Panes(unittest.TestCase):
         self.assertEqual(re.findall(r'<section data-grp="usr" data-pane="(\w+)"', t), ["users", "groups", "roles", "keys", "lock"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ConnectTab(unittest.TestCase):
     def test_settings_come_first_then_the_how_to_connect_information(self):
@@ -98,3 +95,15 @@ class VisionInMonitor(unittest.TestCase):
         local = NS(id="127.0.0.1:8765", name="vW", host="127.0.0.1")
         self.assertEqual([x.get("vision") for x in cl_nodes.NodesMixin.node_models(me, local)], [True])
         self.assertEqual(cl_nodes.NodesMixin.node_models(me, other), [])
+
+
+class ResetsAskFirst(unittest.TestCase):
+    def test_every_reset_is_confirmed_and_defined(self):
+        self.assertIn("function resetVramMargin()", HTML)
+        for fn in ("resetVramMargin()", "saveNodeCfg(reset)", "saveLimits(reset)", "saveSettings(reset,reload)", "resetCal()"):
+            body = HTML[HTML.index("function " + fn):][:400]
+            self.assertIn("confirm(", body, fn)
+
+
+if __name__ == "__main__":
+    unittest.main()
