@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.14] - 2026-12-15
+
+### Changed
+- The node card now says what the learned VRAM margin is: GPU memory kept free for its own work (the compute buffers and the CUDA / Vulkan context llama.cpp needs besides the model), learned after a load ran out of GPU memory; the layers that no longer fit go to the RAM.
+
 ## [0.49.13] - 2026-12-15
 
 ### Fixed
