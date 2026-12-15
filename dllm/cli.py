@@ -761,6 +761,9 @@ def build_parser():
     s.add_argument("--limits-mode", choices=["auto", "manual"], default="auto",
                    help="auto: the orchestrator can adjust what this node contributes; manual: only here")
     s.add_argument("--share", type=float, help="share of the computer (RAM/VRAM and threads), 1-100")
+    s.add_argument("--gpu-share", type=float, help="percentage of the GPU memory to lend, 1-100 (default: all)")
+    s.add_argument("--ram-share", type=float, help="percentage of the RAM to lend, 1-100 (default: 75)")
+    s.add_argument("--cpu-share", type=float, help="percentage of the CPU threads to lend, 1-100 (default: 75)")
     s.add_argument("--mem-gb", type=float, help="memory to offer in GiB (takes priority over --share)")
     s.add_argument("--reserve-gb", type=float, default=1.0, help="memory to leave free for the OS")
     s.add_argument("--config-file", help=argparse.SUPPRESS)  # passed by `dllm run` to save changes

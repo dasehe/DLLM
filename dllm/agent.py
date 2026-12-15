@@ -62,6 +62,8 @@ class Agent:
         # contribution mode: 'auto' (adjusted by the orchestrator) or 'manual' (set here, read-only outside)
         self.mode = getattr(a, "limits_mode", None) or "auto"
         self.limits = {"share": getattr(a, "share", None), "mem_gb": a.mem_gb, "threads": a.threads}
+        for k in limits.SHARE_KEYS:
+            self.limits[k] = getattr(a, k, None)
         self.config_file = getattr(a, "config_file", None)
         self.rpc_bin = a.rpc_bin or hw.find_bin("rpc-server", a.bin_dir)
         self.build = hw.build_id(self.rpc_bin) if self.rpc_bin else None

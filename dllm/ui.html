@@ -245,9 +245,11 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
         <div id="ne_manual" class="warn hide">This node sets its limits locally (manual mode). To change them, run the wizard again on that computer.</div>
         <div id="ne_auto" class="form">
           <label>Device<select id="ne_dev"></select><span class="help">Which GPU it lends (or CPU). Automatic = the one with most memory and, on a server, the identical ones.</span></label>
-          <label><span>Share of the computer: <b id="ne_sharev">50</b> %</span><input id="ne_share" type="range" min="5" max="100" step="5" value="50" oninput="$('ne_sharev').textContent=this.value"></label>
-          <label>Exact memory (GiB)<input id="ne_mem" type="number" step="0.5" min="0.25" placeholder="per the %"></label>
-          <label>Exact CPU threads<input id="ne_thr" type="number" step="1" min="1" placeholder="per the %"></label>
+          <label id="ne_gpul"><span>GPU memory to lend: <b id="ne_gpuv">100</b> %</span><input id="ne_gpus" type="range" min="5" max="100" step="5" value="100" oninput="neShare()"><span class="help" id="ne_gpuh"></span></label>
+          <label><span id="ne_ramt">RAM to lend: <b id="ne_ramv">75</b> %</span><input id="ne_rams" type="range" min="5" max="100" step="5" value="75" oninput="neShare()"><span class="help" id="ne_ramh"></span></label>
+          <label><span>CPU threads to lend: <b id="ne_cpuv">75</b> %</span><input id="ne_cpus" type="range" min="5" max="100" step="5" value="75" oninput="neShare()"><span class="help" id="ne_cpuh"></span></label>
+          <label class="adv">Exact memory (GiB)<input id="ne_mem" type="number" step="0.5" min="0.25" placeholder="per the %"></label>
+          <label class="adv">Exact CPU threads<input id="ne_thr" type="number" step="1" min="1" placeholder="per the %"></label>
         </div>
         <div id="ne_autob" class="row" style="margin-top:10px"><button onclick="saveLimits()">Save</button><button class="sec" onclick="saveLimits(true)">Use recommended</button><span id="ne_msg2" class="mut"></span></div>
         <div class="mut" style="margin-top:8px;font-size:12px">Threads are a real limit of <code>rpc-server</code>; the split respects the memory. If the node is in use, changes apply when the model is reloaded.</div>
@@ -773,7 +775,7 @@ function netcell(n){if(!n.net)return '<span class="mut">not measured</span>';con
 function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(n),forced=!!st.allow_slow;
   const badge=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Different from the orchestrator’s"':''}>${esc(n.version)}</span>${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`:''}`:''}</div></div><div>${badge}</div></div>`;
-  h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} threads</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
+  h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} threads${n.vram_margin&&n.gpu?`<br><span class="mut" title="${L('DLLM ran out of VRAM loading a model on this node and now keeps this extra margin. It is subtracted from what the cluster can use.')}">${L('Usable by the cluster')}: ${gib(n.cap_eff)} (−${gib(n.vram_margin)} ${L('learned safety margin')}) <a href="#" onclick="resetVramMargin();return false">${L('Reset')}</a></span>`:''}</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
   h+=`<div>${nodeChips(n)}</div>`;
   if(n.gpu_warning)h+=`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`;
   if(slow&&!forced)h+=`<div class="slowbox">⚠️ Slow network (${n.net.mbps} Mbps, the minimum is ${S.min_mbps}). It is not used in splits. <button class="sm" onclick="allowSlow('${esc(n.id)}',true)">Use anyway (testing)</button></div>`;
@@ -875,7 +877,7 @@ async function renameNode(){const n=S.nodes.find(x=>x.id===editing),v=$('ne_name
   try{await api('POST','/api/node/rename',{node:editing,name:v});m.className='ok';m.textContent=L('Name changed');$('ne_title').textContent=v;refresh()}catch(e){m.className='err';m.textContent=e.message}}
 function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)return;editing=id;$('ne_name').value=n.name;$('ne_msg0').textContent='';const s=n.settings||{},l=n.limits||{};
   $('ne_title').textContent='Configure '+n.name;
-  $('ne_hw').textContent=`${n.cores??'?'} threads · ${gib(n.ram_total)} RAM${n.gpu?' · '+n.gpu.name+' '+gib(n.gpu.total):''} · recommended: ${gib(n.gpu&&n.cap_eff?Math.max(n.cap_eff,(n.recommended||{}).mem_bytes||0):n.recommended&&n.recommended.mem_bytes)} y ${n.recommended?n.recommended.threads:'?'} threads · maximum: ${gib(n.ceiling)}`;
+  $('ne_hw').textContent=`${n.cores??'?'} threads · ${gib(n.ram_total)} RAM${n.gpu?' · '+n.gpu.name+' '+gib(n.gpu.total):''} · recommended: ${gib(n.gpu&&n.cap_eff?Math.max(n.cap_eff,(n.recommended||{}).mem_bytes||0):n.recommended&&n.recommended.mem_bytes)} · ${n.recommended?n.recommended.threads:'?'} threads · maximum: ${gib(n.ceiling)}`;
   $('ne_enabled').checked=s.enabled!==false;$('ne_direct').checked=s.direct_local!==false;$('ne_layers').value=s.layers??'';$('ne_bw').value=s.bw_gbps??'';
   nodeIgpu(n,s);
   $('ne_prio').value=s.priority??'';$('ne_useram').checked=s.use_ram!==false;$('ne_useram').closest('label').classList.toggle('hide',!n.gpu||!!n.igpu);$('ne_dllmupd').checked=s.dllm_update!==false;$('ne_power').checked=s.power_tweaks!==false;nodePower(n);nodeAuto(n);nodeCores(n,s);$('ne_ramgb').value=s.ram_gb??'';
@@ -885,7 +887,7 @@ function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)retu
   $('ne_dev').innerHTML='<option value="">Automatic (the one with most memory and identical ones)</option>'+devs.map(d=>`<option value="${esc(d.name)}">${esc(d.name)} · ${esc(d.desc)} (${gib(d.total)})</option>`).join('')+(accs.length>1?`<option value="${esc(accs.map(d=>d.name).join(','))}">${L('All GPUs')} (${accs.length})</option>`:'')+(devs.some(d=>/^cpu/i.test(d.name))?'':'<option value="CPU">CPU (do not lend the GPU)</option>');
   $('ne_dev').value=n.backend==='cpu'&&n.device==null&&devs.length?'CPU':'';if(n.device&&devs.some(d=>d.name===n.device))$('ne_dev').value=n.device;
   if((n.lent_devices||[]).length>1&&[...$('ne_dev').options].some(o=>o.value===lent))$('ne_dev').value=lent;
-  $('ne_share').value=l.share||50;$('ne_sharev').textContent=l.share||50;$('ne_mem').value=l.mem_gb??'';$('ne_thr').value=l.threads??'';
+  neShareLoad(n,l);$('ne_mem').value=l.mem_gb??'';$('ne_thr').value=l.threads??'';
   $('ne_msg1').textContent=$('ne_msg2').textContent='';$('nedit').classList.remove('hide');$('nedit').scrollIntoView({behavior:'smooth',block:'nearest'})}
 async function updDllm(id){if(!confirm(id==='all'?'Send this DLLM version to all nodes with another version? Their agent restarts (models using those nodes recover on their own).':'Update DLLM on this node? Its agent restarts (models using it recover on their own).'))return;
   try{const r=await api('POST','/api/nodes/update-dllm',{node:id});
@@ -950,10 +952,21 @@ function closeNode(){editing=null;$('nedit').classList.add('hide')}
 async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing,enabled:true,direct_local:true,layers:null,bw_gbps:null,priority:null,use_ram:true,ram_gb:null,dllm_update:true,igpu_mode:'auto',cpu_aware:false,power_tweaks:true,cpu_cores:'all'}:{node:editing,igpu_mode:$('ne_igpu').classList.contains('hide')?undefined:$('ne_igpu_mode').value,cpu_aware:$('ne_igpu').classList.contains('hide')?undefined:$('ne_cpuaware').checked,enabled:$('ne_enabled').checked,direct_local:$('ne_direct').checked,layers:$('ne_layers').value||null,bw_gbps:$('ne_bw').value||null,priority:$('ne_prio').value===''?null:+$('ne_prio').value,use_ram:$('ne_useram').checked,ram_gb:$('ne_ramgb').value||null,dllm_update:$('ne_dllmupd').checked,power_tweaks:$('ne_power').checked,...(window.NE_AUTO&&$('ne_auto').checked!==!!window.NE_AUTO.enabled?{autostart:$('ne_auto').checked}:{}),cpu_cores:$('ne_cores_row').classList.contains('hide')?undefined:$('ne_cores').value};
   try{const r=await api('POST','/api/node/settings',b);$('ne_msg1').className='ok';$('ne_msg1').textContent='Saved'+(r.in_use?' · applied when the model is reloaded':'');if(reset){$('ne_enabled').checked=true;$('ne_direct').checked=true;$('ne_layers').value='';$('ne_bw').value='';$('ne_prio').value='';$('ne_useram').checked=true;$('ne_ramgb').value=''}refresh()}
   catch(e){$('ne_msg1').className='err';$('ne_msg1').textContent=e.message}}
+const neVal=(id,d)=>+$(id).value===d?null:+$(id).value;
+const NE_DEF={gpu:100,ram:75,cpu:75};
+function neShare(){const n=(S&&S.nodes.find(x=>x.id===editing))||{},h=!!(n.gpu&&!n.igpu);
+  const g=+$('ne_gpus').value,r=+$('ne_rams').value,c=+$('ne_cpus').value;$('ne_gpuv').textContent=g;$('ne_ramv').textContent=r;$('ne_cpuv').textContent=c;
+  $('ne_gpuh').textContent=n.gpu?`${gib(n.gpu.total*g/100)} of ${gib(n.gpu.total)}`:'';
+  $('ne_ramh').textContent=`${gib((n.ram_total||0)*r/100)} of ${gib(n.ram_total||0)}`+(h?' · used together with the GPU for what does not fit in its memory':'');
+  $('ne_cpuh').textContent=`${Math.max(1,Math.round((n.cores||1)*c/100))} of ${n.cores??'?'} threads`}
+function neShareLoad(n,l){const h=!!(n.gpu&&!n.igpu),lg=l.share;
+  $('ne_gpul').classList.toggle('hide',!h);$('ne_ramt').firstChild.textContent=h?'RAM to lend (together with the GPU): ':'RAM to lend: ';
+  $('ne_gpus').value=l.gpu_share||lg||NE_DEF.gpu;$('ne_rams').value=l.ram_share||lg||NE_DEF.ram;$('ne_cpus').value=l.cpu_share||lg||NE_DEF.cpu;neShare()}
+async function resetVramMargin(){if(!confirm(L('Clear the learned VRAM safety margin of all nodes? If a model then runs out of VRAM on load, it will be learned again.')))return;try{await api('POST','/api/cluster/settings',{vram_margin_reset:true});refresh()}catch(e){alert(e.message)}}
 async function saveLimits(reset){if(!editing)return;const n=S.nodes.find(x=>x.id===editing)||{};
-  const b=reset?{node:editing,reset:true}:{node:editing,share:+$('ne_share').value,mem_gb:$('ne_mem').value||null,threads:$('ne_thr').value||null};
+  const b=reset?{node:editing,reset:true}:{node:editing,share:null,gpu_share:neVal('ne_gpus',NE_DEF.gpu),ram_share:neVal('ne_rams',NE_DEF.ram),cpu_share:neVal('ne_cpus',NE_DEF.cpu),mem_gb:$('ne_mem').value||null,threads:$('ne_thr').value||null};
   const dv=$('ne_dev').value,curdev=(n.lent_devices||[]).length>1?n.lent_devices.join(','):n.device||((n.backend==='cpu'&&(n.devices||[]).length)?'CPU':'');if(!reset&&dv!==curdev)b.device=dv;
-  try{const r=await api('POST','/api/node/limits',b);$('ne_msg2').className='ok';$('ne_msg2').textContent=`Saved: ${gib(r.cap_bytes)} y ${r.threads} hilos`+(r.in_use?' · applied when the model is reloaded':'');refresh()}
+  try{const r=await api('POST','/api/node/limits',b);$('ne_msg2').className='ok';$('ne_msg2').textContent=`${L('Saved')}: ${gib(r.cap_bytes)} · ${r.threads} ${L('threads')}`+(r.in_use?' · applied when the model is reloaded':'');refresh()}
   catch(e){$('ne_msg2').className='err';$('ne_msg2').textContent=e.message}}
 
 /* ---------- distribution and loading ---------- */
@@ -989,7 +1002,7 @@ function renderRes(){if(!R)return;const X=PROJ||R,t=X.totals,K=R.totals;
   const k=(l,v,sub)=>`<div class="kpi card"><div class="v">${v}</div><div class="l">${l}</div><div class="l">${sub}</div></div>`;
   $('res_tot').innerHTML=k('Free cluster VRAM',gib(Math.max(0,K.vram_cap-t.vram_after)),`de ${gib(K.vram_cap)} · reserved ${gib(K.vram_reserved)}${t.vram_after>K.vram_reserved?` · +${gib(t.vram_after-K.vram_reserved)} simulated`:''}`)
    +k('Free cluster RAM',gib(Math.max(0,K.ram_total-t.ram_after)),`de ${gib(K.ram_total)} · reserved ${gib(K.ram_reserved)}${t.ram_after>K.ram_reserved?` · +${gib(t.ram_after-K.ram_reserved)} simulated`:''}`)
-   +k('CPU cores',K.cores,`${K.threads} threads contributed`);
+   +k('CPU threads',K.threads,`contributed · ${K.cores} in the machines`);
   const rows=X.nodes.map(n=>{const o=R.nodes.find(x=>x.id===n.id)||n;return `<tr><td><span class="dot ${o.up?'up':''}"></span><b>${esc(o.name)}</b><br><span class="mut">${esc(o.device_desc||(o.gpu?'GPU':'CPU only'))}</span></td>
     <td>${o.gpu?rcell(n.vram_reserved,n.vram_after,o.vram_cap):'<span class="mut">no GPU</span>'}</td>
     <td>${rcell(n.ram_reserved,n.ram_after,o.ram_cap||o.ram_total)}</td><td>${o.cores||'—'}${o.threads?` <span class="mut">(${o.threads} contributed)</span>`:''}</td>

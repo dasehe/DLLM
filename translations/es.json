@@ -3284,5 +3284,14 @@
  "🧩 Cluster": "🧩 Clúster",
  "🧪 Forced mode: used even though its network is slow (": "🧪 Modo forzado: se usa aunque su red sea lenta (",
  "🧰 Manage": "🧰 Gestionar",
- "🧹 Clear history": "🧹 Borrar historial"
+ "🧹 Clear history": "🧹 Borrar historial",
+ "GPU memory to lend: ": "Memoria de GPU a ceder: ",
+ "RAM to lend: ": "RAM a ceder: ",
+ "RAM to lend (together with the GPU): ": "RAM a ceder (junto con la GPU): ",
+ "CPU threads to lend: ": "Hilos de CPU a ceder: ",
+ " · used together with the GPU for what does not fit in its memory": " · se usa junto con la GPU para lo que no cabe en su memoria",
+ "DLLM ran out of VRAM loading a model on this node and now keeps this extra margin. It is subtracted from what the cluster can use.": "DLLM se quedó sin VRAM al cargar un modelo en este nodo y ahora deja este margen extra. Se resta de lo que el clúster puede usar.",
+ "Usable by the cluster": "Utilizable por el clúster",
+ "learned safety margin": "margen de seguridad aprendido",
+ "Clear the learned VRAM safety margin of all nodes? If a model then runs out of VRAM on load, it will be learned again.": "¿Borrar el margen de seguridad de VRAM aprendido de todos los nodos? Si un modelo se queda sin VRAM al cargar, se volverá a aprender."
 }

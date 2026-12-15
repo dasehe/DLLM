@@ -140,6 +140,9 @@ def agent_argv(cfg):
         argv += [f"--cpu-cores={a['cpu_cores']}"]
     if a.get("share") is not None:
         argv += ["--share", str(a["share"])]
+    for k in ("gpu_share", "ram_share", "cpu_share"):
+        if a.get(k) is not None:
+            argv += ["--" + k.replace("_", "-"), str(a[k])]
     if a.get("threads") is not None:
         argv += ["--threads", str(a["threads"])]
     if a.get("mem_gb") is not None:
