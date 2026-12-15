@@ -49,6 +49,19 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ConnectTab(unittest.TestCase):
+    def test_settings_come_first_then_the_how_to_connect_information(self):
+        t = tab("with")
+        order = [t.index(x) for x in ("⚙️ Settings", "<h2>API key for apps", "<h2>Ollama-compatible API", "🔌 How to connect your apps",
+                                      "<h2>Connect your app to DLLM", "<h2>How to set it up", "<h2>Available models and what they can do")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('id="olp_in"', t[t.index("<h2>Ollama-compatible API"):t.index("🔌 How to connect")])     # the port is a setting
+
+    def test_snippets_never_hand_out_the_admin_key(self):
+        self.assertNotIn("k=key()||'YOUR_API_KEY'", HTML)
+        self.assertIn("k=APPK?'YOUR_USER_API_KEY':'dllm'", HTML)
+
+
 class VisionInMonitor(unittest.TestCase):
     def test_monitor_card_shows_the_projector_memory_next_to_vram_and_ram(self):
         self.assertIn("visLine(n,'gpu')", HTML)
