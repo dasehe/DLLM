@@ -42,11 +42,16 @@ PORTS = (("api_port", 8080, "panel/API", ("orchestrator", "both")),
          ("rpc_port", 50051, "RPC", ("node", "both")))
 
 
-def _own_ports():
-    """Ports of the DLLM that is already installed here: they look busy while it runs, but they are ours."""
+def _current_ports():
+    """{key: port} of the DLLM that is already installed here."""
     c = config.load() or {}
     a, o = c.get("agent") or {}, c.get("orchestrator") or {}
-    return {x for x in (o.get("port"), a.get("port"), a.get("rpc_port")) if x}
+    return {k: v for k, v in (("api_port", o.get("port")), ("agent_port", a.get("port")), ("rpc_port", a.get("rpc_port"))) if v}
+
+
+def _own_ports():
+    """Ports of the DLLM that is already installed here: they look busy while it runs, but they are ours."""
+    return set(_current_ports().values())
 
 
 def plan_ports(o, role, check=True):
@@ -57,7 +62,11 @@ def plan_ports(o, role, check=True):
         if role not in roles:
             continue
         chosen = o.get(key)
-        p, note = _port(chosen, default, label), ""
+        if chosen in (None, "") and _current_ports().get(key):
+            chosen_default = _current_ports()[key]            # reinstalling: the ports of the installation that is already there
+        else:
+            chosen_default = default
+        p, note = _port(chosen, chosen_default, label), ""
         if p in taken and chosen not in (None, ""):
             raise ValueError(f"the {label} port {p} is already used by another DLLM service of this computer: choose another one")
         if check and p not in own and not util.port_free(p):
