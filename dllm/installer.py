@@ -1241,18 +1241,22 @@ def _stop_user_service(dry_run=False):
 
 
 def uninstall_service(dry_run=False):
+    """Removes the automatic start. Returns a problem text (the system service needs sudo) or "" if everything was removed."""
     osn = platform.system().lower()
     if osn == "linux":
         _stop_user_service(dry_run)
         if SYSTEM_UNIT.exists():
-            _sysctl("disable", "--now", "dllm.service", dry_run=dry_run)
+            ok, out = _sysctl("disable", "--now", "dllm.service", dry_run=dry_run)
             rm = _privileged(["rm", "-f", str(SYSTEM_UNIT)])
             if rm:
                 _run(rm, dry_run)
             _sysctl("daemon-reload", dry_run=dry_run)
+            if not dry_run and SYSTEM_UNIT.exists():
+                return (out or "administrator rights (sudo) are needed") + f": run `sudo systemctl disable --now dllm; sudo rm {SYSTEM_UNIT}`"
     elif osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)
         _run(["schtasks", "/Delete", "/TN", "DLLM", "/F"], dry_run)
+    return ""
 
 
 FW_PREFIX = "DLLM"
@@ -1391,17 +1395,20 @@ def close_firewall(dry_run=False, interactive=False):
     helper opened, the helper and its sudo rule)."""
     from . import firewall
     if dry_run or firewall.disabled():
-        return
+        return True, ""
     if platform.system().lower() == "linux":
-        firewall.remove_linux_helper(interactive=interactive)
-        return
+        from . import vip
+        ok, detail = firewall.remove_linux_helper(interactive=interactive)
+        ok2, detail2 = vip.remove_linux_helper(interactive=interactive)
+        return ok and ok2, "; ".join(x for x in (detail if not ok else "", detail2 if not ok2 else "") if x)
     if platform.system().lower() != "windows":
-        return
+        return True, ""
     names = list(WIN_OLD_RULES) + [firewall.WIN_RULE]
     names += cleanup.legacy_firewall_names()  # rules from the previous version
     if any(firewall_rule_exists(n) for n in names):
         _run_elevated_ps("\n".join(f"& netsh advfirewall firewall delete rule {_ps_quote('name=' + n)} | Out-Null"
                                    for n in names))
+    return True, ""
 
 
 def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
@@ -1413,11 +1420,11 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
     from . import i18n
     i18n.preload()  # the program itself is about to be deleted: afterwards it could not translate what is shown
     done = []
-    uninstall_service(dry_run)
+    problem = uninstall_service(dry_run)
     if not dry_run:
         remove_shortcuts()
     done += cleanup.remove_legacy_service(dry_run)
-    done.append("autostart and shortcuts removed")
+    done.append("autostart and shortcuts removed" if not problem else f"autostart NOT removed: {problem}")
     # closes EVERYTHING still running (agent, orchestrator, llama-server, rpc-server), also from the previous version
     llama = config.llama_dir(cfg)
     closed, left = cleanup.kill_all([llama, config.home()] + cleanup.legacy_dirs()[1], dry_run)
@@ -1425,8 +1432,11 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
     if left:
         done.append("Could NOT be closed: " + ", ".join(left) + " → close them in the Task Manager or restart the computer")
     if platform.system().lower() in ("windows", "linux"):
-        close_firewall(dry_run)
-        done.append("firewall rules removed")
+        res = close_firewall(dry_run, interactive=sys.stdin is not None and sys.stdin.isatty())
+        ok_fw, why = res if isinstance(res, tuple) else (True, "")
+        done.append("firewall rules removed" if ok_fw else
+                    f"firewall helper NOT removed ({why}): run `sudo rm -f /etc/sudoers.d/dllm-firewall /etc/sudoers.d/dllm-vip "
+                    "/usr/local/libexec/dllm-firewall /usr/local/libexec/dllm-vip`")
     if not purge:
         return done
     idir = Path(cfg["install_dir"]).resolve() if cfg.get("install_dir") else None
