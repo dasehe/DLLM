@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.26] - 2026-12-15
+
+### Changed
+- **`dllm chat` asks «DLLM user:» without suggesting `admin`.** Any DLLM user with the `chat` permission can sign in (an administrator is not needed); a user without it is told so and is not let in. The last user used on that orchestrator is offered between brackets, nothing else; an empty answer asks again.
+
 ## [0.49.25] - 2026-12-15
 
 ### Changed
