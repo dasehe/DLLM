@@ -29,8 +29,8 @@ SOURCE_URL = "https://github.com/dasehe/dllm"
 
 def legal_notice():
     """Full legal notices (authorship, copyright, license, source code): `dllm about` and the panel's "About"."""
-    return (f"{ATTRIBUTION} {COPYRIGHT} Free software under the GNU "
-            f"{LICENSE_ID} license, WITHOUT ANY WARRANTY. Source code: {SOURCE_URL}")
+    return (f"{ATTRIBUTION}\n{COPYRIGHT}\nFree software under the GNU {LICENSE_ID} license, WITHOUT ANY WARRANTY.\n"
+            f"Source code: {SOURCE_URL}")
 
 
 def short_notice():
