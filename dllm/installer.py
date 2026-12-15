@@ -935,7 +935,7 @@ def systemd_unit(cmd, env=None, system=False):
     envs = "".join(f"Environment={shlex.quote(f'{k}={v}')}\n" for k, v in (env or {}).items())
     return ("[Unit]\nDescription=DLLM (Distributed LLM)\nAfter=network-online.target\nWants=network-online.target\n\n"
             f"[Service]\nExecStart={' '.join(shlex.quote(c) for c in cmd)}\nRestart=always\nRestartSec=3\n"
-            f"{envs}NoNewPrivileges=true\nPrivateTmp=true\n\n[Install]\nWantedBy={'multi-user.target' if system else 'default.target'}\n")
+            f"{envs}{'NoNewPrivileges=true' + chr(10) if system else ''}PrivateTmp=true\n\n[Install]\nWantedBy={'multi-user.target' if system else 'default.target'}\n")
 
 
 def schtasks_create(cmd):
@@ -1010,15 +1010,16 @@ def install_service(cmd, env=None, dry_run=False):
             return {"kind": "systemd", "ok": False, "path": str(unit), "manual": manual,
                     "note": f"the {scope} service could not be enabled ({(o2 or o1)[:160]})"}
         if scope == "system":      # starts at boot by itself: no linger needed
-            return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "note": "installed as a system service (running as root)"}
+            return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "boot": True,
+                    "note": "installed as a system service (running as root)"}
         user = os.environ.get("USER") or ""
         okl, _ = _run(["loginctl", "enable-linger", user], dry_run) if user else (False, "")
         if user and not okl and not dry_run:   # 0.48.32: no polkit permission; with sudo (recent credential or terminal) it is enabled anyway
             priv = _privileged(["loginctl", "enable-linger", user])
             okl = bool(priv) and _run(priv, dry_run)[0]
         if not okl:
-            notes.append("to start without logging in: sudo loginctl enable-linger " + user)
-        return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "note": "; ".join(notes)}
+            notes.append("it will only start when you log in; to start with the computer: sudo loginctl enable-linger " + user)
+        return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "boot": bool(okl), "note": "; ".join(notes)}
     if osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # if it was already running, it is stopped before relaunching it
         # with administrator: starts with the machine even if nobody logs in; if not possible, at logon
@@ -1029,12 +1030,12 @@ def install_service(cmd, env=None, dry_run=False):
             if not ok:  # no usable PowerShell: schtasks (with its 72 h limit)
                 ok, out = _run(schtasks_create(cmd), dry_run)
             if ok:
-                notes.append("starts when this user logs on; to start it with "
-                             "the computer even if nobody logs on, install as administrator")
+                notes.append("it will only start when this user logs on; to start with the computer "
+                             "(nobody has to log in), run the installer as administrator")
         if ok:
             _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)
         path = "Scheduled task 'DLLM'" + (" (at computer startup)" if startup else " (at logon)")
-        return {"kind": "schtasks", "ok": ok, "path": path, "manual": manual,
+        return {"kind": "schtasks", "ok": ok, "path": path, "manual": manual, "boot": bool(ok and startup),
                 "note": "; ".join(notes) if ok else f"schtasks failed: {out[:160]}"}
     return {"kind": "none", "ok": False, "path": None, "note": f"unsupported system: {osn}", "manual": manual}
 

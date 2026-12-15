@@ -483,7 +483,8 @@ class TestServices(unittest.TestCase):
         u = installer.systemd_unit(["/usr/bin/python3", "/home/u x/.dllm/dllm.pyz", "run"], {"PYTHONPATH": "/a b"})
         self.assertIn("ExecStart=/usr/bin/python3 '/home/u x/.dllm/dllm.pyz' run", u)
         self.assertIn("Restart=always", u)
-        self.assertIn("NoNewPrivileges=true", u)
+        self.assertNotIn("NoNewPrivileges", u)      # the user's service must be able to run its `sudo` helpers (firewall, fixed IP)
+        self.assertIn("NoNewPrivileges=true", installer.systemd_unit(["x"], None, system=True))
         self.assertNotIn("secret", u.lower())  # the secret lives in config.json (600), not in the unit
 
     def test_root_installs_a_system_service(self):

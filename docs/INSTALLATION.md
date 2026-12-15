@@ -99,7 +99,7 @@ Open the wizard (table in the README) and:
      own of the same version) and verifies its **sha256**;
    - stores the configuration in `~/.dllm/config.json` (permissions 600, contains the cluster secret);
    - copies the program to `~/.dllm/dllm.pyz`;
-   - registers the user **autostart** (no administrator needed);
+   - registers DLLM to **start with the computer** (nobody has to log in): a system service when installing as root, a user service with *linger* on Linux, a startup task on Windows when installed as administrator; if that is not possible it falls back to starting at login and says so;
    - on Windows, opens **only** the required ports in the firewall, limited to your network (asks for administrator
      permission once; see [Firewall](#firewall));
    - checks that the orchestrator responds.

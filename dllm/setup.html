@@ -92,10 +92,10 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--mut)}.dot{display:inl
     </div>
     <div class="mut">Threads are really applied to <code>rpc-server</code>. The orchestrator respects the memory: it never assigns more than this to the computer. GPU usage cannot be limited by %, only its memory.</div>
   </div>
-  <label><input type="checkbox" id="autostart" style="width:auto" checked> Start automatically at login</label>
   <label id="pw_row"><input type="checkbox" id="pw" style="width:auto" checked> Keep the computer from suspending, and turn off network and USB power saving, while the node is active <span class="mut">(if it is a laptop or uses a USB network adapter it avoids node drops; on Windows the network part needs administrator; it can be turned off later in the node settings from the orchestrator)</span></label>
   <label><input type="checkbox" id="fw" style="width:auto" checked> Open only the required ports in the firewall, limited to your network <span class="mut">(Windows will ask for administrator permission once)</span></label>
   <details><summary>Advanced options</summary>
+    <label><input type="checkbox" id="autostart" style="width:auto" checked> Start with the computer (recommended: nobody has to log in)</label>
     <label>Computer name</label><input id="name">
     <label>llama.cpp backend</label><select id="backend"></select>
     <label>Use an already installed llama.cpp (folder with <code>llama-server</code>/<code>rpc-server</code>; empty = download)</label><input id="bindir">
@@ -223,6 +223,7 @@ function finish(r){
   else h+=`<div class="box">✅ This node will announce itself to the orchestrator. It should appear in its panel in a few seconds.</div>`;
   if(r.role!=='orchestrator'&&r.agent_port)h+=`<div class="box">Node agent on your network: <code>${esc(r.lan_ip)}:${r.agent_port}</code> <span class="mut">(RPC ${r.rpc_port})</span></div>`;
   if(r.port_notes&&r.port_notes.length)h+=`<div class="box warn">${r.port_notes.map(esc).join('<br>')}</div>`;
+  if(r.autostart)h+=r.boot?`<div class="box">✅ Starts with the computer: nobody has to log in.</div>`:`<div class="box warn">⚠ Starts only when a user logs in.${r.service_note?' '+esc(r.service_note):''}</div>`;
   if(!r.autostart)h+=`<div class="box warn">No autostart. To start: <pre>${esc(r.manual_start)}</pre>${r.service_note?esc(r.service_note):''}</div>`;
   if(r.shortcuts&&r.shortcuts.length)h+=`<div class="box">📌 To return to the panel any time, use the shortcut <b>DLLM</b> (desktop and Start menu): it starts DLLM if it is stopped.</div>`;
   if(r.install_dir)h+=`<div class="box"><b>DLLM folder</b><br><code>${esc(r.install_dir)}</code>${r.models_dir?`<div class="mut">Models: <code>${esc(r.models_dir)}</code></div>`:''}</div>`;

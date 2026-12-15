@@ -475,7 +475,7 @@ class Setup:
             else:
                 self.emit(5, "ok", "start the program with `dllm run` and check again with `dllm doctor`")
 
-            res = {"role": role, "name": cfg["name"], "autostart": bool(svc and svc["ok"]),
+            res = {"role": role, "name": cfg["name"], "autostart": bool(svc and svc["ok"]), "boot": bool(svc and svc.get("boot")),
                    "manual_start": (svc or {}).get("manual") or " ".join(installer.entry_cmd(pyz)[0]),
                    "firewall": [] if fw["ok"] else installer.firewall_hints(cfg),
                    "service_note": (svc or {}).get("note", ""), "install_dir": n["install_dir"],
@@ -774,6 +774,10 @@ def _print_result(r):
             print("This node will announce itself to the orchestrator; you should see it in its panel in a few seconds.")
     if not r["autostart"]:
         print(f"\nManual start: {r['manual_start']}")
+    elif r.get("boot"):
+        print("\nStarts with the computer: nobody has to log in.")
+    else:
+        print("\n⚠ Starts only when a user logs in.")
     if r.get("service_note"):
         print(f"Note: {r['service_note']}")
     if r["firewall"]:
@@ -911,7 +915,7 @@ def run_tui(a):
             and all(o[k] is None for k in ("share", "mem_gb", "threads")):
         _ask_contribution(o, d)
     print(f"\nStep 3/4 · Summary\n  role: {o['role']} "
-          f"· llama.cpp: {o['backend']} · autostart: {'yes' if o['autostart'] else 'no'}")
+          f"· llama.cpp: {o['backend']} · start with the computer: {'yes' if o['autostart'] else 'no'}")
     try:
         rows = plan_ports(o, o["role"])
     except ValueError as e:
@@ -930,7 +934,7 @@ def run_tui(a):
         if _yn("Change advanced options (name, backend)?", False):
             o["name"] = _ask("Computer name", d["hostname"])
             o["backend"] = _ask(f"Backend {d['backends']}", o["backend"])
-        o["autostart"] = _yn("Start automatically at login?", o["autostart"])
+            o["autostart"] = _yn("Start with the computer (recommended; nobody has to log in)?", o["autostart"])
         if not _yn("Install now?", True):
             print("Cancelled.")
             return 1
