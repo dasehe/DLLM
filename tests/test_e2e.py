@@ -194,9 +194,9 @@ class E2E(unittest.TestCase):
         self.assertIn(b"[DONE]", raw)
         st, m = self.req("GET", "/v1/models")
         self.assertEqual(m["data"][0]["id"], "mock.gguf")
-        # without an API key the inference endpoint cannot be used
+        # by default the inference endpoints need no API key (the panel and the administration still do)
         if not LAN.startswith("127."):
-            self.assertEqual(self.req("POST", "/v1/chat/completions", {"messages": []}, key=None, remote=True)[0], 401)
+            self.assertNotEqual(self.req("POST", "/v1/chat/completions", {"messages": []}, key=None, remote=True)[0], 401)
 
     def test_3b_model_settings_and_management(self):
         st, ms = self.req("GET", "/api/models")
@@ -295,33 +295,27 @@ class E2E(unittest.TestCase):
                                       remote=True)[0], 401)
 
     @unittest.skipIf(LAN.startswith("127."), "a LAN IP is needed to make requests from another machine")
-    def test_7b_inference_without_key_from_trusted_networks(self):
+    def test_7b_api_key_required_option(self):
         rem = lambda path, **kw: self.req("GET", path, key=None, remote=True, **kw)[0]
-        self.assertEqual(rem("/v1/models"), 401)                                   # by default: a key is required
-        bad = self.req("POST", "/api/users/open-inference", {"networks": ["not-a-network"]})
-        self.assertEqual(bad[0], 400)
-        self.assertEqual(self.req("POST", "/api/users/open-inference", {"networks": ["0.0.0.0/0"]})[0], 400)
-        st, r = self.req("POST", "/api/users/open-inference", {"networks": [LAN + "/32"], "any": False})
+        self.assertEqual(rem("/v1/models"), 200)                                   # by default: no key needed for the models
+        self.assertEqual(rem("/api/state"), 401)                                   # the panel still asks for a key
+        self.assertEqual(self.req("POST", "/api/users/open-inference", {"require_key": "yes"})[0], 400)
+        st, r = self.req("POST", "/api/users/open-inference", {"require_key": True})
         self.assertEqual(st, 200, r)
-        self.assertEqual(r["open_inference"], {"any": False, "networks": [LAN + "/32"]})
+        self.assertTrue(r["open_inference"]["require_key"])
         try:
-            self.assertEqual(rem("/v1/models"), 200)                               # trusted network: no key
-            self.assertEqual(rem("/api/state"), 401)                               # the panel still asks for a key
-            self.assertEqual(self.req("POST", "/api/users/open-inference", {"networks": []}, key=None,
-                                      remote=True)[0], 401)                        # and so does its configuration
-            # a website from another origin cannot use it through the browser of someone on the LAN
-            st, _ = self.req("POST", "/v1/chat/completions", {"messages": []}, key=None, remote=True,
-                             headers={"Origin": "http://other-site.example"})
-            self.assertEqual(st, 403)
-            self.assertTrue(self.req("GET", "/api/access", remote=True)[1]["keyless"])  # (the panel always requires a session)
-            self.req("POST", "/api/users/open-inference", {"networks": ["10.255.255.0/24"]})
-            self.assertEqual(rem("/v1/models"), 401)                               # another network: key required
-            self.req("POST", "/api/users/open-inference", {"any": True})
-            self.assertEqual(rem("/v1/models"), 200)                               # any network
-            self.assertTrue(any("from any network" in e.get("msg", "") for e in self.get("/api/events")["events"]))
+            self.assertEqual(rem("/v1/models"), 401)                               # now every app needs the key of a user
+            self.assertEqual(self.req("GET", "/v1/models", remote=True)[0], 200)    # with the key it works
+            self.assertEqual(self.req("POST", "/api/users/open-inference", {"require_key": False}, key=None,
+                                      remote=True)[0], 401)                        # the configuration needs administrator rights
+            self.assertTrue(any("API key is now required" in e.get("msg", "") for e in self.get("/api/events")["events"]))
+            self.assertFalse(self.req("GET", "/api/access", remote=True)[1]["keyless"])
         finally:
-            self.req("POST", "/api/users/open-inference", {"networks": [], "any": False})
-        self.assertEqual(rem("/v1/models"), 401)
+            self.req("POST", "/api/users/open-inference", {"require_key": False})
+        self.assertEqual(rem("/v1/models"), 200)
+        # a website from another origin cannot use it through the browser of someone on the LAN
+        st, _ = self.req("POST", "/v1/chat/completions", {"messages": []}, key=None, remote=True, headers={"Origin": "http://other-site.example"})
+        self.assertEqual(st, 403)
 
     def test_8_node_settings_load_options_and_telemetry(self):
         nodes = {n["name"]: n for n in self.state()["nodes"]}

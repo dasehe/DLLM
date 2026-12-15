@@ -14,7 +14,7 @@ knowledge of the cluster secret.
 | `rpc-server` | Listens only on `127.0.0.1`; reachable only through the agent's proxy |
 | Node RPC proxy (50051) | **Mutual** HMAC-SHA256 challenge-response handshake before forwarding a single byte |
 | Agent API (8765) | Every request signed: HMAC(time, method, path, body sha256); 60 s window; the signature is checked **before** reading the body; 64 MiB limit |
-| Ollama-compatible API (11434) | Same rules as the panel/API: loopback by default; exposed only with the API key (`Bearer`), unless keyless inference is allowed (below); cross-origin browser `POST`s rejected. Its port can be changed live (*Connect*, advanced mode; `POST /api/system/ollama-port`, permission `system`) and the Windows installer opens it in the firewall (`DLLM-Ollama`) |
+| Ollama-compatible API (11434) | Same rules as the panel/API: loopback by default; exposed, it follows the *API key for apps* option (below: open by default, a user key when required); cross-origin browser `POST`s rejected. Its port can be changed live (*Connect*, advanced mode; `POST /api/system/ollama-port`, permission `system`) and the Windows installer opens it in the firewall (`DLLM-Ollama`) |
 | Origin of connections to the node | `allow_ip`: by default the wizard only allows the orchestrator's IP (+ loopback) |
 | Discovery (UDP 50999) | Signed beacons; unsigned ones are ignored and logged |
 | Panel users | Sign-in always required (also locally); roles/groups/users with per-route permissions; PBKDF2-HMAC-SHA256 passwords; `HttpOnly` + `SameSite=Strict` session cookie (12 h sliding); failed logins → configurable block of the IP and (from the network) the user name, default 5 in 300 s → 300 s; logins recorded in Logs. `admin`/`admin` if no password was set at install (warned at every login) |
@@ -51,14 +51,13 @@ knowledge of the cluster secret.
 - **Copying models from another DLLM** uses the `models` permission of that DLLM (an API key) and plain HTTP unless
   the orchestrator has HTTPS enabled: do it on a trusted network. The address must be `http(s)://host:port`; the file is
   checked against the SHA-256 the other DLLM publishes, and a mismatch is discarded.
-- **Inference without an API key** (off by default; *Connect → Access to the models without an API key*, permission
-  `users`, `POST /api/users/open-inference {"networks": [...], "any": bool}`): from the **trusted networks** listed
-  (e.g. `192.168.1.0/24`) or, with the checkbox, from **any network**, `/v1/*` and the Ollama API accept requests
-  without a key, for clients that cannot send one. **It is less secure**: anyone who reaches the orchestrator from there
-  can use the models and take up the GPUs, and the log cannot say who it was. The panel and administration still require
-  a user or key; `0.0.0.0/0` is rejected as a network (use the checkbox on purpose); browser requests from another
-  origin are rejected (403) so that a web page cannot use it through the browser of someone on the LAN; each change is
-  logged as a security event.
+- **API key for apps** (*Connect → API key for apps*, permission `users`, `POST /api/users/open-inference {"require_key": bool}`): since 0.49.1 chat and the models
+  (`/v1/*` and the Ollama API) **accept requests without a key by default**, so any app works at once; tick **Require an API key to connect to DLLM** and every app
+  must send the key of a user (own permissions, rate limit and audit). **Without a key it is less secure**: anyone who reaches the orchestrator can use the models
+  and take up the GPUs, and the log cannot say who it was; turn it on if the orchestrator is not on a trusted network. The panel and administration always require a
+  user or key; requests from the orchestrator itself are always accepted; browser requests from another origin are rejected (403) so that a web page cannot use it
+  through the browser of someone on the LAN; each change is recorded as a security event. An installation that had configured the old list of trusted networks keeps
+  what it had (any/trusted networks → no key, otherwise key required).
 - **Slots**: the slot number (0-7) is part of the handshake label; each `rpc-server` still listens only on 127.0.0.1 and
   is only reachable through the agent's authenticated proxy.
 - **Link probe**: the RPC port handshake accepts a second mode ("probe", different HMAC label) that only allows
