@@ -42,7 +42,7 @@ queues requests with **priorities per user**, serves `/v1/chat/completions`, `/v
 > model copy between nodes, update from the panel, and Windows nodes as autostarting services installed with the one-command installer.
 > See the [reference measurements](docs/BENCHMARKS.md). If you find a problem, open an *issue*. See [limitations](docs/ARCHITECTURE.md#limits) and the [roadmap](docs/ROADMAP.md).
 
-![Panel monitor: a real cluster of three computers generating with a model split across two GPUs](docs/img/monitor.png)
+![Panel monitor (simulated cluster of three computers)](docs/img/monitor.png)
 
 ## Install in 3 steps
 

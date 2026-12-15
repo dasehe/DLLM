@@ -51,7 +51,7 @@ Under **Manage**:
 
 ### Models tab
 
-![Models tab (real cluster): resources, the plan for a vision model split across two GPUs, and the models in memory](img/real-example-models.png)
+![Models tab, Run models (simulated cluster of three computers): resources, the plan and the models in memory](img/models.png)
 
 From top to bottom:
 
@@ -117,6 +117,8 @@ From top to bottom:
    list and **🧹 Clear history** removes all finished ones (models and resumable partial downloads are not touched).
 
 ### Logs
+
+![Logs (simulated cluster of three computers)](img/logs.png)
 
 Each event has time, **level** (info, warning, error), model, node and text; it can be filtered by level, model, node and
 text. It records loads and their duration, nodes joining and dropping, recoveries, requests with 5xx errors or rejected
@@ -207,7 +209,7 @@ and `storageBuffer16BitAccess`, which Haswell-era integrated GPUs and Kepler car
 
 ### Monitor
 
-![Monitor (real cluster: two GPUs and a CPU node, two requests in progress)](img/monitor.png)
+![Monitor (simulated cluster of three computers)](img/monitor.png)
 
 At the top: state, generation **tokens/s** with its chart, requests in progress (and context usage if llama.cpp
 publishes it) and active nodes with the total VRAM in use. Below, one card per node, updated every 2–3 s, with the **same blocks in the
@@ -238,6 +240,10 @@ NVIDIA + AMD), its card lists all of them and marks the one DLLM lends (one GPU 
 always the lent GPU's own, never another vendor's.
 
 ### Users, groups and roles
+
+![Users (simulated cluster of three computers)](img/users-users.png)
+
+![Roles, including the terminal permission (simulated cluster of three computers)](img/users-roles.png)
 
 The panel always asks to **sign in** (also on the orchestrator itself). The installer asks for the **administrator
 password** (user `admin`); if it is left empty, the user is `admin` with password `admin` and the panel warns at every
@@ -282,6 +288,8 @@ remembered by the browser.
 | **Delete** | Removes the node from the list (does not uninstall it). Not possible if a model uses it. If it is still alive and announcing, it is ignored for 10 min. Nodes set with `--node` reappear when the orchestrator restarts |
 
 ### Updating DLLM from the panel
+
+![Update and About (simulated cluster of three computers)](img/about.png)
 
 *About DLLM* → **Update DLLM** checks the GitHub repository (when the panel opens, an administrator also sees a **⬆ X.Y.Z**
 button in the header if there is a newer version). Channels: **Release (published version)** (recommended: downloads the
@@ -345,7 +353,9 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 
 ### Configuring each node
 
-![Nodes in advanced mode (real cluster; IP addresses replaced with examples)](img/nodes.png)
+![Node settings (simulated cluster of three computers)](img/node-configure.png)
+
+![Nodes in advanced mode (simulated cluster of three computers)](img/nodes.png)
 
 **Nodes → Configure**:
 
@@ -371,6 +381,8 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 split, or when the model is reloaded if it is in use.
 
 ## Models: add, manage and tune
+
+![Models tab, Model library: installed models, parameters and adding models (simulated cluster of three computers)](img/models-library.png)
 
 Everything from the orchestrator's panel. Models are stored in its models folder (`hf/…`, `ollama/…` or wherever you
 copy them).
@@ -410,7 +422,7 @@ engine cannot be loaded by llama.cpp. In that case, use the GGUF version from Hu
 
 ### Per-model parameters
 
-![Model parameters (advanced mode, simulated data)](img/model-settings.png)
+![Model parameters (advanced mode, simulated cluster of three computers)](img/model-settings.png)
 
 **Parameters** button (with ● if it has any saved). Empty = llama.cpp default.
 
@@ -522,6 +534,8 @@ nodes contribute, capped at what the model supports. Start with 4096 and raise i
 
 ## Chat from the terminal (SSH)
 
+![Preparing the terminal chat from the Chat tab (simulated cluster of three computers)](img/chat-terminal.png)
+
 `dllm chat` talks to the loaded models without the web panel, so it works over SSH or on a computer with no browser:
 
 ```bash
@@ -551,6 +565,10 @@ chat, it shows a status line while the model has not written anything yet, then 
 `/think off` hide it) and the answer, with the speed, time to first token and token counts at the end. Piped output stays just the answer. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
 
 ### Settings, files and tools in the test chats
+
+![Test chat with its settings (simulated cluster of three computers)](img/chat.png)
+
+![Tools and MCP servers (simulated cluster of three computers)](img/chat-tools.png)
 
 The test chats (panel, pop-out window and `dllm chat`) are meant to try a model, not to be a full front-end. Each chat has its own
 **settings**: system prompt, temperature, top-p, maximum tokens per answer and how many of the last messages are sent (to save
@@ -713,6 +731,8 @@ identifiers and stay as they are.
 
 ## HTTPS (optional)
 
+![System tab: HTTPS and network classification (simulated cluster of three computers)](img/system.png)
+
 The panel, the API and the Ollama-compatible API can be served over HTTPS (TLS ≥ 1.2).
 
 **From the panel (easiest):** *System → HTTPS*. Choose **Generate a certificate** (self-signed, needs `openssl`), **Private CA + certificate** (creates a CA kept in `~/.dllm/tls/ca/` and a certificate signed by it; use *Download the CA certificate* and install it once in the browsers or computers that use the panel and there are no warnings) or **Upload my certificate** (certificate, key without password and optional chain/CA in PEM). Then **Apply and test**: for N seconds (default 90) the new certificate is active while plain HTTP still works from the network; open the HTTPS address in another tab, accept the warning (or have the CA installed) and press **Keep HTTPS**. The button only turns on once a browser has really completed an HTTPS connection. If you do nothing, or press **Roll back now**, DLLM goes back to how it was by itself and nothing is saved. No restart is needed; *Disable HTTPS* turns it off again.
@@ -737,6 +757,8 @@ for 825 days and includes `localhost`, the computer name, `127.0.0.1` and the LA
 orchestrator and the nodes does not change (authenticated, not encrypted: see [SECURITY](SECURITY.md)).
 
 ## Webhook alerts
+
+![Notifications tab (simulated cluster of three computers)](img/notifications.png)
 
 *Notifications* → **Alerts (webhooks)** sends the events you choose by HTTP `POST` to other applications (Slack, Mattermost,
 Discord, n8n, Home Assistant, your own service). Each webhook has a URL (`http://` or `https://`, no user/password in
@@ -819,13 +841,15 @@ real function call to check it. DLLM starts `llama-server` with `--jinja` if the
 setting: `auto`/`on`/`off`), so OpenAI-protocol `tools`/`tool_calls` work as is; **it does not run the tools**: the
 front-end does. See [INTEGRATIONS](INTEGRATIONS.md).
 
-![Connect tab (real; address and key replaced with examples)](img/real-example-connect.png)
+![Connect tab (simulated cluster of three computers; addresses are examples)](img/connect.png)
 
 The **Chat** tab is a quick test against any loaded model, with the speed of each reply:
 
 ![Test chat (real): Qwen3-VL-30B-A3B split across two GPUs, about 60 tok/s](img/real-example-chat.png)
 
 ## High availability (several orchestrators, only one in charge)
+
+![Cluster tab (simulated cluster of three computers)](img/cluster.png)
 
 Since 0.49.0 you can keep one or more orchestrators **on standby**. If the active one dies suddenly (or you shut it down on purpose), the next one takes over
 control of the nodes, **even if it has another IP** and even if it runs another operating system (Windows ↔ Linux tested).
@@ -1001,6 +1025,8 @@ Two recommendations: take **scheduled backups** on a NAS (*Manage → Backup →
 (a router reservation). Models are not in the backup: copy them with *Another DLLM* or let the backup's list download them again.
 
 ## Backup and recovery
+
+![Backup tab (simulated cluster of three computers)](img/backup.png)
 
 *Manage → Backup* → **Create backup** downloads a single `.dllmbak` file (ZIP with sha256 per file; encrypted with
 PBKDF2-HMAC-SHA256 + HMAC, standard library only) with: cluster secret, API key, model and node settings, nodes added by

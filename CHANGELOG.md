@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.30] - 2026-12-15
+
+### Changed
+- **New screenshots of the panel in the documentation**, taken from the current interface: Monitor, Nodes, node settings, Models (run and library), model parameters, Users and Roles, Connect, Backup, Cluster (high availability), Notifications, Logs, System (HTTPS and network classification), About, and the Chat tab (terminal chat, tools and the test chat with its settings). They show a **simulated cluster of three computers** (the captions say so); the real-cluster benchmark captures in `BENCHMARKS.md` are unchanged. The two old «real» captures of the Models and Connect tabs were removed.
+- The English panel showed Spanish «de» in «5.0 GiB de 6.0 GiB» (node cards, cluster resources, reserved memory): it now says «of».
+
 ## [0.49.29] - 2026-12-15
 
 ### Added (test chats: settings, files, tools groundwork)
