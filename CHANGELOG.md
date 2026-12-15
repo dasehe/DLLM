@@ -6,6 +6,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [0.49.1] - 2026-12-15
 
+### Fixed (load failures show their cause)
+- When `llama-server` dies while loading, the error is now the **real cause in one sentence** (e.g. «not enough memory while loading (… cudaMalloc failed: out of memory). The context (8128) may be too large for the free memory: try a smaller context, or let part of the model go to RAM») instead of the last six lines of its output, which on a crash are the stack trace (`…libllama-server-impl.so(+0x11f3fe) […]`). Stack frames are never used as the message; the full output stays in *Logs → last failure*.
+
 ### Added (vision projector in the Monitor)
 - **The Monitor shows the memory of the vision projector** on the node that holds it: a line «👁 Vision projector: 1.9 GiB of VRAM · model» under the VRAM meter (or under the RAM one when it runs on the orchestrator CPU), and a «👁 Vision 1.9 GiB» part in the model chip, so the VRAM that the layers cannot use is accounted for. The node API (`models`) carries these parts with `"vision": true`.
 

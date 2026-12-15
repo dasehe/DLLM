@@ -339,12 +339,28 @@ class EngineMixin:
         return ["--device", ",".join(d["name"] for d in rem)]
 
 
+    _FRAME = re.compile(r"\.so[(+]|\+0x[0-9a-f]+\)|^\s*#\d+\s|\bat 0x[0-9a-f]+")
+
+    def _explain_exit(self):
+        """Why llama-server died, in one readable sentence: the real error line (out of memory, failed to load…) and not the stack trace
+        that a crash prints at the very end."""
+        lines = [l.strip() for l in list(self.logbuf)[-80:] if l.strip()]
+        plain = [l for l in lines if not self._FRAME.search(l)]
+        oom = [l for l in plain if OOM_RE.search(l)]
+        if oom:
+            best = next((l for l in oom if re.search(r"\d+(\.\d+)?\s*(MiB|GiB|MB)", l)), oom[-1])      # the line that says how much it wanted
+            return (f"llama-server exited: not enough memory while loading ({best[:180]}). The context ({self.ctx}) may be too large for the "
+                    "memory that is free: try a smaller context, or let part of the model go to RAM")
+        err = [l for l in plain if re.search(r"error|fail|abort|assert|exception|cannot|unable", l, re.I)]
+        cause = (err[-1] if err else plain[-1] if plain else "no message in its output (see Logs → last failure)")[:220]
+        return f"llama-server exited: {cause}"
+
     def _wait_ready(self, gen):
         deadline = time.time() + self.cfg.load_timeout
         while True:
             self._chk(gen)
             if self.proc.poll() is not None:
-                raise LoadError("llama-server exited: " + " | ".join(list(self.logbuf)[-6:]))
+                raise LoadError(self._explain_exit())
             if self.driver.healthcheck(self.llama_port):
                 return
             if time.time() > deadline:
