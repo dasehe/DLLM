@@ -250,6 +250,11 @@ class Setup:
             if os.environ.get("DLLM_HOME"):
                 env = dict(env, DLLM_HOME=os.environ["DLLM_HOME"])
             svc = installer.install_service(cmd, env, dry_run=self.dry)
+            if pyz and not self.dry:
+                try:
+                    installer.install_command(pyz)
+                except Exception:   # noqa: BLE001
+                    pass
             self.emit(4, "ok" if svc["ok"] else "warn",
                       svc["path"] or svc["note"] if svc["ok"] else f"{svc['note']}. Manual start: {svc['manual']}")
             step = 5

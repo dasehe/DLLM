@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.20] - 2026-12-15
+
+### Fixed
+- **`dllm chat` (and every `dllm` command) over SSH.** `dllm` was only an alias suggested in the docs, which does not exist in `ssh host dllm chat`. The Linux installer now creates a real `dllm` command in `/usr/local/bin` (or `~/.local/bin` without administrator rights), and `dllm command [install|remove]` creates it on an existing installation (`sudo python3 ~/.dllm/dllm.pyz command`). The uninstaller removes it.
+
 ## [0.49.19] - 2026-12-15
 
 ### Changed
