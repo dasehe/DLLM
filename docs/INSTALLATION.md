@@ -99,7 +99,7 @@ Open the wizard (table in the README) and:
      own of the same version) and verifies its **sha256**;
    - stores the configuration in `~/.dllm/config.json` (permissions 600, contains the cluster secret);
    - copies the program to `~/.dllm/dllm.pyz`;
-   - registers DLLM to **start with the computer** (nobody has to log in): a system service when installing as root, a user service with *linger* on Linux, a startup task on Windows when installed as administrator; if that is not possible it falls back to starting at login and says so;
+   - registers DLLM to **start with the computer** (nobody has to log in): always a **system service** on Linux (`/etc/systemd/system/dllm.service`; installing as root or as an administrator with `sudo` gives the same result, running as the installing user), a startup task on Windows (Windows asks for administrator permission once); without those rights it falls back to starting at login and says so;
    - on Windows, opens **only** the required ports in the firewall, limited to your network (asks for administrator
      permission once; see [Firewall](#firewall));
    - checks that the orchestrator responds.
@@ -295,7 +295,7 @@ keep only `DLLM`.
 | Linux service | `~/.config/systemd/user/dllm.service` (`systemctl --user status dllm`) |
 | Windows service | Scheduled task `DLLM` (no time limit, also on battery, restarts if it fails): installed as administrator, **at computer startup** as that user, whether or not anyone logs on (no password stored); otherwise at that user's logon |
 
-On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo loginctl enable-linger $USER`. If you install **as root** (e.g. a Proxmox console), DLLM is installed as a system service (`/etc/systemd/system/dllm.service`, starts at boot) because a root shell usually has no user bus.
+On Windows `~` is `%USERPROFILE%`. To start on Linux without logging in: `sudo loginctl enable-linger $USER`. On Linux DLLM is always installed as a system service (it starts at boot; manage it with `sudo systemctl status|restart dllm`), as root or with `sudo`.
 
 ## Updating
 

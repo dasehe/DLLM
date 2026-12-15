@@ -1069,8 +1069,13 @@ def install_service(cmd, env=None, dry_run=False):
         return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "boot": bool(okl), "note": "; ".join(notes)}
     if osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # if it was already running, it is stopped before relaunching it
-        # with administrator: starts with the machine even if nobody logs in; if not possible, at logon
-        ok, out = _run(windows_task_ps(cmd, True, windows_user()), dry_run) if is_windows_admin() else (False, "")
+        # starts with the machine even if nobody logs in (needs administrator: if the installer is not elevated, Windows asks once);
+        # if that is not possible, at logon
+        startup_ps = windows_task_ps(cmd, True, windows_user())
+        if is_windows_admin() or dry_run:
+            ok, out = _run(startup_ps, dry_run)
+        else:
+            ok, out = _run_elevated_ps(startup_ps[-1])
         startup = ok
         if not ok:
             ok, out = _run(windows_task_ps(cmd), dry_run)
@@ -1078,7 +1083,7 @@ def install_service(cmd, env=None, dry_run=False):
                 ok, out = _run(schtasks_create(cmd), dry_run)
             if ok:
                 notes.append("it will only start when this user logs on; to start with the computer "
-                             "(nobody has to log in), run the installer as administrator")
+                             "(nobody has to log in), accept the administrator prompt or run the installer as administrator")
         if ok:
             _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)
         path = "Scheduled task 'DLLM'" + (" (at computer startup)" if startup else " (at logon)")

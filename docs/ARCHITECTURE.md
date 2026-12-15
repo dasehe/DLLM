@@ -366,7 +366,7 @@ The **floating IP** (`vip.py`) is put on the network card of whichever orchestra
 - It verifies the `sha256` published by the GitHub API; extracts rejecting paths outside the destination and escaping
   links.
 - It checks the binaries start (`--version`) and gives hints if libraries are missing (Vulkan, libgomp).
-- User service: systemd `--user` (Linux), scheduled task at computer startup or at logon (Windows).
+- Service: systemd system service (Linux, runs as the installing user), scheduled task at computer startup (Windows; at logon only if administrator permission is refused).
 - Firewall (0.37.0, `dllm/firewall.py`): Linux, a root helper (`/usr/local/libexec/dllm-firewall`, allowed by a sudo
   rule for that script only) that syncs DLLM's ports in ufw/firewalld; Windows, per-program rules without fixed ports.
   Synced when DLLM starts and when a port changes.
