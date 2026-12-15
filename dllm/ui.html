@@ -75,6 +75,12 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
+.oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
+.opts{display:flex;flex-direction:column}
+.orow{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:18px;padding:10px 2px;border-top:1px solid var(--bd);color:var(--fg);font-size:13px}.opts>.orow:first-child{border-top:0}
+.orow .ot{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.orow .ot b{font-weight:600}.orow .help{font-size:12px;color:var(--mut);font-weight:400}.orow .help:empty{display:none}
+.orow input[type=number],.orow select{width:min(240px,45%);flex:none}.orow input[type=range]{width:min(240px,45%);flex:none}.orow input[type=checkbox]{flex:none;width:18px;height:18px}.orow button{flex:none}
+@media(max-width:600px){.orow{flex-wrap:wrap}.orow input[type=number],.orow select{width:100%}}
 fieldset{border:1px solid var(--bd);border-radius:9px;padding:12px 16px 16px;margin:16px 0 0}legend{color:var(--mut);font-size:12px;padding:0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .drawer{border:1px solid var(--ac);border-radius:10px;padding:16px 20px;margin-top:16px;background:var(--card)}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.tabs button.on{background:var(--ac);color:#fff}
@@ -217,39 +223,46 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <div class="mut" id="ne_hw" style="margin-top:4px"></div>
       <div class="row" style="margin-top:8px"><label class="mut">Name <input id="ne_name" class="notr" maxlength="40" style="width:200px" title="Node identifier in the orchestrator and its agent: letters, digits, “.”, “_” or “-”"></label><button class="sec sm" onclick="renameNode()">Rename</button><span id="ne_msg0" class="mut"></span></div>
       <fieldset><legend>On the orchestrator</legend>
-        <div class="form">
-          <label class="switch"><input type="checkbox" id="ne_enabled"> Use this node in splits</label>
-          <label class="switch" title="Only applies if this node is the orchestrator’s own computer"><input type="checkbox" id="ne_direct"> Allow direct execution on its GPU (no RPC) when a model fits</label>
-          <div id="ne_igpu" class="hide">
-            <div class="mut" id="ne_igpu_info" style="font-size:12px;margin:2px 0"></div>
-            <label>Integrated GPU<select id="ne_igpu_mode"><option value="auto">Automatic (based on the measurement)</option><option value="gpu">Use the integrated GPU (leaves the CPU free, even if it is slower)</option><option value="cpu">Use the CPU only</option></select><span class="help">Its memory is the computer’s RAM: it is not added to the node’s RAM. In automatic mode speed decides.</span></label>
-            <label class="switch"><input type="checkbox" id="ne_cpuaware"> Count only the free part of the CPU (automatic mode)</label>
-          <div class="mut" style="font-size:12px;margin:2px 0 8px 22px;line-height:1.5">If other programs are using this computer’s CPU, DLLM discounts that share when it estimates how fast the CPU is, so the integrated GPU may be chosen even if it is less powerful. Off by default: DLLM assumes the CPU is free. It only counts while this node is not serving a model.</div>
-            <div><button class="sec sm" id="ne_igpu_btn" onclick="devBench()">Measure CPU and GPU</button> <span id="ne_igpu_res" class="mut" style="font-size:12px"></span></div>
+        <div class="oh">Role in the cluster</div>
+        <div class="opts">
+          <label class="orow"><span class="ot"><b>Use this node in splits</b><span class="help">Off: the node stays connected but no model is placed on it.</span></span><input type="checkbox" id="ne_enabled"></label>
+          <label class="orow" title="Only applies if this node is the orchestrator’s own computer"><span class="ot"><b>Allow direct execution on its GPU (no RPC) when a model fits</b><span class="help">Only for the orchestrator’s own computer: a model that fits runs locally without the network hop.</span></span><input type="checkbox" id="ne_direct"></label>
+          <label class="orow"><span class="ot"><b>Priority (0-10)</b><span class="help">Nodes with higher priority are filled first (their GPU and, if needed, their RAM); what does not fit goes to the others. 0 = normal: the planner picks the most efficient option.</span></span><input id="ne_prio" type="number" min="0" max="10" step="1" placeholder="0"></label>
+        </div>
+        <div class="oh">Memory and speed</div>
+        <div class="opts">
+          <label class="orow" title="GPU nodes only: what does not fit in its VRAM goes to its RAM (same computer, no extra network hop)"><span class="ot"><b>Also use its RAM when the model does not fit in its GPU</b><span class="help">GPU nodes only. Same computer, no extra network hop.</span></span><input type="checkbox" id="ne_useram"></label>
+          <label class="orow adv"><span class="ot"><b>Maximum RAM for models (GiB)</b><span class="help">GPU nodes only: cap on the RAM used together with its GPU. Empty = the free RAM minus the safety margin.</span></span><input id="ne_ramgb" type="number" min="0.5" step="0.5" placeholder="automatic"></label>
+          <label class="orow adv"><span class="ot"><b>Fixed layers</b><span class="help">How many model layers this node holds. Empty = decided by the split.</span></span><input id="ne_layers" type="number" min="1" step="1" placeholder="automatic"></label>
+          <label class="orow adv"><span class="ot"><b>Memory bandwidth (GB/s)</b><span class="help">To rank nodes by speed. E.g.: RTX 3060 = 360, RX 7600 XT = 288. Empty = estimated.</span></span><input id="ne_bw" type="number" min="1" step="1" placeholder="estimated"></label>
+        </div>
+        <div id="ne_igpu" class="hide">
+          <div class="oh">Integrated GPU</div>
+          <div class="mut" id="ne_igpu_info" style="font-size:12px;margin:0 0 4px"></div>
+          <div class="opts">
+            <label class="orow"><span class="ot"><b>Integrated GPU</b><span class="help">Its memory is the computer’s RAM: it is not added to the node’s RAM. In automatic mode speed decides.</span></span><select id="ne_igpu_mode"><option value="auto">Automatic (based on the measurement)</option><option value="gpu">Use the integrated GPU (leaves the CPU free, even if it is slower)</option><option value="cpu">Use the CPU only</option></select></label>
+            <label class="orow"><span class="ot"><b>Count only the free part of the CPU (automatic mode)</b><span class="help">If other programs are using this computer’s CPU, DLLM discounts that share when it estimates how fast the CPU is, so the integrated GPU may be chosen even if it is less powerful. Off by default: DLLM assumes the CPU is free. It only counts while this node is not serving a model.</span></span><input type="checkbox" id="ne_cpuaware"></label>
+            <div class="orow"><span class="ot"><b>Speed measurement</b><span id="ne_igpu_res" class="help"></span></span><button class="sec sm" id="ne_igpu_btn" onclick="devBench()">Measure CPU and GPU</button></div>
           </div>
-          <label>Priority (0-10)<input id="ne_prio" type="number" min="0" max="10" step="1" placeholder="0"><span class="help">Nodes with higher priority are filled first (their GPU and, if needed, their RAM); what does not fit goes to the others. 0 = normal: the planner picks the most efficient option.</span></label>
-          <label class="switch adv"><input type="checkbox" id="ne_dllmupd"> Allow updating DLLM on this node from the orchestrator</label>
-          <label id="ne_cores_row" class="hide">CPU cores<select id="ne_cores"><option value="all">All (recommended)</option><option value="perf">Only the performance ones</option><option value="eff">Only the efficient ones</option></select><span class="help" id="ne_cores_help"></span></label>
-          <label class="switch" title="Keeps the node’s computer from suspending and turns off the network and USB adapters’ power saving (on Windows it needs administrator). If you turn it off, everything is left as it was."><input type="checkbox" id="ne_power"> Avoid suspend and network power saving while the node is active</label>
-          <div class="mut" id="ne_power_info" style="font-size:12px;margin:2px 0 6px 22px"></div>
-          <label class="switch" title="DLLM starts by itself when this node’s computer starts, nobody has to log in. On Windows and Linux changing it may need administrator permission on that computer: if it cannot be done from here, run `dllm autostart on` or `dllm autostart off` on the node."><input type="checkbox" id="ne_auto"> Start with the node’s computer</label>
-          <div class="mut" id="ne_auto_info" style="font-size:12px;margin:2px 0 6px 22px"></div>
-          <label class="switch" title="GPU nodes only: what does not fit in its VRAM goes to its RAM (same computer, no extra network hop)"><input type="checkbox" id="ne_useram"> Also use its RAM when the model does not fit in its GPU</label>
-          <label class="adv">Maximum RAM for models (GiB)<input id="ne_ramgb" type="number" min="0.5" step="0.5" placeholder="automatic"><span class="help">GPU nodes only: cap on the RAM used together with its GPU. Empty = the free RAM minus the safety margin.</span></label>
-          <label class="adv">Fixed layers<input id="ne_layers" type="number" min="1" step="1" placeholder="automatic"><span class="help">How many model layers this node holds. Empty = decided by the split.</span></label>
-          <label class="adv">Memory bandwidth (GB/s)<input id="ne_bw" type="number" min="1" step="1" placeholder="estimado"><span class="help">To rank nodes by speed. E.g.: RTX 3060 = 360, RX 7600 XT = 288.</span></label>
+        </div>
+        <div class="oh">This computer</div>
+        <div class="opts">
+          <label id="ne_cores_row" class="orow hide"><span class="ot"><b>CPU cores</b><span class="help" id="ne_cores_help"></span></span><select id="ne_cores"><option value="all">All (recommended)</option><option value="perf">Only the performance ones</option><option value="eff">Only the efficient ones</option></select></label>
+          <label class="orow" title="Keeps the node’s computer from suspending and turns off the network and USB adapters’ power saving (on Windows it needs administrator). If you turn it off, everything is left as it was."><span class="ot"><b>Avoid suspend and network power saving while the node is active</b><span class="help" id="ne_power_info"></span></span><input type="checkbox" id="ne_power"></label>
+          <label class="orow" title="DLLM starts by itself when this node’s computer starts, nobody has to log in. On Windows and Linux changing it may need administrator permission on that computer: if it cannot be done from here, run `dllm autostart on` or `dllm autostart off` on the node."><span class="ot"><b>Start with the node’s computer</b><span class="help" id="ne_auto_info"></span></span><input type="checkbox" id="ne_auto"></label>
+          <label class="orow adv"><span class="ot"><b>Allow updating DLLM on this node from the orchestrator</b></span><input type="checkbox" id="ne_dllmupd"></label>
         </div>
         <div class="row" style="margin-top:10px"><button onclick="saveNodeCfg()">Save</button><button class="sec" onclick="saveNodeCfg(true)">Reset</button><span id="ne_msg1" class="mut"></span></div>
       </fieldset>
       <fieldset id="ne_agent"><legend>On the node</legend>
         <div id="ne_manual" class="warn hide">This node sets its limits locally (manual mode). To change them, run the wizard again on that computer.</div>
-        <div id="ne_auto" class="form">
-          <label>Device<select id="ne_dev"></select><span class="help">Which GPU it lends (or CPU). Automatic = the one with most memory and, on a server, the identical ones.</span></label>
-          <label id="ne_gpul"><span>GPU memory to lend: <b id="ne_gpuv">100</b> %</span><input id="ne_gpus" type="range" min="5" max="100" step="5" value="100" oninput="neShare()"><span class="help" id="ne_gpuh"></span></label>
-          <label><span id="ne_ramt">RAM to lend: <b id="ne_ramv">75</b> %</span><input id="ne_rams" type="range" min="5" max="100" step="5" value="75" oninput="neShare()"><span class="help" id="ne_ramh"></span></label>
-          <label><span>CPU threads to lend: <b id="ne_cpuv">75</b> %</span><input id="ne_cpus" type="range" min="5" max="100" step="5" value="75" oninput="neShare()"><span class="help" id="ne_cpuh"></span></label>
-          <label class="adv">Exact memory (GiB)<input id="ne_mem" type="number" step="0.5" min="0.25" placeholder="per the %"></label>
-          <label class="adv">Exact CPU threads<input id="ne_thr" type="number" step="1" min="1" placeholder="per the %"></label>
+        <div id="ne_lim" class="opts">
+          <label class="orow"><span class="ot"><b>Device</b><span class="help">Which GPU it lends (or CPU). Automatic = the one with most memory and, on a server, the identical ones.</span></span><select id="ne_dev"></select></label>
+          <label class="orow" id="ne_gpul"><span class="ot"><b>GPU memory to lend</b><span class="help" id="ne_gpuh"></span></span><input id="ne_gpus" type="range" min="5" max="100" step="5" value="100" oninput="neShare()"></label>
+          <label class="orow"><span class="ot"><b id="ne_ramt">RAM to lend</b><span class="help" id="ne_ramh"></span></span><input id="ne_rams" type="range" min="5" max="100" step="5" value="75" oninput="neShare()"></label>
+          <label class="orow"><span class="ot"><b>CPU threads to lend</b><span class="help" id="ne_cpuh"></span></span><input id="ne_cpus" type="range" min="5" max="100" step="5" value="75" oninput="neShare()"></label>
+          <label class="orow adv"><span class="ot"><b>Exact memory (GiB)</b><span class="help">Overrides the memory percentage. Empty = per the %.</span></span><input id="ne_mem" type="number" step="0.5" min="0.25" placeholder="per the %"></label>
+          <label class="orow adv"><span class="ot"><b>Exact CPU threads</b><span class="help">Overrides the CPU percentage. Empty = per the %.</span></span><input id="ne_thr" type="number" step="1" min="1" placeholder="per the %"></label>
         </div>
         <div id="ne_autob" class="row" style="margin-top:10px"><button onclick="saveLimits()">Save</button><button class="sec" onclick="saveLimits(true)">Use recommended</button><span id="ne_msg2" class="mut"></span></div>
         <div class="mut" style="margin-top:8px;font-size:12px">Threads are a real limit of <code>rpc-server</code>; the split respects the memory. If the node is in use, changes apply when the model is reloaded.</div>
@@ -881,7 +894,7 @@ function editNode(id){if(!S)return;const n=S.nodes.find(x=>x.id===id);if(!n)retu
   $('ne_enabled').checked=s.enabled!==false;$('ne_direct').checked=s.direct_local!==false;$('ne_layers').value=s.layers??'';$('ne_bw').value=s.bw_gbps??'';
   nodeIgpu(n,s);
   $('ne_prio').value=s.priority??'';$('ne_useram').checked=s.use_ram!==false;$('ne_useram').closest('label').classList.toggle('hide',!n.gpu||!!n.igpu);$('ne_dllmupd').checked=s.dllm_update!==false;$('ne_power').checked=s.power_tweaks!==false;nodePower(n);nodeAuto(n);nodeCores(n,s);$('ne_ramgb').value=s.ram_gb??'';
-  const man=n.limits_mode==='manual';$('ne_manual').classList.toggle('hide',!man);$('ne_auto').classList.toggle('hide',man);$('ne_autob').classList.toggle('hide',man);
+  const man=n.limits_mode==='manual';$('ne_manual').classList.toggle('hide',!man);$('ne_lim').classList.toggle('hide',man);$('ne_autob').classList.toggle('hide',man);
   llamaBox(n);
   const devs=(n.devices||[]),accs=devs.filter(d=>!/^cpu/i.test(d.name)),lent=(n.lent_devices||[]).join(',');
   $('ne_dev').innerHTML='<option value="">Automatic (the one with most memory and identical ones)</option>'+devs.map(d=>`<option value="${esc(d.name)}">${esc(d.name)} · ${esc(d.desc)} (${gib(d.total)})</option>`).join('')+(accs.length>1?`<option value="${esc(accs.map(d=>d.name).join(','))}">${L('All GPUs')} (${accs.length})</option>`:'')+(devs.some(d=>/^cpu/i.test(d.name))?'':'<option value="CPU">CPU (do not lend the GPU)</option>');
@@ -955,14 +968,13 @@ async function saveNodeCfg(reset){if(!editing)return;const b=reset?{node:editing
 const neVal=(id,d)=>+$(id).value===d?null:+$(id).value;
 const NE_DEF={gpu:100,ram:75,cpu:75};
 function neShare(){const n=(S&&S.nodes.find(x=>x.id===editing))||{},h=!!(n.gpu&&!n.igpu);
-  const g=+$('ne_gpus').value,r=+$('ne_rams').value,c=+$('ne_cpus').value;$('ne_gpuv').textContent=g;$('ne_ramv').textContent=r;$('ne_cpuv').textContent=c;
-  $('ne_gpuh').textContent=n.gpu?`${gib(n.gpu.total*g/100)} of ${gib(n.gpu.total)}`:'';
-  $('ne_ramh').textContent=`${gib((n.ram_total||0)*r/100)} of ${gib(n.ram_total||0)}`+(h?' · used together with the GPU for what does not fit in its memory':'');
-  $('ne_cpuh').textContent=`${Math.max(1,Math.round((n.cores||1)*c/100))} of ${n.cores??'?'} threads`}
+  const g=+$('ne_gpus').value,r=+$('ne_rams').value,c=+$('ne_cpus').value;
+  $('ne_gpuh').textContent=n.gpu?`${g} % · ${gib(n.gpu.total*g/100)} ${L('of')} ${gib(n.gpu.total)}`:'';
+  $('ne_ramh').textContent=`${r} % · ${gib((n.ram_total||0)*r/100)} ${L('of')} ${gib(n.ram_total||0)}`+(h?' · '+L('used together with the GPU for what does not fit in its memory'):'');
+  $('ne_cpuh').textContent=`${c} % · ${Math.max(1,Math.round((n.cores||1)*c/100))} ${L('of')} ${n.cores??'?'} ${L('threads')}`}
 function neShareLoad(n,l){const h=!!(n.gpu&&!n.igpu),lg=l.share;
-  $('ne_gpul').classList.toggle('hide',!h);$('ne_ramt').firstChild.textContent=h?'RAM to lend (together with the GPU): ':'RAM to lend: ';
+  $('ne_gpul').classList.toggle('hide',!h);$('ne_ramt').textContent=L(h?'RAM to lend (together with the GPU)':'RAM to lend');
   $('ne_gpus').value=l.gpu_share||lg||NE_DEF.gpu;$('ne_rams').value=l.ram_share||lg||NE_DEF.ram;$('ne_cpus').value=l.cpu_share||lg||NE_DEF.cpu;neShare()}
-async function resetVramMargin(){if(!confirm(L('Clear the learned VRAM safety margin of all nodes? If a model then runs out of VRAM on load, it will be learned again.')))return;try{await api('POST','/api/cluster/settings',{vram_margin_reset:true});refresh()}catch(e){alert(e.message)}}
 async function saveLimits(reset){if(!editing)return;const n=S.nodes.find(x=>x.id===editing)||{};
   const b=reset?{node:editing,reset:true}:{node:editing,share:null,gpu_share:neVal('ne_gpus',NE_DEF.gpu),ram_share:neVal('ne_rams',NE_DEF.ram),cpu_share:neVal('ne_cpus',NE_DEF.cpu),mem_gb:$('ne_mem').value||null,threads:$('ne_thr').value||null};
   const dv=$('ne_dev').value,curdev=(n.lent_devices||[]).length>1?n.lent_devices.join(','):n.device||((n.backend==='cpu'&&(n.devices||[]).length)?'CPU':'');if(!reset&&dv!==curdev)b.device=dv;
