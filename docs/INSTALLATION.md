@@ -222,7 +222,7 @@ python dllm.pyz setup --tui --yes --role node --join DLLM1-xxxxxxxx
 Useful `setup` options: `--backend cpu|vulkan|cuda|rocm|sycl`, `--bin-dir FOLDER`, `--name NAME`, node contribution
 (`--share 33`, `--mem-gb N`, `--threads N`, `--limits-mode auto|manual`; if you give a limit without `--limits-mode`, it
 becomes manual), `--no-service`, ports (`--api-port`, `--agent-port`, `--rpc-port`, `--beacon-port`), `--dry-run`
-(simulates without writing anything). Full list: `python dllm.pyz setup --help`. Language: `DLLM_LANG=es` or
+(simulates without writing anything). The wizard checks the ports it will use (panel/API 8080, agent 8765, RPC 50051): if one is busy it proposes the next free one, and you can type another (terminal: «Change the ports?»; web: *Advanced options → Ports*; unattended: `--api-port`, `--agent-port`, `--rpc-port`, which fail if the port is busy). At the end it prints the LAN address (`http://LAN_IP:PORT`) of the panel and the node agent. Full list: `python dllm.pyz setup --help`. Language: `DLLM_LANG=es` or
 `--lang es` before the subcommand.
 
 ## Offline

@@ -36,6 +36,42 @@ STEPS = ["Preparation", "Install llama.cpp", "Save configuration", "Copy program
 NEED = {"orchestrator": ["llama-server"], "node": ["rpc-server"], "both": ["llama-server", "rpc-server"]}
 
 
+# (key, default, label, roles that listen on it): the discovery port is UDP and shared on purpose, so it is not checked
+PORTS = (("api_port", 8080, "panel/API", ("orchestrator", "both")),
+         ("agent_port", 8765, "agent", ("node", "both")),
+         ("rpc_port", 50051, "RPC", ("node", "both")))
+
+
+def _own_ports():
+    """Ports of the DLLM that is already installed here: they look busy while it runs, but they are ours."""
+    c = config.load() or {}
+    a, o = c.get("agent") or {}, c.get("orchestrator") or {}
+    return {x for x in (o.get("port"), a.get("port"), a.get("rpc_port")) if x}
+
+
+def plan_ports(o, role, check=True):
+    """The ports an install will use: [(key, label, port, note)]. A default that is busy (another program) moves to the next
+    free port; a port the administrator chose that is busy is an error."""
+    own, taken, rows = _own_ports(), set(), []
+    for key, default, label, roles in PORTS:
+        if role not in roles:
+            continue
+        chosen = o.get(key)
+        p, note = _port(chosen, default, label), ""
+        if p in taken and chosen not in (None, ""):
+            raise ValueError(f"the {label} port {p} is already used by another DLLM service of this computer: choose another one")
+        if check and p not in own and not util.port_free(p):
+            if chosen not in (None, ""):
+                raise ValueError(f"the {label} port {p} is already in use by another program: choose another one")
+            q = util.next_free_port(p + 1, taken=taken | own)
+            if q is None:
+                raise ValueError(f"the {label} port {p} is in use and no free port was found next to it")
+            note, p = f"{label} port {p} is in use by another program: using {q}", q
+        taken.add(p)
+        rows.append((key, label, p, note))
+    return rows
+
+
 def _port(v, default, what):
     try:
         p = int(v if v not in (None, "") else default)
@@ -81,6 +117,12 @@ class Setup:
             self.cb(ev)
 
     # ------------------------------------------------------------ detection
+    @staticmethod
+    def _current_port(cfg, key):
+        c = cfg or {}
+        return {"api_port": (c.get("orchestrator") or {}).get("port"), "agent_port": (c.get("agent") or {}).get("port"),
+                "rpc_port": (c.get("agent") or {}).get("rpc_port")}.get(key)
+
     def detect(self):
         info = installer.platform_info()
         sug, alts = installer.suggest_backends(info)
@@ -92,6 +134,9 @@ class Setup:
                 "backend_notes": {b: installer.BACKEND_NOTES.get(b, "") for b in alts},
                 "recommended": {"mem_gb": round(rec["mem_bytes"] / hw.GiB, 1), "threads": rec["threads"]},
                 "lan_ip": config.lan_ip(), "hostname": socket.gethostname(),
+                "ports": {k: {"default": dflt, "label": lbl, "roles": list(roles), "busy": dflt not in _own_ports() and not util.port_free(dflt),
+                              "suggested": self._current_port(cfg, k) or (dflt if util.port_free(dflt) else util.next_free_port(dflt + 1))}
+                          for k, dflt, lbl, roles in PORTS},
                 "default_install_dir": config.default_install_dir(), "existing": config.redacted(cfg),
                 "existing_version": installer.installed_version(cfg) if cfg else None,
                 "pyz": installer.running_from_pyz(), "sac_warning": installer.sac_warning(),
@@ -111,9 +156,12 @@ class Setup:
         n["models_dir"] = os.path.abspath(os.path.expanduser(o.get("models_dir")
                                                              or os.path.join(n["install_dir"], "models")))
         n["firewall"] = bool(o.get("firewall", True))
-        n["agent_port"] = _port(o.get("agent_port"), 8765, "agent")
-        n["rpc_port"] = _port(o.get("rpc_port"), 50051, "RPC")
-        n["api_port"] = _port(o.get("api_port"), 8080, "API")
+        n["agent_port"], n["rpc_port"], n["api_port"] = 8765, 50051, 8080
+        n["port_notes"] = []
+        for key, _label, port, note in plan_ports(o, role):
+            n[key] = port
+            if note:
+                n["port_notes"].append(note)
         n["beacon_port"] = _port(o.get("beacon_port"), 50999, "discovery")
         n["backend"] = o.get("backend") or "auto"
         if n["backend"] not in BACKENDS:
@@ -432,7 +480,9 @@ class Setup:
                    "firewall": [] if fw["ok"] else installer.firewall_hints(cfg),
                    "service_note": (svc or {}).get("note", ""), "install_dir": n["install_dir"],
                    "shortcuts": shortcuts, "pairing": role == "node" and not n["join"],
-                   "agent_port": a_["port"],
+                   "agent_port": a_["port"], "rpc_port": a_["rpc_port"], "lan_ip": n["advertise"] or config.lan_ip(),
+                   "api_port": o_["port"] if role != "node" else None, "exposed": bool(role != "node" and n["expose"]),
+                   "port_notes": n["port_notes"],
                    "models_dir": cfg["models_dir"] if role != "node" else None}
             if role != "node":
                 res["ui_url"] = f"http://127.0.0.1:{o_['port']}"
@@ -702,16 +752,26 @@ def _print_result(r):
     print("\n=== Done ===")
     if r["role"] != "node":
         print(f"Panel and API:  {r['ui_url']}   (OpenAI-compatible API at {r['ui_url']}/v1)")
+        if r.get("exposed"):
+            print(f"On your network: http://{r['lan_ip']}:{r['api_port']}   (use the API key below)")
+        elif r.get("lan_ip"):
+            print(f"Only reachable from this computer. To use it from the network (http://{r['lan_ip']}:{r['api_port']}) "
+                  "install with network access (an API key is created).")
         if r.get("api_key"):
             print(f"API key:      {r['api_key']}")
         print("\nTo add nodes, run the wizard on each one and paste this join "
               "code. It is a cluster PASSWORD: do not share it outside your network.\n")
         print(r["join_code"])
-    elif r.get("pairing"):
-        print("This node does not belong to any cluster yet. In the orchestrator's panel: "
-              "Nodes → Computers waiting to join → Claim. Then confirm the verification code here.")
-    else:
-        print("This node will announce itself to the orchestrator; you should see it in its panel in a few seconds.")
+    if r["role"] != "orchestrator" and r.get("agent_port"):
+        print(f"Node agent on your network: {r['lan_ip']}:{r['agent_port']} (RPC {r['rpc_port']})")
+    for note in r.get("port_notes") or []:
+        print(f"! {note}")
+    if r["role"] == "node":
+        if r.get("pairing"):
+            print("This node does not belong to any cluster yet. In the orchestrator's panel: "
+                  "Nodes → Computers waiting to join → Claim. Then confirm the verification code here.")
+        else:
+            print("This node will announce itself to the orchestrator; you should see it in its panel in a few seconds.")
     if not r["autostart"]:
         print(f"\nManual start: {r['manual_start']}")
     if r.get("service_note"):
@@ -852,7 +912,21 @@ def run_tui(a):
         _ask_contribution(o, d)
     print(f"\nStep 3/4 · Summary\n  role: {o['role']} "
           f"· llama.cpp: {o['backend']} · autostart: {'yes' if o['autostart'] else 'no'}")
+    try:
+        rows = plan_ports(o, o["role"])
+    except ValueError as e:
+        sys.exit(str(e))
+    print("  ports: " + " · ".join(f"{label} {port}" for _k, label, port, _n in rows))
+    for _k, _l, _p, note in rows:
+        if note:
+            print(f"  ! {note}")
     if not a.yes:
+        if _yn("Change the ports?", any(r[3] for r in rows)):
+            for key, label, port, _note in rows:
+                def check(s, key=key, label=label):
+                    plan_ports(dict(o, **{key: s}), o["role"])      # raises ValueError if it is busy or invalid
+                    return int(s)
+                o[key] = _ask(f"  {label} port", str(port), check)
         if _yn("Change advanced options (name, backend)?", False):
             o["name"] = _ask("Computer name", d["hostname"])
             o["backend"] = _ask(f"Backend {d['backends']}", o["backend"])
