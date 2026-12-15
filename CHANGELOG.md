@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.1] - 2026-12-15
+
+### Added (HTTPS from the panel)
+- **System → HTTPS: set it up from the panel, no restart, with a safety net.** Three ways to get a certificate: **generate** a self-signed one (with `openssl`), **create a private CA** and a certificate signed by it (download the CA once and install it in your browsers: no more warnings), or **upload your own** certificate, key and optional chain/CA in PEM. It is applied in **trial mode** for N seconds (default 90): plain HTTP keeps working from the network during the trial, the panel waits until a browser completes a real TLS connection, and the certificate is kept only if you press *Keep HTTPS*; if nobody confirms in time (or you press *Roll back now*) DLLM goes back to how it was **by itself**, and nothing is saved to the configuration until it is kept. The certificate is swapped in the running server (panel, API and Ollama-compatible API), and can be disabled from the panel too. New `GET/POST /api/tls*` routes (permission `system`) and `dllm/tls.py::TLSManager`.
+
 ### Added (ports and network address in the installer)
 - **Choose the ports before starting.** The wizard (terminal and web) checks the panel/API (8080), agent (8765) and RPC (50051) ports: a default that another program already uses moves to the next free one (and says so); a port chosen by the administrator that is busy is refused with a clear message. The terminal asks «Change the ports?» (default yes when one was busy); the web wizard has a *Ports* row under Advanced options with the suggested values. Reinstalling keeps the ports of the installation that is already there.
 - **The LAN address is announced.** At the end of the install (terminal and web) and in the logs when an orchestrator or an agent starts: `http://LAN_IP:PORT` of the panel/API (or a note that it is only reachable from this computer and how to open it to the network) and `LAN_IP:PORT` of the node agent.

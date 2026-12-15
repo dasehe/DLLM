@@ -276,6 +276,16 @@ def run(cfg):
     srv = bind_retry(lambda: tls.TLSHTTPServer((cfg.host, cfg.port), make_handler(cfg, cl)), f"port {cfg.port}")
     srv.ssl_ctx = ssl_ctx
     srv.daemon_threads = True
+
+    def save_tls(t):        # HTTPS chosen from the panel: remembered for the next start
+        c = config.load()
+        if c and c.get("orchestrator") is not None:
+            if t:
+                c["orchestrator"]["tls"] = t
+            else:
+                c["orchestrator"].pop("tls", None)
+            config.save(c)
+    cl.tlsm = tls.TLSManager(cl, config.home(), srv, current=dict(cl.tls) if cl.tls else None, save_conf=save_tls)
     log(f"DLLM {version_label()} · " + short_notice())
     if not is_release():
         log("WARNING: Dev version (not a release): it may have bugs")

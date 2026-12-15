@@ -481,7 +481,7 @@ def cmd_tls(a):
             print("HTTPS: disabled (`dllm tls enable` to enable it)")
             return
         cert = t.get("cert") or str(config.home() / "tls" / "dllm-cert.pem")
-        print(f"HTTPS: enabled ({'self-signed' if t.get('mode') == 'self-signed' else 'own certificate'})")
+        print(f"HTTPS: enabled ({t.get('label') or ('self-signed' if t.get('mode') == 'self-signed' else 'own certificate')})")
         print(f"Certificate: {cert}")
         try:
             print(f"SHA-256 fingerprint: {tls.fingerprint(cert)}")

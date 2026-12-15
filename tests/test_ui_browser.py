@@ -107,6 +107,38 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
+    def test_https_from_the_panel_try_keep_and_roll_back(self):
+        with sync_playwright() as p:
+            b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+            ctx = b.new_context(ignore_https_errors=True, viewport={"width": 1100, "height": 900})
+            pg = ctx.new_page()
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            pg.goto(f"http://127.0.0.1:{self.port}/#sys")
+            pg.wait_for_timeout(1500)
+            pg.fill("#tls_secs", "60")
+            pg.click("text=Apply and test")
+            pg.wait_for_timeout(1500)
+            keep = pg.locator("#tls_trial button:has-text('Keep HTTPS')")
+            self.assertTrue(keep.is_disabled())                    # no browser has connected over HTTPS yet
+            other = ctx.new_page()
+            other.goto(f"https://127.0.0.1:{self.port}/#sys")      # a real TLS handshake from a browser
+            other.wait_for_timeout(2500)
+            pg.wait_for_timeout(1500)
+            self.assertFalse(keep.is_disabled())
+            keep.click()
+            pg.wait_for_timeout(1500)
+            self.assertIn("enabled", pg.locator("#tls_st").inner_text())
+            pg.fill("#tls_secs", "60")
+            pg.click("text=Apply and test")
+            pg.wait_for_timeout(1500)
+            pg.click("#tls_trial button:has-text('Roll back now')")
+            pg.wait_for_timeout(1500)
+            self.assertTrue(pg.locator("#tls_form").is_visible())
+            self.assertIn("enabled", pg.locator("#tls_st").inner_text())    # rolled back to the one that was kept
+            b.close()
+        self.assertEqual(errs, [])
+
 
 if __name__ == "__main__":
     unittest.main()
