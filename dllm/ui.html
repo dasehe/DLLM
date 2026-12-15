@@ -441,8 +441,24 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 </div>
 
 <div id="t-sys" class="tab hide">
-  <section><h2>HTTPS</h2><div id="tls_st"></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">Enable it on the orchestrator with <code>dllm tls enable</code> (self-signed certificate) or <code>dllm tls enable --cert cert.pem --key key.pem</code> and restarting DLLM. With HTTPS, only HTTPS is accepted from the network (HTTP redirects); from the computer itself HTTP keeps working for the terminal and local apps. With a self-signed certificate the browser warns the first time: check that the fingerprint matches before accepting it.</div>
+  <section><h2>HTTPS</h2>
+    <div class="mut" style="line-height:1.6">Encrypts the panel and the API. Get a certificate in one of three ways, <b>try it</b> and keep it only if it works: if nobody confirms in time, DLLM <b>rolls back by itself</b> (plain HTTP keeps working from the network during the trial, so you cannot lock yourself out).</div>
+    <div id="tls_st" style="margin-top:10px"></div>
+    <div id="tls_trial" class="hide"></div>
+    <div id="tls_form" class="hide" style="margin-top:12px">
+      <div class="tabs" id="tls_modes"><button class="sec on" data-m="self-signed" onclick="tlsMode('self-signed')">Generate a certificate</button><button class="sec" data-m="ca" onclick="tlsMode('ca')">Private CA + certificate</button><button class="sec" data-m="upload" onclick="tlsMode('upload')">Upload my certificate</button></div>
+      <div id="tls_m_self-signed" class="mut" style="margin-top:8px">A self-signed certificate created here with <code>openssl</code>. Every browser shows a warning the first time (you accept it once and compare the fingerprint).</div>
+      <div id="tls_m_ca" class="mut hide" style="margin-top:8px">Creates a <b>private certificate authority</b> (kept in the configuration folder) and a certificate signed by it. <b>Download the CA and install it</b> once in the browsers or computers that will use the panel: from then on there are no warnings, and renewing the certificate does not need it again.</div>
+      <div id="tls_m_upload" class="hide" style="margin-top:8px">
+        <div class="mut">Your own certificate (for example from your company CA or Let’s Encrypt), in PEM format. The private key must not have a password. Choose the files or paste their text.</div>
+        <div class="form" style="margin-top:8px"><label>Certificate (PEM) <input type="file" onchange="tlsFile(this,'tls_cert')"><textarea id="tls_cert" class="notr" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+          <label>Private key (PEM) <input type="file" onchange="tlsFile(this,'tls_key')"><textarea id="tls_key" class="notr" rows="4" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
+          <label>Certificate chain / CA (optional) <input type="file" onchange="tlsFile(this,'tls_ca')"><textarea id="tls_ca" class="notr" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label></div>
+      </div>
+      <div id="tls_names" class="form" style="margin-top:8px"><label>Names and IP addresses the certificate is valid for <span class="mut">(separated by commas)</span><input id="tls_hosts" class="notr" placeholder="e.g. dllm.lan, 192.168.1.10" autocomplete="off"></label>
+        <label>Valid for (days)<input id="tls_days" type="number" min="1" max="3650" value="825" style="max-width:120px"></label></div>
+      <div class="row" style="margin-top:10px"><label class="mut">Test for <input id="tls_secs" type="number" min="15" max="600" value="90" style="width:80px"> seconds before keeping it</label><button onclick="tlsTest()">Apply and test</button><span id="tls_msg"></span></div>
+    </div>
   </section>
 </div>
 
@@ -1207,8 +1223,32 @@ async function upPoll(){const el=$('up_st');let st;try{st=await api('GET','/api/
   const wait=async()=>{try{const s=await api('GET','/api/state');if(s.version===want){el.innerHTML=`<span class="ok">✅ DLLM updated to ${esc(want)}. Reloading the panel…</span>`;setTimeout(()=>location.reload(),1500);return}}catch(e){}
     if(Date.now()-t0>180000){el.innerHTML='<span class="err">DLLM has not come back with the new version in 3 minutes: check Logs (if it did not start, it goes back to the previous one by itself).</span>';return}setTimeout(wait,2000)};
   setTimeout(wait,3000)}
-async function tlsLoad(){try{const a=await api('GET','/api/access');const t=a.tls;
-  $('tls_st').innerHTML=t?`<span class="pill g">enabled</span> ${t.mode==='self-signed'?'self-signed certificate':'own certificate'} · SHA-256 fingerprint: <code class="notr" style="word-break:break-all">${esc(t.fingerprint)}</code>`:'<span class="pill">disabled</span> <span class="mut">panel and API traffic is not encrypted: use it on a trusted network or enable HTTPS.</span>'}catch(e){}}
+let TLSST=null,TLSMODE='self-signed',TLST=null,TLSSIG='';
+function tlsMode(m){TLSMODE=m;document.querySelectorAll('#tls_modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));['self-signed','ca','upload'].forEach(x=>$('tls_m_'+x).classList.toggle('hide',x!==m));$('tls_names').classList.toggle('hide',m==='upload')}
+function tlsFile(inp,id){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$(id).value=r.result;$(id).dataset.touched='1'};r.readAsText(f)}
+function tlsMsg(t,c){$('tls_msg').innerHTML=t?`<span class="${c||'err'}">${esc(t)}</span>`:''}
+async function tlsLoad(){let r;try{r=await api('GET','/api/tls')}catch(e){$('tls_st').innerHTML=`<span class="err">${esc(e.message)}</span>`;return}
+  TLSST=r;const t=r.trial,cur=r.current;
+  $('tls_st').innerHTML=cur?`<span class="pill g">enabled</span> ${esc(cur.label||cur.mode||'certificate')} · SHA-256 <code class="notr" style="word-break:break-all">${esc(cur.fingerprint||'')}</code>${cur.not_after?` · valid until <span class="notr">${esc(cur.not_after)}</span>`:''}${(cur.names||[]).length?`<div class="mut notr" style="font-size:12px">${esc(cur.names.join(', '))}</div>`:''}<div class="row" style="margin-top:6px">${r.has_ca?'<button class="sec sm" onclick="tlsCa()">⬇ Download the CA certificate</button>':''}<button class="sec sm" onclick="tlsOff()">Disable HTTPS</button></div>`:`<span class="pill">disabled</span> <span class="mut">panel and API traffic is not encrypted: use it on a trusted network or enable HTTPS.</span>${r.has_ca?' <button class="sec sm" onclick="tlsCa()">⬇ Download the CA certificate</button>':''}`;
+  $('tls_form').classList.toggle('hide',!!t);$('tls_trial').classList.toggle('hide',!t);
+  if(!r.openssl){$('tls_modes').querySelectorAll('button').forEach(b=>{if(b.dataset.m!=='upload'){b.disabled=true;b.title=L('openssl was not found on this computer')}});if(TLSMODE!=='upload')tlsMode('upload')}
+  if(!$('tls_hosts').value&&!$('tls_hosts').dataset.touched)$('tls_hosts').value=[location.hostname,r.lan_ip].filter((x,i,a)=>x&&a.indexOf(x)===i).join(', ');
+  if(t){const url=`https://${location.hostname}:${r.port}/`,secure=location.protocol==='https:',sig=[t.mode,t.seen,secure,r.has_ca].join('|');
+    if(sig===TLSSIG&&$('tls_left')){$('tls_left').textContent=t.seconds_left}   // only the countdown changes: do not rebuild the buttons under the cursor
+    else{TLSSIG=sig;$('tls_trial').innerHTML=`<div class="slowbox" style="margin:0"><b>⏱ Trial in progress</b> (${esc(t.mode)}): <b id="tls_left">${t.seconds_left}</b> s left. If it is not kept, DLLM goes back to how it was.
+      <ol style="margin:8px 0 8px 18px;line-height:1.7"><li>${secure?'This page is already open over HTTPS ✅':`Open <a href="${esc(url)}" target="_blank" rel="noopener" class="notr">${esc(url)}</a> in another tab and accept the certificate warning (or install the CA first).`}</li>
+      <li>${t.seen?'✅ A browser has completed an HTTPS connection.':'⏳ Waiting for a browser to connect over HTTPS…'}</li><li>Press <b>Keep HTTPS</b> here or in that tab.</li></ol>
+      <div class="row"><button onclick="tlsKeep()" ${t.seen?'':'disabled'}>✔ Keep HTTPS</button><button class="sec" onclick="tlsBack()">↩ Roll back now</button>${r.has_ca&&t.mode==='private CA'?'<button class="sec" onclick="tlsCa()">⬇ Download the CA</button>':''}<span id="tls_msg2"></span></div></div>`}
+    clearInterval(TLST);TLST=setInterval(()=>{if(cur_tab()!=='sys'&&cur!=='sys')return;tlsLoad()},1000)}
+  else{clearInterval(TLST);TLST=null;TLSSIG=''}}
+function cur_tab(){return cur}
+async function tlsTest(){tlsMsg('');const o={mode:TLSMODE,seconds:+$('tls_secs').value||90,days:+$('tls_days').value||825,hosts:$('tls_hosts').value.split(/[\s,;]+/).filter(Boolean)};
+  if(TLSMODE==='upload'){o.cert=$('tls_cert').value;o.key=$('tls_key').value;o.ca=$('tls_ca').value}
+  try{await api('POST','/api/tls/test',o)}catch(e){tlsMsg(e.message);return}tlsLoad()}
+async function tlsKeep(){try{await api('POST','/api/tls/confirm',{});toast(L('HTTPS enabled.'),'ok')}catch(e){$('tls_msg2').innerHTML=`<span class="err">${esc(e.message)}</span>`;return}tlsLoad()}
+async function tlsBack(){try{await api('POST','/api/tls/cancel',{})}catch(e){}tlsLoad()}
+async function tlsOff(){if(!confirm(L('Disable HTTPS? The panel and the API will go back to unencrypted HTTP (this page will be reached over http://).')))return;try{await api('POST','/api/tls/disable',{});toast(L('HTTPS disabled.'),'ok')}catch(e){alert(e.message)}tlsLoad()}
+async function tlsCa(){try{const h={};if(key())h['Authorization']='Bearer '+key();const r=await fetch('/api/tls/ca',{headers:h});if(!r.ok)throw new Error((await r.json()).error||r.status);const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download='dllm-ca.pem';a.click();URL.revokeObjectURL(u)}catch(e){alert(e.message)}}
 let BS=null;
 function bsShow(b){BS=b;$('bs_on').checked=b.enabled;$('bs_h').value=b.every_hours;$('bs_k').value=b.keep;if(document.activeElement!==$('bs_dir'))$('bs_dir').value=b.dir;$('bs_logs').checked=b.include_logs;
   $('bs_pw').placeholder=b.has_passphrase?'(saved; empty = do not change it)':'';

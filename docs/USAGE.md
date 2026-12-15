@@ -663,7 +663,11 @@ identifiers and stay as they are.
 
 ## HTTPS (optional)
 
-The panel, the API and the Ollama-compatible API can be served over HTTPS (TLS ≥ 1.2). On the orchestrator:
+The panel, the API and the Ollama-compatible API can be served over HTTPS (TLS ≥ 1.2).
+
+**From the panel (easiest):** *System → HTTPS*. Choose **Generate a certificate** (self-signed, needs `openssl`), **Private CA + certificate** (creates a CA kept in `~/.dllm/tls/ca/` and a certificate signed by it; use *Download the CA certificate* and install it once in the browsers or computers that use the panel and there are no warnings) or **Upload my certificate** (certificate, key without password and optional chain/CA in PEM). Then **Apply and test**: for N seconds (default 90) the new certificate is active while plain HTTP still works from the network; open the HTTPS address in another tab, accept the warning (or have the CA installed) and press **Keep HTTPS**. The button only turns on once a browser has really completed an HTTPS connection. If you do nothing, or press **Roll back now**, DLLM goes back to how it was by itself and nothing is saved. No restart is needed; *Disable HTTPS* turns it off again.
+
+**From the terminal** (needs a restart of DLLM):
 
 ```bash
 dllm tls enable                                   # self-signed certificate (created with openssl in ~/.dllm/tls/)
