@@ -280,6 +280,10 @@ def run(cfg):
     if not is_release():
         log("WARNING: Dev version (not a release): it may have bugs")
     log(f"DLLM {__version__} · UI and API on {scheme}://{cfg.host}:{cfg.port} · models: {cfg.models_dir}")
+    if cfg.host in ("0.0.0.0", "::", ""):
+        log(f"reachable on your network at {scheme}://{config.lan_ip()}:{cfg.port}")
+    elif cfg.host in ("127.0.0.1", "localhost", "::1"):
+        log(f"only reachable from this computer (to use it from the network: --host 0.0.0.0 with an API key; LAN address {config.lan_ip()}:{cfg.port})")
     if cl.tls:
         log(f"HTTPS ({cl.tls['mode']}) · certificate SHA-256 fingerprint: {cl.tls['fingerprint']}")
     try:

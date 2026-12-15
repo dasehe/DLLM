@@ -120,6 +120,28 @@ def kill_orphan_children(proc="/proc", names=("llama-server", "rpc-server"), kil
 CLOSING = threading.Event()   # the process is shutting down (SIGTERM): nobody should "recover" what is being stopped
 
 
+def port_free(port, udp=False):
+    """Can this program listen on `port` (TCP, or UDP with `udp`) on every interface right now?"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM if udp else socket.SOCK_STREAM)
+    try:
+        if udp:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1) if os.name != "nt" else None
+        s.bind(("", int(port)))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def next_free_port(port, udp=False, taken=(), span=200):
+    """`port` if it is free, otherwise the next free one (never one in `taken`); None if none is found within `span`."""
+    for p in range(int(port), min(65536, int(port) + span)):
+        if p not in taken and port_free(p, udp):
+            return p
+    return None
+
+
 def bind_retry(make, what="port", timeout=None, every=2.0):
     """Create a server (make()) retrying while the port is still busy: when restarting after an update, the
     previous process may take a few seconds to release it, and exiting at once left the service down until the
