@@ -89,6 +89,15 @@ def install_linux_helper(user=None, interactive=False):
     return True, f"helper installed ({HELPER}, sudo rule for {user})"
 
 
+def remove_linux_helper(interactive=False):
+    """Removes the fixed-IP helper and its sudo rule (sudo; it asks for the password if `interactive`). (ok, detail)"""
+    from .firewall import _sudo
+    if not os.path.exists(HELPER) and not os.path.exists(SUDOERS):
+        return True, "was not installed"
+    ok, out = _sudo(["rm", "-f", SUDOERS, HELPER], interactive)
+    return ok, "helper removed" if ok else (out or "no administrator permission")
+
+
 # ------------------------------------------------------------------ local network
 def iface_of(lan_ip=None):
     """(interface, prefix) of the card that has this machine's LAN IP. (None, None) if unknown."""
