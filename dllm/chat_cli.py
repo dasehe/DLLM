@@ -118,17 +118,17 @@ class Client:
             c.close()
 
 
-def stats_line(info, dur):
+def stats_line(info, dur, model="", ttft=None, rchunks=0):
+    """Like the panel's chat: model · tok/s · first token · prompt · response · reasoning · seconds."""
     t, u = info.get("timings") or {}, info.get("usage") or {}
-    out = t.get("predicted_n") or u.get("completion_tokens")
-    tps = t.get("predicted_per_second")
-    parts = []
-    if tps:
-        parts.append(f"{tps:.1f} tok/s")
-    if out:
-        parts.append(f"{out} tokens")
-    parts.append(f"{dur:.1f} s")
-    return " · ".join(parts)
+    out = t.get("predicted_n") if t.get("predicted_n") is not None else u.get("completion_tokens")
+    inp = t.get("prompt_n") if t.get("prompt_n") is not None else u.get("prompt_tokens")
+    tps, pps = t.get("predicted_per_second"), t.get("prompt_per_second")
+    parts = [model.split("/")[-1] if model else None, f"{tps:.1f} tok/s" if tps else None,
+             f"1st token {ttft:.2f} s" if ttft is not None else None,
+             f"prompt {inp} tok" + (f" ({pps:.0f} tok/s)" if pps else "") if inp is not None else None,
+             f"response {out} tok" if out is not None else None, f"reasoning ≈ {rchunks} tok" if rchunks else None, f"{dur:.1f} s"]
+    return " · ".join(x for x in parts if x)
 
 
 class Status:
@@ -178,13 +178,15 @@ class Status:
 def ask(cl, model, messages, show_reasoning, tty):
     """One turn: prints the answer as it arrives. Returns the answer text or None (interrupted / error)."""
     t0 = time.time()
-    state = {"reasoning": False, "rc": 0}
+    state = {"reasoning": False, "rc": 0, "tfirst": None}
     st = Status(tty)
 
     def on_text(s):
         st.stop()
+        if state["tfirst"] is None:
+            state["tfirst"] = time.time() - t0
         if state["reasoning"]:
-            sys.stdout.write(RST + "\n")
+            sys.stdout.write(RST + "\n\n")
             state["reasoning"] = False
         sys.stdout.write(s)
         sys.stdout.flush()
@@ -199,7 +201,7 @@ def ask(cl, model, messages, show_reasoning, tty):
             return
         st.stop()
         if not state["reasoning"]:
-            sys.stdout.write(DIM if tty else "")
+            sys.stdout.write((DIM + "💭 Reasoning\n") if tty else "")
             state["reasoning"] = True
         sys.stdout.write(s)
         sys.stdout.flush()
@@ -217,7 +219,7 @@ def ask(cl, model, messages, show_reasoning, tty):
     st.stop()
     sys.stdout.write(RST + "\n")
     if tty:
-        sys.stdout.write(f"{DIM}{stats_line(info, time.time() - t0)}{RST}\n")
+        sys.stdout.write(f"{DIM}{stats_line(info, time.time() - t0, model, state["tfirst"], state["rc"])}{RST}\n")
     sys.stdout.flush()
     return text
 
@@ -484,6 +486,7 @@ def pick_model(cl, requested, ms, tty_in, force_choose=False):
 HELP = """/models          list the loaded models
 /model NAME      talk to another model
 /system TEXT     set the system prompt (starts a new conversation)
+/think on|off    show or hide the model's reasoning (shown by default)
 /new             start a new conversation
 /save FILE       save the conversation as text
 /quit            leave (Ctrl-D too); Ctrl-C stops an answer"""
@@ -518,13 +521,16 @@ def run(a):
         return 0
     model = pick_model(cl, a.model, ms, tty_in)
     system = a.system
+    out_tty = sys.stdout.isatty()
+    # like the panel: the reasoning is shown while the model thinks (only on a terminal: piped output stays just the answer)
+    show = not getattr(a, "no_reasoning", False) and out_tty
     prompt = " ".join(words).strip()
     if not prompt and not sys.stdin.isatty():
         prompt = sys.stdin.read().strip()
     msgs = [{"role": "system", "content": system}] if system else []
     if prompt:       # one answer and exit
         msgs.append({"role": "user", "content": prompt})
-        return 0 if ask(cl, model, msgs, a.reasoning, False) is not None else 1
+        return 0 if ask(cl, model, msgs, show, out_tty) is not None else 1
     try:
         import readline  # noqa: F401  (line editing and history)
     except ImportError:
@@ -559,6 +565,9 @@ def run(a):
                     print(f"now talking to {model}")
                 else:
                     print("not loaded. /models lists them")
+            elif cmd == "/think":
+                show = arg.lower() not in ("off", "no", "0", "hide")
+                print("reasoning " + ("shown" if show else "hidden"))
             elif cmd == "/new":
                 msgs = [{"role": "system", "content": system}] if system else []
                 print("new conversation")
@@ -581,7 +590,7 @@ def run(a):
                 print("unknown command; /help")
             continue
         msgs.append({"role": "user", "content": line})
-        text = ask(cl, model, msgs, a.reasoning, True)
+        text = ask(cl, model, msgs, show, True)
         if text is None:
             msgs.pop()
         else:

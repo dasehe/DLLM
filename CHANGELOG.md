@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.24] - 2026-12-15
+
+### Changed (`dllm chat` like the panel's chat)
+- **The model's reasoning is shown live**, dimmed under a «💭 Reasoning» heading, and then the answer, instead of waiting in silence (`/think on|off` in the chat, `--no-reasoning` to hide it). The status line covers the time before the first token.
+- **The line after each answer matches the panel's**: model · tok/s · 1st token · prompt tokens (and speed) · response tokens · reasoning · seconds.
+- The status line, reasoning and statistics also appear for one-shot answers (`ssh -t host dllm chat "message"`); with piped output only the answer is printed.
+
 ## [0.49.23] - 2026-12-15
 
 ### Changed (`dllm chat` shows what the model is doing)

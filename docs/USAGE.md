@@ -544,8 +544,9 @@ readable only by you); `dllm chat logout` forgets it. Use `ssh -t` so it can ask
 **Prepare the orchestrator from the panel.** In the *Chat* tab, *Chat from a terminal (SSH)* → tick *Prepare this computer for
 terminal chat*: DLLM creates the `dllm` command in `/usr/local/bin` (it asks once for the sudo password of the computer's user, unless it runs as root or has
 passwordless sudo; the password is never stored) and shows the exact commands for this computer. Inside the chat: `/models`, `/model NAME`,
-`/system TEXT`, `/new`, `/save FILE` and `/quit`; Ctrl-C stops an answer and Ctrl-D leaves. `--reasoning` also shows the
-model's reasoning, dimmed. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
+`/system TEXT`, `/think on|off`, `/new`, `/save FILE` and `/quit`; Ctrl-C stops an answer and Ctrl-D leaves. Like the panel's
+chat, it shows a status line while the model has not written anything yet, then the model's reasoning (dimmed; `--no-reasoning` or
+`/think off` hide it) and the answer, with the speed, time to first token and token counts at the end. Piped output stays just the answer. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
 
 ## Managing what each node contributes
 
