@@ -282,6 +282,27 @@ class Laptop(unittest.TestCase):
         self.assertEqual(self.api("POST", "/api/unload", {"slot": s})[0], 200)
 
 
+    def test_5b_measuring_with_models_loaded_asks_to_unload_and_reloads_them_afterwards(self):
+        nid = self.node()["id"]
+        self.api("POST", "/api/node/settings", {"node": nid, "igpu_mode": "gpu"})
+        st, r = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 2048, "slot": "new"})
+        self.assertEqual(st, 202, r)
+        s = r["slot"]
+        ready = lambda: [x for x in self.api("GET", "/api/state")[1]["slots"] if x["model"] and "small.gguf" in x["model"] and x["state"] == "READY"]
+        self.wait(ready, 60, "load")
+        st, r = self.api("POST", "/api/node/devbench", {"node": nid})
+        self.assertEqual(st, 400)
+        self.assertIn("unload them before measuring", r["error"])                    # without the administrator's OK nothing is touched
+        self.assertTrue(ready())
+        st, r = self.api("POST", "/api/node/devbench", {"node": nid, "free": True})
+        self.assertEqual(st, 200, r)
+        self.assertTrue(any("small.gguf" in m for m in r["unloaded"]))
+        self.wait(lambda: self.api("GET", "/api/node/devbench")[1].get("state") == "done", 90, "measurement")
+        self.wait(ready, 90, "reload after the measurement")                          # back as it was
+        for x in ready():
+            self.api("POST", "/api/unload", {"slot": x["slot"]})
+
+
 @slow
 @unittest.skipIf(os.name == "nt", "uses POSIX process groups and mocks with a shebang")
 class HybridLaptop(Laptop):
@@ -294,7 +315,7 @@ class HybridLaptop(Laptop):
     # the inherited tests (iGPU alone) do not apply here
     test_1_recognised_and_warns = test_2_old_unmeasured_uses_cpu_with_warning = None
     test_3_manual_gpu_reserves_in_ram_and_does_not_offer_ram_separately = test_4_the_measurement_decides = None
-    test_5_real_load_as_gpu_and_release = None
+    test_5_real_load_as_gpu_and_release = test_5b_measuring_with_models_loaded_asks_to_unload_and_reloads_them_afterwards = None
 
     def test_h1_lends_the_dedicated_one_with_old_warning(self):
         n = self.node()

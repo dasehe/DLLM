@@ -817,7 +817,7 @@ def make_handler(cfg, cl):
                         return self._send(200, cl.optimize_dismiss())
                     return self._send(400, {"error": "action must be plan, apply or dismiss"})
                 if path == "/api/node/devbench" and self.command == "POST":
-                    return self._send(200, cl.start_device_bench(req.get("node")))
+                    return self._send(200, cl.start_device_bench(req.get("node"), free=bool(req.get("free"))))
                 if path == "/api/node/devbench" and self.command == "GET":
                     return self._send(200, cl.jobs.get("devbench") or {})
                 if path == "/api/nodes/backend" and self.command == "POST":

@@ -298,7 +298,7 @@ class NodesMixin:
         return {"ok": True, "range": cidr, "total": len(hosts)}
 
 
-    def start_device_bench(self, node_id):
+    def start_device_bench(self, node_id, free=False):
         """On a node with an integrated (or old) GPU, measure its GPU speed against its CPU with a small
         model: llama-bench against the node's rpc-server, once with each device. The result is stored in the node
         settings and decides, in the automatic split, whether the GPU or the CPU is used."""
@@ -313,7 +313,8 @@ class NodesMixin:
             raise ValueError(f"{n.name} has no GPU and CPU to compare (or its agent is old: update it)")
         if not i.get("rpc_bin"):
             raise ValueError("rpc-server is not installed on the node")
-        if any(n.id in c.used for c in list(self.slots.values())):
+        used = [c for c in list(self.slots.values()) if n.id in c.used]
+        if used and not free:
             raise ValueError(f"{n.name} has models loaded: unload them before measuring")
         bench = hw.find_bin("llama-bench", os.path.dirname(self.cfg.llama_bin or ""))
         if not bench:
@@ -325,13 +326,64 @@ class NodesMixin:
         if not cands:
             raise ValueError("a small model is needed to measure (under about 5 GiB and fitting on the node)")
         model = cands[0]
+        saved = self._bench_unload(n, used) if used else None      # `free`: the models are unloaded now and reloaded as they were afterwards
         job.clear()
-        job.update(state="running", node=n.name, id=n.id, phase="", model=model["name"], t=time.time(), result=None)
-        threading.Thread(target=self._device_bench_worker, args=(n, bench, model, job), daemon=True).start()
-        return {"ok": True, "node": n.name, "model": model["name"]}
+        job.update(state="running", node=n.name, id=n.id, phase="", model=model["name"], t=time.time(), result=None,
+                   unloaded=[e["model"] for e in saved or []])
+        threading.Thread(target=self._device_bench_worker, args=(n, bench, model, job, saved), daemon=True).start()
+        return {"ok": True, "node": n.name, "model": model["name"], "unloaded": [e["model"] for e in saved or []]}
+
+    def _bench_unload(self, n, used):
+        """Unloads the models that use the node for a measurement, remembering how they were placed so they can be reloaded the same way."""
+        root = self.parent or self
+        entries = []
+        for c in used:
+            if c.desired:
+                names = sorted({a.get("name") for a in ((c.plan or {}).get("assignments") or []) if a.get("name")})
+                entries.append({"slot": c.slot, "model": c.desired[0], "ctx": c.desired[1], "targets": c.targets, "nodes": names,
+                                "layout": self.layout_of(c.plan, True), "rank": getattr(c, "restore_rank", None)})
+        root._no_persist = True       # loaded.json keeps the models: if DLLM restarts meanwhile, they come back
+        self.event(f"{n.name}: unloading {', '.join(e['model'] for e in entries)} to measure the CPU and the GPU (they are reloaded afterwards)", kind="node")
+        for c in used:
+            try:
+                self.drop_slot(c.slot)
+            except Exception as e:   # noqa: BLE001
+                log("measurement: could not unload", c.model, e)
+        end = time.time() + 90
+        while time.time() < end and any(n.id in c.used for c in list(self.slots.values())):
+            time.sleep(0.5)
+        if any(n.id in c.used for c in list(self.slots.values())):
+            root._no_persist = False
+            self._bench_restore(entries, None)
+            raise ValueError(f"{n.name}: the models could not be unloaded in time")
+        return entries
+
+    def _bench_restore(self, entries, job):
+        """Reloads the models unloaded for a measurement, placed as they were (like after a restart)."""
+        root = self.parent or self
+        try:
+            for e in sorted(entries, key=lambda e: e["rank"] if isinstance(e.get("rank"), int) else 100 + e.get("slot", 0)):
+                lay = e.get("layout") if isinstance(e.get("layout"), list) and not e.get("targets") else None
+                try:
+                    if e["slot"] == 0:
+                        if self.slots[0].desired:
+                            continue
+                        self.load_model(e["model"], e["ctx"], 0, True, e.get("targets"), lay, e.get("rank"))
+                    else:
+                        self.load_model(e["model"], e["ctx"], "new", True, e.get("targets"), lay, e.get("rank"))
+                except Exception as ex:   # noqa: BLE001
+                    self.event(f"could not reload {e['model']}: {ex}", level="warn", kind="load")
+        finally:
+            root._no_persist = False
+            try:
+                root.persist_slots()
+            except Exception:   # noqa: BLE001
+                pass
+        if job is not None and entries:
+            job["reloading"] = [e["model"] for e in entries]
 
 
-    def _device_bench_worker(self, n, bench, model, job):
+    def _device_bench_worker(self, n, bench, model, job, saved=None):
         """Measure each device of the node (each GPU and its CPU). `gpu` and `cpu` are the usual ones (the GPU it lends and the CPU);
         `devices` holds all of them, for machines with two GPUs (dedicated and integrated), and `best` the fastest."""
         slot = auth.MAX_SLOTS - 1
@@ -392,6 +444,9 @@ class NodesMixin:
         except Exception as e:
             self.event(f"{n.name}: the CPU/GPU measurement failed: {str(e)[:160]}", level="warn", kind="node")
             job.update(state="error", error=str(e)[:200])
+        finally:
+            if saved is not None:
+                self._bench_restore(saved, job)
 
 
     def start_bench(self, node_ids=None):
@@ -410,7 +465,7 @@ class NodesMixin:
         if not nodes:
             raise ValueError("there are no connected nodes to measure")
         job.clear()
-        job.update(state="running", phase="uno a uno", total=len(nodes), done=0, current=None, items=[], joint=None,
+        job.update(state="running", phase="one by one", total=len(nodes), done=0, current=None, items=[], joint=None,
                    t=time.time(), min_mbps=self.cfg.min_mbps)
         threading.Thread(target=self._bench_worker, args=(nodes, job), daemon=True).start()
         return {"ok": True, "nodes": [n.name for n in nodes]}

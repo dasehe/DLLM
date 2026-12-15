@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.5] - 2026-12-15
+
+### Changed (measure with models loaded; CPU-load option explained)
+- **«Measure CPU and GPU» no longer just fails when the node has models loaded.** The button asks first: *OK* = DLLM unloads the models of that node, measures (a few minutes) and **reloads them as they were**; *Cancel* leaves everything as it is. The orchestrator keeps its saved list of loaded models while measuring, so a restart in the middle brings them back. `POST /api/node/devbench` takes `{"free": true}` for this (without it, the old error remains).
+- The node option **«Take the CPU load into account…»** is now «Count only the free part of the CPU (automatic mode)» with a visible explanation: if other programs use the computer's CPU, DLLM discounts that share when estimating its speed, so the integrated GPU may win; off by default.
+- The measurement phase text «uno a uno» (Spanish left over) is now «one by one».
+
 ## [0.49.4] - 2026-12-15
 
 ### Changed (Connect tab organised)
