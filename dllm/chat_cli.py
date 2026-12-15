@@ -5,7 +5,8 @@
   dllm chat                      interactive chat with the orchestrator of this computer
   dllm chat "question"           one answer and exit
   echo "question" | dllm chat    the same, from a pipe
-  dllm chat --url http://192.168.1.10:8080 --api-key KEY      another orchestrator
+  dllm chat model                choose the model (the first time, or when several are loaded, it asks and remembers)
+dllm chat --url http://192.168.1.10:8080 --api-key KEY      another orchestrator
 Over SSH: `ssh user@orchestrator dllm chat` (add `-t` if the terminal looks odd).
 Inside the chat: /help /models /model NAME /system TEXT /new /save FILE /quit. Ctrl-C stops an answer; Ctrl-D leaves."""
 import http.client
@@ -166,6 +167,143 @@ def ask(cl, model, messages, show_reasoning, tty):
     return text
 
 
+# ------------------------------------------------------------------ remembered model
+def _pref_file():
+    from . import config
+    return config.home() / "chat.json"
+
+
+def _pref_key(cl):
+    return f"{cl.scheme}://{cl.host}:{cl.port}"
+
+
+def load_pref(cl):
+    try:
+        return json.loads(_pref_file().read_text()).get(_pref_key(cl))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def save_pref(cl, model):
+    try:
+        f = _pref_file()
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            d = {}
+        d[_pref_key(cl)] = model
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(d))
+    except OSError:
+        pass
+
+
+def note(msg):
+    sys.stderr.write(msg + "\n")
+
+
+def choose(title, options, tty_in):
+    """Numbered menu on the terminal. Returns the chosen option or None (no terminal / nothing chosen)."""
+    if not tty_in:
+        return None
+    print(title)
+    for i, o in enumerate(options, 1):
+        print(f"  {i}) {o}")
+    while True:
+        try:
+            v = input(f"Choose 1-{len(options)} (Enter to cancel): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        if not v:
+            return None
+        if v.isdigit() and 1 <= int(v) <= len(options):
+            return options[int(v) - 1]
+        print("not valid")
+
+
+def api_json(cl, method, path, body=None, timeout=30):
+    c = cl.conn(timeout)
+    try:
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=cl.headers())
+        r = c.getresponse()
+        raw = r.read()
+    finally:
+        c.close()
+    if r.status >= 400:
+        try:
+            msg = json.loads(raw).get("error") or raw[:200].decode("utf-8", "replace")
+        except ValueError:
+            msg = raw[:200].decode("utf-8", "replace")
+        raise RuntimeError(f"HTTP {r.status}: {msg}")
+    return json.loads(raw or b"{}")
+
+
+def load_one(cl, tty_in):
+    """Nothing is loaded: offers the installed models and loads the one chosen (waits until it is ready). Returns its name or None."""
+    try:
+        inst = [m["name"] for m in api_json(cl, "GET", "/api/models") if isinstance(m, dict) and m.get("name")]
+    except (RuntimeError, OSError, TypeError):
+        inst = []
+    if not inst:
+        note("no model is loaded and none is installed: add one in the panel (Manage → Models → Model library)")
+        return None
+    pick = choose("No model is loaded. Installed models:", inst, tty_in)
+    if not pick:
+        note("no model is loaded. Load one with `dllm load NAME` or in the panel. Installed: " + ", ".join(inst))
+        return None
+    api_json(cl, "POST", "/api/load", {"model": pick, "slot": 0, "pinned": True})
+    t0, last = time.time(), ""
+    while time.time() - t0 < 1800:
+        time.sleep(2)
+        try:
+            st = api_json(cl, "GET", "/api/state")
+        except (RuntimeError, OSError):
+            continue
+        sl = [s for s in st.get("slots") or [] if s.get("model") == pick] or [st]
+        state, err = sl[0].get("state"), sl[0].get("error")
+        if state == "READY":
+            print(f"\r{pick} is ready ({time.time() - t0:.0f} s)      ")
+            return pick
+        if state == "ERROR":
+            note(f"it could not be loaded: {err}")
+            return None
+        msg = f"loading {pick}… {time.time() - t0:.0f} s"
+        if msg != last:
+            sys.stdout.write("\r" + msg)
+            sys.stdout.flush()
+            last = msg
+    return None
+
+
+def pick_model(cl, requested, ms, tty_in, force_choose=False):
+    """Which model to talk to: --model, else the remembered one, else the only one loaded, else (first time) the user chooses
+    and it is remembered. With none loaded it offers to load an installed one."""
+    if requested:
+        if requested not in ms:
+            sys.exit(f"model {requested!r} is not loaded. Loaded: {', '.join(ms) or 'none'}")
+        save_pref(cl, requested)
+        return requested
+    if not ms:
+        m = load_one(cl, tty_in)
+        if not m:
+            sys.exit(1)
+        save_pref(cl, m)
+        return m
+    pref = load_pref(cl)
+    if not force_choose and pref in ms:
+        return pref
+    if len(ms) == 1:
+        save_pref(cl, ms[0])
+        return ms[0]
+    m = choose("Several models are loaded. Which one do you want to use? (it is remembered; change it with `dllm chat model`)", ms, tty_in)
+    if not m:
+        m = ms[0]
+        note(f"using {m} (several are loaded; choose with `dllm chat model`, over SSH with `ssh -t`)")
+    save_pref(cl, m)
+    return m
+
+
 HELP = """/models          list the loaded models
 /model NAME      talk to another model
 /system TEXT     set the system prompt (starts a new conversation)
@@ -181,13 +319,17 @@ def run(a):
         ms = cl.models()
     except (RuntimeError, OSError) as e:
         sys.exit(f"could not reach DLLM at {scheme}://{host}:{port}: {e}")
-    if not ms:
-        sys.exit("no model is loaded: load one in the panel (Manage → Models) or with `dllm load`")
-    model = a.model or ms[0]
-    if a.model and a.model not in ms:
-        sys.exit(f"model {a.model!r} is not loaded. Loaded: {', '.join(ms)}")
+    words = list(getattr(a, "prompt", None) or [])
+    tty_in = sys.stdin.isatty()
+    if words and words[0] == "model" and len(words) <= 2:     # `dllm chat model [NAME]`: choose (and remember) the model
+        if len(words) == 2:
+            a.model = words[1]
+        m = pick_model(cl, a.model, ms, tty_in, force_choose=True)
+        print(f"model: {m}")
+        return 0
+    model = pick_model(cl, a.model, ms, tty_in)
     system = a.system
-    prompt = " ".join(a.prompt).strip() if getattr(a, "prompt", None) else ""
+    prompt = " ".join(words).strip()
     if not prompt and not sys.stdin.isatty():
         prompt = sys.stdin.read().strip()
     msgs = [{"role": "system", "content": system}] if system else []
@@ -224,6 +366,7 @@ def run(a):
             elif cmd == "/model":
                 if arg in ms:
                     model = arg
+                    save_pref(cl, model)
                     print(f"now talking to {model}")
                 else:
                     print("not loaded. /models lists them")

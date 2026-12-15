@@ -329,6 +329,11 @@ def cmd_run(a):
     for pid in kill_orphan_children(root=config.llama_dir(cfg)):  # leftovers from before the restart or from an abrupt shutdown
         log(f"terminating orphan process {pid} (llama-server/rpc-server left over from before the restart)")
     selfupdate.startup_guard(config.home())  # does it come from an update? (roll back if it does not start properly)
+    try:
+        from . import installer
+        installer.ensure_command()
+    except Exception:   # noqa: BLE001
+        pass
     parser = build_parser()
     role = cfg["role"]
     # automatic firewall: leaves exactly the ports of this configuration open (Linux: with the helper,

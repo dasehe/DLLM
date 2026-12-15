@@ -1265,6 +1265,14 @@ def install_command(pyz=None, dry_run=False):
         return None
 
 
+def ensure_command():
+    """At startup: if the `dllm` command does not exist yet (installation or update from before it was created), create it. The
+    service runs without a terminal, so /usr/local/bin only works if it runs as root or with passwordless sudo."""
+    if os.name == "nt" or any(p.exists() for p in _command_paths()):
+        return None
+    return install_command()
+
+
 def remove_command():
     for p in _command_paths():
         try:
