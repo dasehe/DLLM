@@ -639,7 +639,7 @@ def make_handler(cfg, cl):
                         return self._send(400, {"error": str(e)})
                 if path == "/api/access":
                     local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
-                    out = {"local": local, "key_required": False, "login": True,
+                    out = {"local": local, "key_required": False, "apps_key_required": cl.inference_require_key(), "login": True,
                            "ollama_port": getattr(cl, "ollama_port", getattr(cfg, "ollama_port", 0)),
                            "ollama_note": getattr(cl, "ollama_note", None),
                            "keyless": self.client_address[0] in LOOP or cl.open_ok(self.client_address[0]),

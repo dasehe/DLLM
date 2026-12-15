@@ -71,7 +71,7 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .facts{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:13px}.facts b{font-variant-numeric:tabular-nums}
 svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .bar{display:flex;height:24px;border-radius:6px;overflow:hidden;margin:10px 0;background:var(--track)}.bar div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;white-space:nowrap;overflow:hidden}
-.infobox{border:1px solid #64748b;background:color-mix(in srgb,#64748b 14%,transparent);border-radius:8px;padding:6px 10px}.visw{display:inline-block;width:14px;height:9px;border-radius:2px;vertical-align:middle;background:repeating-linear-gradient(45deg,#64748b 0 4px,#94a3b8 4px 8px)}.bar .vis{background:repeating-linear-gradient(45deg,#64748b 0 7px,#94a3b8 7px 14px);border-left:2px solid var(--bg)}.bar2{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:3px}.bar2 div{height:100%;background:var(--ac)}
+.grph{margin:18px 0 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.grph:first-child{margin-top:4px}.infobox{border:1px solid #64748b;background:color-mix(in srgb,#64748b 14%,transparent);border-radius:8px;padding:6px 10px}.visw{display:inline-block;width:14px;height:9px;border-radius:2px;vertical-align:middle;background:repeating-linear-gradient(45deg,#64748b 0 4px,#94a3b8 4px 8px)}.bar .vis{background:repeating-linear-gradient(45deg,#64748b 0 7px,#94a3b8 7px 14px);border-left:2px solid var(--bg)}.bar2{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:3px}.bar2 div{height:100%;background:var(--ac)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
@@ -382,6 +382,19 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CONNECT ============================== -->
 <div id="t-with" class="tab hide">
+  <div class="grph">⚙️ Settings</div>
+  <section id="con_oi" class="hide adm-usr"><h2>API key for apps</h2>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">By default apps connect to DLLM <b>without an API key</b> (AnythingLLM, Open WebUI, Ollama clients, scripts…). It only affects chat and the models (<code>/v1</code> and the Ollama API): the panel and the administration always need a user or a key.</div>
+    <label class="switch" style="margin:6px 0"><input type="checkbox" id="oi_req" onchange="oiSave()"> <b>Require an API key to connect to DLLM</b></label>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin:4px 0 0 22px">When it is on, every app must send the key of a user (<i>Users → API keys</i>, or <i>My account → My API keys</i>) as <code>Authorization: Bearer KEY</code>: each key has its own permissions and rate limit and what it does is recorded. Applications on this same computer are always accepted.</div>
+    <div class="slowbox" id="oi_warn" style="font-size:12px;margin-top:8px">⚠️ Without a key, anyone who reaches the orchestrator from the network can use your models and take up the GPUs without identifying themselves, and it will not be recorded who it was. Turn it on if the orchestrator is not on a trusted network.</div>
+    <div id="oi_st" class="mut" style="margin-top:6px"></div>
+  </section>
+  <section id="con_ol" class="hide adm-sys"><h2>Ollama-compatible API</h2>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">A second port that speaks the Ollama protocol, for clients that only know Ollama (Open WebUI, Ollama CLI, mobile apps). It follows the same rule as the rest: the <i>API key for apps</i> option above. <span class="mut">0 = disabled.</span></div>
+    <div class="tool"><label class="mut">Port <input id="olp_in" type="number" min="0" max="65535" style="width:100px"></label><button class="sec sm" onclick="olpSave()">Change</button><span class="mut" style="font-size:12px">Applied immediately (no restart) and saved; clients will have to use the new port.</span><span id="olp_msg"></span></div>
+  </section>
+  <div class="grph">🔌 How to connect your apps <span class="mut" style="font-weight:400;text-transform:none;letter-spacing:0">· with the real address, key and models of this DLLM</span></div>
   <section><h2>Connect your app to DLLM</h2>
     <div class="mut">DLLM speaks the OpenAI protocol at <code>/v1</code>: works with AnythingLLM, Open WebUI, Continue, LangChain, the OpenAI SDK… The <code>model</code> chooses the model; tools (<code>tools</code>) reach the model unchanged.</div>
     <div class="kpis" style="margin-top:12px">
@@ -390,22 +403,14 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <div class="card"><div class="l mut">Connection status</div><div class="row"><span id="c_test" class="mut">—</span><button class="sec sm" onclick="conTest()">Test</button></div></div>
     </div>
   </section>
+  <section><h2>How to set it up</h2>
+    <div class="tabs" id="c_tabs"></div><div id="c_snip"></div>
+  </section>
   <section><h2>Available models and what they can do</h2>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>Name (model field)</th><th>Status</th><th>Capabilities</th><th></th></tr></thead><tbody id="c_models"></tbody></table></div>
     <div class="mut" style="font-size:12px;margin-top:6px">All loaded models are offered at once with the same URL and the same key: the application picks one with the field <code>model</code> (list at <code>GET /v1/models</code>; in the Ollama API, <code>/api/tags</code>). In AnythingLLM with “Generic OpenAI”, type the name in “Chat Model Name”; each workspace can use a different one.</div>
     <div class="mut" style="font-size:12px;margin-top:6px">🛠 tools = the model can call functions (function calling). If a model does not support them, the front-end must use its own prompt-based “agent” mode. “Test” asks it to use a sample tool and really checks it.</div>
     <div id="c_tooltest" style="margin-top:8px"></div>
-  </section>
-  <section><h2>How to set it up</h2>
-    <div class="tabs" id="c_tabs"></div><div id="c_snip"></div>
-    <div class="adv tool" style="margin-top:12px"><label class="mut">Ollama-compatible API port <input id="olp_in" type="number" min="0" max="65535" style="width:100px"></label><button class="sec sm" onclick="olpSave()">Change</button><span class="mut" style="font-size:12px">0 = disabled. Applied immediately (no restart) and saved; clients will have to use the new port.</span><span id="olp_msg"></span></div>
-  </section>
-  <section id="con_oi" class="hide adm-usr"><h2>API key for apps</h2>
-    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">By default apps connect to DLLM <b>without an API key</b> (AnythingLLM, Open WebUI, Ollama clients, scripts…). It only affects chat and the models (<code>/v1</code> and the Ollama API): the panel and the administration always need a user or a key.</div>
-    <label class="switch" style="margin:6px 0"><input type="checkbox" id="oi_req" onchange="oiSave()"> <b>Require an API key to connect to DLLM</b></label>
-    <div class="mut" style="font-size:12.5px;line-height:1.6;margin:4px 0 0 22px">When it is on, every app must send the key of a user (<i>Users → API keys</i>, or <i>My account → My API keys</i>) as <code>Authorization: Bearer KEY</code>: each key has its own permissions and rate limit and what it does is recorded. Applications on this same computer are always accepted.</div>
-    <div class="slowbox" id="oi_warn" style="font-size:12px;margin-top:8px">⚠️ Without a key, anyone who reaches the orchestrator from the network can use your models and take up the GPUs without identifying themselves, and it will not be recorded who it was. Turn it on if the orchestrator is not on a trusted network.</div>
-    <div id="oi_st" class="mut" style="margin-top:6px"></div>
   </section>
 </div>
 
@@ -603,7 +608,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const gib=b=>{b=b||0;return b>=2**30||b===0?(b/2**30).toFixed(1)+' GiB':(b/2**20).toFixed(b<10*2**20?1:0)+' MB'};
 const na='<span class="mut" title="Not available on this system">—</span>';
 const colors=['#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#db2777'];
-let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
+let APPK=false;let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
 
 /* ---------- utilities ---------- */
 // "for other computers" link (…/#key=…): stores the key in this browser and removes it from the address bar
@@ -1322,11 +1327,13 @@ function conBase(){return location.origin+'/v1'}
 async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=base;
   const lo=/^(127\.|localhost|\[?::1)/.test(location.hostname);
   $('c_urlnote').textContent=lo?'Only reachable from this computer. For other computers, start with --host 0.0.0.0 (requires an API key) and use the orchestrator’s IP.':'Reachable from the network.';
-  $('c_key').textContent=k?k.slice(0,4)+'…'+k.slice(-3):'(no key in this browser)';$('c_keyraw').textContent=k;$('c_keyraw').dataset.v=k;
-  $('c_keynote').textContent=k?'The same one you use to enter this panel.':'Not needed if the orchestrator only listens on loopback; otherwise use the API key (button above).';
+  $('c_key').textContent='…';$('c_keyraw').textContent='';$('c_keyraw').dataset.v='';
   try{const r=await api('GET','/v1/models');CON=r.data||[]}catch(e){CON=[]}
   try{const ac=await api('GET','/api/access');OLP=ac.ollama_port||0;OLN=ac.ollama_note||'';if(document.activeElement!==$('olp_in'))$('olp_in').value=OLP;
-    if(ac.keyless&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')$('c_keynote').textContent=L('No API key is needed (the administrator has not required one); clients can leave it empty.')}catch(e){OLP=0;OLN=''}
+    APPK=!!ac.apps_key_required;
+    // the admin key of this panel is never offered for apps: when keys are not required apps leave it empty; when they are, each app uses the key of a user
+    $('c_key').textContent=APPK?'YOUR_USER_API_KEY':'(not required)';$('c_keyraw').textContent=APPK?'YOUR_USER_API_KEY':'';$('c_keyraw').dataset.v=$('c_keyraw').textContent;
+    $('c_keynote').innerHTML=APPK?L('An API key is required: use the key of a user (Users → API keys, or My account → My API keys).')+' <a href="#" onclick="userMenu();return false">'+L('Create a key')+'</a>':L('Apps can leave the key empty (or type any text). To require keys, turn on “Require an API key” in the settings above.')}catch(e){OLP=0;OLN=''}
   $('c_models').innerHTML=CON.length?CON.map(m=>{const d=m.dllm||{},c=d.capabilities||[];
     const caps=[c.includes('tools')?'<span class="pill g">🛠 tools</span>':'<span class="pill">no tools</span>',c.includes('vision')?'<span class="pill g">👁 vision</span>':'',c.includes('embeddings')?'<span class="pill g">📐 embeddings</span>':c.includes('chat')?'<span class="pill g">💬 chat</span>':''].join(' ');
     return `<tr><td><code>${esc(m.id)}</code> <button class="sec sm" onclick="cp0('${esc(m.id)}')">Copy</button></td><td>${esc(d.state||'')}</td><td>${caps}</td><td>${d.slot!=null&&!c.includes('embeddings')?`<button class="sec sm" onclick="testTools(${d.slot},this)">🛠 Test</button>`:''}</td></tr>`}).join(''):'<tr><td colspan="4" class="mut">No model loaded yet: load one in the Models tab.</td></tr>';
@@ -1350,7 +1357,7 @@ async function testTools(slot,btn){const o=btn.textContent;btn.disabled=true;btn
     const html=`<div class="card"><b>${r.ok?'✅':'⚠️'} ${esc(r.model)}</b> · ${esc(r.detail)} <span class="mut">(${r.seconds} s${r.arguments?' · arguments '+esc(JSON.stringify(r.arguments)):''})</span>${r.sample?`<div class="mut" style="font-size:12px;margin-top:4px">“${esc(r.sample)}”</div>`:''}</div>`;
     ['c_tooltest'].forEach(id=>{const e=$(id);if(e)e.innerHTML=html});if(cur!=='with')toast((r.ok?'✅ ':'⚠️ ')+r.model+': '+r.detail,r.ok?'ok':'warn')}
   catch(e){alert(e.message)}finally{btn.disabled=false;btn.textContent=o}}
-function conSnip(){const base=conBase(),k=key()||'YOUR_API_KEY',m=((CON||[]).find(x=>!(x.dllm?.capabilities||[]).includes('embeddings'))||{}).id||'MODEL_NAME';
+function conSnip(){const base=conBase(),k=APPK?'YOUR_USER_API_KEY':'dllm',m=((CON||[]).find(x=>!(x.dllm?.capabilities||[]).includes('embeddings'))||{}).id||'MODEL_NAME';
   const T={anything:['AnythingLLM',`Settings → LLM provider → <b>Generic OpenAI</b>\n\n  Base URL:        ${base}\n  API Key:         ${k}\n  Chat Model Name: ${m}\n  Token context window: the context you loaded the model with\n  Max tokens:      e.g. 4096\n\nFor embeddings (RAG): Settings → Embedder → Generic OpenAI with the same URL and a model loaded in “embeddings mode”.\nAgents/tools: use a model marked 🛠; AnythingLLM will give it its @agent skills.${OLP?`\n\nOr with the <b>Ollama</b> provider: Ollama Base URL ${location.protocol}//${location.hostname}:${OLP} and the API key in “Authentication Token”.`:''}\n\nOllama Keep Alive has no effect: DLLM decides which models stay in memory (unload them in Models; pinned ones 📌 are not touched).`],
    owui:['Open WebUI',`Admin settings → Connections → <b>OpenAI API</b> → ＋\n\n  URL:  ${base}\n  Key: ${k}\n\nModels show up by themselves. Tools: in the chat, the model’s advanced settings → “Function Calling” = <b>Native</b>\n(works better than “Default” with 🛠 models).`],
    ollama:['Ollama',OLP?`${OLN?'⚠️ '+L(OLN)+'\n\n':''}Ollama-compatible API (for clients that only speak Ollama):\n\n  URL:  ${location.protocol}//${location.hostname}:${OLP}\n\nOpen WebUI → Connections → <b>Ollama</b> → that URL · Ollama CLI: OLLAMA_HOST=${location.hostname}:${OLP} ollama run ${m}\nOutside this computer the API key is required (Authorization: Bearer ${k}).\nkeep_alive has no effect: DLLM decides which models stay in memory.\n\ncurl ${location.protocol}//${location.hostname}:${OLP}/api/chat \\\n  -d '{"model":"${m}","messages":[{"role":"user","content":"Hello"}]}'`:(OLN?L(OLN):`Ollama-compatible API disabled (--ollama-port 0) or port busy: see Logs.`)],
