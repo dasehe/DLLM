@@ -3369,5 +3369,9 @@
  "Reset all the settings of this node on the orchestrator to their default values?": "¿Restablecer todos los ajustes de este nodo en el orquestador a sus valores por defecto?",
  "Reset this model’s parameters to the llama.cpp defaults?": "¿Restablecer los parámetros de este modelo a los valores por defecto de llama.cpp?",
  "The fastest placement is the one in bold; each row shows what was really loaded (layers on each device). Nothing is changed until you press Load. The models that were loaded before have been loaded again.": "El reparto más rápido está en negrita; cada fila muestra lo que se cargó de verdad (capas en cada dispositivo). No se cambia nada hasta que pulses Load. Los modelos que había cargados antes se han vuelto a cargar.",
- "context": "contexto"
+ "context": "contexto",
+ "Recommended": "Recomendado",
+ "maximum with the nodes’ memory": "máximo con la memoria de los nodos",
+ "the model supports up to": "el modelo admite hasta",
+ "Use maximum": "Usar el máximo"
 }
