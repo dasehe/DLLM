@@ -210,6 +210,41 @@ class SignIn(ChatCli):
         self.assertIn("not allowed to chat", r.stderr)
 
 
+class StatusLine(unittest.TestCase):
+    def test_shows_what_is_going_on_and_erases_itself(self):
+        sys.path.insert(0, ROOT)
+        import time
+        from dllm import chat_cli
+        out, real = io.StringIO(), sys.stdout
+        try:
+            sys.stdout = out
+            st = chat_cli.Status(True)
+            st.start()
+            time.sleep(0.25)
+            st.set("thinking… (3 chunks of reasoning)")
+            time.sleep(0.25)
+            st.stop()
+        finally:
+            sys.stdout = real
+        text = out.getvalue()
+        self.assertIn("processing your message", text)
+        self.assertIn("thinking…", text)
+        self.assertTrue(text.endswith("\r\033[K"))                  # the line is cleared before the answer is written
+
+    def test_nothing_is_printed_without_a_terminal(self):
+        sys.path.insert(0, ROOT)
+        from dllm import chat_cli
+        out, real = io.StringIO(), sys.stdout
+        try:
+            sys.stdout = out
+            st = chat_cli.Status(False)
+            st.start()
+            st.stop()
+        finally:
+            sys.stdout = real
+        self.assertEqual(out.getvalue(), "")
+
+
 class CommandLauncher(unittest.TestCase):
     def test_launcher_is_created_runs_and_is_removed(self):
         import tempfile

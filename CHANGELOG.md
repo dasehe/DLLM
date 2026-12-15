@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.23] - 2026-12-15
+
+### Changed (`dllm chat` shows what the model is doing)
+- While nothing has been written yet, `dllm chat` shows an animated status line with the seconds elapsed: «processing your message», «thinking… (N chunks of reasoning)» and whatever the orchestrator reports while it waits (queue, loading the model…). It disappears as soon as the answer starts. Only on a terminal: piped output and one-shot answers without `-t` stay clean.
+
 ## [0.49.22] - 2026-12-15
 
 ### Added (terminal chat prepared from the panel, with sign-in)
