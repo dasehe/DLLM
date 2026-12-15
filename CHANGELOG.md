@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.10] - 2026-12-15
+
+### Changed
+- Removed the explanatory line next to the *Run models* / *Model library* buttons.
+
 ## [0.49.9] - 2026-12-15
 
 ### Changed (Models and Users tabs reorganised)
