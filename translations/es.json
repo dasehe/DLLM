@@ -3392,5 +3392,13 @@
  "Prepared. You can chat over SSH now.": "Preparado. Ya puedes chatear por SSH.",
  "Removed.": "Eliminado.",
  "Continue": "Continuar",
- "only for this user: for “ssh host dllm …” it must be in /usr/local/bin (turn it off and on again with the computer’s password)": "solo para este usuario: para «ssh equipo dllm …» debe estar en /usr/local/bin (desactívalo y actívalo de nuevo con la contraseña del equipo)"
+ "only for this user: for “ssh host dllm …” it must be in /usr/local/bin (turn it off and on again with the computer’s password)": "solo para este usuario: para «ssh equipo dllm …» debe estar en /usr/local/bin (desactívalo y actívalo de nuevo con la contraseña del equipo)",
+ "Terminal chat": "Chat por terminal",
+ "Not available": "No disponible",
+ "Not prepared": "Sin preparar",
+ "Prepare this computer": "Preparar este equipo",
+ "Interactive chat": "Chat interactivo",
+ "One answer": "Una respuesta",
+ "Choose the model (it is remembered)": "Elegir el modelo (se recuerda)",
+ "only for this user: for “ssh host dllm …” it must be in /usr/local/bin (remove it and prepare it again with the computer’s password)": "solo para este usuario: para «ssh equipo dllm …» debe estar en /usr/local/bin (quítalo y prepáralo de nuevo con la contraseña del equipo)"
 }
