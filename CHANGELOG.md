@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.33] - 2026-12-15
+
+### Fixed
+- **The GPU of an orchestrator + node machine was lost to the other orchestrators of an HA cluster.** The agent of a machine that is both (installed with the «orchestrator and node» role) accepted and listened only on `127.0.0.1`, because the orchestrator never gave its own agent the list of orchestrators (it only does for remote nodes). In a cluster, when that machine went down and came back as a standby, the orchestrator in charge never saw its node again (found in the real lab: the CUDA GPU of the first orchestrator stayed unused after a takeover). Now such an agent starts with the cluster's other orchestrators accepted and announced to (and a leased node, like any other), and the orchestrator keeps its own agent's list up to date.
+
 ## [0.49.32] - 2026-12-15
 
 ### Fixed
