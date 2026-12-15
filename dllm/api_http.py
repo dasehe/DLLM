@@ -172,6 +172,11 @@ def make_handler(cfg, cl):
                         cl.event(f"sign-in blocked for {ip} / “{user[:64]}” due to failed attempts",
                                  level="warn", kind="security")
                     return self._send(401, {"error": "wrong user or password"})
+                if str(req.get("client") or "") == "terminal" and "terminal" not in UM.perms_of(user):
+                    # the orchestrator decides who may chat from a terminal (`dllm chat`): the “terminal” permission of a role
+                    cl.event(f"“{user[:64]}” was refused terminal chat from {ip}: it has no “terminal” permission", level="warn", kind="security")
+                    return self._send(403, {"error": f"the DLLM user “{user[:64]}” is not allowed to chat from a terminal: ask an "
+                                                     "administrator to add the “terminal” permission to one of its roles (Manage → Users → Roles)"})
                 UM.login_ok(user, ip)
                 tok = UM.new_session(user, ip)
                 if UM.is_default_password(user):

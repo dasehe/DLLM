@@ -244,7 +244,8 @@ password** (user `admin`); if it is left empty, the user is `admin` with passwor
 login until it is changed (*👤 → Change password*). Logins with the default password are recorded in *Logs*.
 
 - **Roles** are sets of permissions: `view` (panel, monitor, logs), `chat` (panel chat and `/v1`/Ollama APIs), `models`,
-  `nodes`, `system` (backups, join code, settings), `users` (manage users, groups, roles and keys) and `audit`.
+  `nodes`, `system` (backups, join code, settings), `users` (manage users, groups, roles and keys), `audit` and `terminal`
+  (chat from a terminal over SSH with `dllm chat`; off by default, the *administrator* role has it).
   Predefined: *administrator* (everything), *operator* (view, chat, models, nodes), *user* (view, chat), *viewer* (view).
 - **Groups** have roles (*administrators*, *operators*, *users*); **users** belong to groups. Everything can be created
   and edited in the **👥 Users** tab (with the `users` permission).
@@ -537,7 +538,8 @@ SSH use `ssh -t` so it can ask), or with `/model NAME` inside the chat. Without 
 model, the only one loaded, or the first one and says so on stderr, so scripts get a clean answer.
 
 **Sign-in.** Connect over SSH first; then `dllm chat` asks for your **DLLM user and password** and checks that your user has the
-`chat` permission (the same users, groups and roles as the panel). The session is kept until it expires (`~/.dllm/chat_session.json`,
+`chat` and `terminal` permissions (the same users, groups and roles as the panel; `terminal` is off by default and included in
+*administrator*; the orchestrator refuses the sign-in without it). The session is kept until it expires (`~/.dllm/chat_session.json`,
 readable only by you); `dllm chat logout` forgets it. Use `ssh -t` so it can ask. Without a terminal, give `--api-key KEY` (or
 `DLLM_API_KEY`) or the environment variables `DLLM_USER` and `DLLM_PASSWORD`.
 

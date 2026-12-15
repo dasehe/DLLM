@@ -36,6 +36,8 @@ class UsersLogic(unittest.TestCase):
         self.assertTrue(self.u.authenticate("admin", "admin"))
         self.assertTrue(self.u.is_default_password("admin"))
         self.assertEqual(self.u.perms_of("admin"), set(users.PERMS))
+        self.assertIn("terminal", users.PERMS)                                   # terminal chat is a permission of its own...
+        self.assertNotIn("terminal", users.DEFAULT_ROLES["operator"] + users.DEFAULT_ROLES["user"])   # ...off by default, on for administrators
         for f in (lambda: self.u.delete_user("admin"), lambda: self.u.update_user("admin", disabled=True),
                   lambda: self.u.update_user("admin", groups=["users"]),
                   lambda: self.u.delete_group("administrators"), lambda: self.u.delete_role("administrator"),
