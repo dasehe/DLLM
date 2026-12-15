@@ -812,6 +812,29 @@ class Agent:
         log(f"power settings {'applied' if enabled else 'reverted'}: " + ("; ".join(st["items"] + st["skipped"]) or "none"))
         return st
 
+    def autostart(self):
+        """How DLLM starts on this computer (cached: asking the system costs a process)."""
+        from . import installer
+        c = getattr(self, "_autostart", None)
+        if not c or time.monotonic() - c[0] > 60:
+            try:
+                c = (time.monotonic(), installer.autostart_status())
+            except Exception:
+                c = (time.monotonic(), {"installed": False, "enabled": False, "boot": False, "kind": "unknown"})
+            self._autostart = c
+        return c[1]
+
+    def set_autostart(self, enabled):
+        """Turns the start with the computer on or off from the orchestrator. The agent has no way to ask for administrator
+        permission: if the system needs it, the answer says to do it on the node itself (`dllm autostart on|off`)."""
+        from . import installer
+        ok, detail, st = installer.set_autostart(bool(enabled), pyz=config.home() / "dllm.pyz")
+        self._autostart = (time.monotonic(), st)
+        log(f"start with the computer: {'on' if enabled else 'off'} -> {'ok' if ok else 'failed'} {detail}".rstrip())
+        if not ok:
+            raise ValueError((detail or "it could not be changed here") + " (run `dllm autostart " + ("on" if enabled else "off") + "` on that computer)")
+        return dict(st, detail=detail)
+
     def info(self):
         s = self.probe.snapshot(self.limits)
         s.update({"limits_mode": self.mode, "limits": self.limits})
@@ -825,7 +848,7 @@ class Agent:
                   "gpu_old": devices.old_gpu_reason(self.device) if self.device else None,
                   "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
                   "lent_devices": [d["name"] for d in self.lent],
-                  "power": dict(self.power.status(), wanted=self.power_on),
+                  "power": dict(self.power.status(), wanted=self.power_on), "autostart": self.autostart(),
                   "cpu_topology": ({"hybrid": True, "perf_threads": len(self.cpu_topo["perf"]), "eff_threads": len(self.cpu_topo["eff"]),
                                     "perf_cores": self.cpu_topo["perf_cores"], "eff_cores": self.cpu_topo["eff_cores"]}
                                    if self.cpu_topo.get("hybrid") else {"hybrid": False}),
@@ -1013,6 +1036,14 @@ def make_handler(agent):
                         if not isinstance(req.get("enabled"), bool):
                             raise ValueError("'enabled' must be true or false")
                         self._send(200, agent.set_power(req["enabled"]))
+                    except ValueError as e:
+                        self._send(400, {"error": str(e)})
+                elif p.path == "/autostart" and self.command == "POST":
+                    try:
+                        req = json.loads(body or b"{}")
+                        if not isinstance(req.get("enabled"), bool):
+                            raise ValueError("'enabled' must be true or false")
+                        self._send(200, agent.set_autostart(req["enabled"]))
                     except ValueError as e:
                         self._send(400, {"error": str(e)})
                 elif p.path == "/dllm/rollback" and self.command == "POST":

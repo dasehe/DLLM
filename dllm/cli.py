@@ -585,6 +585,26 @@ def cmd_uninstall(a):
 
 
 # ---------------------------------------------------------------- parser
+def cmd_autostart(a):
+    from . import installer
+    """Start with the computer: show it, turn it on or off (keeps the whole configuration)."""
+    if a.state in (None, "status"):
+        st = installer.autostart_status()
+        if not st["installed"]:
+            print("DLLM is not installed as a service on this computer: start it with `dllm run` or install it again.")
+        elif not st["enabled"]:
+            print("Start with the computer: OFF (`dllm autostart on` turns it on)")
+        else:
+            print("Start with the computer: ON (nobody has to log in)" if st["boot"] else
+                  "Starts only when a user logs in (`dllm autostart on` asks for the administrator permission to start with the computer)")
+        return
+    ok, detail, st = installer.set_autostart(a.state == "on", pyz=config.home() / "dllm.pyz")
+    if not ok:
+        sys.exit("✗ " + (detail or "it could not be changed (administrator permission is needed)"))
+    print(f"✓ Start with the computer: {'ON' if st['enabled'] else 'OFF'}" + ("" if st["boot"] or not st["enabled"] else "")
+          + (f" · {detail}" if detail else ""))
+
+
 def cmd_lang(a):
     if a.import_file:
         if not a.code or a.code == "en":
@@ -669,6 +689,9 @@ def build_parser():
     s.add_argument("--advertise-host", help="IP to include in the code (default: the LAN one)")
     s.set_defaults(fn=cmd_join_code)
     sub.add_parser("doctor", help="local diagnostics").set_defaults(fn=cmd_doctor)
+    s = sub.add_parser("autostart", help="start with the computer (nobody has to log in): `dllm autostart [on|off|status]`")
+    s.add_argument("state", nargs="?", choices=["on", "off", "status"])
+    s.set_defaults(fn=cmd_autostart)
     s = sub.add_parser("lang", help="interface language: `dllm lang es` (downloads the translation), `dllm lang en`, `dllm lang --import FILE es`")
     s.add_argument("code", nargs="?", choices=sorted(i18n.LANGS), help="language to use from now on (saved in config.json)")
     s.add_argument("--import", dest="import_file", metavar="FILE", help="install a translation file from disk (no Internet)")
