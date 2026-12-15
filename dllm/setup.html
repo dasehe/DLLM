@@ -100,6 +100,12 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--mut)}.dot{display:inl
     <label>llama.cpp backend</label><select id="backend"></select>
     <label>Use an already installed llama.cpp (folder with <code>llama-server</code>/<code>rpc-server</code>; empty = download)</label><input id="bindir">
     <div id="f_adv_orch" class="hide"><label>Orchestrator address for the nodes (empty = LAN IP; use the WireGuard/VPN one if any)</label><input id="adv" placeholder="e.g. 10.8.0.1"></div>
+    <div id="f_ports"><label>Ports <span class="mut">(change one if another program already uses it)</span></label>
+      <div class="row">
+        <span id="f_p_api">Panel/API <input id="p_api" type="number" min="1" max="65535" style="width:90px"></span>
+        <span id="f_p_agent">Agent <input id="p_agent" type="number" min="1" max="65535" style="width:90px"></span>
+        <span id="f_p_rpc">RPC <input id="p_rpc" type="number" min="1" max="65535" style="width:90px"></span>
+      </div><div id="p_note" class="warn"></div></div>
     <div id="f_adv_node" class="hide"><label><input type="checkbox" id="restrict" style="width:auto" checked> Accept connections only from the orchestrator (recommended)</label></div>
   </details>
   <div class="err" id="e2"></div>
@@ -144,7 +150,7 @@ async function api(m,p,b){const r=await fetch(p+(p.includes('?')?'&':'?')+'t='+T
 function go(n){['p1','p2','p3','p4'].forEach((p,i)=>$(p).classList.toggle('hide',i!==n-1));
   [1,2,3,4].forEach(i=>$('s'+i).classList.toggle('on',i<=n))}
 function pick(r){role=r;document.querySelectorAll('.card').forEach(c=>c.classList.toggle('sel',c.dataset.role===r));$('n1').disabled=false;
-  $('f_node').classList.toggle('hide',r!=='node');$('f_adv_node').classList.toggle('hide',r!=='node');$('f_adv_orch').classList.toggle('hide',r==='node');$('f_orch').classList.toggle('hide',r==='node');$('f_share').classList.toggle('hide',r==='orchestrator')}
+  $('f_node').classList.toggle('hide',r!=='node');$('f_p_api').classList.toggle('hide',r==='node');$('f_p_agent').classList.toggle('hide',r==='orchestrator');$('f_p_rpc').classList.toggle('hide',r==='orchestrator');$('f_adv_node').classList.toggle('hide',r!=='node');$('f_adv_orch').classList.toggle('hide',r==='node');$('f_orch').classList.toggle('hide',r==='node');$('f_share').classList.toggle('hide',r==='orchestrator')}
 function lm(){return document.querySelector('input[name=lm]:checked').value}
 function lmode(){$('f_manual').classList.toggle('hide',lm()!=='manual');calc()}
 function calc(){if(!D)return;const p=D.platform,sh=+$('share').value;$('sharev').textContent=sh;
@@ -179,6 +185,7 @@ async function init(){
     if(D.existing.install_dir)D.default_install_dir=D.existing.install_dir;
     else if(D.existing.role!=='node'&&D.existing.models_dir)D.default_install_dir=D.keep_models=D.existing.models_dir}  // from <=0.3.5: same folder, the models stay where they are
   $('idir').value=D.default_install_dir;$('name').value=D.hostname;freeSpace();
+  {const P=D.ports||{},m={api_port:'p_api',agent_port:'p_agent',rpc_port:'p_rpc'};let n=[];for(const k in m){if(!P[k])continue;$(m[k]).value=P[k].suggested||P[k].default;if(P[k].busy)n.push(`${P[k].label} port ${P[k].default} is in use by another program: ${P[k].suggested} is suggested.`)}$('p_note').textContent=n.join(' ')}
   $('recv').textContent=`(recommended now: ~${D.recommended.mem_gb} GiB and ${D.recommended.threads} of ${p.cores} threads)`;calc();
   $('backend').innerHTML=['auto'].concat(D.backends).map(b=>`<option value="${b}" ${b==='auto'?'selected':''}>${b==='auto'?'auto: '+D.suggested_backend+' (recommended; if it fails try the next one)':b+' — '+((D.backend_notes||{})[b]||'')}</option>`).join('');
 }
@@ -188,6 +195,7 @@ async function install(){
   const o={role,name:$('name').value,backend:$('backend').value,autostart:$('autostart').checked,
     bin_dir:$('bindir').value||null,install_dir:$('idir').value,firewall:$('fw').checked,power_tweaks:$('pw').checked};
   if(D.keep_models&&$('idir').value===D.keep_models)o.models_dir=D.keep_models;
+  if(role!=='node')o.api_port=+$('p_api').value||null;if(role!=='orchestrator'){o.agent_port=+$('p_agent').value||null;o.rpc_port=+$('p_rpc').value||null}
   if(role!=='orchestrator'){o.limits_mode=lm();if(lm()==='manual'){o.share=+$('share').value;o.mem_gb=$('mem').value||null;o.threads=$('threads').value||null}}
   if(role==='node'){o.join_code=$('join').value;o.orch_ip=$('orchip').value.trim()||null;o.restrict_ip=$('restrict').checked}else{if($('admpw').value!==$('admpw2').value){alert('Passwords do not match');return}if($('admpw').value&&$('admpw').value.length<8){alert('The password must be at least 8 characters');return}o.admin_password=$('admpw').value||null;o.expose=$('expose').checked;o.advertise_host=$('adv').value||null;if(REST)o.restore=REST}
   try{await api('POST','/api/install',o)}catch(e){$('e2').textContent=e.message;return}
@@ -207,12 +215,14 @@ function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>
 function finish(r){
   let h='';
   if(r.role!=='node'){
-    h+=`<div class="box"><b>Panel and API</b><br><a href="${r.ui_url}" target="_blank">${r.ui_url}</a><div class="mut">OpenAI-compatible API at ${r.ui_url}/v1</div>${r.api_key?`<div>API key: <code>${esc(r.api_key)}</code></div><div class="mut">On this computer the panel does not ask for a key. From another computer open this link once and the browser will remember it:</div><pre id="lanurl">${esc(r.lan_url||'')}</pre><button class="sec" onclick="copyText($('lanurl').textContent,this)">Copy link</button>`:''}</div>`;
+    h+=`<div class="box"><b>Panel and API</b><br><a href="${r.ui_url}" target="_blank">${r.ui_url}</a><div class="mut">OpenAI-compatible API at ${r.ui_url}/v1</div>${r.exposed?`<div>On your network: <code>http://${esc(r.lan_ip)}:${r.api_port}</code></div>`:`<div class="mut">Only reachable from this computer. To use it from the network (<code>http://${esc(r.lan_ip)}:${r.api_port}</code>) install with network access.</div>`}${r.api_key?`<div>API key: <code>${esc(r.api_key)}</code></div><div class="mut">On this computer the panel does not ask for a key. From another computer open this link once and the browser will remember it:</div><pre id="lanurl">${esc(r.lan_url||'')}</pre><button class="sec" onclick="copyText($('lanurl').textContent,this)">Copy link</button>`:''}</div>`;
     h+=`<div class="box"><b>Join code for the nodes</b><div class="warn">It is a cluster password: do not share it outside your network.</div><pre id="code">${esc(r.join_code)}</pre><button class="sec" onclick="copyText($('code').textContent,this)">Copy code</button></div>`;
     h+=`<div class="box"><b>Connected nodes</b><div id="nodes" class="mut">searching…</div></div>`;
     setInterval(nodes,2500);nodes()
   }else if(r.pairing){h+=`<div class="box" id="pairing"><b>Waiting for an orchestrator to claim this computer…</b><div class="mut">In its panel: Nodes → Computers waiting to join → Claim.</div></div>`;setInterval(pairTick,2000);pairTick()}
   else h+=`<div class="box">✅ This node will announce itself to the orchestrator. It should appear in its panel in a few seconds.</div>`;
+  if(r.role!=='orchestrator'&&r.agent_port)h+=`<div class="box">Node agent on your network: <code>${esc(r.lan_ip)}:${r.agent_port}</code> <span class="mut">(RPC ${r.rpc_port})</span></div>`;
+  if(r.port_notes&&r.port_notes.length)h+=`<div class="box warn">${r.port_notes.map(esc).join('<br>')}</div>`;
   if(!r.autostart)h+=`<div class="box warn">No autostart. To start: <pre>${esc(r.manual_start)}</pre>${r.service_note?esc(r.service_note):''}</div>`;
   if(r.shortcuts&&r.shortcuts.length)h+=`<div class="box">📌 To return to the panel any time, use the shortcut <b>DLLM</b> (desktop and Start menu): it starts DLLM if it is stopped.</div>`;
   if(r.install_dir)h+=`<div class="box"><b>DLLM folder</b><br><code>${esc(r.install_dir)}</code>${r.models_dir?`<div class="mut">Models: <code>${esc(r.models_dir)}</code></div>`:''}</div>`;

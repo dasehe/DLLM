@@ -1063,6 +1063,7 @@ def run(a):
         f"GiB ({snap['mem_source']}) and {snap['threads']}/{snap['cores']} threads ({snap['threads_source']}) · "
         f"mode {ag.mode} · bw≈{snap['bw_gbps']} GB/s · http={a.port} rpc={a.rpc_port}")
     log(f"rpc-server: {ag.rpc_bin or 'NOT FOUND'} · build: {ag.build}")
+    log(f"node address for the orchestrator: {config.lan_ip()}:{a.port}" + ("" if ag.listen == "0.0.0.0" else f" (listening only on {ag.listen})"))
     if a.allow_ip:
         log("only connections from these are accepted:", ", ".join(a.allow_ip))
     if ag.pairing:
