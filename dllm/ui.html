@@ -75,7 +75,7 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
-.pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
+body.popout header,body.popout #nav,body.popout #subnav,body.popout #chat_pop{display:none!important}body.popout main{max-width:none}.pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
 .oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
 .opts{display:flex;flex-direction:column}
 .orow{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:18px;padding:10px 2px;border-top:1px solid var(--bd);color:var(--fg);font-size:13px}.opts>.orow:first-child{border-top:0}
@@ -132,9 +132,9 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
     <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('abt')" title="A new DLLM version is available: see About DLLM"></button><label class="advsw" title="Shows all technical parameters (split, cache, sampling, versions…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Advanced mode</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="My account">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
-    <button data-t="mon" class="on">📊 Monitor</button><button data-t="chat">💬 Chat</button><button data-t="man">🧰 Manage</button>
+    <button data-t="mon" class="on">📊 Monitor</button><button data-t="man">🧰 Manage</button>
     <button data-t="clu">🧩 Cluster</button><button data-t="not">🔔 Notifications</button><button data-t="ev">📜 Logs</button>
-    <button data-t="sys">⚙️ System</button><button data-t="abt">ℹ️ About DLLM</button>
+    <button data-t="sys">⚙️ System</button><button data-t="chat">💬 Chat</button><button data-t="abt">ℹ️ About DLLM</button>
   </nav>
 </header>
 <div id="pwwarn" class="slowbox hide" style="max-width:1240px;margin:8px auto">⚠️ <b>You are using admin’s default password.</b> Anyone who knows it can administer DLLM. <button class="sm" onclick="userMenu()">Change password</button></div>
@@ -187,7 +187,6 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <button onclick="$('addbox').classList.toggle('hide')">➕ Add by IP</button>
       <button class="sec" onclick="scanNet()" id="scanbtn">🔎 Search the network</button>
       <button class="sec" onclick="joinBox()">🔑 Join code</button>
-      <button class="sec" onclick="benchNet()" id="benchbtn" title="Measures each node separately and then all at once">📶 Measure the network</button>
       <button class="sec hide" onclick="updDllm('all')" id="upd_all" title="Sends this orchestrator’s DLLM version to the nodes that have another one (their agent restarts)">⬆ Update DLLM on the nodes</button>
       <span class="mut" style="font-size:12px">If a computer does not appear on its own, add it by IP or search for it. Measure the network again if you change cables or switches.</span></div>
     <div id="addbox" class="hide drawer"><div class="tool"><input id="add_host" placeholder="IP or name, e.g. 192.168.1.25" style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')addNode()">
@@ -201,17 +200,6 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <div class="mut" style="font-size:12px;margin-top:4px">Orchestrator: <b id="join_orch"></b>. In a terminal: <code>dllm join-code</code> (or <code>python3 ~/.dllm/dllm.pyz join-code</code>; on Windows <code>py %USERPROFILE%\.dllm\dllm.pyz join-code</code>). You can also skip it: the node will appear in “Search the network” or “Add by IP”.</div></div>
     <div id="scanbox" class="hide drawer"></div>
     <div id="benchbox" class="hide drawer"></div>
-    <details id="tierbox" class="drawer adm-sys" ontoggle="if(this.open)tierFill()"><summary><b>⚙ Network classification (T0–T3)</b> <span class="mut">· how each node’s link is rated when splitting (administrators only)</span></summary>
-      <table style="margin-top:8px"><thead><tr><th>Tier</th><th>What it is</th><th>Condition</th></tr></thead><tbody>
-        <tr><td>T0</td><td>local</td><td class="mut">the same computer as the orchestrator</td></tr>
-        <tr><td>T1</td><td>Fast LAN</td><td>≥ <input id="tr_t1m" type="number" min="10" step="10" style="width:90px"> Mbps <span>and RTT</span> &lt; <input id="tr_t1r" type="number" min="0.01" step="0.1" style="width:70px"> ms</td></tr>
-        <tr><td>T2</td><td>LAN</td><td class="mut">the rest, up to the T3 RTT</td></tr>
-        <tr><td>T3</td><td>Wi-Fi/VPN/WAN</td><td><span>RTT</span> &gt; <input id="tr_t3r" type="number" min="0.1" step="1" style="width:70px"> ms <span class="mut">(only used if it does not fit without them)</span></td></tr>
-      </tbody></table>
-      <div class="row" style="margin-top:6px"><label class="mut">Minimum speed to use a node <input id="tr_min" type="number" min="0" step="50" style="width:90px"> Mbps</label></div>
-      <div class="row" style="margin-top:8px"><button class="sm" onclick="tierSave()">Save</button><button class="sec sm" onclick="tierSave(true)">Default values</button><span id="tr_msg" class="mut"></span></div>
-      <div class="mut" style="font-size:12px;margin-top:4px" id="tr_def"></div>
-    </details>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><span class="mut">View</span><div class="seg"><button class="sec sm" id="nv_cards" onclick="setNodView('cards')">▦ Cards</button><button class="sec sm" id="nv_list" onclick="setNodView('list')">☰ List</button></div></div>
     <div id="benchadv"></div>
     <div class="grid" id="nodes" style="margin-top:8px"></div>
@@ -297,8 +285,9 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <label class="orow"><span class="ot"><b>Placement</b><span class="help">Automatic lets the planner decide; manual lets you choose nodes and device.</span></span><select id="wh" onchange="whChange()"><option value="auto">Automatic (the planner decides)</option><option value="manual">Choose nodes and device (GPU or CPU)</option></select></label>
     </div>
     <div id="wh_box" class="hide"></div>
-    <div class="row" style="margin-top:14px"><button class="sec" onclick="plan()">Simulate (loads nothing)</button><button onclick="load()" id="loadbtn">Load</button><button class="sec hide" id="rdcancel" onclick="redistEnd()">Cancel the redistribution</button></div>
+    <div class="row" style="margin-top:14px"><button class="sec" onclick="plan()">Simulate (loads nothing)</button><button onclick="load()" id="loadbtn">Load</button><button class="sec" id="calbtn" onclick="calibRun()" title="Tries this model in several placements, measures the real speed of each and tells you the fastest">🎯 Calibrate placement</button><button class="sec hide" id="rdcancel" onclick="redistEnd()">Cancel the redistribution</button></div>
     <div id="rdnote" class="slowbox hide" style="margin-top:8px"></div>
+    <div id="calibbox" class="hide drawer"></div>
     <div id="plan"></div>
     <details class="optd" style="margin-top:14px"><summary>Templates</summary>
       <div class="opts"><div class="orow" title="Saves this way of loading (model, context, target, where to run with its sliders and priorities) to repeat it with one click"><span class="ot"><b>Templates</b><span class="help">Save this way of loading (model, context, target, where to run) to repeat it with one click.</span><span id="tp_msg" class="help"></span></span><span class="ctl wrap"><select id="tp_sel" class="notr"></select><button class="sec sm" onclick="tpApply()">▶ Deploy</button><button class="sec sm" onclick="tpFill()">Fill in the form</button><button class="sec sm" onclick="tpSave()">💾 Save as template</button><button class="sec sm" onclick="tpDel()">🗑️</button></span></div></div>
@@ -404,7 +393,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Test chat</h2><div class="row"><label class="mut">Model <select id="chat_model" class="notr" style="min-width:220px" title="With several models loaded, choose which one to talk to in this tab" onchange="chatModel(this.value)"></select></label><label class="switch" title="Shows the model’s reasoning and, live, where it runs (GPU/VRAM, RAM, CPU), the tokens and the power draw"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Details</label><label class="switch hide" id="nothink_l" title="Asks the model to answer without reasoning first (faster). Works with models whose template supports it (e.g. Qwen3 or GLM; gpt-oss reasons less); others ignore it"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> No reasoning</label><button class="sec sm" onclick="newChat()">New conversation</button></div></div>
+  <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Test chat</h2><div class="row"><label class="mut">Model <select id="chat_model" class="notr" style="min-width:220px" title="With several models loaded, choose which one to talk to in this tab" onchange="chatModel(this.value)"></select></label><label class="switch" title="Shows the model’s reasoning and, live, where it runs (GPU/VRAM, RAM, CPU), the tokens and the power draw"><input type="checkbox" id="chat_detck" onchange="chatDet(this.checked)"> Details</label><label class="switch hide" id="nothink_l" title="Asks the model to answer without reasoning first (faster). Works with models whose template supports it (e.g. Qwen3 or GLM; gpt-oss reasons less); others ignore it"><input type="checkbox" id="chat_nothink" onchange="if(CH[CA])CH[CA].nothink=this.checked"> No reasoning</label><button class="sec sm" onclick="newChat()">New conversation</button><button class="sec sm" id="chat_pop" onclick="chatPopout()" title="Opens this conversation in its own window; it keeps working if you reload this page">⧉ Pop out</button></div></div>
     <div class="ctabs" id="chat_tabs"></div>
     <div id="chatwrap" style="margin-top:6px"></div>
     <div class="mut notr" id="chat_sum" style="font-size:12px;margin-top:6px"></div>
@@ -501,6 +490,21 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
         <label>Valid for (days)<input id="tls_days" type="number" min="1" max="3650" value="825" style="max-width:120px"></label></div>
       <div class="row" style="margin-top:10px"><label class="mut">Test for <input id="tls_secs" type="number" min="15" max="600" value="90" style="width:80px"> seconds before keeping it</label><button onclick="tlsTest()">Apply and test</button><span id="tls_msg"></span></div>
     </div>
+  </section>
+  <section id="netcls" class="adm-sys"><h2>Network classification (T0–T3)</h2>
+    <div class="mut" style="line-height:1.6">How each node’s link is rated when splitting a model. Faster links are preferred; a node below the minimum speed is not used unless you allow it.</div>
+    <table style="margin-top:8px"><thead><tr><th>Tier</th><th>What it is</th><th>Condition</th></tr></thead><tbody>
+        <tr><td>T0</td><td>local</td><td class="mut">the same computer as the orchestrator</td></tr>
+        <tr><td>T1</td><td>Fast LAN</td><td>≥ <input id="tr_t1m" type="number" min="10" step="10" style="width:90px"> Mbps <span>and RTT</span> &lt; <input id="tr_t1r" type="number" min="0.01" step="0.1" style="width:70px"> ms</td></tr>
+        <tr><td>T2</td><td>LAN</td><td class="mut">the rest, up to the T3 RTT</td></tr>
+        <tr><td>T3</td><td>Wi-Fi/VPN/WAN</td><td><span>RTT</span> &gt; <input id="tr_t3r" type="number" min="0.1" step="1" style="width:70px"> ms <span class="mut">(only used if it does not fit without them)</span></td></tr>
+      </tbody></table>
+      <div class="row" style="margin-top:6px"><label class="mut">Minimum speed to use a node <input id="tr_min" type="number" min="0" step="50" style="width:90px"> Mbps</label></div>
+      <div class="row" style="margin-top:8px"><button class="sm" onclick="tierSave()">Save</button><button class="sec sm" onclick="tierSave(true)">Default values</button><span id="tr_msg" class="mut"></span></div>
+      <div class="mut" style="font-size:12px;margin-top:4px" id="tr_def"></div>
+    <div class="oh">Quick test</div>
+    <div class="row"><button class="sec" onclick="benchNet()" id="benchbtn" title="Measures each node separately and then all at once">📶 Measure the network</button><span class="mut" style="font-size:12px">Measures each node alone and then all at once. Repeat it if you change cables or switches.</span></div>
+    <div id="benchbox2" class="hide drawer"></div>
   </section>
 </div>
 
@@ -631,7 +635,14 @@ const $=id=>document.getElementById(id);
 (()=>{const d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
   addEventListener('input',e=>{const t=e.target;if(t&&t.dataset)t.dataset.touched='1'},true);
   const q=id=>'#'+(window.CSS&&CSS.escape?CSS.escape(id):id);
+  // text the user is selecting (to copy it) is never replaced by a periodic re-render: the update waits until the selection is gone
+  const pend=new Map();
+  const flush=()=>{if(!pend.size)return;const m=[...pend];pend.clear();m.forEach(([el,v])=>{if(el.isConnected)el.innerHTML=v})};
+  document.addEventListener('selectionchange',()=>{const s=getSelection();if(!s||s.isCollapsed)flush()});
+  addEventListener('click',e=>{if(pend.size&&e.target.closest&&e.target.closest('button,select,summary,a,input')){const s=getSelection();if(s)s.removeAllRanges();flush()}},true);
   Object.defineProperty(Element.prototype,'innerHTML',{get:d.get,configurable:true,set(v){
+    const sl=getSelection();if(sl&&!sl.isCollapsed&&sl.rangeCount&&((sl.anchorNode&&this.contains(sl.anchorNode))||(sl.focusNode&&this.contains(sl.focusNode)))&&!this.contains(document.activeElement)){pend.set(this,v);return}
+    pend.delete(this);
     if(!this.firstElementChild||!this.querySelector('details,input,select,textarea')){d.set.call(this,v);return}
     const open=[...this.querySelectorAll('details')].map(x=>[(x.querySelector('summary')||{}).textContent,x.open]).filter(x=>x[1]).map(x=>x[0]);
     const vals={};this.querySelectorAll('input[id],select[id],textarea[id]').forEach(e=>{if(e.dataset.touched)vals[e.id]=(e.type==='checkbox'||e.type==='radio')?e.checked:e.value});
@@ -645,7 +656,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const gib=b=>{b=b||0;return b>=2**30||b===0?(b/2**30).toFixed(1)+' GiB':(b/2**20).toFixed(b<10*2**20?1:0)+' MB'};
 const na='<span class="mut" title="Not available on this system">—</span>';
 const colors=['#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#db2777'];
-let APPK=false;let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
+let APPK=false,TIERSIG='';let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
 
 /* ---------- utilities ---------- */
 // "for other computers" link (…/#key=…): stores the key in this browser and removes it from the address bar
@@ -815,7 +826,7 @@ function netcell(n){if(!n.net)return '<span class="mut">not measured</span>';con
 function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(n),forced=!!st.allow_slow;
   const badge=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Different from the orchestrator’s"':''}>${esc(n.version)}</span>${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`:''}`:''}</div></div><div>${badge}</div></div>`;
-  h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} threads${n.vram_margin&&n.gpu?`<br><span class="mut" title="${L('DLLM ran out of VRAM loading a model on this node and now keeps this extra margin. It is subtracted from what the cluster can use.')}">${L('Usable by the cluster')}: ${gib(n.cap_eff)} (−${gib(n.vram_margin)} ${L('learned safety margin')}) <a href="#" onclick="resetVramMargin();return false">${L('Reset')}</a></span>`:''}</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
+  h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} threads${n.vram_margin&&n.gpu?`<br><span class="mut">${L('Usable by the cluster')}: ${gib(n.cap_eff)} (−${gib(n.vram_margin)} ${L('learned safety margin')}) <button class="sec sm" onclick="resetVramMargin()">${L('Reset')}</button><br>${L('A model once ran out of VRAM while loading on this node (even with nothing else using it: the real memory needed is more than estimated), so DLLM now leaves this extra margin free. Reset it to use all the memory again.')}</span>`:''}</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
   h+=`<div>${nodeChips(n)}</div>`;
   if(n.gpu_warning)h+=`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`;
   if(slow&&!forced)h+=`<div class="slowbox">⚠️ Slow network (${n.net.mbps} Mbps, the minimum is ${S.min_mbps}). It is not used in splits. <button class="sm" onclick="allowSlow('${esc(n.id)}',true)">Use anyway (testing)</button></div>`;
@@ -851,7 +862,10 @@ function renderJobs(){const j=S.jobs||{},bn=j.bench||{},sc=j.scan||{};
         const v=i.error?`<span class="pill r">not measured</span> <span class="mut">${esc(i.error)}</span>`:i.slow?(forced?'<span class="pill w">slow · forced mode</span>':`<span class="pill w">below the minimum (${bn.min_mbps})</span> <button class="sm" onclick="allowSlow('${esc(i.id)}',true)">Use anyway</button>`):'<span class="pill g">correct</span>';
         return `<tr><td>${esc(i.node)}</td><td>${i.mbps!=null?i.mbps+' Mbps · '+i.rtt_ms+' ms'+(i.local?' (local)':''):'—'}</td><td>${x?x.joint+' Mbps'+(x.ratio<0.6?` <span class="pill w">−${Math.round((1-x.ratio)*100)} %</span>`:''):'—'}</td><td>${v}</td></tr>`}).join('')+`</tbody></table>`+
       (bn.joint?`<div class="mut" style="font-size:12px;margin-top:6px">Combined: ${bn.joint.total_mbps} Mbps combined with all nodes at once. If it drops a lot compared to “Alone”, the orchestrator’s link is shared among the nodes.</div>`:'<div class="mut" style="font-size:12px;margin-top:6px">The combined test needs at least two remote nodes.</div>')}}
+  renderCalib();
+  const b2=$('benchbox2');b2.innerHTML=bb.innerHTML;b2.className=bb.className;
   document.querySelectorAll('#benchbtn').forEach(b=>b.disabled=bn.state==='running');
+  {const sg=JSON.stringify(S.tiers||{});if(sg!==TIERSIG){TIERSIG=sg;tierFill()}}
   const sb=$('scanbox');
   if(!sc.state)sb.classList.add('hide');else{sb.classList.remove('hide');
     const head=`<div class="row" style="justify-content:space-between"><b>Search in ${esc(sc.range)}:${sc.port}</b><button class="sec sm" onclick="$('scanbox').classList.add('hide')">Close</button></div>`;
@@ -1113,6 +1127,27 @@ async function setRestore(on){try{await api('POST','/api/cluster/settings',{rest
 async function setPlanStrat(v){try{await api('POST','/api/cluster/settings',{plan_strategy:v});refresh()}catch(e){alert(e.message);refresh()}}
 async function setAutoRb(on){if(on&&!confirm(L('Enable automatic redistribution? When faster memory becomes free, models with an automatic split will reload themselves (requests wait in the queue meanwhile).'))){$('autorb').checked=false;return}
   try{await api('POST','/api/cluster/settings',{auto_rebalance:on});refresh()}catch(e){alert(e.message);$('autorb').checked=!on}}
+let CHIDE='';
+async function calibRun(){const m=$('models').value;if(!m)return alert(L('Choose a model first.'));
+  try{const body={model:m,ctx:+$('ctx').value||null},p=await api('POST','/api/calibration/run',body);
+    const msg=L('Placement calibration')+'\n\n'+L('DLLM loads this model in several placements (nodes and GPU / RAM / CPU), measures its real speed in each one and tells you which is the fastest. The measurements also teach the automatic split.')+'\n\n'+
+      L('It takes time (every placement is loaded, measured and unloaded: several minutes in total) and uses the GPUs, RAM, CPU and network of the nodes while it runs.')+'\n\n'+L('Placements to try')+` (${p.candidates.length}):\n- `+p.candidates.join('\n- ')+
+      (p.unload.length?'\n\n'+L('The models loaded now are unloaded for the test and loaded again afterwards')+': '+p.unload.join(', ')+'.':'')+'\n\n'+L('Continue?');
+    if(!confirm(msg))return;CHIDE='';
+    await api('POST','/api/calibration/run',Object.assign(body,{confirm:true}));refresh()}catch(e){alert(e.message)}}
+async function calibCancel(){try{await api('POST','/api/calibration/cancel',{});refresh()}catch(e){alert(e.message)}}
+function calibClose(){const c=((S&&S.jobs)||{}).calib||{};CHIDE=String(c.t);$('calibbox').classList.add('hide')}
+async function calibLoad(i){const c=((S.jobs||{}).calib)||{},r=(c.results||[])[i];if(!r)return;
+  if(!confirm(L('Load the model with this placement? It replaces the main model.')+'\n\n'+r.label))return;
+  try{await api('POST','/api/load',{model:c.model,ctx:c.ctx,slot:0,pinned:true,targets:r.targets||[]});refresh()}catch(e){alert(e.message)}}
+function renderCalib(){const c=((S&&S.jobs)||{}).calib||{},bx=$('calibbox');
+  document.querySelectorAll('#calbtn').forEach(b=>b.disabled=c.state==='running');
+  if(!c.state||String(c.t)===CHIDE){bx.classList.add('hide');return}bx.classList.remove('hide');
+  const rows=(c.results||[]).map((r,i)=>`<tr${r.label===c.best&&c.state!=='running'?' style="font-weight:600"':''}><td class="notr">${esc(r.label)}${r.label===c.best&&c.state!=='running'?` <span class="pill g">${L('fastest')}</span>`:''}</td><td>${r.est_tok_s?r.est_tok_s.toFixed(1)+' tok/s':'—'}</td><td>${r.tok_s?r.tok_s.toFixed(1)+' tok/s':r.error?`<span class="err">${esc(r.error)}</span>`:'⏳'}</td><td>${r.tok_s&&c.state!=='running'?`<button class="sec sm" onclick="calibLoad(${i})">${L('Load')}</button>`:''}</td></tr>`).join('');
+  const tbl=rows?`<table style="margin-top:8px"><thead><tr><th>${L('Placement')}</th><th>${L('Estimated')}</th><th>${L('Real')}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:'';
+  if(c.state==='running')bx.innerHTML=`<div class="row" style="justify-content:space-between"><span>⏳ ${L('Calibrating')} <b class="notr">${esc(c.model)}</b> · ${c.i}/${c.n}${c.phase?': <span class="notr">'+esc(c.phase)+'</span>':''}</span><button class="sec sm" onclick="calibCancel()">${L('Cancel')}</button></div><div class="track" style="margin-top:6px"><div class="fill" style="width:${100*Math.max(0,c.i-1)/Math.max(1,c.n)}%"></div></div>${tbl}`;
+  else bx.innerHTML=`<div class="row" style="justify-content:space-between"><b>${c.state==='error'?'❌ '+esc(c.error||''):c.state==='cancelled'?L('Calibration cancelled'):L('Calibration result')+' · '+esc(c.model)}</b><button class="sec sm" onclick="calibClose()">${L('Close')}</button></div>${tbl}`+
+    (c.state==='done'&&c.best?`<div class="mut" style="font-size:12px;margin-top:6px">${L('The fastest placement is the one in bold. The models that were loaded before have been loaded again.')}</div>`:'')}
 async function load(){if(RD!=null){let tg;try{tg=targets()}catch(e){return alert(e.message)}
     // first check that it fits (and, if not, suggest how to complete it) without touching the model
     try{const x=((S&&S.slots)||[]).find(y=>y.slot===RD)||{};$('plan').dataset.manual='1';
@@ -1209,7 +1244,7 @@ async function haLoad(auto){if(HAB)return;const b=$('ha_body');if(!b)return;
       <div class="form" style="margin-top:10px"><label>${L('Invitation code')}<input id="ha_code" class="notr" placeholder="dllmha.…" autocomplete="off"></label>
       <label>${L('Name of this orchestrator')}<input id="ha_jname" class="notr" value="${esc(r.suggest.name)}"></label></div>
       <label class="switch" style="margin-top:8px"><input type="checkbox" id="ha_jok"> ${L('I understand this orchestrator’s configuration will be replaced by the main one’s')}</label>
-      <div class="row" style="margin-top:10px"><button onclick="haJoin()">${L('Join as standby')}</button></div></div></div>`+haAdvanced(r,false);return}
+      <div class="row" style="margin-top:10px"><button onclick="haJoin()">${L('Join as standby')}</button></div></div></div>`;return}
   if(r.role!=='active'){b.innerHTML=`<span class="mut">${L('This orchestrator is on standby.')}</span>`;return}
   const ms=r.members||[],stand=ms.filter(m=>m.role==='standby').length;
   const head=`<div class="mut" style="margin:0 0 8px">${L('Cluster')} “<b class="notr">${esc(r.cluster_name||'')}</b>” · ID <span class="notr">${esc(r.cluster_id||'')}</span> · ${L('generation')} <span class="notr">${r.gen||0}</span></div>`;
@@ -1522,7 +1557,26 @@ function chatModel(v){const c=CH[CA];if(c)c.model=v;chatTabs();thinkVis()}
 // "No reasoning" only if the model's template for this tab supports it
 function thinkVis(){const c=CH[CA],sl=c&&((S&&S.slots)||[]).find(x=>x.model===c.model),ok=!!(sl&&sl.thinking_toggle);
   $('nothink_l').classList.toggle('hide',!ok);if(!ok&&c)c.nothink=false}
-function chatTabs(){$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Close tab">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Open another chat tab (e.g. to test another model at the same time)">＋</button>';
+const POP=/[?&]popout=chat/.test(location.search),CHKEY=POP?'dllm_chats_pop':'dllm_chats';
+if(POP){document.body.classList.add('popout');document.title='DLLM · Chat'}
+const chatStrip=h=>h.map(m=>Array.isArray(m.content)?{role:m.role,content:m.content.filter(p=>p.type==='text').map(p=>p.text).join(' ')+' [attachment omitted]'}:m);
+const chatData=c=>({model:c.model,hist:chatStrip(c.hist),stats:c.stats.map(x=>({text:x.text,tps:x.tps,out:x.out,inp:x.inp,wh:x.wh})),noth:!!c.nothink});
+// conversations survive a reload (images and audio are not kept): the main page and the pop-out window each have their own
+function chatSave(){try{localStorage.setItem(CHKEY,JSON.stringify({act:CA,chats:CH.map(chatData)}))}catch(e){}}
+function chatLoad(d){chatNew(d.model);const c=CH[CH.length-1];c.hist=d.hist||[];c.stats=d.stats||[];c.nothink=!!d.noth;
+  if(c.hist.length){c.el.innerHTML='';let k=0;c.hist.forEach(m=>{bubble(m.role==='user'?'user':'assistant',typeof m.content==='string'?m.content:'',c.el);
+    if(m.role==='assistant'){const st=c.stats[k++];if(st){const e=document.createElement('div');e.className='mstat notr';e.textContent=st.text;c.el.appendChild(e)}}})}}
+function chatRestore(){try{const d=JSON.parse(localStorage.getItem(CHKEY)||'null');if(!d||!(d.chats||[]).length)return false;d.chats.forEach(chatLoad);chatShow(Math.min(d.act||0,CH.length-1));chatTabs();return true}catch(e){return false}}
+function chatIncoming(){if(!POP)return;try{const v=localStorage.getItem('dllm_chat_in');if(!v)return;localStorage.removeItem('dllm_chat_in');const d=JSON.parse(v);if(Date.now()-d.t>30000)return;
+  if(CH.length===1&&!CH[0].hist.length){CH[0].el.remove();CH.length=0}chatLoad(d.chat);chatShow(CH.length-1);chatTabs()}catch(e){}}
+window.addEventListener('storage',e=>{if(e.key==='dllm_chat_in')chatIncoming()});
+function chatPopout(){const c=CH[CA];if(!c)return;
+  if(c.busy)return alert(L('Wait for the answer to finish before popping the conversation out.'));
+  const w=window.open(location.pathname+'?popout=chat','dllm_chat','width=980,height=820');
+  if(!w)return alert(L('The browser blocked the window. Allow pop-ups for this page.'));
+  if(c.hist.length){try{localStorage.setItem('dllm_chat_in',JSON.stringify({t:Date.now(),chat:chatData(c)}))}catch(e){}chatClose(CA,{stopPropagation(){}})}
+  w.focus()}
+function chatTabs(){chatSave();$('chat_tabs').innerHTML=CH.map((c,k)=>`<button class="ctab ${k===CA?'on':''}" onclick="chatShow(${k})">${c.busy?'⏳ ':''}<span class="notr">${esc(shortName(c.model||'')||('Chat '+c.id))}</span><span class="x" onclick="chatClose(${k},event)" title="Close tab">×</span></button>`).join('')+'<button class="ctab add" onclick="chatNew()" title="Open another chat tab (e.g. to test another model at the same time)">＋</button>';
   const c=CH[CA],st=c?c.stats:[];if(!st.length){$('chat_sum').textContent='';return}
   const tps=st.filter(x=>x.tps).map(x=>x.tps),wh=st.reduce((a,x)=>a+(x.wh||0),0);
   $('chat_sum').textContent=[L(`This conversation: ${st.length} replies · ${st.reduce((a,x)=>a+(x.out||0),0)} tokens generated`),
@@ -1680,9 +1734,9 @@ function rToggle(r,p,on){const ps=new Set(U.roles[r]);on?ps.add(p):ps.delete(p);
 function rDel(r){if(confirm('Delete the role '+r+'?'))uPost('/api/roles/delete',{name:r})}
 function boot(){if(BOOTED)return;BOOTED=true;
   if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel='+upChan()).then(updBadge).catch(()=>{}),4000);
-  const start=(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','sys','abt'].concat(MAN).includes(start)?start:'mon');
+  const start=POP?'chat':(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','sys','abt'].concat(MAN).includes(start)?start:'mon');
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
-  chatNew();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
+  if(!chatRestore())chatNew();chatIncoming();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
 // hidden tab: nothing is polled; on return, it refreshes immediately
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();tele();dl()}});

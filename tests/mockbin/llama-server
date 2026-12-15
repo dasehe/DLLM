@@ -166,7 +166,8 @@ class H(BaseHTTPRequestHandler):
             self._j(200, {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [call]}}],
                           "mock": info})
         else:
-            self._j(200, {"choices": [{"message": {"role": "assistant", "content": "mock"}}], "mock": info})
+            self._j(200, {"choices": [{"message": {"role": "assistant", "content": "mock"}}], "mock": info,
+                          "timings": {"prompt_n": 12, "prompt_per_second": 400.0, "predicted_n": 3, "predicted_per_second": 20.0}})
 
 
 _stop = os.environ.get("MOCK_STOP_DELAY_FILE")
