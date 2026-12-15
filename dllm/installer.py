@@ -909,16 +909,31 @@ def entry_cmd(pyz=None):
         ({} if pyz else {"PYTHONPATH": str(Path(__file__).resolve().parent.parent)})
 
 
+SYSTEM_UNIT = Path("/etc/systemd/system/dllm.service")
+
+
 def _is_root():
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
+def _user_unit():
+    return Path.home() / ".config/systemd/user/dllm.service"
+
+
+def _current_user():
+    import getpass
+    try:
+        return getpass.getuser()
+    except Exception:
+        return os.environ.get("USER") or os.environ.get("LOGNAME") or ""
+
+
 def systemd_scope():
-    """How the Linux service is installed: ("system", ["systemctl"], unit path) when running as root (a root shell often has no user
-    bus: `systemctl --user` fails with «Failed to connect to bus»), otherwise ("user", ["systemctl", "--user"], unit path)."""
-    if _is_root():
-        return "system", ["systemctl"], Path("/etc/systemd/system/dllm.service")
-    return "user", ["systemctl", "--user"], Path.home() / ".config/systemd/user/dllm.service"
+    """Where the Linux service lives: ("system", ["systemctl"], unit) normally (installed as root, or by an administrator with sudo),
+    ("user", ["systemctl", "--user"], unit) only for an older install (or when no administrator rights were available)."""
+    if not SYSTEM_UNIT.exists() and _user_unit().exists() and not _is_root():
+        return "user", ["systemctl", "--user"], _user_unit()
+    return "system", ["systemctl"], SYSTEM_UNIT
 
 
 def _user_bus_env():
@@ -931,11 +946,24 @@ def _user_bus_env():
         os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={d}/bus")
 
 
-def systemd_unit(cmd, env=None, system=False):
+def _sysctl(*args, dry_run=False):
+    """Runs `systemctl <args>` for the service in its scope, elevating with sudo for the system service. (ok, output)"""
+    scope, sc, _unit = systemd_scope()
+    if scope == "user":
+        _user_bus_env()
+        return _run(sc + list(args), dry_run)
+    cmd = _privileged(sc + list(args))
+    if cmd is None:
+        return False, "administrator rights are needed: run `sudo systemctl " + " ".join(args) + " dllm.service`"
+    return _run(cmd, dry_run)
+
+
+def systemd_unit(cmd, env=None, system=False, user=None):
     envs = "".join(f"Environment={shlex.quote(f'{k}={v}')}\n" for k, v in (env or {}).items())
     return ("[Unit]\nDescription=DLLM (Distributed LLM)\nAfter=network-online.target\nWants=network-online.target\n\n"
             f"[Service]\nExecStart={' '.join(shlex.quote(c) for c in cmd)}\nRestart=always\nRestartSec=3\n"
-            f"{envs}{'NoNewPrivileges=true' + chr(10) if system else ''}PrivateTmp=true\n\n[Install]\nWantedBy={'multi-user.target' if system else 'default.target'}\n")
+            f"{'User=' + user + chr(10) if user else ''}"
+            f"{envs}{'NoNewPrivileges=true' + chr(10) if system and not user else ''}PrivateTmp=true\n\n[Install]\nWantedBy={'multi-user.target' if system else 'default.target'}\n")
 
 
 def schtasks_create(cmd):
@@ -997,28 +1025,47 @@ def install_service(cmd, env=None, dry_run=False):
     if osn == "linux":
         if not shutil.which("systemctl"):
             return {"kind": "none", "ok": False, "path": None, "note": "systemd not available", "manual": manual}
-        scope, sc, unit = systemd_scope()
-        if scope == "user":
-            _user_bus_env()
+        # always a SYSTEM service (starts with the computer, nobody has to log in), whether installed as root or by an administrator
+        # with sudo; it runs as the user who installs (as root when root installs)
+        user = None if _is_root() else _current_user()
+        text = systemd_unit(cmd, env, system=True, user=user)
+        put = None
+        if not dry_run:
+            import tempfile
+            with tempfile.NamedTemporaryFile("w", suffix=".service", delete=False) as t:
+                t.write(text)
+            put = _privileged(["install", "-m", "0644", "-o", "root", "-g", "root", t.name, str(SYSTEM_UNIT)])
+        if dry_run or put is not None:
+            ok0 = dry_run or _run(put, dry_run)[0]
+            if not dry_run:
+                os.unlink(t.name)
+            if ok0:
+                _stop_user_service(dry_run)           # an older install: its user service would fight for the port
+                ok1 = _sysctl("daemon-reload", dry_run=dry_run)[0]
+                _sysctl("enable", "dllm.service", dry_run=dry_run)
+                ok2, o2 = _sysctl("restart", "dllm.service", dry_run=dry_run)     # restart: it may already be running (update)
+                note = "installed as a system service" + (f" (runs as {user})" if user else " (runs as root)")
+                if ok1 and ok2:
+                    return {"kind": "systemd", "ok": True, "path": str(SYSTEM_UNIT), "manual": manual, "boot": True, "note": note}
+                return {"kind": "systemd", "ok": False, "path": str(SYSTEM_UNIT), "manual": manual,
+                        "note": f"the system service could not be started ({o2[:160]})"}
+        elif not dry_run:
+            os.unlink(t.name)
+        # no administrator rights: a user service (it starts with the computer only with `loginctl enable-linger`)
+        notes.append("no administrator rights (sudo): installed as a user service; run the installer as root or with sudo to install a system service")
+        _user_bus_env()
+        unit = _user_unit()
         unit.parent.mkdir(parents=True, exist_ok=True)
-        unit.write_text(systemd_unit(cmd, env, system=scope == "system"))
-        ok1, o1 = _run(sc + ["daemon-reload"], dry_run)
-        _run(sc + ["enable", "dllm.service"], dry_run)
-        # restart and not "enable --now": if it was already running (reinstall or update) it must be restarted
-        ok2, o2 = _run(sc + ["restart", "dllm.service"], dry_run)
+        unit.write_text(systemd_unit(cmd, env))
+        ok1, o1 = _run(["systemctl", "--user", "daemon-reload"], dry_run)
+        _run(["systemctl", "--user", "enable", "dllm.service"], dry_run)
+        ok2, o2 = _run(["systemctl", "--user", "restart", "dllm.service"], dry_run)
         if not (ok1 and ok2):
             return {"kind": "systemd", "ok": False, "path": str(unit), "manual": manual,
-                    "note": f"the {scope} service could not be enabled ({(o2 or o1)[:160]})"}
-        if scope == "system":      # starts at boot by itself: no linger needed
-            return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "boot": True,
-                    "note": "installed as a system service (running as root)"}
-        user = os.environ.get("USER") or ""
-        okl, _ = _run(["loginctl", "enable-linger", user], dry_run) if user else (False, "")
-        if user and not okl and not dry_run:   # 0.48.32: no polkit permission; with sudo (recent credential or terminal) it is enabled anyway
-            priv = _privileged(["loginctl", "enable-linger", user])
-            okl = bool(priv) and _run(priv, dry_run)[0]
+                    "note": f"the user service could not be enabled ({(o2 or o1)[:160]})"}
+        okl, _ = _run(["loginctl", "enable-linger", user or ""], dry_run) if user else (False, "")
         if not okl:
-            notes.append("it will only start when you log in; to start with the computer: sudo loginctl enable-linger " + user)
+            notes.append("it will only start when you log in; to start with the computer: sudo loginctl enable-linger " + (user or ""))
         return {"kind": "systemd", "ok": True, "path": str(unit), "manual": manual, "boot": bool(okl), "note": "; ".join(notes)}
     if osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)  # if it was already running, it is stopped before relaunching it
@@ -1044,10 +1091,7 @@ def start_service(dry_run=False):
     """Starts the already installed user service. (ok, detail)"""
     osn = platform.system().lower()
     if osn == "linux":
-        scope, sc, _unit = systemd_scope()
-        if scope == "user":
-            _user_bus_env()
-        return _run(sc + ["start", "dllm.service"], dry_run)
+        return _sysctl("start", "dllm.service", dry_run=dry_run)
     if osn == "windows":
         return _run(["schtasks", "/Run", "/TN", "DLLM"], dry_run)
     return False, f"unsupported system: {osn}"
@@ -1057,10 +1101,7 @@ def stop_service(dry_run=False):
     """Stops DLLM until the next logon (or until `dllm open`). (ok, detail)"""
     osn = platform.system().lower()
     if osn == "linux":
-        scope, sc, _unit = systemd_scope()
-        if scope == "user":
-            _user_bus_env()
-        return _run(sc + ["stop", "dllm.service"], dry_run)
+        return _sysctl("stop", "dllm.service", dry_run=dry_run)
     if osn == "windows":
         return _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)
     return False, f"unsupported system: {osn}"
@@ -1117,16 +1158,28 @@ def remove_shortcuts():
             pass
 
 
+def _stop_user_service(dry_run=False):
+    """Removes a user service left by an older install (best effort)."""
+    uu = _user_unit()
+    if not uu.exists():
+        return
+    _user_bus_env()
+    _run(["systemctl", "--user", "disable", "--now", "dllm.service"], dry_run)
+    if not dry_run:
+        uu.unlink(missing_ok=True)
+    _run(["systemctl", "--user", "daemon-reload"], dry_run)
+
+
 def uninstall_service(dry_run=False):
     osn = platform.system().lower()
     if osn == "linux":
-        scope, sc, unit = systemd_scope()
-        if scope == "user":
-            _user_bus_env()
-        _run(sc + ["disable", "--now", "dllm.service"], dry_run)
-        for u in {unit, Path.home() / ".config/systemd/user/dllm.service"}:      # also a user unit left by an older install
-            u.unlink(missing_ok=True)
-        _run(sc + ["daemon-reload"], dry_run)
+        _stop_user_service(dry_run)
+        if SYSTEM_UNIT.exists():
+            _sysctl("disable", "--now", "dllm.service", dry_run=dry_run)
+            rm = _privileged(["rm", "-f", str(SYSTEM_UNIT)])
+            if rm:
+                _run(rm, dry_run)
+            _sysctl("daemon-reload", dry_run=dry_run)
     elif osn == "windows":
         _run(["schtasks", "/End", "/TN", "DLLM"], dry_run)
         _run(["schtasks", "/Delete", "/TN", "DLLM", "/F"], dry_run)
