@@ -400,12 +400,12 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div class="tabs" id="c_tabs"></div><div id="c_snip"></div>
     <div class="adv tool" style="margin-top:12px"><label class="mut">Ollama-compatible API port <input id="olp_in" type="number" min="0" max="65535" style="width:100px"></label><button class="sec sm" onclick="olpSave()">Change</button><span class="mut" style="font-size:12px">0 = disabled. Applied immediately (no restart) and saved; clients will have to use the new port.</span><span id="olp_msg"></span></div>
   </section>
-  <section id="con_oi" class="hide adm-usr"><h2>Access to the models without an API key</h2>
-    <div class="mut" style="font-size:12px;margin-bottom:8px">For clients that do not support a key (some that speak Ollama). It only affects chat and the models (<code>/v1</code> and the Ollama API); the panel and administration still require a user or key. From this same computer a key is never needed.</div>
-    <label class="mut" style="display:block">Trusted networks (no API key) <input id="oi_nets" placeholder="e.g. 192.168.1.0/24, 10.0.0.5" style="width:340px"></label>
-    <label class="switch" style="margin:8px 0"><input type="checkbox" id="oi_any" onchange="oiAny(this)"> Allow access without an API key from <b>any</b> network</label>
-    <div class="slowbox" id="oi_warn" style="font-size:12px">⚠️ Less secure: anyone who reaches the orchestrator from those networks can use your models and take up the GPUs without identifying themselves, and it will not be recorded who it was. Use it only on a trusted network.</div>
-    <div class="tool" style="margin-top:8px"><button class="sec" onclick="oiSave()">Save</button><span id="oi_st" class="mut"></span></div>
+  <section id="con_oi" class="hide adm-usr"><h2>API key for apps</h2>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">By default apps connect to DLLM <b>without an API key</b> (AnythingLLM, Open WebUI, Ollama clients, scripts…). It only affects chat and the models (<code>/v1</code> and the Ollama API): the panel and the administration always need a user or a key.</div>
+    <label class="switch" style="margin:6px 0"><input type="checkbox" id="oi_req" onchange="oiSave()"> <b>Require an API key to connect to DLLM</b></label>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin:4px 0 0 22px">When it is on, every app must send the key of a user (<i>Users → API keys</i>, or <i>My account → My API keys</i>) as <code>Authorization: Bearer KEY</code>: each key has its own permissions and rate limit and what it does is recorded. Applications on this same computer are always accepted.</div>
+    <div class="slowbox" id="oi_warn" style="font-size:12px;margin-top:8px">⚠️ Without a key, anyone who reaches the orchestrator from the network can use your models and take up the GPUs without identifying themselves, and it will not be recorded who it was. Turn it on if the orchestrator is not on a trusted network.</div>
+    <div id="oi_st" class="mut" style="margin-top:6px"></div>
   </section>
 </div>
 
@@ -1324,7 +1324,7 @@ async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=bas
   $('c_keynote').textContent=k?'The same one you use to enter this panel.':'Not needed if the orchestrator only listens on loopback; otherwise use the API key (button above).';
   try{const r=await api('GET','/v1/models');CON=r.data||[]}catch(e){CON=[]}
   try{const ac=await api('GET','/api/access');OLP=ac.ollama_port||0;OLN=ac.ollama_note||'';if(document.activeElement!==$('olp_in'))$('olp_in').value=OLP;
-    if(ac.keyless&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')$('c_keynote').textContent=L('No API key is needed from your network (the administrator allowed it); clients can leave it empty.')}catch(e){OLP=0;OLN=''}
+    if(ac.keyless&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')$('c_keynote').textContent=L('No API key is needed (the administrator has not required one); clients can leave it empty.')}catch(e){OLP=0;OLN=''}
   $('c_models').innerHTML=CON.length?CON.map(m=>{const d=m.dllm||{},c=d.capabilities||[];
     const caps=[c.includes('tools')?'<span class="pill g">🛠 tools</span>':'<span class="pill">no tools</span>',c.includes('vision')?'<span class="pill g">👁 vision</span>':'',c.includes('embeddings')?'<span class="pill g">📐 embeddings</span>':c.includes('chat')?'<span class="pill g">💬 chat</span>':''].join(' ');
     return `<tr><td><code>${esc(m.id)}</code> <button class="sec sm" onclick="cp0('${esc(m.id)}')">Copy</button></td><td>${esc(d.state||'')}</td><td>${caps}</td><td>${d.slot!=null&&!c.includes('embeddings')?`<button class="sec sm" onclick="testTools(${d.slot},this)">🛠 Test</button>`:''}</td></tr>`}).join(''):'<tr><td colspan="4" class="mut">No model loaded yet: load one in the Models tab.</td></tr>';
@@ -1584,13 +1584,13 @@ async function uLoad(){try{U=await api('GET','/api/users')}catch(e){$('u_msg').i
   const sc=U.security||{};$('sec_mf').value=sc.max_fails;$('sec_w').value=sc.window;$('sec_l').value=sc.lockout;$('sec_u').checked=!!sc.user_lockout}
 function uPrio(n,v){uPost('/api/users/priority',{name:n,priority:Number(v)},'Priority saved.')}
 function kLim(id,cur){const v=prompt('Requests per minute for this key (0 = no limit)',cur);if(v!==null)uPost('/api/keys/limit',{id,rpm:Number(v)},'Limit saved.')}
-function oiFill(){const o=(U&&U.open_inference)||{};if(document.activeElement!==$('oi_nets'))$('oi_nets').value=(o.networks||[]).join(', ');$('oi_any').checked=!!o.any;
-  $('oi_st').innerHTML=o.any?' <span class="err">'+L('Active: no key from any network')+'</span>':(o.networks||[]).length?' <span class="pill w">'+L('Active for')+' <span class="notr">'+esc(o.networks.join(', '))+'</span></span>':' '+L('Disabled: an API key is needed from the network')}
-function oiAny(el){if(el.checked&&!confirm(L('Allow using the models WITHOUT an API key from any network? Anyone who reaches the orchestrator will be able to use them and take up the GPUs without identifying themselves. It is less secure.')))el.checked=false}
-async function oiSave(){const nets=$('oi_nets').value.split(/[\s,;]+/).filter(Boolean);
-  if(nets.length&&!$('oi_any').checked&&!confirm(L('Allow using the models without an API key from these networks? Anyone on them will be able to use them without identifying themselves.')))return;
-  try{U=await api('POST','/api/users/open-inference',{networks:nets,any:$('oi_any').checked});oiFill();toast(L('Saved.'),'ok')}
-  catch(e){$('oi_st').innerHTML=' <span class="err">'+esc(e.message)+'</span>'}}
+function oiFill(){const o=(U&&U.open_inference)||{};if(document.activeElement!==$('oi_req'))$('oi_req').checked=!!o.require_key;
+  $('oi_warn').classList.toggle('hide',!!o.require_key);
+  $('oi_st').innerHTML=o.require_key?'<span class="ok">'+L('On: apps need the API key of a user.')+'</span>':'<span class="mut">'+L('Off: apps connect without a key.')+'</span>'}
+async function oiSave(){const on=$('oi_req').checked;
+  if(!on&&!confirm(L('Allow apps to use the models WITHOUT an API key? Anyone who reaches the orchestrator will be able to use them and take up the GPUs without identifying themselves.'))){$('oi_req').checked=true;return}
+  try{U=await api('POST','/api/users/open-inference',{require_key:on});oiFill();toast(L('Saved.'),'ok')}
+  catch(e){$('oi_st').innerHTML=' <span class="err">'+esc(e.message)+'</span>';oiFill()}}
 function secSave(){uPost('/api/users/security',{security:{max_fails:Number($('sec_mf').value),window:Number($('sec_w').value),lockout:Number($('sec_l').value),user_lockout:$('sec_u').checked}},'Saved.')}
 async function uPost(path,body,okmsg){try{U=await api('POST',path,body);$('u_msg').innerHTML=okmsg?'<span class="ok">'+esc(okmsg)+'</span>':'';uLoad();return true}catch(e){$('u_msg').innerHTML='<span class="err">'+esc(e.message)+'</span>';uLoad();return false}}
 async function uCreate(){if(await uPost('/api/users/create',{name:$('u_name').value.trim(),password:$('u_pw').value,groups:[$('u_grp').value]},'User created.')){$('u_name').value='';$('u_pw').value=''}}
