@@ -45,6 +45,20 @@ class Layout(unittest.TestCase):
         self.assertIn("haLoad(true)", HTML)          # the periodic refresh skips the card while a field has the focus
 
 
+class Panes(unittest.TestCase):
+    def test_models_split_between_running_and_library(self):
+        t = tab("mod")
+        self.assertEqual(re.findall(r'data-p="(\w+)"', t.split('id="pn_mod"')[1].split("</div>")[0]), ["run", "lib"])
+        for title, pane in (("Cluster resources", "run"), ("Load or simulate a model", "run"), ("Models in memory", "run"),
+                            ("Installed models", "lib"), ("Add models", "lib")):
+            m = re.search(r'<section[^>]*data-grp="mod" data-pane="(\w+)"[^>]*><h2>' + title, t)
+            self.assertTrue(m and m.group(1) == pane, title)
+
+    def test_users_in_five_parts(self):
+        t = tab("usr")
+        self.assertEqual(re.findall(r'<section data-grp="usr" data-pane="(\w+)"', t), ["users", "groups", "roles", "keys", "lock"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
