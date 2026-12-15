@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.4] - 2026-12-15
+
+### Changed (Connect tab organised)
+- **Connect now has two parts, settings first**: *⚙️ Settings* (**API key for apps** and **Ollama-compatible API**, whose port is no longer hidden in advanced mode under the snippets) and *🔌 How to connect your apps*, with the real data of this DLLM: base URL, key and connection test, the *How to set it up* snippets (AnythingLLM, Open WebUI, Ollama, curl, Python, Tools) and *Available models and what they can do*.
+- The key shown for apps is no longer the panel's own (administrator) key: when keys are not required it says «not required» and the snippets use `dllm` as a placeholder; when they are, it says `YOUR_USER_API_KEY` with a link to create one. `GET /api/access` reports `apps_key_required`.
+
 ## [0.49.3] - 2026-12-15
 
 ### Fixed (updates were not detected)
