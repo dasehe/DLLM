@@ -4,7 +4,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
-## [0.49.1] - 2026-12-15
+## [0.49.2] - 2026-12-15
 
 ### Changed (API key for apps: open by default)
 - **Apps connect without an API key by default**; the option is now the opposite and easy to find: *Connect → API key for apps → Require an API key to connect to DLLM*. When ticked, chat and the models (`/v1`, Ollama API) need the key of a user (own permissions, rate limit and audit); the panel and the administration always did. This replaces the *Access to the models without an API key* section (trusted-networks list and «any network» box); `POST /api/users/open-inference` takes `{"require_key": bool}` (old `any` still works). An installation that had configured the old list keeps its behaviour. **Security note**: with the default, anyone who reaches an exposed orchestrator can use the models.
@@ -14,6 +14,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ### Added (vision projector in the Monitor)
 - **The Monitor shows the memory of the vision projector** on the node that holds it: a line «👁 Vision projector: 1.9 GiB of VRAM · model» under the VRAM meter (or under the RAM one when it runs on the orchestrator CPU), and a «👁 Vision 1.9 GiB» part in the model chip, so the VRAM that the layers cannot use is accounted for. The node API (`models`) carries these parts with `"vision": true`.
+
+## [0.49.1] - 2026-12-15
 
 ### Added (HTTPS from the panel)
 - **System → HTTPS: set it up from the panel, no restart, with a safety net.** Three ways to get a certificate: **generate** a self-signed one (with `openssl`), **create a private CA** and a certificate signed by it (download the CA once and install it in your browsers: no more warnings), or **upload your own** certificate, key and optional chain/CA in PEM. It is applied in **trial mode** for N seconds (default 90): plain HTTP keeps working from the network during the trial, the panel waits until a browser completes a real TLS connection, and the certificate is kept only if you press *Keep HTTPS*; if nobody confirms in time (or you press *Roll back now*) DLLM goes back to how it was **by itself**, and nothing is saved to the configuration until it is kept. The certificate is swapped in the running server (panel, API and Ollama-compatible API), and can be disabled from the panel too. New `GET/POST /api/tls*` routes (permission `system`) and `dllm/tls.py::TLSManager`.
