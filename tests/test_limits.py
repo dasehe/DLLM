@@ -41,5 +41,62 @@ class AdaptiveMargin(unittest.TestCase):
         self.assertEqual(limits.recommend(h)["mem_bytes"], min(15 * GiB - GiB, int(16 * GiB * 0.75)))
 
 
+class VramMarginShrinks(unittest.TestCase):
+    """The learned VRAM margin grows when a load runs out of memory and shrinks again, safely, with successful loads."""
+
+    class Opts:
+        pass
+
+    def make(self):
+        from dllm.cl_opts import OptsMixin
+
+        class O(OptsMixin):
+            def __init__(self):
+                self.d, self.events = {}, []
+
+            def cluster_opts(self):
+                return dict(self.d)
+
+            def _save_cluster_opts(self, c):
+                self.d = dict(c)
+
+            def event(self, msg, **kw):
+                self.events.append(msg)
+        return O()
+
+    def test_grows_then_shrinks_after_successful_loads_down_to_zero(self):
+        o = self.make()
+        o.bump_vram_margin(["g"])
+        o.bump_vram_margin(["g"])
+        self.assertEqual(o.d["vram_margin"]["g"], 1 << 30)
+        for _ in range(o.VRAM_MARGIN_PROBATION - 1):
+            o.note_vram_load_ok(["g"])
+        self.assertEqual(o.d["vram_margin"]["g"], 1 << 30)            # not yet
+        o.note_vram_load_ok(["g"])
+        self.assertEqual(o.d["vram_margin"]["g"], 512 << 20)
+        for _ in range(o.VRAM_MARGIN_PROBATION):
+            o.note_vram_load_ok(["g"])
+        self.assertNotIn("g", o.d["vram_margin"])
+        self.assertEqual(len(o.events), 2)
+
+    def test_a_failed_reduction_sets_a_floor_and_is_not_tried_again(self):
+        o = self.make()
+        o.bump_vram_margin(["g"])
+        o.bump_vram_margin(["g"])                                     # 1 GiB
+        for _ in range(o.VRAM_MARGIN_PROBATION):
+            o.note_vram_load_ok(["g"])                                # tries 512 MiB
+        o.bump_vram_margin(["g"])                                     # it ran out: back to 1 GiB, floor
+        self.assertEqual((o.d["vram_margin"]["g"], o.d["vram_margin_floor"]["g"]), (1 << 30, 1 << 30))
+        for _ in range(o.VRAM_MARGIN_PROBATION * 3):
+            o.note_vram_load_ok(["g"])
+        self.assertEqual(o.d["vram_margin"]["g"], 1 << 30)            # never below what failed
+
+    def test_reset_clears_everything(self):
+        o = self.make()
+        o.bump_vram_margin(["g"])
+        o.set_cluster_opts({"vram_margin_reset": True})
+        self.assertFalse(any(k in o.d for k in ("vram_margin", "vram_margin_floor", "vram_margin_probe", "vram_margin_ok")))
+
+
 if __name__ == "__main__":
     unittest.main()

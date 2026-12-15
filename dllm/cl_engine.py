@@ -93,6 +93,12 @@ class EngineMixin:
                 self._oom_retries = 0
                 self.models.touch(name)  # to know which models have not been loaded for a while
                 self.load_seconds = round(time.time() - t_load0)  # to estimate the pause of a reload
+                try:   # loads that really used the GPUs let the learned VRAM margin shrink
+                    proof = (self.parent or self).vram_proof_nodes(plan)
+                    if proof:
+                        (self.parent or self).note_vram_load_ok(proof)
+                except Exception as e:   # noqa: BLE001
+                    log("vram margin:", e)
                 (self.parent or self).persist_slots()  # the nodes it uses are known by now
                 self.event(f"{name} ready on {len(used)} node(s)"
                            + (f" · ~{plan['est_tok_s']} tok/s estimated" if plan.get("est_tok_s") else

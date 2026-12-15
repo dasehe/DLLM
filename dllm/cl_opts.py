@@ -33,15 +33,65 @@ class OptsMixin:
     VRAM_MARGIN_STEP = 512 << 20
     VRAM_MARGIN_MAX = 3 << 30
 
+    VRAM_MARGIN_PROBATION = 3   # successful loads that really used the GPU before trying a smaller margin
+
     def bump_vram_margin(self, names):
-        """Out of VRAM on load: leave 512 MiB more margin (up to 3 GiB) on those nodes. Saved to disk."""
+        """Out of VRAM on load: leave 512 MiB more margin (up to 3 GiB) on those nodes. Saved to disk.
+        If the margin had just been reduced on purpose, that reduction was too much: the level before it becomes the floor
+        and it is not tried again."""
         cur = self.cluster_opts()
         m = dict(cur.get("vram_margin") or {})
+        floor, probe, ok = (dict(cur.get(k) or {}) for k in ("vram_margin_floor", "vram_margin_probe", "vram_margin_ok"))
         for n in names:
-            m[n] = min(self.VRAM_MARGIN_MAX, int(m.get(n) or 0) + self.VRAM_MARGIN_STEP)
-        cur["vram_margin"] = m
+            new = min(self.VRAM_MARGIN_MAX, int(m.get(n) or 0) + self.VRAM_MARGIN_STEP)
+            if n in probe:
+                floor[n] = new
+                probe.pop(n, None)
+            ok[n] = 0
+            m[n] = new
+        cur.update(vram_margin=m, vram_margin_floor=floor, vram_margin_probe=probe, vram_margin_ok=ok)
         self._save_cluster_opts(cur)
         return {n: m[n] for n in names}
+
+    def note_vram_load_ok(self, names):
+        """A model loaded fine using these GPUs (a good part of their memory). After a few of them the learned margin is reduced one
+        step, unless a smaller one already failed (the floor): the margin shrinks with time as far as it is safe."""
+        cur = self.cluster_opts()
+        m = dict(cur.get("vram_margin") or {})
+        floor, probe, ok = (dict(cur.get(k) or {}) for k in ("vram_margin_floor", "vram_margin_probe", "vram_margin_ok"))
+        reduced = []
+        for n in names:
+            if not m.get(n):
+                continue
+            ok[n] = int(ok.get(n) or 0) + 1
+            if ok[n] < self.VRAM_MARGIN_PROBATION:
+                continue
+            ok[n] = 0
+            probe.pop(n, None)        # it worked at the current level: no longer on trial
+            new = max(int(floor.get(n) or 0), int(m[n]) - self.VRAM_MARGIN_STEP)
+            if new < m[n]:
+                m[n] = new
+                probe[n] = new        # on trial: if the next load fails the floor is set
+                reduced.append((n, new))
+            if not m[n]:
+                m.pop(n)
+        cur.update(vram_margin=m, vram_margin_floor=floor, vram_margin_probe=probe, vram_margin_ok=ok)
+        self._save_cluster_opts(cur)
+        for n, v in reduced:
+            self.event(f"VRAM margin of {n} reduced to {v >> 20} MiB: the last {self.VRAM_MARGIN_PROBATION} loads fitted without running out",
+                       kind="load")
+        return reduced
+
+    def vram_proof_nodes(self, plan):
+        """GPUs that took a good part of their capacity in this plan (a tiny model proves nothing about the margin)."""
+        out = set()
+        for a in (plan or {}).get("assignments") or []:
+            if a.get("device") != "gpu" or not a.get("name"):
+                continue
+            n = next((x for x in self.reg.all() if x.name == a["name"]), None)
+            if n and int(a.get("bytes") or 0) >= 0.6 * max(1, self.vram_cap(n)):
+                out.add(a["name"])
+        return sorted(out)
 
     def set_cluster_opts(self, req):
         cur = self.cluster_opts()
@@ -52,7 +102,8 @@ class OptsMixin:
             self.event("automatic redistribution enabled" if cur.get("auto_rebalance") else
                        "automatic redistribution disabled", kind="load")
         if req.get("vram_margin_reset"):
-            cur.pop("vram_margin", None)
+            for k in ("vram_margin", "vram_margin_floor", "vram_margin_probe", "vram_margin_ok"):
+                cur.pop(k, None)
             self.event("learned VRAM margin cleared", kind="load")
         if "rebalance_min_gain_pct" in req:
             v = req["rebalance_min_gain_pct"]
