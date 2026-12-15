@@ -5,9 +5,12 @@
   dllm chat                      interactive chat with the orchestrator of this computer
   dllm chat "question"           one answer and exit
   echo "question" | dllm chat    the same, from a pipe
-  dllm chat model                choose the model (the first time, or when several are loaded, it asks and remembers)
+  dllm chat logout               forget the saved sign-in
+dllm chat model                choose the model (the first time, or when several are loaded, it asks and remembers)
 dllm chat --url http://192.168.1.10:8080 --api-key KEY      another orchestrator
-Over SSH: `ssh user@orchestrator dllm chat` (add `-t` if the terminal looks odd).
+You sign in with your DLLM user and password (asked once; the session is kept until it expires): the user needs the `chat`
+permission. Over SSH: `ssh -t user@orchestrator dllm chat` (`-t` so it can ask). Without a terminal use --api-key or the
+environment variables DLLM_USER and DLLM_PASSWORD.
 Inside the chat: /help /models /model NAME /system TEXT /new /save FILE /quit. Ctrl-C stops an answer; Ctrl-D leaves."""
 import http.client
 import json
@@ -22,7 +25,7 @@ DIM, RST = "\033[2m", "\033[0m"
 
 def resolve(a):
     """(scheme, host, port, key, context) from the arguments, the environment and this computer's configuration."""
-    from . import config, users
+    from . import config
     cfg = config.load() or {}
     o = cfg.get("orchestrator") or {}
     url = a.url
@@ -33,14 +36,7 @@ def resolve(a):
     scheme = u.scheme or "http"
     port = u.port or (443 if scheme == "https" else 80)
     local = host in ("127.0.0.1", "localhost", "::1")
-    key = a.api_key or os.environ.get("DLLM_API_KEY")
-    if not key and local:
-        try:
-            key = users.read_local_token()
-        except Exception:   # noqa: BLE001
-            key = None
-    if not key:
-        key = o.get("api_key") or None
+    key = a.api_key or os.environ.get("DLLM_API_KEY")   # without a key you sign in with your DLLM user (see `signin`)
     ctx = None
     if scheme == "https":
         ctx = ssl.create_default_context()
@@ -53,6 +49,7 @@ def resolve(a):
 class Client:
     def __init__(self, scheme, host, port, key, ctx):
         self.scheme, self.host, self.port, self.key, self.ctx = scheme, host, port, key, ctx
+        self.cookie = None
 
     def conn(self, timeout=600):
         if self.scheme == "https":
@@ -63,6 +60,8 @@ class Client:
         h = {"Content-Type": "application/json"}
         if self.key:
             h["Authorization"] = "Bearer " + self.key
+        elif self.cookie:
+            h["Cookie"] = "dllm_session=" + self.cookie
         return h
 
     def models(self):
@@ -165,6 +164,128 @@ def ask(cl, model, messages, show_reasoning, tty):
         sys.stdout.write(f"{DIM}{stats_line(info, time.time() - t0)}{RST}\n")
     sys.stdout.flush()
     return text
+
+
+# ------------------------------------------------------------------ sign in with a DLLM user
+def _session_file():
+    from . import config
+    return config.home() / "chat_session.json"
+
+
+def _sessions():
+    try:
+        d = json.loads(_session_file().read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_session(cl, user, token):
+    d = _sessions()
+    if token:
+        d[_pref_key(cl)] = {"user": user, "token": token}
+    else:
+        d.pop(_pref_key(cl), None)
+    try:
+        f = _session_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(f), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            json.dump(d, fh)
+    except OSError:
+        pass
+
+
+def whoami(cl):
+    """(user, perms) of the current credentials, or None."""
+    try:
+        c = cl.conn(15)
+        try:
+            c.request("GET", "/api/me", headers=cl.headers())
+            r = c.getresponse()
+            raw = r.read()
+        finally:
+            c.close()
+        if r.status == 200:
+            d = json.loads(raw)
+            return d.get("user"), set(d.get("perms") or [])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def login(cl, user, password):
+    c = cl.conn(30)
+    try:
+        c.request("POST", "/api/login", body=json.dumps({"user": user, "password": password}), headers={"Content-Type": "application/json"})
+        r = c.getresponse()
+        raw = r.read()
+        cookie = r.getheader("Set-Cookie") or ""
+    finally:
+        c.close()
+    if r.status == 429:
+        raise RuntimeError(json.loads(raw).get("error", "too many failed attempts"))
+    if r.status != 200:
+        raise RuntimeError("wrong user or password")
+    tok = next((p.split("=", 1)[1] for p in cookie.split(";") if p.strip().startswith("dllm_session=")), None)
+    if not tok:
+        raise RuntimeError("the orchestrator did not open a session")
+    return tok
+
+
+def signin(cl, a, tty_in):
+    """Credentials for this run: an API key, the saved session, no login needed, or the DLLM user and password asked here."""
+    import getpass
+    if cl.key:
+        me = whoami(cl)
+        if not me:
+            sys.exit("the API key was not accepted")
+    else:
+        saved = _sessions().get(_pref_key(cl)) or {}
+        me = None
+        if saved.get("token") and not getattr(a, "user", None):
+            cl.cookie = saved["token"]
+            me = whoami(cl)
+            if not me:
+                cl.cookie = None
+        if not me:
+            me = whoami(cl)                    # an orchestrator that needs no login (local no-login mode)
+        if not me:
+            user = getattr(a, "user", None) or os.environ.get("DLLM_USER")
+            pw = os.environ.get("DLLM_PASSWORD")
+            if not user and tty_in:
+                try:
+                    user = input(f"DLLM user [{saved.get('user') or 'admin'}]: ").strip() or saved.get("user") or "admin"
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    sys.exit(1)
+            if not user:
+                sys.exit("sign in is needed: use `ssh -t` so it can ask for your DLLM user and password, or set DLLM_USER and "
+                         "DLLM_PASSWORD, or use --api-key")
+            for attempt in range(3):
+                if pw is None or attempt:
+                    try:
+                        pw = getpass.getpass(f"Password of {user}: ")
+                    except (EOFError, KeyboardInterrupt):
+                        print()
+                        sys.exit(1)
+                try:
+                    cl.cookie = login(cl, user, pw)
+                    break
+                except RuntimeError as e:
+                    note(str(e))
+                    pw = None
+                    if not tty_in:
+                        sys.exit(1)
+            else:
+                sys.exit("too many wrong attempts")
+            me = whoami(cl)
+            if not me:
+                sys.exit("could not sign in")
+            _save_session(cl, me[0], cl.cookie)
+    if "chat" not in me[1]:
+        sys.exit(f"the DLLM user {me[0]!r} is not allowed to chat (ask an administrator for a role with the chat permission)")
+    return me[0]
 
 
 # ------------------------------------------------------------------ remembered model
@@ -315,12 +436,24 @@ HELP = """/models          list the loaded models
 def run(a):
     scheme, host, port, key, ctx = resolve(a)
     cl = Client(scheme, host, port, key, ctx)
+    words = list(getattr(a, "prompt", None) or [])
+    tty_in = sys.stdin.isatty()
+    if words == ["logout"]:
+        saved = _sessions().get(_pref_key(cl)) or {}
+        if saved.get("token"):
+            cl.cookie = saved["token"]
+            try:
+                api_json(cl, "POST", "/api/logout", {})
+            except (RuntimeError, OSError):
+                pass
+        _save_session(cl, None, None)
+        print("signed out")
+        return 0
     try:
+        who = signin(cl, a, tty_in)
         ms = cl.models()
     except (RuntimeError, OSError) as e:
         sys.exit(f"could not reach DLLM at {scheme}://{host}:{port}: {e}")
-    words = list(getattr(a, "prompt", None) or [])
-    tty_in = sys.stdin.isatty()
     if words and words[0] == "model" and len(words) <= 2:     # `dllm chat model [NAME]`: choose (and remember) the model
         if len(words) == 2:
             a.model = words[1]
@@ -340,7 +473,7 @@ def run(a):
         import readline  # noqa: F401  (line editing and history)
     except ImportError:
         pass
-    print(f"DLLM chat · {model} · {scheme}://{host}:{port}   (/help for commands, Ctrl-D to leave)")
+    print(f"DLLM chat · {model} · {who} @ {scheme}://{host}:{port}   (/help for commands, Ctrl-D to leave)")
     while True:
         try:
             line = input("› ").strip()

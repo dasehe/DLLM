@@ -17,6 +17,7 @@ class H(http.server.BaseHTTPRequestHandler):
     seen = []
     loaded = ["m1", "m2"]
     posts = []
+    logins = []
 
     def log_message(self, *a):
         pass
@@ -28,6 +29,17 @@ class H(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(o).encode())
 
     def do_GET(self):
+        if self.path == "/api/me":
+            ck = self.headers.get("Cookie") or ""
+            if self.headers.get("Authorization") == "Bearer k1":
+                return self._j({"user": "keyuser", "perms": ["chat"]})
+            if "dllm_session=tok-david" in ck:
+                return self._j({"user": "david", "perms": ["chat"]})
+            if "dllm_session=tok-nochat" in ck:
+                return self._j({"user": "nochat", "perms": ["view"]})
+            self.send_response(401)
+            self.end_headers()
+            return
         if self.path == "/api/models":
             return self._j([{"name": "inst1.gguf"}, {"name": "inst2.gguf"}])
         if self.path == "/api/state":
@@ -36,6 +48,21 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/login":
+            tok = {"david": "tok-david", "nochat": "tok-nochat"}.get(body.get("user")) if body.get("password") == "pw" else None
+            if not tok:
+                self.send_response(401)
+                self.end_headers()
+                return
+            H.logins.append(body["user"])
+            self.send_response(200)
+            self.send_header("Set-Cookie", f"dllm_session={tok}; HttpOnly; Path=/")
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b"{}")
+            return
+        if self.path == "/api/logout":
+            return self._j({"ok": True})
         if self.path == "/api/load":
             H.posts.append(body)
             H.loaded = [body["model"]]
@@ -148,6 +175,39 @@ class ModelChoice(ChatCli):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("inst1.gguf", r.stderr)
         self.assertEqual(H.posts, [])
+
+
+class SignIn(ChatCli):
+    def run_as(self, args, env_extra, stdin=""):
+        env = dict(os.environ, PYTHONPATH=ROOT, DLLM_HOME=self.home, **env_extra)
+        return subprocess.run([sys.executable, "-m", "dllm", "chat", "--url", self.url] + args, input=stdin,
+                              capture_output=True, text=True, env=env, timeout=30)
+
+    def test_without_credentials_and_without_a_terminal_it_asks_to_sign_in(self):
+        r = self.run_as(["hi"], {})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("sign in is needed", r.stderr)
+
+    def test_user_and_password_from_the_environment_then_the_session_is_saved(self):
+        r = self.run_as(["--model", "m1", "hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "pw"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("echo hi", r.stdout)
+        self.assertEqual(H.logins, ["david"])
+        r2 = self.run_as(["--model", "m1", "again"], {})                      # no credentials now: the saved session is used
+        self.assertIn("echo again", r2.stdout, r2.stderr)
+        self.assertEqual(H.logins, ["david"])                                  # no second login
+        r3 = self.run_as(["logout"], {})
+        self.assertIn("signed out", r3.stdout)
+        r4 = self.run_as(["hi"], {})
+        self.assertNotEqual(r4.returncode, 0)
+
+    def test_wrong_password_and_a_user_without_the_chat_permission_are_refused(self):
+        r = self.run_as(["hi"], {"DLLM_USER": "david", "DLLM_PASSWORD": "bad"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("wrong user or password", r.stderr)
+        r = self.run_as(["hi"], {"DLLM_USER": "nochat", "DLLM_PASSWORD": "pw"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not allowed to chat", r.stderr)
 
 
 class CommandLauncher(unittest.TestCase):

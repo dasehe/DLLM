@@ -24,7 +24,7 @@ def extract_model(body, ctype=""):
 
 _PERM_PREFIX = (  # (prefix, permission); the first one that matches wins
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
-    ("/api/ha", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
+    ("/api/ha", "system"), ("/api/terminal", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
     ("/api/load", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
@@ -836,6 +836,16 @@ def make_handler(cfg, cl):
                     return self._send(202, cl.reload_slot(req.get("slot") or 0, targets=req.get("targets") or []))
                 if path == "/api/cluster/tiers" and self.command == "POST":
                     return self._send(200, cl.set_tiers(req))
+                if path == "/api/terminal" and self.command == "GET":
+                    from . import terminal
+                    return self._send(200, terminal.status())
+                if path in ("/api/terminal/setup", "/api/terminal/remove") and self.command == "POST":
+                    from . import terminal
+                    fn = terminal.setup if path.endswith("setup") else terminal.remove
+                    out = fn(req.get("sudo_password") or None)
+                    if out.get("ok"):
+                        cl.event("terminal chat command " + ("prepared" if path.endswith("setup") else "removed"), kind="system")
+                    return self._send(200 if out.get("ok") or out.get("need_password") else 400, out)
                 if path == "/api/calibration/run" and self.command == "POST":
                     return self._send(202 if req.get("confirm") else 200, cl.start_calibration(req.get("model"), req.get("ctx"), bool(req.get("confirm"))))
                 if path == "/api/calibration/cancel" and self.command == "POST":
