@@ -44,8 +44,8 @@ Your apps must not care who is in charge. The cluster has a **fixed IP** that on
 
 ## Set it up in five steps
 1. Install DLLM on the main orchestrator and on the second one (**the same version**; nodes must be 0.49.0 or later, older ones are updated by hand).
-2. In the main one: *System → High availability → Create cluster*. Name it and (optionally) type the fixed IP. It shows an **invitation code**.
-3. In the second one: *System → High availability → Join an existing cluster*, paste the code. In seconds it is a standby.
+2. In the main one: *Cluster → High availability → Create cluster*. Name it and (optionally) type the fixed IP. It shows an **invitation code**.
+3. In the second one: *Cluster → High availability → Join an existing cluster*, paste the code. In seconds it is a standby.
 4. In the main one, check the table: both members, the second one *on standby* and synced, and the fixed address *set now*.
 5. Point your apps to `http://FIXED_IP:PORT/` and **try it once**: use *Hand over control* and check that everything keeps answering; then hand it back.
 
