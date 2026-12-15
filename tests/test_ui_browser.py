@@ -80,13 +80,61 @@ class Browser(unittest.TestCase):
             b, pg = self.page(p)
             pg.click('#nav button[data-t="clu"]')
             pg.wait_for_timeout(1500)
-            pg.locator("#ha_body details summary").first.click()
-            pg.fill("#ha_rname", "typing")
-            pg.focus("#ha_rname")
+            pg.fill("#ha_cname", "typing")
+            pg.focus("#ha_cname")
             pg.wait_for_timeout(13000)           # two cycles of the 6 s refresh
-            self.assertTrue(pg.evaluate("document.querySelector('#ha_body details').open"))
-            self.assertEqual(pg.input_value("#ha_rname"), "typing")
-            self.assertEqual(pg.evaluate("document.activeElement.id"), "ha_rname")
+            self.assertEqual(pg.input_value("#ha_cname"), "typing")
+            self.assertEqual(pg.evaluate("document.activeElement.id"), "ha_cname")
+            self.assertEqual(pg.locator("#ha_body details").count(), 0)     # no «delete the cluster» when there is no cluster
+            b.close()
+        self.assertEqual(self.errors, [])
+
+    def test_selected_text_is_not_replaced_by_the_refresh(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.evaluate("""()=>{const d=document.createElement('div');d.id='seltest';document.body.appendChild(d);d.innerHTML='<p id="p1">copy this text</p>';
+                const r=document.createRange();r.selectNodeContents(document.getElementById('p1'));getSelection().removeAllRanges();getSelection().addRange(r);
+                d.innerHTML='<p id="p2">new content</p>'}""")
+            self.assertEqual(pg.evaluate("document.getElementById('p1')!==null"), True)       # frozen while selected
+            pg.evaluate("getSelection().removeAllRanges()")
+            pg.wait_for_timeout(300)
+            self.assertEqual(pg.evaluate("document.getElementById('p2')!==null"), True)       # applied when the selection is gone
+            b.close()
+        self.assertEqual(self.errors, [])
+
+    def test_chat_survives_a_reload_and_pops_out_into_its_own_window(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.click('#nav button[data-t="chat"]')
+            pg.evaluate("""()=>{const c=CH[CA];c.hist.push({role:'user',content:'hello'},{role:'assistant',content:'hi there'});
+                c.stats.push({text:'m · 5.0 tok/s'});chatTabs()}""")
+            pg.reload()
+            pg.wait_for_timeout(1500)
+            pg.click('#nav button[data-t="chat"]')
+            self.assertIn("hi there", pg.locator("#chatwrap").inner_text())
+            self.assertIn("5.0 tok/s", pg.locator("#chatwrap").inner_text())
+            with pg.context.expect_page() as info:
+                pg.click("#chat_pop")
+            pop = info.value
+            pop.on("pageerror", lambda e: self.errors.append(str(e)))
+            pop.wait_for_load_state()
+            pop.wait_for_timeout(1500)
+            self.assertIn("hi there", pop.locator("#chatwrap").inner_text())
+            self.assertFalse(pop.locator("header").is_visible())          # only the chat is shown
+            self.assertEqual(pg.evaluate("CH[CA].hist.length"), 0)        # it moved out of the main page
+            pop.reload()
+            pop.wait_for_timeout(1500)
+            self.assertIn("hi there", pop.locator("#chatwrap").inner_text())     # and the window keeps it on reload
+            b.close()
+        self.assertEqual(self.errors, [])
+
+    def test_network_classification_is_in_system_with_the_quick_test(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.click('#nav button[data-t="sys"]')
+            pg.wait_for_timeout(800)
+            self.assertTrue(pg.locator("#t-sys #netcls #benchbtn").is_visible())
+            self.assertEqual(pg.locator("#t-nod #benchbtn").count(), 0)
             b.close()
         self.assertEqual(self.errors, [])
 

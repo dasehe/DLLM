@@ -4,6 +4,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.13] - 2026-12-15
+
+### Fixed
+- **Text can be selected and copied anywhere in the panel again.** Periodic re-renders replaced the text under the mouse and dropped the selection; now an area whose text is selected is left alone until the selection is cleared (or a button is pressed), and then it is updated.
+
+### Changed
+- **Chat moved in the main menu** to sit between *System* and *About DLLM*.
+- The node card explains in words why the cluster may see less VRAM than the node contributes (the learned safety margin), with a *Reset* button.
+
+## [0.49.12] - 2026-12-15
+
+### Added
+- **Placement calibration.** *🎯 Calibrate placement* (next to *Simulate* and *Load* in *Run models*) tries the chosen model in several placements — the automatic one plus the best estimated combinations of nodes and GPU / RAM / CPU, up to 6 — loading, measuring the real decoding speed and unloading each one, and then shows estimated against real speed with the fastest highlighted and a *Load* button on every row. It warns first how it works, that it takes several minutes, that it uses the GPUs, RAM, CPU and network of the nodes and which models will be unloaded; those models are loaded again, as they were, at the end. It can be cancelled, and every measurement also teaches the automatic split. `POST /api/calibration/run` (`confirm: true` to start; without it, a preview) and `/api/calibration/cancel`.
+- **Chat in its own window.** *⧉ Pop out* in the test chat moves the conversation to a separate window that keeps working if the main page is reloaded. Conversations are also kept across reloads (images and audio are not saved).
+
+### Changed
+- **Network classification (T0–T3) moved to System**, with *Measure the network* as a quick test inside it (the per-node button stays on every node).
+- **«Delete the cluster and clean everything» is no longer offered when there is no cluster** (it was shown under *Advanced and dangerous options* even with high availability off).
+
 ## [0.49.11] - 2026-12-15
 
 ### Changed (Run models laid out like the node settings)

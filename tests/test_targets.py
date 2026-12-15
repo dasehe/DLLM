@@ -512,6 +512,26 @@ class Targets(unittest.TestCase):
         self.assertEqual((sl["state"], sl["reloading"], sl["targets"]), ("READY", False, [{"node": "gpu1", "device": "gpu"}]))
         self._clear()
 
+    def test_13_calibration_tries_placements_measures_and_restores(self):
+        self._clear()
+        self.api("POST", "/api/load", {"model": "other.gguf", "ctx": 2048, "targets": [{"node": "gpu1", "device": "gpu"}]})
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "loaded")
+        st, pv = self.api("POST", "/api/calibration/run", {"model": "small.gguf", "ctx": 2048})
+        self.assertEqual(st, 200, pv)
+        self.assertTrue(pv["preview"])
+        self.assertGreaterEqual(len(pv["candidates"]), 2)
+        self.assertEqual(pv["unload"], ["other.gguf"])
+        self.assertEqual(self.slots()[0]["model"], "other.gguf")          # the preview changes nothing
+        st, r = self.api("POST", "/api/calibration/run", {"model": "small.gguf", "ctx": 2048, "confirm": True})
+        self.assertEqual(st, 202, r)
+        self.wait(lambda: self.api("GET", "/api/state")[1]["jobs"]["calib"]["state"] == "done", 240, "calibration done")
+        j = self.api("GET", "/api/state")[1]["jobs"]["calib"]
+        self.assertTrue(j["best"])
+        self.assertEqual(len(j["results"]), len(pv["candidates"]))
+        self.assertTrue(all(x["tok_s"] for x in j["results"]), j["results"])
+        self.wait(lambda: self.slots()[0]["state"] == "READY" and self.slots()[0]["model"] == "other.gguf", 90, "the previous model is back")
+        self._clear()
+
 
 if __name__ == "__main__":
     unittest.main()
