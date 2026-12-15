@@ -4,6 +4,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+### Fixed (installing as root)
+- **Installing as root no longer leaves DLLM without autostart.** In a root shell (`su -`, Proxmox console) there is usually no user bus and `systemctl --user` failed with «Failed to connect to bus: Operation not permitted». Now, as root, the installer writes a **system service** (`/etc/systemd/system/dllm.service`, `WantedBy=multi-user.target`, starts at boot), and `dllm stop/open` and the uninstaller use it; for other users `XDG_RUNTIME_DIR` is filled in when `su`/`sudo -u` lacks it.
+
 ### Changed (English only; Spanish as a downloadable translation)
 - **Everything in the repository is now in English**: code, comments, messages, panel, tests, documentation, `CHANGELOG` and `NOTICE`. The Spanish documentation (`docs/es/`, `README.es.md`, `LEEME-INSTALAR.md`) is removed.
 - **Spanish is a translation file, not part of the package**: `translations/es.json` is downloaded from the project repository the first time Spanish is chosen (the panel, installer and uninstaller selector, `dllm lang es`, `dllm --lang es …`, the wizard's language question) after asking the user, stored in `<config>/i18n/`, and refreshed after every update. Offline: `dllm lang es --import FILE`. Anything without a translation is shown in English. Removed the `en.json`/`en.tpl.json`/`en.re.json` dictionaries and `scripts/i18n_extract.py`.

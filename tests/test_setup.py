@@ -486,6 +486,32 @@ class TestServices(unittest.TestCase):
         self.assertIn("NoNewPrivileges=true", u)
         self.assertNotIn("secret", u.lower())  # the secret lives in config.json (600), not in the unit
 
+    def test_root_installs_a_system_service(self):
+        """As root there is usually no user bus (`su -`, Proxmox consoles): a system unit is installed instead of `systemctl --user`."""
+        import tempfile
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp())
+        calls = []
+        with mock.patch.object(installer, "_is_root", lambda: True), \
+                mock.patch.object(installer.Path, "home", lambda: d), \
+                mock.patch.object(installer, "_run", lambda c, dry: calls.append(list(c)) or (True, "")), \
+                mock.patch.object(installer.shutil, "which", lambda n: "/bin/" + n), \
+                mock.patch.object(installer.platform, "system", lambda: "Linux"), \
+                mock.patch.object(installer, "systemd_scope", lambda: ("system", ["systemctl"], d / "dllm.service")):
+            r = installer.install_service(["/usr/bin/python3", "/root/.dllm/dllm.pyz", "run"])
+        self.assertTrue(r["ok"])
+        self.assertIn("system service", r["note"])
+        self.assertIn("WantedBy=multi-user.target", (d / "dllm.service").read_text())
+        self.assertIn(["systemctl", "enable", "dllm.service"], calls)
+        self.assertFalse(any("--user" in c or "loginctl" in c for c in calls))
+
+    def test_scope_follows_the_user(self):
+        with mock.patch.object(installer, "_is_root", lambda: True):
+            self.assertEqual(installer.systemd_scope()[0], "system")
+            self.assertEqual(str(installer.systemd_scope()[2]), "/etc/systemd/system/dllm.service")
+        with mock.patch.object(installer, "_is_root", lambda: False):
+            self.assertEqual(installer.systemd_scope()[1], ["systemctl", "--user"])
+
     def test_schtasks(self):
         c = installer.schtasks_create(["C:\\Python\\pythonw.exe", "C:\\Users\\a b\\dllm.pyz", "run"])
         self.assertIn("ONLOGON", c)
