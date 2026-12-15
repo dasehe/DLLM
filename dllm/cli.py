@@ -605,6 +605,21 @@ def cmd_autostart(a):
           + (f" · {detail}" if detail else ""))
 
 
+def cmd_command(a):
+    from . import installer
+    if a.action == "remove":
+        installer.remove_command()
+        print("the `dllm` command was removed")
+        return
+    p = installer.install_command()
+    if not p:
+        sys.exit("could not create the command (DLLM is not installed in ~/.dllm?)")
+    print(f"`dllm` command created: {p}")
+    if "/.local/" in p:
+        print("it is in ~/.local/bin: add it to the PATH, or run `sudo dllm command` / this again as an administrator to put it in /usr/local/bin "
+              "(needed for `ssh host dllm chat`)")
+
+
 def cmd_lang(a):
     if a.import_file:
         if not a.code or a.code == "en":
@@ -701,6 +716,9 @@ def build_parser():
     s.add_argument("--reasoning", action="store_true", help="also show the model's reasoning (dimmed)")
     s.add_argument("--insecure", action="store_true", help="do not verify the HTTPS certificate (self-signed)")
     s.set_defaults(fn=lambda a: sys.exit(__import__("dllm.chat_cli", fromlist=["run"]).run(a)))
+    s = sub.add_parser("command", help="creates the `dllm` command (/usr/local/bin/dllm) so it works in any session, also over SSH")
+    s.add_argument("action", nargs="?", choices=["install", "remove"], default="install")
+    s.set_defaults(fn=cmd_command)
     s = sub.add_parser("lang", help="interface language: `dllm lang es` (downloads the translation), `dllm lang en`, `dllm lang --import FILE es`")
     s.add_argument("code", nargs="?", choices=sorted(i18n.LANGS), help="language to use from now on (saved in config.json)")
     s.add_argument("--import", dest="import_file", metavar="FILE", help="install a translation file from disk (no Internet)")

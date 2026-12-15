@@ -1226,6 +1226,57 @@ def remove_shortcuts():
             p.unlink()
         except OSError:
             pass
+    remove_command()
+
+
+COMMAND_SYSTEM = Path("/usr/local/bin/dllm")
+
+
+def _command_paths():
+    return [COMMAND_SYSTEM, Path.home() / ".local/bin/dllm"] if os.name != "nt" else []
+
+
+def install_command(pyz=None, dry_run=False):
+    """The `dllm` command (Linux/macOS): a small launcher in /usr/local/bin, which is on the PATH of every session, also of
+    `ssh host dllm chat` (an alias is not seen there). Without administrator rights it goes to ~/.local/bin. Returns the path
+    created or None."""
+    if os.name == "nt" or dry_run:
+        return None
+    pyz = pyz or (config.home() / "dllm.pyz")
+    if not Path(pyz).is_file():
+        return None
+    body = f'#!/bin/sh\n# DLLM command, created by the installer\nexec {shlex.quote(sys.executable)} {shlex.quote(str(pyz))} "$@"\n'
+    priv = _privileged(["tee", str(COMMAND_SYSTEM)])
+    if priv is not None and (os.geteuid() == 0 or shutil.which("sudo")):
+        try:
+            r = subprocess.run(priv, input=body, capture_output=True, text=True, timeout=60)
+            if r.returncode == 0:
+                subprocess.run((_privileged(["chmod", "755", str(COMMAND_SYSTEM)]) or ["true"]), capture_output=True, timeout=30)
+                return str(COMMAND_SYSTEM)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    p = Path.home() / ".local/bin/dllm"
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body)
+        p.chmod(0o755)
+        return str(p)
+    except OSError:
+        return None
+
+
+def remove_command():
+    for p in _command_paths():
+        try:
+            if p.is_file() and "created by the installer" in p.read_text()[:200]:
+                try:
+                    p.unlink()
+                except PermissionError:
+                    priv = _privileged(["rm", "-f", str(p)])
+                    if priv:
+                        subprocess.run(priv, capture_output=True, timeout=30)
+        except OSError:
+            pass
 
 
 def _stop_user_service(dry_run=False):
