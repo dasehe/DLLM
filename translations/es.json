@@ -3309,5 +3309,19 @@
  "GPU nodes only. Same computer, no extra network hop.": "Solo nodos con GPU. Mismo equipo, sin salto de red extra.",
  "Overrides the memory percentage. Empty = per the %.": "Sustituye al porcentaje de memoria. Vacío = según el %.",
  "Overrides the CPU percentage. Empty = per the %.": "Sustituye al porcentaje de CPU. Vacío = según el %.",
- "To rank nodes by speed. E.g.: RTX 3060 = 360, RX 7600 XT = 288. Empty = estimated.": "Para ordenar los nodos por velocidad. Ej.: RTX 3060 = 360, RX 7600 XT = 288. Vacío = estimado."
+ "To rank nodes by speed. E.g.: RTX 3060 = 360, RX 7600 XT = 288. Empty = estimated.": "Para ordenar los nodos por velocidad. Ej.: RTX 3060 = 360, RX 7600 XT = 288. Vacío = estimado.",
+ "▶ Run models": "▶ Ejecutar modelos",
+ "📦 Model library": "📦 Biblioteca de modelos",
+ "Run: load, simulate and watch models in memory · Library: install, download, configure and delete": "Ejecutar: cargar, simular y ver los modelos en memoria · Biblioteca: instalar, descargar, configurar y eliminar",
+ "👤 Users": "👤 Usuarios",
+ "👥 Groups": "👥 Grupos",
+ "🛡️ Roles": "🛡️ Roles",
+ "🔑 API keys": "🔑 Claves de API",
+ "🚫 Sign-in lockout": "🚫 Bloqueo de inicio de sesión",
+ "Placement and restore options": "Opciones de reparto y restauración",
+ "Quant.": "Cuant.",
+ "layers": "capas",
+ "random": "aleatoria",
+ "▶ Load…": "▶ Cargar…",
+ "Go to Run models with this model selected": "Ir a Ejecutar modelos con este modelo seleccionado"
 }

@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.9] - 2026-12-15
+
+### Changed (Models and Users tabs reorganised)
+- **Models is split in two parts:** *▶ Run models* (cluster resources, load or simulate, models in memory — the placement and restore options are now folded in a «Placement and restore options» section) and *📦 Model library* (installed models with parameters, verify and delete, add models from Hugging Face / Ollama / another DLLM, downloads). Every installed model has a new **▶ Load…** button that jumps to *Run models* with it selected. The chosen part is remembered.
+- **Users is split in five parts:** *Users*, *Groups*, *Roles*, *API keys* and *Sign-in lockout*, one at a time instead of a long page.
+- Spanish leftovers in the model list («capas», «Cuant.», «Verificar», «aleatoria») are now English.
+
 ## [0.49.8] - 2026-12-15
 
 ### Changed (node settings panel tidied up)

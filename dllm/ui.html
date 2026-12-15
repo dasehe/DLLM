@@ -75,6 +75,7 @@ svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
+.pane-off{display:none!important}.pn{align-items:center;margin:0 0 12px}.optd{margin:4px 0 10px}.optd>summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:8px}
 .oh{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ac);margin:16px 0 2px}.oh:first-of-type{margin-top:4px}
 .opts{display:flex;flex-direction:column}
 .orow{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:18px;padding:10px 2px;border-top:1px solid var(--bd);color:var(--fg);font-size:13px}.opts>.orow:first-child{border-top:0}
@@ -276,13 +277,14 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== MODELS ============================== -->
 <div id="t-mod" class="tab hide">
-  <section><h2>Cluster resources <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· what you have, what loaded models reserve and, when simulating, what would remain</span></h2>
+  <div class="tabs pn" id="pn_mod"><button class="sec" data-p="run" onclick="setPane('mod','run')">▶ Run models</button><button class="sec" data-p="lib" onclick="setPane('mod','lib')">📦 Model library</button><span class="mut" style="align-self:center;font-size:12px">Run: load, simulate and watch models in memory · Library: install, download, configure and delete</span></div>
+  <section data-grp="mod" data-pane="run"><h2>Cluster resources <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· what you have, what loaded models reserve and, when simulating, what would remain</span></h2>
     <div id="res_tot" class="kpis"></div>
     <div class="scroll" style="max-height:none;margin-top:10px"><table><thead><tr><th>Node</th><th>VRAM (GPU)</th><th>RAM</th><th>Cores</th><th>Network</th></tr></thead><tbody id="res_nodes"></tbody></table></div>
     <div class="legend"><span><i style="background:var(--ac)"></i>reserved now</span><span><i style="background:var(--warn)"></i>what the simulated model would add</span></div>
     <div class="mut" id="res_note" style="font-size:12px;margin-top:4px"></div>
   </section>
-  <section><h2>Load or simulate a model</h2>
+  <section data-grp="mod" data-pane="run"><h2>Load or simulate a model</h2>
     <div class="row"><select id="models" onchange="pickModel()" style="min-width:260px;max-width:100%"></select>
       <label class="mut">Context <input id="ctx" type="number" value="4096" step="256" style="width:100px"></label>
       <label class="mut">Target <select id="slotsel"><option value="0">Replace the main model</option><option value="new">Add another model (at the same time)</option></select></label>
@@ -295,20 +297,22 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <button class="sec sm" onclick="tpApply()">▶ Deploy</button><button class="sec sm" onclick="tpFill()">Fill in the form</button><button class="sec sm" onclick="tpSave()">💾 Save as template</button><button class="sec sm" onclick="tpDel()">🗑️</button><span id="tp_msg" class="mut"></span></div>
     <div id="plan"></div>
   </section>
-  <section id="slotsec"><h2>Models in memory <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· each row uses memory; the /v1 proxy picks one by the “model” field</span></h2>
+  <section id="slotsec" data-grp="mod" data-pane="run"><h2>Models in memory <span class="mut" style="font-size:12px;text-transform:none;letter-spacing:0">· each row uses memory; the /v1 proxy picks one by the “model” field</span></h2>
+    <details class="optd"><summary>Placement and restore options</summary>
     <label class="switch" style="margin:4px 0 8px" title="When faster memory becomes free (e.g. a GPU’s VRAM after unloading another model), models with an automatic split reload themselves with the faster split (requests wait in the queue). When off, it is only suggested"><input type="checkbox" id="autorb" onchange="setAutoRb(this.checked)"> Redistribute automatically when faster memory becomes free</label>
     <div class="adv mut" style="margin:0 0 8px;font-size:13px"><span>Automatic redistribution is only applied if it gains at least</span> <input id="rb_gain" type="number" min="15" max="500" style="width:70px" onchange="setRbPolicy()"> % <span>and the model has had no activity for</span> <input id="rb_idle" type="number" min="0" max="1440" style="width:70px" onchange="setRbPolicy()"> <span>min (reloading interrupts the chat for a while)</span></div>
     <label class="switch" style="margin:0 0 8px" title="When DLLM restarts (update, reboot, power cut) the models that were loaded are reloaded on their own once the nodes they used are back. Whatever you unload by hand is not reloaded."><input type="checkbox" id="restoreon" onchange="setRestore(this.checked)"> Reload the models when DLLM restarts</label>
     <label style="margin:0 0 8px" title="How the automatic split chooses nodes and devices. “Fastest” estimates the time per token of each combination (memory of each device and network hops) and picks the fastest: first the computer’s GPU; if it does not fit, whichever is faster between its RAM and another computer’s GPU; and so on with more computers. “Compact” fills all GPUs before any RAM and prefers fewer computers.">Automatic split strategy <select id="planstrat" onchange="setPlanStrat(this.value)"><option value="speed">fastest (recommended)</option><option value="compact">compact: all GPUs before RAM, fewer computers</option></select></label>
     <label class="switch" style="margin:0 0 4px" title="Compares the real speed of the loaded models with the estimated one and corrects the estimate of each node and device (GPU or RAM; dense and MoE models separately). That way the automatic split gets better with use."><input type="checkbox" id="autocal" onchange="setAutoCal(this.checked)"> Auto-calibrate the estimate with the real speed</label> <button class="sec sm" onclick="resetCal()">Reset calibration</button>
     <div id="calinfo" class="mut" style="font-size:12px;margin:0 0 8px"></div>
+    </details>
     <div id="optbox"></div>
     <div class="row" style="margin:0 0 8px"><button class="sec sm" id="optbtn" onclick="optPlan()" title="Computes the best placement of all loaded models at once (according to each one’s priority) and proposes it; nothing changes until you confirm.">Optimize placement</button><span class="mut" id="optmsg" style="font-size:12px"></span></div>
     <div class="scroll" style="max-height:none"><table><thead><tr><th>No.</th><th>Model</th><th>Status</th><th>Where it runs</th><th>Usage</th><th>Performance</th><th></th></tr></thead><tbody id="slotlist"></tbody></table></div>
     <div class="mut" id="ledgernote" style="font-size:12px;margin-top:6px"></div>
   </section>
-  <section><h2>Installed models</h2>
-    <div class="scroll"><table><thead><tr><th>Model</th><th>Size</th><th>Architecture</th><th>Cuant.</th><th>Source</th><th></th></tr></thead><tbody id="mlist"></tbody></table></div>
+  <section data-grp="mod" data-pane="lib"><h2>Installed models</h2>
+    <div class="scroll"><table><thead><tr><th>Model</th><th>Size</th><th>Architecture</th><th>Quant.</th><th>Source</th><th></th></tr></thead><tbody id="mlist"></tbody></table></div>
     <div id="msettings" class="drawer hide">
       <div class="row" style="justify-content:space-between"><h3 id="ms_title"></h3><button class="sec sm" onclick="$('msettings').classList.add('hide')">Close</button></div>
       <div class="mut" style="font-size:12px;margin-top:4px">Empty = llama.cpp default.</div>
@@ -350,7 +354,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
           <label class="adv">Presence penalty<input id="ms_presence_penalty" type="number" step="0.05" min="-2" max="2" placeholder="0"></label>
           <label class="adv">Frequency penalty<input id="ms_frequency_penalty" type="number" step="0.05" min="-2" max="2" placeholder="0"></label>
           <label>Max. tokens per response<input id="ms_max_tokens" type="number" step="1" min="1" placeholder="no limit"></label>
-          <label class="adv">Seed<input id="ms_seed" type="number" step="1" min="-1" placeholder="aleatoria"><span class="help">Fixed = reproducible answers.</span></label>
+          <label class="adv">Seed<input id="ms_seed" type="number" step="1" min="-1" placeholder="random"><span class="help">Fixed = reproducible answers.</span></label>
           <label class="adv">Stop sequences<input id="ms_stop" type="text" placeholder="comma-separated"></label>
         </div>
         <label class="mut" style="display:block;margin-top:10px;font-size:12px">Date and time for the model<select id="ms_datetime"><option value="">default (date and time)</option><option value="datetime">server date and time</option><option value="date">date only</option><option value="off">do not provide it</option></select><span class="help">Models do not know what day it is: this server’s clock is given to them in every conversation.</span></label>
@@ -359,7 +363,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
       <div class="row" style="margin-top:12px"><button onclick="saveSettings()">Save</button><button class="sec" id="ms_reload" onclick="saveSettings(false,true)" title="Saves and reloads the loaded model with the new settings; requests arriving meanwhile wait in a queue">Save and reload</button><button class="sec" onclick="saveSettings(true)">Reset</button><span id="ms_msg" class="mut"></span></div>
     </div>
   </section>
-  <section><h2>Add models</h2>
+  <section data-grp="mod" data-pane="lib"><h2>Add models</h2>
     <div class="tabs"><button class="sec on" id="t_hf" onclick="tab('hf')">Hugging Face</button><button class="sec" id="t_ol" onclick="tab('ol')">Ollama</button><button class="sec" id="t_ll" onclick="tab('ll')">Local Ollama</button><button class="sec" id="t_dl" onclick="tab('dl')">Another DLLM</button></div>
     <div id="p_hf">
       <div class="row"><input id="hfq" placeholder="Search, e.g. qwen2.5 7b instruct" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')hfSearch()"><button onclick="hfSearch()">Search</button></div>
@@ -432,25 +436,26 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== SYSTEM ============================== -->
 <div id="t-usr" class="tab hide">
-  <section><h2>Users</h2>
+  <div class="tabs pn" id="pn_usr"><button class="sec" data-p="users" onclick="setPane('usr','users')">👤 Users</button><button class="sec" data-p="groups" onclick="setPane('usr','groups')">👥 Groups</button><button class="sec" data-p="roles" onclick="setPane('usr','roles')">🛡️ Roles</button><button class="sec" data-p="keys" onclick="setPane('usr','keys')">🔑 API keys</button><button class="sec" data-p="lock" onclick="setPane('usr','lock')">🚫 Sign-in lockout</button></div>
+  <section data-grp="usr" data-pane="users"><h2>Users</h2>
     <div class="mut">The <b>roles</b> group permissions, <b>groups</b> have roles and <b>users</b> belong to groups. <b>admin</b> cannot be deleted or lose the administrator role.</div>
     <div style="overflow-x:auto"><table style="margin-top:10px"><thead><tr><th>User</th><th>Groups</th><th>Permissions</th><th title="Order in each model’s queue when there are more requests than parallel slots: 1 = first, 9 = last">Priority</th><th>Status</th><th></th></tr></thead><tbody id="u_users"></tbody></table></div>
     <div class="tool" style="margin-top:8px"><input id="u_name" placeholder="new user"><input id="u_pw" type="password" placeholder="password (min. 8)" autocomplete="new-password"><select id="u_grp" class="notr"></select><button onclick="uCreate()">＋ Create user</button></div>
   </section>
-  <section><h2>Groups</h2>
+  <section data-grp="usr" data-pane="groups"><h2>Groups</h2>
     <table><thead><tr><th>Group</th><th>Roles</th><th></th></tr></thead><tbody id="u_groups"></tbody></table>
     <div class="tool" style="margin-top:8px"><input id="g_name" placeholder="new group"><button class="sec" onclick="gSet($('g_name').value,[])">＋ Create group</button></div>
   </section>
-  <section><h2>Roles</h2>
+  <section data-grp="usr" data-pane="roles"><h2>Roles</h2>
     <table><thead><tr><th>Role</th><th>Permissions</th><th></th></tr></thead><tbody id="u_roles"></tbody></table>
     <div class="tool" style="margin-top:8px"><input id="r_name" placeholder="new role"><button class="sec" onclick="rSet($('r_name').value,['view'])">＋ Create role</button></div>
     <div class="mut" id="u_perminfo" style="font-size:12px;margin-top:6px"></div>
   </section>
-  <section><h2>API keys</h2>
+  <section data-grp="usr" data-pane="keys"><h2>API keys</h2>
     <table><thead><tr><th>User</th><th>Name</th><th>Start</th><th>Last used</th><th>Limit</th><th></th></tr></thead><tbody id="u_keys"></tbody></table>
     <div class="mut" style="font-size:12px;margin-top:6px">Limit: requests per minute accepted from each key (panel, <code>/v1</code> and Ollama API); when exceeded it answers 429 with <code>Retry-After</code>. 0 = no limit.</div>
   </section>
-  <section><h2>Sign-in lockout</h2>
+  <section data-grp="usr" data-pane="lock"><h2>Sign-in lockout</h2>
     <div class="tool"><label class="mut">Failed attempts <input id="sec_mf" type="number" min="1" max="100" style="width:70px"></label>
       <label class="mut">within (s) <input id="sec_w" type="number" min="10" max="86400" style="width:90px"></label>
       <label class="mut">lockout (s) <input id="sec_l" type="number" min="10" max="86400" style="width:90px"></label>
@@ -648,6 +653,12 @@ const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+'
 
 /* ---------- tabs ---------- */
 const MAN=['nod','mod','usr','with','bak'];let lastMan=null;try{lastMan=sessionStorage.getItem('dllm_man')}catch(e){}
+const PANES={mod:'run',usr:'users'};
+function setPane(g,p){PANES[g]=p;try{sessionStorage.setItem('dllm_pane_'+g,p)}catch(e){}
+  document.querySelectorAll(`[data-grp="${g}"]`).forEach(e=>e.classList.toggle('pane-off',e.dataset.pane!==p));
+  document.querySelectorAll(`#pn_${g} button`).forEach(b=>b.classList.toggle('on',b.dataset.p===p))}
+['mod','usr'].forEach(g=>{try{const v=sessionStorage.getItem('dllm_pane_'+g);if(v&&document.querySelector(`#pn_${g} [data-p="${v}"]`))PANES[g]=v}catch(e){}setPane(g,PANES[g])});
+function useModel(i){const m=M[i];if(!m)return;setPane('mod','run');$('models').value=m.name;pickModel();$('loadbtn').scrollIntoView({behavior:'smooth',block:'center'})}
 function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';cur=t;const inMan=MAN.includes(t);if(inMan){lastMan=t;try{sessionStorage.setItem('dllm_man',t)}catch(e){}}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(inMan?'man':t)));
   $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
@@ -1430,7 +1441,7 @@ async function auLoad(){const ok=ME&&ME.perms.includes('audit');$('auditbox').cl
 async function models(){try{M=await api('GET','/api/models');const c=$('models').value;
   $('models').innerHTML=M.length?M.map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${gib(x.size)})</option>`).join(''):'<option value="">(no models: add one below)</option>';
   if(c&&M.some(x=>x.name===c))$('models').value=c;else pickModel();
-  $('mlist').innerHTML=M.length?M.map((x,i)=>`<tr><td>${esc(x.name)}${x.loaded?' <span class="pill">loaded</span>':''}${x.tool_template?' <span class="pill g" title="The model template supports tools (function calling)">🛠 tools</span>':''}${x.vision?' <span class="pill g" title="Has a multimodal projector">👁 vision</span>':''}${x.error?`<br><span class="err">${esc(x.error)}</span>`:''}</td><td>${gib(x.size)}${x.parts>1?` <span class="mut">(${x.parts} parts)</span>`:''}</td><td>${esc(x.arch||'-')}${x.n_layers?` · ${x.n_layers} capas`:''}${x.ctx_train?`<br><span class="mut">max ctx ${x.ctx_train}</span>`:''}</td><td>${esc(x.quant||'-')}</td><td>${esc(x.source)}${x.mmproj?'<br><span class="mut">👁 multimodal</span>':''}<br><span class="mut" title="Last time this model was loaded">${x.last_loaded?`<span>last used</span> <span class="notr">${ago(x.last_loaded)}</span>`:'<span>never loaded</span>'}</span>${x.verified_at?` <span class="pill g" title="SHA-256 fingerprint checked">✓ sha256</span>`:''}</td><td><button class="sec sm" onclick="editSettings(${i})">Parameters${Object.keys(x.settings||{}).length?' ●':''}</button> <button class="sec sm" title="Recomputes the SHA-256 fingerprint and compares it with the saved one: detects a damaged file" onclick='startDl({source:"verify",name:${JSON.stringify(x.name)}})'>Verificar</button> <button class="sec sm" ${x.loaded?'disabled title="It is loaded: unload it before deleting it"':''} onclick="delModel(${i})">Delete</button></td></tr>`).join(''):'<tr><td colspan="6" class="mut">No models yet.</td></tr>';
+  $('mlist').innerHTML=M.length?M.map((x,i)=>`<tr><td>${esc(x.name)}${x.loaded?' <span class="pill">loaded</span>':''}${x.tool_template?' <span class="pill g" title="The model template supports tools (function calling)">🛠 tools</span>':''}${x.vision?' <span class="pill g" title="Has a multimodal projector">👁 vision</span>':''}${x.error?`<br><span class="err">${esc(x.error)}</span>`:''}</td><td>${gib(x.size)}${x.parts>1?` <span class="mut">(${x.parts} parts)</span>`:''}</td><td>${esc(x.arch||'-')}${x.n_layers?` · ${x.n_layers} layers`:''}${x.ctx_train?`<br><span class="mut">max ctx ${x.ctx_train}</span>`:''}</td><td>${esc(x.quant||'-')}</td><td>${esc(x.source)}${x.mmproj?'<br><span class="mut">👁 multimodal</span>':''}<br><span class="mut" title="Last time this model was loaded">${x.last_loaded?`<span>last used</span> <span class="notr">${ago(x.last_loaded)}</span>`:'<span>never loaded</span>'}</span>${x.verified_at?` <span class="pill g" title="SHA-256 fingerprint checked">✓ sha256</span>`:''}</td><td><button class="sm" title="Go to Run models with this model selected" onclick="useModel(${i})">▶ Load…</button> <button class="sec sm" onclick="editSettings(${i})">Parameters${Object.keys(x.settings||{}).length?' ●':''}</button> <button class="sec sm" title="Recomputes the SHA-256 fingerprint and compares it with the saved one: detects a damaged file" onclick='startDl({source:"verify",name:${JSON.stringify(x.name)}})'>Verify</button> <button class="sec sm" ${x.loaded?'disabled title="It is loaded: unload it before deleting it"':''} onclick="delModel(${i})">Delete</button></td></tr>`).join(''):'<tr><td colspan="6" class="mut">No models yet.</td></tr>';
 }catch(e){}}
 function pickModel(){const m=M.find(x=>x.name===$('models').value);if(m&&m.settings&&m.settings.ctx)$('ctx').value=m.settings.ctx;
   delete $('plan').dataset.manual;if(PROJ){PROJ=null;renderRes()}planOfSelected()}
