@@ -71,7 +71,7 @@ button.sm{padding:4px 10px;font-size:12px}textarea{width:100%}
 .facts{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:13px}.facts b{font-variant-numeric:tabular-nums}
 svg.spark{display:block;width:100%;height:24px;margin:2px 0 6px}
 .bar{display:flex;height:24px;border-radius:6px;overflow:hidden;margin:10px 0;background:var(--track)}.bar div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;white-space:nowrap;overflow:hidden}
-.infobox{border:1px solid #64748b;background:color-mix(in srgb,#64748b 14%,transparent);border-radius:8px;padding:6px 10px}.bar .vis{background:repeating-linear-gradient(45deg,#64748b 0 7px,#94a3b8 7px 14px);border-left:2px solid var(--bg)}.bar2{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:3px}.bar2 div{height:100%;background:var(--ac)}
+.infobox{border:1px solid #64748b;background:color-mix(in srgb,#64748b 14%,transparent);border-radius:8px;padding:6px 10px}.visw{display:inline-block;width:14px;height:9px;border-radius:2px;vertical-align:middle;background:repeating-linear-gradient(45deg,#64748b 0 4px,#94a3b8 4px 8px)}.bar .vis{background:repeating-linear-gradient(45deg,#64748b 0 7px,#94a3b8 7px 14px);border-left:2px solid var(--bg)}.bar2{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:3px}.bar2 div{height:100%;background:var(--ac)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px}
 .form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}.form label input,.form label select{color:var(--fg)}
 .form .help{font-size:11px;color:var(--mut)}
@@ -722,7 +722,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   else{const vp=g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
     const lentg=gl.filter(x=>x.used);
     if(lentg.length>1)b=lentg.map((x,k)=>`<div class="mut" style="font-size:12px"><span class="notr">GPU ${k+1}</span> ${esc(x.name||'')}</div>`+meter('Usage',x.util,val(x.util,fmt(x.util,0,' %')))+meter(x.igpu?'Shared RAM':'VRAM',x.vram_total?100*(x.vram_used||0)/x.vram_total:null,x.vram_used!=null&&x.vram_total?`${gib(x.vram_used)} / ${gib(x.vram_total)}`:ST.nodata)).join('')+`<svg class="spark" id="sg${i}" title="GPU usage"></svg>`;
-    else b=meter('Usage',g.util,val(g.util,fmt(g.util,0,' %')))+(n.igpu?`<div class="mut sub">${L('The integrated GPU’s memory is the computer’s RAM (see RAM).')}</div>`:meter('VRAM',vp,g.vram_used!=null&&g.vram_total?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:ST.nodata))+`<svg class="spark" id="sg${i}" title="GPU usage"></svg>`}
+    else b=meter('Usage',g.util,val(g.util,fmt(g.util,0,' %')))+(n.igpu?`<div class="mut sub">${L('The integrated GPU’s memory is the computer’s RAM (see RAM).')}</div>`:meter('VRAM',vp,g.vram_used!=null&&g.vram_total?`${gib(g.vram_used)} / ${gib(g.vram_total)}`:ST.nodata)+visLine(n,'gpu'))+`<svg class="spark" id="sg${i}" title="GPU usage"></svg>`}
   h+=blk('GPU',b,'b-gpu');
   // power and temperature
   if(down)b=`<div class="nbody">${ST.off}</div>`;
@@ -735,7 +735,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   h+=blk('CPU',down?`<div class="nbody">${ST.off}</div>`:meter('Usage',t.cpu,val(t.cpu,fmt(t.cpu,0,' %')))+`<div class="mut sub">${n.threads??'?'}/${n.cores??'?'} threads contributed</div>${(n.cpu_topology||{}).hybrid?`<div class="mut sub">${L('Hybrid CPU')}: ${n.cpu_topology.perf_cores} ${L('performance')} + ${n.cpu_topology.eff_cores} ${L('efficient')}${n.cpu_cores&&n.cpu_cores!=='all'?' · '+L('uses only the')+' '+(n.cpu_cores==='perf'?L('performance'):L('efficient')):''}</div>`:''}`,'b-cpu');
   // RAM
   const rp=t.ram_total?100*(t.ram_used||0)/t.ram_total:null;
-  h+=blk('RAM',down?`<div class="nbody">${ST.off}</div>`:meter('In use',rp,t.ram_total?`${gib(t.ram_used)} / ${gib(t.ram_total)}`:ST.nodata)+`<div class="mut sub">Contributes ${gib(n.cap_bytes)}${n.igpu?' (integrated GPU: it is the same RAM)':n.gpu?' of VRAM':''}</div>`,'b-ram');
+  h+=blk('RAM',down?`<div class="nbody">${ST.off}</div>`:meter('In use',rp,t.ram_total?`${gib(t.ram_used)} / ${gib(t.ram_total)}`:ST.nodata)+`<div class="mut sub">Contributes ${gib(n.cap_bytes)}${n.igpu?' (integrated GPU: it is the same RAM)':n.gpu?' of VRAM':''}</div>`+visLine(n,'cpu'),'b-ram');
   // network (RPC traffic towards the orchestrator)
   const tr=(t.rpc_rx_bps||0)+(t.rpc_tx_bps||0);
   h+=blk('Network (RPC traffic)',down?`<div class="nbody">${ST.off}</div>`:`<div class="m"><span class="lb">Now</span><svg class="spark" id="sr${i}" style="height:22px"></svg><span class="val">${t.rpc_rx_bps==null&&t.rpc_tx_bps==null?ST.nodata:n.used||tr?mbps(tr):ST.idle}</span></div>`,'b-net');
@@ -754,18 +754,20 @@ function repcell(n){const s=n.settings||{};if(s.enabled===false)return '<span cl
   return `${s.layers?s.layers+' fixed layers':'automatic'}<br><span class="mut">~${s.bw_gbps||n.bw_gbps||'?'} GB/s${s.bw_gbps?' (fixed)':''}</span>`}
 function shortName(m){return String(m||'').replace(/\.gguf$/i,'')}
 // a model split between the GPU and the RAM of the same node arrives as two entries: it is ONE model (one chip, one count)
+function visLine(n,dev){const v=(n.models||[]).filter(x=>x.vision&&x.device===dev);if(!v.length)return '';const tot=v.reduce((a,x)=>a+(x.bytes||0),0);
+  return `<div class="mut sub" title="The projector that lets the model read images stays in memory next to it"><span class="visw"></span> 👁 Vision projector: <b>${gib(tot)}</b> ${dev==='gpu'?'of VRAM':'of RAM'} · ${v.map(x=>esc(shortName(x.model))).join(', ')}</div>`}
 function nodeSlots(n){const g=new Map();for(const x of n.models||[]){const k=x.slot+'|'+x.model;if(!g.has(k))g.set(k,{slot:x.slot,model:x.model,state:x.state,parts:[]});g.get(k).parts.push(x)}return [...g.values()]}
 function gname(a,all){return esc(a.name)+(a.device==='gpu'&&(all||[]).filter(x=>x.name===a.name&&x.device==='gpu').length>1?` <span class="notr">GPU ${(a.gidx||0)+1}</span>`:'')}
 function nodeChips(n){const m=nodeSlots(n);
-  return m.length?m.map(x=>{const cpu=x.parts.every(p=>p.device==='cpu'),ly=x.parts.reduce((a,p)=>a+(p.layers||0),0);
-    return `<span class="chip ${cpu?'c-cpu':''}" title="model ${x.slot} · ${esc(x.state)}${ly?' · '+ly+' layers':''}">🧠 ${esc(shortName(x.model))} · ${x.parts.map(p=>`<b>${dev(p.device)||'—'}</b> ${gib(p.bytes)}`).join(' + ')}</span>`}).join(''):'<span class="mut">No models loaded</span>'}
+  return m.length?m.map(x=>{const cpu=x.parts.filter(p=>!p.vision).every(p=>p.device==='cpu'),ly=x.parts.reduce((a,p)=>a+(p.layers||0),0);
+    return `<span class="chip ${cpu?'c-cpu':''}" title="model ${x.slot} · ${esc(x.state)}${ly?' · '+ly+' layers':''}">🧠 ${esc(shortName(x.model))} · ${x.parts.map(p=>p.vision?`<b>👁 Vision</b> ${gib(p.bytes)}`:`<b>${dev(p.device)||'—'}</b> ${gib(p.bytes)}`).join(' + ')}</span>`}).join(''):'<span class="mut">No models loaded</span>'}
 function isSlow(n){return !!(n.net&&!n.net.local&&n.net.mbps<(S.min_mbps||0))}
 function netcell(n){if(!n.net)return '<span class="mut">not measured</span>';const slow=isSlow(n),j=n.net.joint_mbps;
   return `<span class="pill ${slow?'w':'g'}">${n.net.mbps} Mbps</span> <span class="mut">${n.net.rtt_ms} ms${n.net.local?' · local':''}${j!=null?' · combined '+j+' Mbps':''}${n.net.tier!=null?' · T'+n.net.tier:''}</span>`}
 function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(n),forced=!!st.allow_slow;
   const badge=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Different from the orchestrator’s"':''}>${esc(n.version)}</span>${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`:''}`:''}</div></div><div>${badge}</div></div>`;
-  h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} hilos</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
+  h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} threads</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
   h+=`<div>${nodeChips(n)}</div>`;
   if(n.gpu_warning)h+=`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`;
   if(slow&&!forced)h+=`<div class="slowbox">⚠️ Slow network (${n.net.mbps} Mbps, the minimum is ${S.min_mbps}). It is not used in splits. <button class="sm" onclick="allowSlow('${esc(n.id)}',true)">Use anyway (testing)</button></div>`;

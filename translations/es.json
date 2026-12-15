@@ -1514,6 +1514,8 @@
  "Vision projector on the GPU of": "Proyector de visión en la GPU de",
  "Vision projector on the orchestrator CPU": "Proyector de visión en la CPU del orquestador",
  "Vision projector on the orchestrator CPU{0}": "Proyector de visión en la CPU del orquestador{0}",
+ "Vision projector:": "Proyector de visión:",
+ "Vision projector: {0} of VRAM": "Proyector de visión: {0} de VRAM",
  "Visual C++ Redistributable installed": "Visual C++ Redistributable instalado",
  "Vulkan driver for": "controlador Vulkan de",
  "Vulkan loader (vulkan-1.dll) present": "cargador Vulkan (vulkan-1.dll) presente",
