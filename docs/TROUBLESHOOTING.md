@@ -46,7 +46,7 @@ memory (in that case try a smaller context).
 | "rpc-server does not start … libvulkan" | Vulkan runtime missing | `sudo apt install libvulkan1 mesa-vulkan-drivers` or the vendor driver, or the `cpu` backend |
 | "incomplete or corrupted code" | The code was cut when copying | Copy it again in full (Nodes → 🔑 Join code or `dllm join-code`); spaces and line breaks are tolerated |
 | *linger* warning on Linux | The service only runs with the session open | `sudo loginctl enable-linger $USER` |
-| Autostart not installed | No user systemd (container, WSL…) | Start with `dllm run` (e.g. in `tmux` or a system service) |
+| Autostart not installed | No systemd (container, WSL…) or no `sudo` | Start with `dllm run` (e.g. in `tmux`), or install as root / with `sudo` to get the system service |
 | The one-command installer fails on Windows | PowerShell execution policy, proxy or Python from the Microsoft Store | Run it in a normal PowerShell window; if Python was just installed, open a new window and repeat. If it still fails, report the output |
 
 ## Nodes do not appear in the panel
