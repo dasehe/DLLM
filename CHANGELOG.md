@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.28] - 2026-12-15
+
+### Changed (Chat tab)
+- **The terminal chat settings come first** and the test chat below, and **both are collapsible** (a ▾ / ▸ in the title; the choice is remembered). Several test conversations still live in tabs of the test chat, and any of them can be popped out to its own window (the pop-out window shows only the chat).
+
 ## [0.49.27] - 2026-12-15
 
 ### Added
