@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.18] - 2026-12-15
+
+### Changed (calibration shows what it really measured)
+- **Every calibration row now says what was loaded**: layers on each GPU and on RAM and where the vision projector went (e.g. «vAI2 GPU 17 layers, vAI2 RAM 18 layers, vision on CPU»), taken from the plan that was really loaded, and the result shows the context used. Before, the rows only named the devices, so a placement could not be compared with the simulation.
+- **The placements are simulated again once the other models are unloaded.** They used to be simulated with those models still in memory, which made the GPU look fuller (and, with a vision projector, could push it off the GPU) compared with a normal simulation.
+- **It also tries fewer layers on a GPU that uses its RAM** (70 % and 40 % of the VRAM the planner would use), up to 8 placements, because the largest GPU share is not always the fastest.
+
 ## [0.49.17] - 2026-12-15
 
 ### Added

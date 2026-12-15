@@ -6,9 +6,21 @@ import itertools
 
 from .orch_base import *  # noqa: F401,F403
 
-CALIB_MAX = 6                 # placements that are really loaded and measured (the fastest estimated ones)
+CALIB_MAX = 8                 # placements that are really loaded and measured (the fastest estimated ones)
 CALIB_PROMPT = "Write a short paragraph about the sea."
 CALIB_TOKENS = 64
+
+
+def describe(p):
+    """What a plan does, in words: «vAI2 GPU 17 layers, vAI2 RAM 18 layers» (+ where the vision projector goes)."""
+    parts = []
+    for a in p.get("assignments") or []:
+        dev = "GPU" if a.get("device") == "gpu" else "RAM"
+        parts.append(f"{a.get('name')} {dev}" + (f" {a['layers']} layers" if a.get("layers") else ""))
+    mm = p.get("mmproj")
+    if mm:
+        parts.append("vision on " + ("GPU" if mm.get("device") == "gpu" else "CPU"))
+    return ", ".join(parts)
 
 
 class CalibrateMixin:
@@ -39,15 +51,37 @@ class CalibrateMixin:
                 continue
             if not p.get("ok") or not p.get("assignments"):
                 continue
-            sig = tuple(sorted((a.get("name"), a.get("device"), a.get("gidx") or 0) for a in p["assignments"]))
+            sig = tuple(sorted((a.get("name"), a.get("device"), a.get("gidx") or 0, a.get("layers") or 0) for a in p["assignments"]))
             if sig in seen:
                 continue
             seen.add(sig)
-            label = ", ".join(f"{a.get('name')} ({a.get('device')})" for a in p["assignments"])
-            out.append({"label": label, "targets": t, "est_tok_s": p.get("est_tok_s") or 0, "auto": not t})
+            out.append({"label": describe(p), "targets": t, "est_tok_s": p.get("est_tok_s") or 0, "auto": not t, "plan": p})
+        # fewer layers on a GPU that also uses its RAM: the share that is really faster is not always the largest one
+        for c in list(out):
+            for a in c["plan"].get("assignments") or []:
+                names = [x.get("name") for x in c["plan"]["assignments"]]
+                if a.get("device") != "gpu" or names.count(a.get("name")) < 2 or not a.get("bytes"):
+                    continue
+                for frac in (0.7, 0.4):
+                    t = [x for x in c["targets"] if x.get("node") != a["name"]] + [
+                        {"node": a["name"], "device": "both", "vram_gb": round(a["bytes"] * frac / (1 << 30), 2)}]
+                    try:
+                        with self.ledger.plan_lock:
+                            _, p = s0.make_plan(path, ctx, force_bench=False, ignore=ignore, targets=t, own=True)
+                    except Exception:   # noqa: BLE001
+                        continue
+                    if not p.get("ok") or not p.get("assignments"):
+                        continue
+                    sig = tuple(sorted((x.get("name"), x.get("device"), x.get("gidx") or 0, x.get("layers") or 0) for x in p["assignments"]))
+                    if sig not in seen:
+                        seen.add(sig)
+                        out.append({"label": describe(p), "targets": t, "est_tok_s": p.get("est_tok_s") or 0, "auto": False, "plan": p})
         auto = [c for c in out if c["auto"]]
         rest = sorted([c for c in out if not c["auto"]], key=lambda c: -c["est_tok_s"])
-        return (auto + rest)[:maxn]
+        res = (auto + rest)[:maxn]
+        for c in res:
+            c.pop("plan", None)
+        return res
 
     def calib_preview(self, model, ctx):
         s0 = self.slots[0]
@@ -140,6 +174,13 @@ class CalibrateMixin:
     def _calib_worker(self, model, path, ctx, cands, entries, job):
         s0 = self.slots[0]
         try:
+            try:   # the placements were simulated with the other models still loaded: again, now that the memory is free
+                fresh = self.calib_candidates(path, ctx)
+                if fresh:
+                    cands = fresh
+                    job["n"] = len(cands)
+            except Exception as e:   # noqa: BLE001
+                log("calibration: candidates", e)
             for k, cand in enumerate(cands, 1):
                 if job.get("cancel"):
                     break
@@ -153,6 +194,7 @@ class CalibrateMixin:
                         time.sleep(0.5)
                     if s0.state != READY:
                         raise RuntimeError((s0.error or "it did not load")[:160])
+                    row["actual"] = describe(s0.plan or {})      # what was really loaded (it may differ from the simulation)
                     row["tok_s"], row["pp_s"] = self._calib_measure_one(s0)
                     try:   # the measurement also teaches the automatic split
                         if self.calib_on() and not self.direct and (s0.plan or {}).get("ok") and row["tok_s"]:
@@ -172,8 +214,9 @@ class CalibrateMixin:
                         log("calibration: unload", e)
             ok = [r for r in job["results"] if r.get("tok_s")]
             if ok:
-                job["best"] = max(ok, key=lambda r: r["tok_s"])["label"]
-            self.event(f"calibration of {model}: " + (f"fastest placement {job['best']}" if ok else "no placement could be measured"), kind="load")
+                b = max(ok, key=lambda r: r["tok_s"])
+                job["best"] = job["results"].index(b)
+            self.event(f"calibration of {model}: " + (f"fastest placement {b.get('actual') or b['label']}" if ok else "no placement could be measured"), kind="load")
             job["state"] = "cancelled" if job.get("cancel") else "done"
         except Exception as e:   # noqa: BLE001
             job.update(state="error", error=str(e)[:200])
