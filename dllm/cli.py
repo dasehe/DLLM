@@ -104,7 +104,7 @@ def cmd_ha(a):
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/create",
                  {"cluster_name": a.cluster or "DLLM", "name": a.name, "url": a.url})
         print(f"✓ Cluster “{r['cluster_name']}” created (ID {r['cluster_id']}). A cluster needs at least 2 orchestrators: invite the second one.")
-        print(f"\n  Invitation code (15 min, single use): {r['invite']['code']}\n")
+        print(f"\n  Invitation code (15 min, single use):\n\n  {r['invite']['code']}\n")
         print("  On the other machine (DLLM installed as an orchestrator): dllm ha join CODE  — or in its panel: System → High availability.")
         return
     if act == "maintenance":
@@ -126,7 +126,7 @@ def cmd_ha(a):
     if act == "invite":
         port = ((config.load() or {}).get("orchestrator") or {}).get("port") or 8080
         r = _api(argparse.Namespace(url=f"http://127.0.0.1:{port}", api_key=a.api_key), "POST", "/api/ha/invite", {})
-        print(f"Invitation code (valid {r['expires_in'] // 60} min, single use): {r['code']}\n")
+        print(f"Invitation code (valid {r['expires_in'] // 60} min, single use):\n\n  {r['code']}\n")
         print("On the other machine (with DLLM installed as an orchestrator): dllm ha join CODE — or in its panel: System → High availability.")
         return
     if act == "join" and a.target and a.target.startswith(ha.CODE_PREFIX):
@@ -159,7 +159,7 @@ def cmd_ha(a):
         try:
             r = ha.peer_request(secret, base, "POST", "/api/ha/peer/register", ha.member(dict(ha.DEFAULTS, **me)), timeout=15)
         except Exception as e:
-            sys.exit(f"configuration copied, but this orchestrator could not be registered in the group: {e} (is high availability active on the other one? dllm ha init)")
+            sys.exit(f"configuration copied, but this orchestrator could not be registered in the group: {e}\n(is high availability active on the other one? dllm ha init)")
         me["peers"] = [m for m in r["group"] if m["id"] != me["id"]]
         ha.save_conf(dict(ha.DEFAULTS, **me))
         print(f"✓ “{me['name']}” has joined the group (priority {me['priority']}); peers: {', '.join(m['name'] or m['id'] for m in me['peers'])}.")
@@ -695,7 +695,7 @@ def build_parser():
     s.set_defaults(fn=cmd_open)
 
     s = sub.add_parser("about", help="authorship, copyright, license and source code (full legal notices)")
-    s.set_defaults(fn=lambda a: print(f"dllm {__version__} {legal_notice()} Additional terms and summary: NOTICE file"))
+    s.set_defaults(fn=lambda a: print(f"dllm {__version__}\n{legal_notice()}\nAdditional terms and summary: NOTICE file"))
 
     s = sub.add_parser("uninstall", help="uninstalls DLLM from this computer (agent and/or orchestrator)")
     s.add_argument("--purge", action="store_true", help="also deletes configuration and downloaded llama.cpp")

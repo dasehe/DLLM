@@ -613,11 +613,10 @@ def _existing_menu(d):
           + (f" · name {e['name']}" if e.get("name") else "")
           + (f" · folder {e['install_dir']}" if e.get("install_dir") else ""))
     same = old == __version__
-    print(("  1) Repair: reinstall " if same else "  1) Update to ") + f"{__version__} keeping the whole configuration (recommended) 2) Reconfigure: "
-          "answer the questions again (secret, users, models and "
-          "llama.cpp are kept) 3) Reinstall from scratch (advanced): "
-          "deletes the configuration, users and keys (a backup "
-          "is saved first) 4) Uninstall DLLM from this computer")
+    print(("  1) Repair: reinstall " if same else "  1) Update to ") + f"{__version__} keeping the whole configuration (recommended)\n"
+          "  2) Reconfigure: answer the questions again (secret, users, models and llama.cpp are kept)\n"
+          "  3) Reinstall from scratch (advanced): deletes the configuration, users and keys (a backup is saved first)\n"
+          "  4) Uninstall DLLM from this computer")
 
     def v(x):
         if x not in ("1", "2", "3", "4"):
@@ -823,7 +822,7 @@ def run_tui(a):
     if o["role"] == "node":
         if not o["join_code"] and not a.yes:   # --yes: no questions (without a code the node waits for the orchestrator to claim it)
             print("\nStep 2/4 · Paste the join code the orchestrator gave you (starts with "
-                  "DLLM1-). Leave it empty so the orchestrator claims this computer from its panel.")
+                  "DLLM1-).\n         Leave it empty so the orchestrator claims this computer from its panel.")
             o["join_code"] = _ask("Code (optional)", "",
                                   validate=lambda s: (config.decode_join(s), s)[1] if s.strip() else s)
         if not o["join_code"] and not o["orch_ip"] and not a.yes:
@@ -851,7 +850,7 @@ def run_tui(a):
     if o["role"] in ("node", "both") and not a.yes and not o["limits_mode"] \
             and all(o[k] is None for k in ("share", "mem_gb", "threads")):
         _ask_contribution(o, d)
-    print(f"\nStep 3/4 · Summary rol: {o['role']} "
+    print(f"\nStep 3/4 · Summary\n  role: {o['role']} "
           f"· llama.cpp: {o['backend']} · autostart: {'yes' if o['autostart'] else 'no'}")
     if not a.yes:
         if _yn("Change advanced options (name, backend)?", False):
