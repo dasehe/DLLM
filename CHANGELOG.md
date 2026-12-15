@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.19] - 2026-12-15
+
+### Changed
+- **The context row of *Load or simulate a model* now shows the recommended and the maximum context** for the nodes' memory (with the most the model supports), each with a button to use it: the maximum leaves no room to spare, so the recommended value is about 85 % of it, in multiples of 1024 and never above what the model supports. It appears after a simulation (picking a model simulates it automatically).
+
 ## [0.49.18] - 2026-12-15
 
 ### Changed (calibration shows what it really measured)
