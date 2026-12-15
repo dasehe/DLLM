@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.15] - 2026-12-15
+
+### Changed (the learned VRAM margin shrinks by itself)
+- After **3 successful loads that really used a GPU** (a good part of its memory) the margin learned for that node is reduced by one step (512 MiB), down to zero, so a margin learned from one failure does not stay forever. The reduction is **on trial**: if the next load runs out of memory again, the previous margin comes back and becomes a **floor** that is never reduced below again. A node event reports every reduction. *Reset* clears the margin and its history.
+
 ## [0.49.14] - 2026-12-15
 
 ### Changed
