@@ -18,6 +18,7 @@ class H(http.server.BaseHTTPRequestHandler):
     loaded = ["m1", "m2"]
     posts = []
     logins = []
+    bodies = []
 
     def log_message(self, *a):
         pass
@@ -76,6 +77,7 @@ class H(http.server.BaseHTTPRequestHandler):
             H.loaded = [body["model"]]
             return self._j({"accepted": True})
         H.seen.append((body.get("model"), body["messages"], self.headers.get("Authorization")))
+        H.bodies.append(body)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -217,6 +219,47 @@ class SignIn(ChatCli):
         r = self.run_as(["hi"], {"DLLM_USER": "nochat", "DLLM_PASSWORD": "pw"})
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("not allowed to chat", r.stderr)
+
+
+class Attachments(unittest.TestCase):
+    def test_text_files_images_and_trimming(self):
+        import tempfile
+        sys.path.insert(0, ROOT)
+        from dllm import chat_cli
+        d = tempfile.mkdtemp()
+        t, im, bad = os.path.join(d, "notes.md"), os.path.join(d, "pic.png"), os.path.join(d, "x.exe")
+        open(t, "w").write("hello file")
+        open(im, "wb").write(b"\x89PNG fake")
+        open(bad, "wb").write(b"MZ")
+        c = chat_cli.user_content("read this", [t])
+        self.assertIsInstance(c, str)
+        self.assertIn("--- notes.md ---\nhello file", c)
+        c = chat_cli.user_content("what is it", [im, t])
+        self.assertEqual([p["type"] for p in c], ["text", "image_url"])
+        self.assertIn("hello file", c[0]["text"])
+        self.assertTrue(c[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        with self.assertRaises(ValueError):
+            chat_cli.user_content("x", [bad])
+        with self.assertRaises(ValueError):
+            chat_cli.user_content("x", [os.path.join(d, "missing.txt")])
+        msgs = [{"role": "system", "content": "s"}] + [{"role": r, "content": str(i)} for i, r in enumerate(["user", "assistant"] * 3)]
+        out = chat_cli.trim(msgs, 3)
+        self.assertEqual(out[0]["role"], "system")
+        self.assertEqual(out[1]["role"], "user")                       # never starts with an answer
+        self.assertEqual(chat_cli.trim(msgs, 0), msgs)
+
+
+class ParamsOverTheWire(ChatCli):
+    def test_flags_become_request_parameters_and_files_are_inlined(self):
+        import tempfile
+        f = os.path.join(tempfile.mkdtemp(), "a.txt")
+        open(f, "w").write("FILE-BODY")
+        H.bodies.clear()
+        r = self.run_chat(["--temperature", "0.3", "--max-tokens", "50", "--top-p", "0.9", "-f", f, "--model", "m1", "summarise"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        b = H.bodies[0]
+        self.assertEqual((b["temperature"], b["max_tokens"], b["top_p"]), (0.3, 50, 0.9))
+        self.assertIn("FILE-BODY", b["messages"][-1]["content"])
 
 
 class StatusLine(unittest.TestCase):

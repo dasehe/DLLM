@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.29] - 2026-12-15
+
+### Added (test chats: settings, files, tools groundwork)
+- **Per-chat settings** in the panel (*Chat settings* in every chat tab: system prompt, temperature, top-p, maximum tokens, how many of the last messages are sent) and in `dllm chat` (`--temperature`, `--top-p`, `--max-tokens`, `/set NAME VALUE`, `/params`). They belong to the chat and are kept with it. These are test chats, not a front-end.
+- **Files in the chats**: *📎 Attach* now also takes text files (up to 300 KB, any model); images and audio need a multimodal model (a clear message says so). In the terminal: `/file PATH` and `-f PATH` (text, png/jpg/gif/webp, wav/mp3).
+- **Tools and MCP servers** (Chat tab): register, enable and test MCP servers over HTTP (initialize + tools/list, JSON or event-stream answers, optional bearer token that is never shown again). `GET /api/tool-servers`, `POST /api/tool-servers/set|delete|test` (system permission). The chats do not call the tools yet: this is the groundwork.
+
 ## [0.49.28] - 2026-12-15
 
 ### Changed (Chat tab)

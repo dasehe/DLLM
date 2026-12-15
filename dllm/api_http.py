@@ -24,7 +24,7 @@ def extract_model(body, ctype=""):
 
 _PERM_PREFIX = (  # (prefix, permission); the first one that matches wins
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
-    ("/api/ha", "system"), ("/api/terminal", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
+    ("/api/ha", "system"), ("/api/terminal", "system"), ("/api/tool-servers", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
     ("/api/load", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
@@ -841,6 +841,31 @@ def make_handler(cfg, cl):
                     return self._send(202, cl.reload_slot(req.get("slot") or 0, targets=req.get("targets") or []))
                 if path == "/api/cluster/tiers" and self.command == "POST":
                     return self._send(200, cl.set_tiers(req))
+                if path.startswith("/api/tool-servers"):
+                    from . import tool_servers as ts
+                    cur = cl.cluster_opts()
+                    servers = cur.get("tool_servers") or []
+                    if path == "/api/tool-servers" and self.command == "GET":
+                        return self._send(200, {"servers": [ts.public(s) for s in servers]})
+                    if path == "/api/tool-servers/set" and self.command == "POST":
+                        servers, one = ts.set_server(servers, req)
+                        cur["tool_servers"] = servers
+                        cl._save_cluster_opts(cur)
+                        cl.event(f"tool server “{one['name']}” saved", kind="system")
+                        return self._send(200, {"servers": [ts.public(s) for s in servers], "server": ts.public(one)})
+                    if path == "/api/tool-servers/delete" and self.command == "POST":
+                        left = [s for s in servers if s["id"] != req.get("id")]
+                        cur["tool_servers"] = left
+                        cl._save_cluster_opts(cur)
+                        return self._send(200, {"servers": [ts.public(s) for s in left]})
+                    if path == "/api/tool-servers/test" and self.command == "POST":
+                        s = next((x for x in servers if x["id"] == req.get("id")), None)
+                        if not s:
+                            return self._send(400, {"error": "unknown server"})
+                        try:
+                            return self._send(200, ts.test(s))
+                        except ts.ToolError as e:
+                            return self._send(200, {"ok": False, "error": str(e)})
                 if path == "/api/terminal" and self.command == "GET":
                     from . import terminal
                     return self._send(200, terminal.status())

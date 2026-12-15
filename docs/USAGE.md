@@ -550,6 +550,19 @@ passwordless sudo; the password is never stored) and shows the exact commands fo
 chat, it shows a status line while the model has not written anything yet, then the model's reasoning (dimmed; `--no-reasoning` or
 `/think off` hide it) and the answer, with the speed, time to first token and token counts at the end. Piped output stays just the answer. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
 
+### Settings, files and tools in the test chats
+
+The test chats (panel, pop-out window and `dllm chat`) are meant to try a model, not to be a full front-end. Each chat has its own
+**settings**: system prompt, temperature, top-p, maximum tokens per answer and how many of the last messages are sent (to save
+context); the context size itself is set when the model is loaded. In the panel they are under *Chat settings* in every tab; in
+the terminal use `--temperature`, `--top-p`, `--max-tokens`, `--system` or, inside the chat, `/set NAME VALUE` and `/params`.
+
+**Files**: *📎 Attach* in the panel and `/file PATH` (or `-f PATH`) in the terminal send a text file (txt, md, json, csv, code…, up to
+300 KB) with your next message to any model, and an image (png, jpg, gif, webp) or audio (wav, mp3) to multimodal models.
+
+**Tools (MCP)**: the *Tools and MCP servers* card of the Chat tab registers, enables and tests MCP servers over HTTP
+(Streamable HTTP; `initialize` + `tools/list`). It is the groundwork for letting chats call tools; the test chats do not use them yet.
+
 ## Managing what each node contributes
 
 Each node shares memory (RAM, or VRAM if it uses an NVIDIA GPU) and CPU threads. When installing it you choose:
