@@ -3353,7 +3353,6 @@
  "Calibrating": "Calibrando",
  "Calibration cancelled": "Calibración cancelada",
  "Calibration result": "Resultado de la calibración",
- "The fastest placement is the one in bold. The models that were loaded before have been loaded again.": "El reparto más rápido está en negrita. Los modelos que había cargados antes se han vuelto a cargar.",
  "Tries this model in several placements, measures the real speed of each and tells you the fastest": "Prueba este modelo en varios repartos, mide la velocidad real de cada uno y te dice el más rápido",
  "⧉ Pop out": "⧉ Sacar a ventana",
  "Opens this conversation in its own window; it keeps working if you reload this page": "Abre esta conversación en su propia ventana; sigue funcionando si recargas esta página",
@@ -3368,5 +3367,7 @@
  "free for its own work: the compute buffers and the CUDA / Vulkan context that llama.cpp needs besides the model. DLLM learned this amount because a load once ran out of GPU memory; the model layers that no longer fit go to the RAM. It shrinks by itself, step by step, after several loads that fit; Reset it to try again with all the memory right now.": "libres para su propio trabajo: los buffers de cálculo y el contexto CUDA / Vulkan que llama.cpp necesita además del modelo. DLLM aprendió esta cantidad porque una carga se quedó una vez sin memoria de GPU; las capas del modelo que ya no caben pasan a la RAM. Se reduce sola, poco a poco, tras varias cargas que caben; restablécela para probar ya con toda la memoria.",
  "Go back to the recommended contribution (the whole GPU, 75 % of RAM and CPU)?": "¿Volver a la contribución recomendada (toda la GPU, 75 % de RAM y CPU)?",
  "Reset all the settings of this node on the orchestrator to their default values?": "¿Restablecer todos los ajustes de este nodo en el orquestador a sus valores por defecto?",
- "Reset this model’s parameters to the llama.cpp defaults?": "¿Restablecer los parámetros de este modelo a los valores por defecto de llama.cpp?"
+ "Reset this model’s parameters to the llama.cpp defaults?": "¿Restablecer los parámetros de este modelo a los valores por defecto de llama.cpp?",
+ "The fastest placement is the one in bold; each row shows what was really loaded (layers on each device). Nothing is changed until you press Load. The models that were loaded before have been loaded again.": "El reparto más rápido está en negrita; cada fila muestra lo que se cargó de verdad (capas en cada dispositivo). No se cambia nada hasta que pulses Load. Los modelos que había cargados antes se han vuelto a cargar.",
+ "context": "contexto"
 }
