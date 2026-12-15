@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""Real-browser walk through the panel: every tab and sub-tab must load without a single JavaScript error (an `or is not defined`
+slipped into the panel once), and an opened section keeps its state across the periodic refresh.
+Optional: skipped when Playwright or Chromium are not installed (`pip install playwright` and a system chromium)."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tests.ports import free_port  # noqa: E402
+
+try:
+    from playwright.sync_api import sync_playwright
+except Exception:  # noqa: BLE001
+    sync_playwright = None
+CHROME = os.environ.get("DLLM_TEST_CHROMIUM") or shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
+
+
+@unittest.skipIf(sync_playwright is None or not CHROME, "needs Playwright and a Chromium binary")
+class Browser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.port = free_port()
+        env = dict(os.environ, DLLM_HOME=os.path.join(cls.tmp, "home"), DLLM_INSECURE_NO_LOGIN="1", DLLM_NO_FIREWALL="1", DLLM_VIP_DRYRUN="1",
+                   DLLM_LANG="en", PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        cls.proc = subprocess.Popen([sys.executable, "-m", "dllm", "up", "--secret", "browser-test-secret", "--models-dir", os.path.join(cls.tmp, "models"),
+                                     "--port", str(cls.port), "--beacon-port", str(free_port()), "--host", "127.0.0.1", "--ollama-port", "0"],
+                                    env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{cls.port}/", timeout=1)
+                break
+            except OSError:
+                time.sleep(0.5)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        try:
+            cls.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            cls.proc.kill()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def page(self, p):
+        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        pg = b.new_page(viewport={"width": 1300, "height": 900})
+        self.errors = []
+        pg.on("pageerror", lambda e: self.errors.append(str(e)))
+        pg.goto(f"http://127.0.0.1:{self.port}/")
+        pg.wait_for_timeout(1500)
+        return b, pg
+
+    def test_every_tab_loads_without_javascript_errors(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.check("#advsw") if pg.locator("#advsw").count() else None      # advanced mode shows more fields
+            for t in ("mon", "chat", "clu", "not", "ev", "sys", "abt"):
+                pg.click(f'#nav button[data-t="{t}"]')
+                pg.wait_for_timeout(700)
+                self.assertTrue(pg.locator(f"#t-{t}").is_visible(), t)
+            pg.click('#nav button[data-t="man"]')
+            for s in ("nod", "mod", "usr", "with", "bak"):
+                pg.click(f'#subnav button[data-s="{s}"]')
+                pg.wait_for_timeout(900)
+                self.assertTrue(pg.locator(f"#t-{s}").is_visible(), s)
+            pg.wait_for_timeout(2500)           # a few periodic refreshes
+            b.close()
+        self.assertEqual(self.errors, [])
+
+    def test_open_section_and_typed_text_survive_the_refresh(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.click('#nav button[data-t="clu"]')
+            pg.wait_for_timeout(1500)
+            pg.locator("#ha_body details summary").first.click()
+            pg.fill("#ha_rname", "typing")
+            pg.focus("#ha_rname")
+            pg.wait_for_timeout(13000)           # two cycles of the 6 s refresh
+            self.assertTrue(pg.evaluate("document.querySelector('#ha_body details').open"))
+            self.assertEqual(pg.input_value("#ha_rname"), "typing")
+            self.assertEqual(pg.evaluate("document.activeElement.id"), "ha_rname")
+            b.close()
+        self.assertEqual(self.errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
