@@ -47,3 +47,27 @@ class Layout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VisionInMonitor(unittest.TestCase):
+    def test_monitor_card_shows_the_projector_memory_next_to_vram_and_ram(self):
+        self.assertIn("visLine(n,'gpu')", HTML)
+        self.assertIn("visLine(n,'cpu')", HTML)
+        self.assertIn("Vision projector:", HTML)
+
+    def test_node_models_reports_the_projector_on_its_gpu_node_and_on_the_local_one_for_cpu(self):
+        from types import SimpleNamespace as NS
+        from dllm import cl_nodes
+        from dllm.orch_base import READY
+        mm_gpu = {"device": "gpu", "entry": "10.0.0.2:8765#g1", "node": "vAI2", "bytes": 2 * 2**30}
+        plan = {"assignments": [{"node_id": "10.0.0.2:8765", "device": "gpu", "bytes": 2**30, "layers": 5}], "mmproj": mm_gpu}
+        me = NS(slots={0: NS(plan=plan, state=READY, model="m.gguf")})
+        gpu_node = NS(id="10.0.0.2:8765", name="vAI2", host="10.0.0.2")
+        other = NS(id="10.0.0.3:8765", name="other", host="10.0.0.3")
+        out = cl_nodes.NodesMixin.node_models(me, gpu_node)
+        self.assertEqual([(x.get("vision"), x["device"], x["bytes"]) for x in out], [(None, "gpu", 2**30), (True, "gpu", 2 * 2**30)])
+        self.assertEqual(cl_nodes.NodesMixin.node_models(me, other), [])
+        plan["mmproj"] = {"device": "cpu", "bytes": 2**30, "why": "x"}
+        local = NS(id="127.0.0.1:8765", name="vW", host="127.0.0.1")
+        self.assertEqual([x.get("vision") for x in cl_nodes.NodesMixin.node_models(me, local)], [True])
+        self.assertEqual(cl_nodes.NodesMixin.node_models(me, other), [])

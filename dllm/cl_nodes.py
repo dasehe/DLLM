@@ -653,4 +653,11 @@ class NodesMixin:
                 if a.get("node_id") == n.id:
                     out.append({"slot": k, "model": c.model, "state": c.state, "device": a.get("device"),
                                 "bytes": a.get("bytes"), "layers": a.get("layers"), "gidx": a.get("gidx", 0)})
+            mm = c.plan.get("mmproj") or {}
+            if mm.get("bytes"):       # the vision projector takes memory too: on the GPU of that node or in the orchestrator's RAM
+                here = (mm.get("device") == "gpu" and (str(mm.get("entry") or "").split("#")[0] == n.id or mm.get("node") == n.name)) or \
+                       (mm.get("device") == "cpu" and n.host in ("127.0.0.1", "localhost", "::1"))
+                if here:
+                    out.append({"slot": k, "model": c.model, "state": c.state, "device": mm["device"], "bytes": mm["bytes"], "layers": None,
+                                "gidx": 0, "vision": True})
         return out
