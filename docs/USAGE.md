@@ -51,7 +51,9 @@ Under **Manage**:
 
 ### Models tab
 
-![Models tab, Run models (simulated cluster of three computers): resources, the plan and the models in memory](img/models.png)
+![Models tab, Run models: resources, calibration result and the model in memory (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/models.png)
+
+![Placement calibration: estimated and measured speed of every placement (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/calibration.png)
 
 From top to bottom:
 
@@ -118,7 +120,7 @@ From top to bottom:
 
 ### Logs
 
-![Logs (simulated cluster of three computers)](img/logs.png)
+![Logs (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/logs.png)
 
 Each event has time, **level** (info, warning, error), model, node and text; it can be filtered by level, model, node and
 text. It records loads and their duration, nodes joining and dropping, recoveries, requests with 5xx errors or rejected
@@ -209,7 +211,7 @@ and `storageBuffer16BitAccess`, which Haswell-era integrated GPUs and Kepler car
 
 ### Monitor
 
-![Monitor (simulated cluster of three computers)](img/monitor.png)
+![Monitor: a 7B model split across a CUDA and a Vulkan GPU, generating (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/monitor.png)
 
 At the top: state, generation **tokens/s** with its chart, requests in progress (and context usage if llama.cpp
 publishes it) and active nodes with the total VRAM in use. Below, one card per node, updated every 2–3 s, with the **same blocks in the
@@ -241,7 +243,7 @@ always the lent GPU's own, never another vendor's.
 
 ### Users, groups and roles
 
-![Users (simulated cluster of three computers)](img/users-users.png)
+![Users (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/users-users.png)
 
 ![Roles, including the terminal permission (simulated cluster of three computers)](img/users-roles.png)
 
@@ -353,9 +355,9 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 
 ### Configuring each node
 
-![Node settings (simulated cluster of three computers)](img/node-configure.png)
+![Node settings (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/node-configure.png)
 
-![Nodes in advanced mode (simulated cluster of three computers)](img/nodes.png)
+![Nodes in advanced mode (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/nodes.png)
 
 **Nodes → Configure**:
 
@@ -382,7 +384,7 @@ split, or when the model is reloaded if it is in use.
 
 ## Models: add, manage and tune
 
-![Models tab, Model library: installed models, parameters and adding models (simulated cluster of three computers)](img/models-library.png)
+![Models tab, Model library (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/models-library.png)
 
 Everything from the orchestrator's panel. Models are stored in its models folder (`hf/…`, `ollama/…` or wherever you
 copy them).
@@ -841,7 +843,7 @@ real function call to check it. DLLM starts `llama-server` with `--jinja` if the
 setting: `auto`/`on`/`off`), so OpenAI-protocol `tools`/`tool_calls` work as is; **it does not run the tools**: the
 front-end does. See [INTEGRATIONS](INTEGRATIONS.md).
 
-![Connect tab (simulated cluster of three computers; addresses are examples)](img/connect.png)
+![Connect tab (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/connect.png)
 
 The **Chat** tab is a quick test against any loaded model, with the speed of each reply:
 
@@ -849,7 +851,7 @@ The **Chat** tab is a quick test against any loaded model, with the speed of eac
 
 ## High availability (several orchestrators, only one in charge)
 
-![Cluster tab (simulated cluster of three computers)](img/cluster.png)
+![Cluster tab: high availability with three orchestrators (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/cluster.png)
 
 Since 0.49.0 you can keep one or more orchestrators **on standby**. If the active one dies suddenly (or you shut it down on purpose), the next one takes over
 control of the nodes, **even if it has another IP** and even if it runs another operating system (Windows ↔ Linux tested).
