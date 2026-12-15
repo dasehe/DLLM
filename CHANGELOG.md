@@ -8,6 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - **Choose the ports before starting.** The wizard (terminal and web) checks the panel/API (8080), agent (8765) and RPC (50051) ports: a default that another program already uses moves to the next free one (and says so); a port chosen by the administrator that is busy is refused with a clear message. The terminal asks «Change the ports?» (default yes when one was busy); the web wizard has a *Ports* row under Advanced options with the suggested values. Reinstalling keeps the ports of the installation that is already there.
 - **The LAN address is announced.** At the end of the install (terminal and web) and in the logs when an orchestrator or an agent starts: `http://LAN_IP:PORT` of the panel/API (or a note that it is only reachable from this computer and how to open it to the network) and `LAN_IP:PORT` of the node agent.
 
+### Changed (start with the computer)
+- **DLLM starts with the computer, not at login**: the installer no longer asks «Start automatically at login?»; starting with the system is the default (terminal: only under advanced options; web: under *Advanced options*). The result says whether it starts with the computer or only when a user logs in (Linux without `loginctl enable-linger`, Windows without administrator) and how to fix it.
+- The Linux user service no longer sets `NoNewPrivileges` (it blocked the `sudo` helpers of the firewall and the fixed IP); the system service of root keeps it.
+
 ### Fixed (installing as root)
 - **Installing as root no longer leaves DLLM without autostart.** In a root shell (`su -`, Proxmox console) there is usually no user bus and `systemctl --user` failed with «Failed to connect to bus: Operation not permitted». Now, as root, the installer writes a **system service** (`/etc/systemd/system/dllm.service`, `WantedBy=multi-user.target`, starts at boot), and `dllm stop/open` and the uninstaller use it; for other users `XDG_RUNTIME_DIR` is filled in when `su`/`sudo -u` lacks it.
 
