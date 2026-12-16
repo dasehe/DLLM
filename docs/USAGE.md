@@ -213,6 +213,8 @@ and `storageBuffer16BitAccess`, which Haswell-era integrated GPUs and Kepler car
 
 ![Monitor: a 7B model split across a CUDA and a Vulkan GPU, generating (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/monitor.png)
 
+![Monitor: one 32B model spread over six computers at once: a CUDA GPU, a Vulkan GPU in a VM, an integrated GPU and three CPU nodes (real lab)](img/monitor-all-nodes.png)
+
 At the top: state, generation **tokens/s** with its chart, requests in progress (and context usage if llama.cpp
 publishes it) and active nodes with the total VRAM in use. Below, one card per node, updated every 2–3 s, with the **same blocks in the
 same order and at the same height** in every node, so they can be compared at a glance: **GPU** (usage, VRAM), **Power
