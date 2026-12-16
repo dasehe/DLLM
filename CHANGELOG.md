@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.43] - 2026-12-16
+
+### Fixed
+- Tests: `test_autostart` leaked a patch (two patches of the same attribute were undone in the wrong order), which made three `test_syslibs` tests fail when the whole suite runs in one process (as the release workflow does); and the calibration test treated the index 0 of the fastest row as «no result». Found running the full suite on a clean VM before the release.
+
 ## [0.49.42] - 2026-12-16
 
 ### Fixed
