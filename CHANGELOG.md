@@ -4,6 +4,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.39] - 2026-12-16
+
+### Fixed
+- When DLLM is installed as the Windows SYSTEM account the startup task is now registered for `NT AUTHORITY\SYSTEM` (the name derived from the environment, «MACHINE\MACHINE$», cannot be registered).
+
+## [0.49.38] - 2026-12-16
+
+### Fixed
+- The installer did not recognise the Windows SYSTEM account as an administrator, so the 0.49.37 fix for its startup task was never reached: it now does.
+
 ## [0.49.37] - 2026-12-16
 
 ### Fixed
