@@ -1658,7 +1658,7 @@ function chatTabs(){chatSave();$('chat_tabs').innerHTML=CH.map((c,k)=>`<button c
   const c=CH[CA],st=c?c.stats:[];if(!st.length){$('chat_sum').textContent='';return}
   const tps=st.filter(x=>x.tps).map(x=>x.tps),wh=st.reduce((a,x)=>a+(x.wh||0),0);
   $('chat_sum').textContent=[L(`This conversation: ${st.length} replies · ${st.reduce((a,x)=>a+(x.out||0),0)} tokens generated`),
-    tps.length?L(`media ${(tps.reduce((a,b)=>a+b,0)/tps.length).toFixed(1)} tok/s`):null,wh?L(`≈ ${wh.toFixed(2)} Wh of GPU`):null].filter(Boolean).join(' · ')}
+    tps.length?L(`average ${(tps.reduce((a,b)=>a+b,0)/tps.length).toFixed(1)} tok/s`):null,wh?L(`≈ ${wh.toFixed(2)} Wh of GPU`):null].filter(Boolean).join(' · ')}
 function newChat(){const c=CH[CA];if(!c)return chatNew();c.hist=[];c.stats=[];c.el.innerHTML='<div class="mut">New conversation.</div>';chatTabs()}
 function bubble(role,text,el){el=el||CH[CA].el;const d=document.createElement('div');d.className='msg '+(role==='user'?'u':'a');d.textContent=text;el.appendChild(d);el.scrollTop=1e9;return d}
 // energy: while answering, each telemetry sample adds up the power of the GPUs of that model's nodes
