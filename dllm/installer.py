@@ -990,7 +990,9 @@ def windows_task_ps(cmd, at_startup=False, user=None):
     ps = ("$u = " + q(user or "") + "; if (-not $u) { $u = [Security.Principal.WindowsIdentity]::GetCurrent().Name }; "
           "$a = New-ScheduledTaskAction -Execute " + q(cmd[0]) + " -Argument " + q(subprocess.list2cmdline(cmd[1:]))
           + "; $t = " + trig + "; "
-          "$p = New-ScheduledTaskPrincipal -UserId $u -LogonType " + logon + " -RunLevel Limited; "
+          # the LocalSystem account (a service installed as SYSTEM, e.g. over a remote agent) cannot use S4U: it is a service account
+          "$p = if ($u -match '(^|\\\\)SYSTEM$') { New-ScheduledTaskPrincipal -UserId $u -LogonType ServiceAccount -RunLevel Limited } "
+          "else { New-ScheduledTaskPrincipal -UserId $u -LogonType " + logon + " -RunLevel Limited }; "
           "$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries "
           "-DontStopIfGoingOnBatteries -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable; "
           "Register-ScheduledTask -TaskName DLLM -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null")

@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.37] - 2026-12-16
+
+### Fixed
+- **DLLM installed as the Windows SYSTEM account did not start with the computer.** The startup task used the S4U logon type, which SYSTEM cannot use, so the installer fell back to «at logon» and after a reboot nobody logged in and DLLM stayed stopped (found in the real lab with two Windows VMs installed through a remote agent). For the SYSTEM account the task is now registered as a service account that starts with the machine.
+
 ## [0.49.36] - 2026-12-15
 
 ### Changed

@@ -35,6 +35,15 @@ def linux(unit_exists=True, enabled=True, scope="system", root=False):
     return ps, calls
 
 
+class SystemAccountTask(__import__("unittest").TestCase):
+    def test_the_startup_task_of_the_system_account_is_a_service_account_not_s4u(self):
+        from dllm import installer
+        ps = installer.windows_task_ps(["python.exe", "dllm.pyz", "run"], at_startup=True, user="NT AUTHORITY\\SYSTEM")[-1]
+        self.assertIn("ServiceAccount", ps)
+        self.assertIn("-AtStartup", ps)
+        self.assertIn("-LogonType S4U", ps)                          # other users keep S4U
+
+
 class Status(unittest.TestCase):
     def run_status(self, **kw):
         ps, calls = linux(**kw)
