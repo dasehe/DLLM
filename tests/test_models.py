@@ -381,3 +381,30 @@ class TestProjectorOfEachModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class DraftFlags(unittest.TestCase):
+    """llama.cpp b13364 removed --draft-max/--draft-min: the new names are used when the binary has them."""
+
+    def fake_bin(self, help_text):
+        import stat
+        import tempfile
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "llama-server")
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\ncat <<'EOF'\n" + help_text + "\nEOF\n")
+        os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
+        return p
+
+    def test_new_and_old_builds(self):
+        from dllm import models
+        s = {"draft_max": 8, "draft_min": 2, "parallel": 2}
+        new = self.fake_bin("--spec-draft-n-max N  number of tokens to draft\n--draft-max N  the argument has been removed. use --spec-draft-n-max")
+        old = self.fake_bin("--draft-max N  max draft tokens")
+        self.assertEqual(models.load_args(s, new), ["-np", "2", "--spec-draft-n-max", "8", "--spec-draft-n-min", "2"])
+        self.assertEqual(models.load_args(s, old), ["-np", "2", "--draft-max", "8", "--draft-min", "2"])
+        self.assertEqual(models.load_args(s), ["-np", "2", "--draft-max", "8", "--draft-min", "2"])      # unknown binary: the old names
+
+
+if __name__ == "__main__":
+    unittest.main()

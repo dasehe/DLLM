@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 import urllib.error
@@ -331,13 +332,36 @@ LOAD_FLAGS = {"cache_type_k": "-ctk", "cache_type_v": "-ctv", "flash_attn": "-fa
               "cache_reuse": "--cache-reuse", "draft_max": "--draft-max", "draft_min": "--draft-min"}
 
 
-def load_args(settings):
+_NEW_DRAFT_FLAGS = {"draft_max": "--spec-draft-n-max", "draft_min": "--spec-draft-n-min"}
+_new_style = {}
+
+
+def new_draft_flags(llama_bin):
+    """Recent llama.cpp builds removed --draft-max/--draft-min (found in the real lab with b13364: «the argument has been removed»)
+    in favour of --spec-draft-n-max/--spec-draft-n-min. Asks the binary once which ones it has."""
+    if not llama_bin:
+        return False
+    try:
+        key = (str(llama_bin), os.path.getmtime(llama_bin))
+    except OSError:
+        return False
+    if key not in _new_style:
+        try:
+            r = subprocess.run([str(llama_bin), "--help"], capture_output=True, text=True, timeout=30)
+            _new_style[key] = "--spec-draft-n-max" in (r.stdout or "") + (r.stderr or "")
+        except (OSError, subprocess.SubprocessError):
+            _new_style[key] = False
+    return _new_style[key]
+
+
+def load_args(settings, llama_bin=None):
     """llama-server options derived from the model's load settings."""
     out = []
+    newer = new_draft_flags(llama_bin)
     for k, flag in LOAD_FLAGS.items():
         v = (settings or {}).get(k)
         if v is not None:
-            out += [flag, str(v)]
+            out += [_NEW_DRAFT_FLAGS[k] if newer and k in _NEW_DRAFT_FLAGS else flag, str(v)]
     return out
 
 
