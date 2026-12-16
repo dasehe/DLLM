@@ -1003,14 +1003,19 @@ def is_windows_admin():
     """Is the process running with administrator rights on Windows? (False on other systems or if it cannot be known)."""
     try:
         import ctypes
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            return True
     except Exception:
         return False
+    # the LocalSystem account (USERNAME is «MACHINE$») is above administrator but IsUserAnAdmin does not always say so
+    return os.name == "nt" and os.environ.get("USERNAME", "").endswith("$")
 
 
 def windows_user():
     """DOMAIN\\user of whoever installs (for the task that starts with the machine)."""
     u, d = os.environ.get("USERNAME"), os.environ.get("USERDOMAIN")
+    if u and u.endswith("$"):          # LocalSystem (its USERNAME is «MACHINE$»): the task runs as the service account
+        return "NT AUTHORITY\\SYSTEM"
     if not d or d.upper() == "WORKGROUP":  # local account (over SSH Windows gives WORKGROUP): the machine name
         d = os.environ.get("COMPUTERNAME")
     return f"{d}\\{u}" if u and d else u
