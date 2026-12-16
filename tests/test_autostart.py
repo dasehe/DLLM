@@ -61,7 +61,7 @@ class Status(unittest.TestCase):
         try:
             return installer.autostart_status(), calls
         finally:
-            for p in ps:
+            for p in reversed(ps):      # in reverse: two patches of the same attribute must be undone last-first
                 p.stop()
 
     def test_system_service_enabled_starts_with_the_computer(self):
@@ -88,7 +88,7 @@ class Switch(unittest.TestCase):
         try:
             return installer.set_autostart(want), calls
         finally:
-            for p in ps:
+            for p in reversed(ps):      # in reverse: two patches of the same attribute must be undone last-first
                 p.stop()
 
     def test_turning_it_off_and_on_only_enables_or_disables_the_service(self):
@@ -107,7 +107,7 @@ class Switch(unittest.TestCase):
         try:
             ok, detail, _ = installer.set_autostart(False)
         finally:
-            for p in ps:
+            for p in reversed(ps):      # in reverse: two patches of the same attribute must be undone last-first
                 p.stop()
         self.assertFalse(ok)
         self.assertIn("administrator rights are needed", detail)

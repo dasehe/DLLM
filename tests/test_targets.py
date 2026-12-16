@@ -526,7 +526,7 @@ class Targets(unittest.TestCase):
         self.assertEqual(st, 202, r)
         self.wait(lambda: self.api("GET", "/api/state")[1]["jobs"]["calib"]["state"] == "done", 240, "calibration done")
         j = self.api("GET", "/api/state")[1]["jobs"]["calib"]
-        self.assertTrue(j["best"])
+        self.assertIsNotNone(j["best"])                     # index of the fastest row (0 is valid)
         self.assertEqual(len(j["results"]), len(pv["candidates"]))
         self.assertTrue(all(x["tok_s"] for x in j["results"]), j["results"])
         self.wait(lambda: self.slots()[0]["state"] == "READY" and self.slots()[0]["model"] == "other.gguf", 90, "the previous model is back")
