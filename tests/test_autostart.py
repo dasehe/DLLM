@@ -36,6 +36,15 @@ def linux(unit_exists=True, enabled=True, scope="system", root=False):
 
 
 class SystemAccountTask(__import__("unittest").TestCase):
+    def test_the_user_of_the_system_account_is_nt_authority_system(self):
+        from unittest import mock
+        from dllm import installer
+        with mock.patch.dict("os.environ", {"USERNAME": "WLAB11$", "USERDOMAIN": "WORKGROUP", "COMPUTERNAME": "WLAB11"}):
+            self.assertEqual(installer.windows_user(), "NT AUTHORITY\\SYSTEM")
+        with mock.patch.dict("os.environ", {"USERNAME": "admin", "USERDOMAIN": "WORKGROUP", "COMPUTERNAME": "DSH"}):
+            self.assertEqual(installer.windows_user(), "DSH\\admin")
+
+
     def test_the_startup_task_of_the_system_account_is_a_service_account_not_s4u(self):
         from dllm import installer
         ps = installer.windows_task_ps(["python.exe", "dllm.pyz", "run"], at_startup=True, user="NT AUTHORITY\\SYSTEM")[-1]
