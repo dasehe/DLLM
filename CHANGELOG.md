@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.40] - 2026-12-16
+
+### Changed
+- New real screenshot of the Monitor with one 32B model spread over **six computers at the same time** (CUDA RTX 3060, a Vulkan RX 7600 XT passed through to a VM, an integrated GPU and three CPU nodes), in `USAGE.md`.
+
 ## [0.49.39] - 2026-12-16
 
 ### Fixed
