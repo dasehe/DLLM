@@ -86,7 +86,7 @@ class LlamaCppDriver(EngineDriver):
         if spec.get("tensor_split"):
             cmd += ["-ts", ",".join(f"{s:.4f}" for s in spec["tensor_split"])]
         cmd += list(spec.get("device_args") or [])
-        cmd += ["--metrics"] + models.load_args(self.settings)
+        cmd += ["--metrics"] + models.load_args(self.settings, spec.get("bin"))
         if self.reranking:
             cmd += ["--reranking"]      # llama-server: reorder documents (/v1/rerank); implies embeddings with rank pooling
         elif self.embeddings:
@@ -98,6 +98,8 @@ class LlamaCppDriver(EngineDriver):
         if spec.get("draft") and not self.embeddings:
             # speculative decoding: the draft runs on the orchestrator's CPU (-ngld 0), it is not split
             cmd += ["-md", spec["draft"], "-ngld", "0"]
+            if models.new_draft_flags(spec.get("bin")):
+                cmd += ["--spec-type", "draft-simple"]     # recent llama.cpp: a draft model is only used if the type is asked for
         if spec.get("mmproj"):
             # vision/audio: the projector goes to the GPU the planner reserved for it (the orchestrator's or a node's,
             # --mmproj-device) or, if there is no room, to the orchestrator's CPU

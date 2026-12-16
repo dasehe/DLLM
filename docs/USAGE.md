@@ -450,7 +450,7 @@ anything; API: `POST /api/reload {"slot": N}`.
 | Logical / physical batch | Prompt tokens processed per step (`-b` / `-ub`) | 2048 / 512; higher = faster long prompts and more memory |
 | Concurrent requests | Parallel conversations (`-np`) | The context is shared among them |
 | Reuse prompt cache | `--cache-reuse N`: reuses KV cache chunks of at least N tokens between requests | 256 for long chats / RAG |
-| Draft model · draft tokens | Speculative decoding (`-md`, `--draft-max`): a small model of the same family (same tokenizer) proposes tokens and the large one validates them; it runs on the orchestrator's CPU (`-ngld 0`) and its memory is not counted in the split | A 0.5–1B model of the same family; untested with real models |
+| Draft model · draft tokens | Speculative decoding (`-md`, `--draft-max`): a small model of the same family (same tokenizer) proposes tokens and the large one validates them; it runs on the orchestrator's CPU (`-ngld 0`) and its memory is not counted in the split | A 0.5–1B model of the same family. Measured with Qwen2.5 1.5B + 0.5B on a CPU-only container: 87 % of the draft tokens accepted but slower overall (10 vs 20 tok/s) because the draft shares the CPU; it pays off when the large model is slow (split across the network, slow memory) |
 | RoPE (scaling, base, factor) | Extend the context beyond the training one | Only if you know what you are doing; the model brings its own |
 | Multimodal projector | Vision/audio: automatic, none or a specific one | Automatic |
 | Vision projector (`mmproj_device`) | Where it runs: automatic (orchestrator GPU with its memory reserved, if there is room) or CPU | Automatic |
