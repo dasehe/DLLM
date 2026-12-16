@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.41] - 2026-12-16
+
+### Changed
+- **More real screenshots from the new lab** (two orchestrators, each with its nodes, merged into one high-availability cluster with seven nodes: Linux and Windows VMs, LXC containers with the integrated GPU, CUDA and Vulkan GPUs): Monitor with a 7B model on six computers, Nodes, Cluster before and after switching off the orchestrator in charge (takeover in about 20 s), Models with the placement and the panel chat with its live details.
+- The chat summary said «media» in the English panel: now «average».
+
 ## [0.49.40] - 2026-12-16
 
 ### Changed

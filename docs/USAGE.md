@@ -53,6 +53,8 @@ Under **Manage**:
 
 ![Models tab, Run models: resources, calibration result and the model in memory (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/models.png)
 
+![Models tab with a 7B model placed on six computers of the cluster (real lab, second round: two orchestrators and seven nodes (Linux and Windows VMs, containers with an iGPU, CUDA and Vulkan GPUs); IP addresses replaced with examples)](img/models-six-computers.png)
+
 ![Placement calibration: estimated and measured speed of every placement (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/calibration.png)
 
 From top to bottom:
@@ -215,6 +217,8 @@ and `storageBuffer16BitAccess`, which Haswell-era integrated GPUs and Kepler car
 
 ![Monitor: one 32B model spread over six computers at once: a CUDA GPU, a Vulkan GPU in a VM, an integrated GPU and three CPU nodes (real lab)](img/monitor-all-nodes.png)
 
+![Monitor: a 7B model spread over six computers of two orchestrators at once (real lab, second round: two orchestrators and seven nodes (Linux and Windows VMs, containers with an iGPU, CUDA and Vulkan GPUs); IP addresses replaced with examples)](img/monitor-two-orchestrators.png)
+
 At the top: state, generation **tokens/s** with its chart, requests in progress (and context usage if llama.cpp
 publishes it) and active nodes with the total VRAM in use. Below, one card per node, updated every 2–3 s, with the **same blocks in the
 same order and at the same height** in every node, so they can be compared at a glance: **GPU** (usage, VRAM), **Power
@@ -360,6 +364,8 @@ mode, **↩ Previous DLLM** does it by hand. Only for nodes installed with the p
 ![Node settings (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/node-configure.png)
 
 ![Nodes in advanced mode (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/nodes.png)
+
+![Nodes tab of the same lab (real lab, second round: two orchestrators and seven nodes (Linux and Windows VMs, containers with an iGPU, CUDA and Vulkan GPUs); IP addresses replaced with examples)](img/nodes-two-groups.png)
 
 **Nodes → Configure**:
 
@@ -569,6 +575,8 @@ chat, it shows a status line while the model has not written anything yet, then 
 `/think off` hide it) and the answer, with the speed, time to first token and token counts at the end. Piped output stays just the answer. If `dllm` is not found over SSH (an alias does not work in `ssh host command`), run `sudo python3 ~/.dllm/dllm.pyz command` once on the orchestrator, or use `ssh -t host python3 ~/.dllm/dllm.pyz chat`.
 
 ### Settings, files and tools in the test chats
+
+![The panel chat with Details on: where every layer runs, live (real lab, second round: two orchestrators and seven nodes (Linux and Windows VMs, containers with an iGPU, CUDA and Vulkan GPUs); IP addresses replaced with examples)](img/chat-real.png)
 
 ![Test chat with its settings (simulated cluster of three computers)](img/chat.png)
 
@@ -854,6 +862,10 @@ The **Chat** tab is a quick test against any loaded model, with the speed of eac
 ## High availability (several orchestrators, only one in charge)
 
 ![Cluster tab: high availability with three orchestrators (real lab: four computers (RTX 3060 CUDA, RX 7600 XT Vulkan, integrated GPU and CPU) and three orchestrators; IP addresses replaced with examples)](img/cluster.png)
+
+![Cluster tab with two orchestrators: one in charge and one on standby, with the floating IP (real lab, second round: two orchestrators and seven nodes (Linux and Windows VMs, containers with an iGPU, CUDA and Vulkan GPUs); IP addresses replaced with examples)](img/cluster-two-orchestrators.png)
+
+![The same cluster after the orchestrator in charge was switched off: the standby took control in about 20 s, the floating IP moved and the model was restored over the surviving nodes (real lab, second round: two orchestrators and seven nodes (Linux and Windows VMs, containers with an iGPU, CUDA and Vulkan GPUs); IP addresses replaced with examples)](img/cluster-failover.png)
 
 Since 0.49.0 you can keep one or more orchestrators **on standby**. If the active one dies suddenly (or you shut it down on purpose), the next one takes over
 control of the nodes, **even if it has another IP** and even if it runs another operating system (Windows ↔ Linux tested).
