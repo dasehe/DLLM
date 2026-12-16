@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.42] - 2026-12-16
+
+### Fixed
+- **Speculative decoding (draft model) did not work with recent llama.cpp builds** (found testing it with real models for the first time): `--draft-max`/`--draft-min` were removed in favour of `--spec-draft-n-max`/`--spec-draft-n-min`, and a draft model is only used if `--spec-type draft-simple` is given. DLLM asks the binary which names it has and uses the right ones, so older builds keep working. Measured: Qwen2.5 1.5B with a 0.5B draft, 87 % of the draft tokens accepted (slower on a CPU-only machine because the draft shares the CPU; the documentation says so).
+
 ## [0.49.41] - 2026-12-16
 
 ### Changed
