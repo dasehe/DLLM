@@ -18,6 +18,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import util
+
 HELPER = "/usr/local/libexec/dllm-firewall"
 SUDOERS = "/etc/sudoers.d/dllm-firewall"
 WIN_RULE = "DLLM"
@@ -69,7 +71,7 @@ def linux_specs(cfg, overrides=None):
 
 
 def helper_installed():
-    return os.path.isfile(HELPER) and os.path.isfile(SUDOERS)
+    return os.path.isfile(HELPER) and util.sudoers_entry_visible(SUDOERS, HELPER)
 
 
 def helper_outdated():

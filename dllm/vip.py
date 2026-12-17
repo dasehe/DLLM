@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import config
+from . import config, util
 
 HELPER = "/usr/local/libexec/dllm-vip"
 SUDOERS = "/etc/sudoers.d/dllm-vip"
@@ -53,7 +53,7 @@ def helper_source():
 
 
 def helper_installed():
-    return os.path.isfile(HELPER) and os.path.isfile(SUDOERS)
+    return os.path.isfile(HELPER) and util.sudoers_entry_visible(SUDOERS, HELPER)
 
 
 def helper_outdated():

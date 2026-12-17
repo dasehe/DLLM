@@ -345,6 +345,7 @@ class EngineMixin:
         return ["--device", ",".join(d["name"] for d in rem)]
 
 
+    _GENERIC_EXIT = re.compile(r"exiting due to model loading error|failed to load model\s*$", re.I)
     _FRAME = re.compile(r"\.so[(+]|\+0x[0-9a-f]+\)|^\s*#\d+\s|\bat 0x[0-9a-f]+")
 
     def _explain_exit(self):
@@ -358,8 +359,12 @@ class EngineMixin:
             return (f"llama-server exited: not enough memory while loading ({best[:180]}). The context ({self.ctx}) may be too large for the "
                     "memory that is free: try a smaller context, or let part of the model go to RAM")
         err = [l for l in plain if re.search(r"error|fail|abort|assert|exception|cannot|unable", l, re.I)]
-        cause = (err[-1] if err else plain[-1] if plain else "no message in its output (see Logs → last failure)")[:220]
-        return f"llama-server exited: {cause}"
+        specific = [l for l in err if not self._GENERIC_EXIT.search(l)]   # «exiting due to model loading error» says nothing: the line before it does
+        cause = (specific[-1] if specific else err[-1] if err else plain[-1] if plain else "no message in its output (see Logs → last failure)")[:220]
+        hint = ""
+        if re.search(r"tensor '[^']+' not found", cause):
+            hint = ". The file does not match this llama.cpp (an old or unusual conversion of the model): download a recent GGUF of it"
+        return f"llama-server exited: {cause}{hint}"
 
     def _wait_ready(self, gen):
         deadline = time.time() + self.cfg.load_timeout

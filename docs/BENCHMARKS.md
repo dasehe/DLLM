@@ -5,6 +5,9 @@ Real speeds measured while calibrating the scheduler (0.33–0.34). They are **o
 reference for what to expect and for how good the estimate is; your GPUs, CPUs and network will give other values (that
 is what [auto-calibration](ARCHITECTURE.md#scheduler) is for).
 
+> **Newest and most complete:** the [real-lab test](REAL-LAB-TEST.md) (December 2026, DLLM 0.49.49): Llama 3.3 70B Q4_K_M on seven computers (about 1 tok/s),
+> Mixtral 8x7B on three devices (17–19 tok/s) and on seven (4–4.5 tok/s), and four small models at once (83, 49 and 10 tok/s on their own computers).
+
 ## Cluster
 
 | Node | Hardware | Role |

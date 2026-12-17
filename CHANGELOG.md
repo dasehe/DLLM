@@ -4,6 +4,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.50] - 2026-12-17
+
+### Fixed
+- **The fixed cluster IP and the firewall helper were not found on Ubuntu 24.04.** `dllm vip status` said «Permission to set it: no» although the helper worked, so the active orchestrator never put the fixed IP on its card. On that release `/etc/sudoers.d` is readable only by root, so a normal user could not see DLLM's rule file there and assumed it was missing; the firewall helper used the same check. When the directory cannot be read DLLM now asks `sudo` itself whether the helper is allowed. Found on the real lab, where the standby took over correctly but the fixed IP stayed unassigned.
+- **A model that cannot load says why.** The panel showed the last, generic line of llama-server's output («exiting due to model loading error»); it now shows the line that explains it and, when a tensor is missing (an old or unusual conversion of the model, such as the 2023 Mixtral GGUFs), suggests downloading a recent file.
+
+### Added
+- [Real-lab test](docs/REAL-LAB-TEST.md): a 70B model across seven mixed computers, a 46.7B mixture of experts on different sets of devices, four models at once, users and permissions, high availability with a power cut, and placement calibration, with real screenshots.
+
 ## [0.49.49] - 2026-12-17
 
 ### Added
