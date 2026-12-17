@@ -847,6 +847,14 @@ splits*; to fix where a model runs, use *targets* when loading it.
 
 ## Connecting front-ends and tools
 
+By default the panel and the API only answer on the computer where DLLM runs. To use them from other computers open
+**Settings → Network access** and choose *the whole network* or *only this address* (one of the computer's own addresses,
+for example the local network and not a VPN); from a terminal, `dllm expose network` or `dllm expose --ip ADDRESS`
+(`dllm expose` alone shows where it listens). The API key for the network is created the first time and shown once, and DLLM
+restarts to apply it. Going back to *only this computer* is refused while the orchestrator belongs to a high-availability group.
+
+![Settings → Network access: only this computer, the whole network, or one address of this computer, with the address the panel listens on now (a development orchestrator running from `dllm.pyz` with its `config.json`)](img/network-access.png)
+
 The **Connect** tab gives the base URL, the API key and ready-made snippets for AnythingLLM, Open WebUI, curl and
 Python; the model list (`/v1/models`) includes their capabilities (`tools`, `vision`, `embeddings`) and **Test** makes a
 real function call to check it. DLLM starts `llama-server` with `--jinja` if the model template supports tools (`tools`

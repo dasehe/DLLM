@@ -246,6 +246,14 @@ the network without authentication), but you do not need to type it: at the end 
 computers** (`http://IP:8080/#key=…`) that you open once and the browser remembers it. The panel's *API key* button
 gives it too, when opened on the orchestrator.
 
+**Changing it later.** You do not need to reinstall to open the panel to the network or to close it again: in the panel,
+*Settings → Network access* lets you choose **only this computer**, **the whole network** or **one address of this
+computer** (useful when it has several network cards, for example to listen only on the local network and not on a VPN).
+From a terminal it is `dllm expose` (shows where it listens), `dllm expose network`, `dllm expose local` or
+`dllm expose --ip 192.168.1.50`. Leaving this computer creates the API key if there is none (shown once); DLLM restarts in a
+few seconds to apply it. A member of a high-availability group cannot go back to *only this computer*, because the
+other orchestrators and the nodes reach it over the network.
+
 ## Firewall
 
 **It is automatic on Linux and Windows** (0.37.0): opening and closing ports needs no commands. The wizard does it
