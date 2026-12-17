@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""GPUs the operating system sees but llama.cpp does not offer: they are reported with the reason and what to try."""
+import json
+import unittest
+
+from dllm import hw
+
+WIN = json.dumps([
+    {"Name": "NVIDIA Quadro K600", "AdapterCompatibility": "NVIDIA", "ConfigManagerErrorCode": 10, "PNPDeviceID": "PCI\\VEN_10DE&DEV_0FFA"},
+    {"Name": "Microsoft Basic Display Adapter", "AdapterCompatibility": "Microsoft", "ConfigManagerErrorCode": 0, "PNPDeviceID": "PCI\\VEN_1234&DEV_1111"},
+    {"Name": "Intel(R) UHD Graphics 630", "AdapterCompatibility": "Intel Corporation", "ConfigManagerErrorCode": 0, "PNPDeviceID": "PCI\\VEN_8086&DEV_3E92"},
+])
+LSPCI = """00:02.0 Display controller [0380]: Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630] [8086:3e92]
+04:00.0 VGA compatible controller [0300]: NVIDIA Corporation GK107GL [Quadro K600] [10de:0ffa] (rev a1)
+00:01.0 VGA compatible controller [0300]: Red Hat, Inc. Virtio 1.0 GPU [1af4:1050]
+"""
+
+
+class UnusedGpus(unittest.TestCase):
+    def test_windows_lists_physical_gpus_with_the_driver_problem_and_skips_virtual_ones(self):
+        g = hw.os_gpus("windows", run=lambda c: WIN)
+        self.assertEqual([x["name"] for x in g], ["NVIDIA Quadro K600", "Intel(R) UHD Graphics 630"])
+        self.assertIn("code 10", g[0]["problem"])
+        self.assertEqual(g[1]["problem"], "")
+
+    def test_linux_lists_physical_gpus_and_skips_virtual_ones(self):
+        g = hw.os_gpus("linux", run=lambda c: LSPCI)
+        self.assertEqual([x["name"] for x in g], ["Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630]", "NVIDIA Corporation GK107GL [Quadro K600]"])
+        self.assertEqual(g[1]["vendor"], "NVIDIA")
+
+    def test_a_gpu_that_is_used_is_not_reported_and_the_others_get_a_reason_and_a_hint(self):
+        seen = hw.os_gpus("windows", run=lambda c: WIN)
+        r = hw.unused_gpus(seen, ["Intel(R) UHD Graphics 630 (CFL GT2)"], "vulkan")
+        self.assertEqual([x["name"] for x in r], ["NVIDIA Quadro K600"])
+        self.assertIn("code 10", r[0]["reason"])
+        r = hw.unused_gpus(seen, [], "cpu")
+        self.assertEqual(len(r), 2)
+        self.assertIn("CPU build", r[1]["reason"])
+        self.assertIn("Vulkan (or SYCL)", r[1]["hint"])                     # Intel
+        self.assertIn("CUDA or Vulkan", hw.unused_gpus([{"name": "RTX 3060", "vendor": "NVIDIA", "problem": ""}], [], "cpu")[0]["hint"])
+        self.assertEqual(hw.unused_gpus(seen, ["x"], "vulkan")[1]["reason"], "the llama.cpp «vulkan» build does not offer it")
+
+    def test_a_failing_command_gives_an_empty_list(self):
+        def boom(c):
+            raise OSError("no lspci")
+        self.assertEqual(hw.os_gpus("linux", run=boom), [])
+        self.assertEqual(hw.os_gpus("windows", run=lambda c: "not json"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
