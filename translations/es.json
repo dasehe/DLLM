@@ -3420,5 +3420,6 @@
  "These are test chats to try a model, not a full front-end: the settings belong to this tab. The context size is set when the model is loaded.": "Son chats de prueba para probar un modelo, no un front-end completo: los ajustes son de esta pestaña. El tamaño de contexto se fija al cargar el modelo.",
  "Text files up to 300 KB.": "Ficheros de texto de hasta 300 KB.",
  "This model is not multimodal: only text files can be attached.": "Este modelo no es multimodal: solo se pueden adjuntar ficheros de texto.",
- "Attach a text file (any model) or an image or audio (multimodal models)": "Adjunta un fichero de texto (cualquier modelo) o una imagen o audio (modelos multimodales)"
+ "Attach a text file (any model) or an image or audio (multimodal models)": "Adjunta un fichero de texto (cualquier modelo) o una imagen o audio (modelos multimodales)",
+ "Found but not used": "Detectada pero no usada"
 }

@@ -121,7 +121,7 @@ class MetricsMixin:
         for n in self.reg.all():
             i = n.info
             nodes.append({"id": n.id, "name": n.name, "up": self.reg.is_up(n), "used": any(n.id in c.used for c in list(self.slots.values())),
-                          "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "gpu_note": i.get("gpu_note"), "cores": i.get("cores"),
+                          "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "gpu_note": i.get("gpu_note"), "unused_gpus": i.get("unused_gpus") or [], "cores": i.get("cores"),
                           "threads": i.get("threads"), "cap_bytes": i.get("cap_bytes"), "igpu": bool(i.get("igpu")),
                           "settings": self.node_settings(n.name), "now": i.get("telemetry") or {},
                           "models": self.node_models(n),
@@ -155,7 +155,7 @@ class MetricsMixin:
                           "rpc_bin": i.get("rpc_bin"), "rpc_build": i.get("rpc_build"),
                           "device": i.get("device"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"),
                           "devices": i.get("devices"), "update": i.get("update"),
-                          "extra_gpus": i.get("extra_gpus") or [], "gpu_note": i.get("gpu_note"), "igpu": bool(i.get("igpu")), "gpu_old": i.get("gpu_old"), "bench_advice": self.bench_advice(n), "lent_devices": i.get("lent_devices") or [],
+                          "extra_gpus": i.get("extra_gpus") or [], "gpu_note": i.get("gpu_note"), "unused_gpus": i.get("unused_gpus") or [], "igpu": bool(i.get("igpu")), "gpu_old": i.get("gpu_old"), "bench_advice": self.bench_advice(n), "lent_devices": i.get("lent_devices") or [],
                           "auto_update": i.get("auto_update"), "settings": self.node_settings(n.name),
                           "version": i.get("version"), "dllm_update": i.get("dllm_update"), "pyz": i.get("pyz"),
                           "llama_backend": i.get("llama_backend"), "llama_backends": i.get("llama_backends"),

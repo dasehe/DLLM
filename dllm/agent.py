@@ -866,6 +866,19 @@ class Agent:
             raise ValueError((detail or "it could not be changed here") + " (run `dllm autostart " + ("on" if enabled else "off") + "` on that computer)")
         return dict(st, detail=detail)
 
+    def unused_gpus(self):
+        """GPUs the operating system sees but llama.cpp does not offer (checked every 10 minutes: it runs a system command)."""
+        now = time.time()
+        c = getattr(self, "_ugpu", None)
+        if c is None or now - c[0] > 600 or (self.devices and c[2] != len(self.devices)):
+            try:
+                used = [d.get("desc") or "" for d in self.devices if not devices.is_cpu(d)]
+                val = hw.unused_gpus(hw.os_gpus(), used, getattr(self.probe, "backend", "cpu"))
+            except Exception:   # noqa: BLE001
+                val = []
+            c = self._ugpu = (now, val, len(self.devices or []))
+        return c[1]
+
     def info(self):
         s = self.probe.snapshot(self.limits)
         s.update({"limits_mode": self.mode, "limits": self.limits})
@@ -874,7 +887,7 @@ class Agent:
                   "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0), "started": int(self.t0), "ha": bool(self.ha.get("enabled")), "ha_gen": int(self.ha.get("gen") or 0), "cluster_id": self.ha.get("cluster_id") or "", "cluster_name": self.ha.get("cluster_name") or "", "lease": self.lease_view(),
                   "devices": self.devices, "device": self.device and self.device["name"],
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
-                  "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note,
+                  "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note, "unused_gpus": self.unused_gpus(),
                   "igpu": bool(self.device and self.device.get("igpu")),
                   "gpu_old": devices.old_gpu_reason(self.device) if self.device else None,
                   "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
