@@ -233,6 +233,17 @@ def nvidia_gpus():
 # ---------------------------------------------------------------- GPUs the operating system sees
 _VIRTUAL_GPU = re.compile(r"microsoft|basic display|remote display|virtio|vmware|qxl|bochs|cirrus|hyper-v|red hat|parsec|llvmpipe", re.I)
 _VIRTUAL_PNP = re.compile(r"VEN_(1234|15AD|1AF4|1414)\b", re.I)
+# PCI vendors of virtual display adapters (QEMU/Bochs, VMware, virtio, QXL, VirtualBox, Hyper-V): the name alone is not enough
+# («Device» for the QEMU standard VGA).
+_VIRTUAL_PCI_VENDOR = ("1234", "15ad", "1af4", "1b36", "80ee", "1414")
+
+
+def _pci_driver(slot):
+    """Name of the kernel driver bound to a PCI slot, "" if none."""
+    try:
+        return os.path.basename(os.path.realpath(f"/sys/bus/pci/devices/{slot}/driver")) if os.path.exists(f"/sys/bus/pci/devices/{slot}/driver") else ""
+    except OSError:
+        return ""
 
 
 def os_gpus(system=None, run=None):
@@ -263,8 +274,13 @@ def os_gpus(system=None, run=None):
                 m = re.match(r"(\S+)\s+(?:VGA compatible controller|3D controller|Display controller)[^:]*:\s*(.+)", line)
                 if not m or _VIRTUAL_GPU.search(m.group(2)):
                     continue
+                ids = re.search(r"\[([0-9a-f]{4}):[0-9a-f]{4}\]", m.group(2))
+                if ids and ids.group(1).lower() in _VIRTUAL_PCI_VENDOR:
+                    continue
                 slot = m.group(1) if m.group(1).count(":") > 1 else "0000:" + m.group(1)
-                driver = os.path.exists(f"/sys/bus/pci/devices/{slot}/driver")
+                driver = _pci_driver(slot)
+                if driver == "vfio-pci":
+                    continue   # reserved for a virtual machine (or seen from a container): this machine cannot use it
                 name = re.sub(r"\s*\[[0-9a-f]{4}:[0-9a-f]{4}\].*$", "", m.group(2)).strip()
                 vendor = "NVIDIA" if "nvidia" in name.lower() else "AMD" if re.search(r"amd|ati|radeon", name, re.I) else "Intel" if "intel" in name.lower() else ""
                 out.append({"name": name, "vendor": vendor, "problem": "" if driver else "no kernel driver is loaded for it"})
