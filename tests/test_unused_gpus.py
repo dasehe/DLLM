@@ -3,6 +3,7 @@
 """GPUs the operating system sees but llama.cpp does not offer: they are reported with the reason and what to try."""
 import json
 import unittest
+from unittest import mock
 
 from dllm import hw
 
@@ -15,6 +16,11 @@ LSPCI = """00:02.0 Display controller [0380]: Intel Corporation CoffeeLake-S GT2
 04:00.0 VGA compatible controller [0300]: NVIDIA Corporation GK107GL [Quadro K600] [10de:0ffa] (rev a1)
 00:01.0 VGA compatible controller [0300]: Red Hat, Inc. Virtio 1.0 GPU [1af4:1050]
 """
+# What a QEMU virtual machine and a container on a host with a card kept for passthrough show
+LSPCI_VM = """00:01.0 VGA compatible controller [0300]: Device [1234:1111] (rev 02)
+00:02.0 Display controller [0380]: Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630] [8086:3e92]
+04:00.0 VGA compatible controller [0300]: NVIDIA Corporation GK107GL [Quadro K600] [10de:0ffa] (rev a1)
+"""
 
 
 class UnusedGpus(unittest.TestCase):
@@ -26,9 +32,19 @@ class UnusedGpus(unittest.TestCase):
         self.assertEqual(g[1]["problem"], "")
 
     def test_linux_lists_physical_gpus_and_skips_virtual_ones(self):
-        g = hw.os_gpus("linux", run=lambda c: LSPCI)
+        with mock.patch.object(hw, "_pci_driver", return_value="nouveau"):
+            g = hw.os_gpus("linux", run=lambda c: LSPCI)
         self.assertEqual([x["name"] for x in g], ["Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630]", "NVIDIA Corporation GK107GL [Quadro K600]"])
         self.assertEqual(g[1]["vendor"], "NVIDIA")
+
+    def test_linux_skips_the_unnamed_qemu_vga_and_cards_kept_for_passthrough(self):
+        drivers = {"0000:00:01.0": "bochs-drm", "0000:00:02.0": "i915", "0000:04:00.0": "vfio-pci"}
+        with mock.patch.object(hw, "_pci_driver", side_effect=lambda slot: drivers.get(slot, "")):
+            g = hw.os_gpus("linux", run=lambda c: LSPCI_VM)
+        self.assertEqual([x["name"] for x in g], ["Intel Corporation CoffeeLake-S GT2 [UHD Graphics 630]"])   # no «Device», no K600 on vfio-pci
+        drivers["0000:04:00.0"] = "nouveau"                                                                     # the same card with a driver is listed
+        with mock.patch.object(hw, "_pci_driver", side_effect=lambda slot: drivers.get(slot, "")):
+            self.assertEqual(len(hw.os_gpus("linux", run=lambda c: LSPCI_VM)), 2)
 
     def test_a_gpu_that_is_used_is_not_reported_and_the_others_get_a_reason_and_a_hint(self):
         seen = hw.os_gpus("windows", run=lambda c: WIN)
