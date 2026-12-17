@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.47] - 2026-12-17
+
+### Changed
+- «Found but not used» explains the Windows error codes 43 (a GPU passed through to a VM that Windows stopped) and 28 (no driver) as well as 10. Checked on a real Windows VM with a Quadro K600 and an Intel UHD 630 passed through: both are reported with the device error.
+
 ## [0.49.46] - 2026-12-17
 
 ### Added
