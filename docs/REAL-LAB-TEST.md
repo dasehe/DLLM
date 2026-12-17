@@ -1,8 +1,8 @@
-# Real-lab test: a 70B model and a 46.7B mixture-of-experts across seven mixed computers
+# Real-lab test: a 70B model and a 46.7B mixture of experts across seven mixed computers
 
-One afternoon on the project's lab, with DLLM 0.49.49 installed from scratch on every machine. Everything below was measured on real
-hardware (virtual machines and containers on three Proxmox hosts, with real GPUs passed through) and every screenshot is a capture of the panel
-while it was happening. The numbers are single runs on a noisy shared lab, not a benchmark of the hardware: use them to see what to
+One afternoon on the project's lab, with DLLM 0.49.49 installed from scratch on eight machines. Everything below was measured on real
+hardware (virtual machines and containers with real GPUs passed through) and every screenshot is a capture of the panel while it was happening
+(network addresses are hidden). The numbers are single runs on a noisy shared lab, not a benchmark of the hardware: use them to see what to
 expect, not to compare cards.
 
 ## The lab
@@ -17,11 +17,20 @@ expect, not to compare cards.
 | vAI4 | Linux VM, 4 cores, 6 GB | CPU and RAM (and later the standby orchestrator) |
 | vAI5 | **Windows** 11 VM, 4 cores, 8 GB | CPU and RAM |
 
-Together they contribute **54.7 GiB** (26.4 GiB of VRAM plus RAM). All machines are on one local network; the nodes were installed with
+Together the seven nodes contribute **54.7 GiB** (26.4 GiB of VRAM plus RAM). The nodes were installed with
 `install.sh --role node --join CODE` (Linux) and `python dllm.pyz setup --tui --role node --join CODE --yes` (Windows, as the SYSTEM account).
 The orchestrator was installed with `--expose`, so the panel and the Ollama-compatible API were reachable from the first minute.
 
 ![Nodes: seven computers of four kinds (CUDA, Vulkan, integrated GPU, CPU; Linux and Windows) in one cluster](img/real-70b-nodes.png)
+
+## How the day went
+
+1. **Install from scratch** on all eight machines and join the seven nodes to the orchestrator: every node showed up with its right device and version.
+2. **A 70B model on all seven** (below): download, load, chat, an incident and its recovery.
+3. **A 46.7B mixture of experts** on five different sets of machines, always keeping the dedicated GPUs, and then the placement calibration.
+4. **Four small models at once**, one per computer, with API, embedding and function-call checks.
+5. **Users and permissions**, then **high availability**: a second orchestrator, a power cut on the first, the return, a planned hand-over and a rolling update.
+6. The test found two bugs that were fixed (0.49.50) and four points that are still open (end of this page).
 
 ## 1. A 70B model that fits in no computer of the lab
 
@@ -44,7 +53,7 @@ the planner needs every one of them:
 
 - **Download** of 42.5 GB from Hugging Face in about a quarter of an hour (the speed varies between 10 and 95 MB/s); **load** in about 2 minutes.
 - **Speed:** about **1 token/s** generating (1.0 measured against 0.95 estimated), the first token after 19 s (the prompt crosses seven
-  network hops). With one slow node per layer group it is slow, but it **runs**, with Linux and Windows, CUDA, Vulkan, an integrated GPU and plain CPUs in the same chain.
+  network hops: about 3 tokens/s of prompt). It is slow, but it **runs**, with Linux and Windows, CUDA, Vulkan, an integrated GPU and plain CPUs in the same chain.
 - The monitor shows every node working, each with its own share of the model:
 
 ![Monitor: seven nodes in use with a request in progress](img/real-70b-monitor.png)
@@ -57,7 +66,7 @@ Three ways in, all against the same address:
 
 ![Chat from a terminal over SSH (dllm chat)](img/real-70b-terminal-chat.png)
 
-The **Connect** tab shows the real address, the Ollama-compatible port and the new *Network access* card (see below):
+The **Connect** tab shows the real address, the Ollama-compatible port and the *Network access* card (new in 0.49.49):
 
 ![Connect tab with Network access, the Ollama-compatible API and the models](img/real-70b-connect.png)
 
@@ -72,8 +81,8 @@ do not know the cause**. The prime suspect is memory pressure on the 8 GB Window
 ## 2. A 46.7B mixture of experts: much faster, and the nodes you choose decide
 
 **Mixtral 8x7B Instruct v0.1, Q4_K_M, 28.4 GB.** 46.7 billion parameters in total but only 12.9 billion active per token, so it is far cheaper to
-run than a dense model of the same size. The same model, five different sets of machines (greedy plan, 64 generated tokens, two runs each;
-the second run has no first-load cost):
+run than a dense model of the same size. The same model, five different sets of machines (64 generated tokens, two runs each; the second run
+has no first-load cost). The dedicated GPUs stay in every set and the slower devices are added to see what they cost:
 
 | Machines used | Devices | Estimated | **Measured** |
 |---|---|---|---|
@@ -95,7 +104,44 @@ A file made in 2023 (`TheBloke/Mixtral-8x7B-Instruct-v0.1-GGUF`, one tensor per 
 (`tensor 'blk.0.ffn_down_exps.weight' not found`) and DLLM only said «model loading error». A recent conversion
 (`mradermacher/Mixtral-8x7B-Instruct-v0.1-GGUF`) works. DLLM 0.49.50 now shows the real line and suggests downloading a recent file.
 
-## 3. Four small models at the same time, each on its own computer
+## 3. Placement calibration
+
+### What it does
+
+The planner estimates how fast a placement will be from the memory bandwidth and the network of each device. Those estimates are never exact, and
+the error is different for every device and model. *Models → Calibrate placement* measures the truth instead of guessing:
+
+1. It **lists the candidate placements** for the model (the planner's best plan and its variations: other nodes, other devices, other splits) and
+   shows them first, because running the test **unloads the models in memory** and asks for confirmation.
+2. For each candidate it **loads the model for real** on those devices, waits until it is ready and measures the prompt speed and the generation speed.
+3. It writes **estimated and real speed side by side**, marks the fastest, lets you load any of them with one click, and shows candidates that could not be loaded
+   together with the reason.
+4. Every measurement is **remembered** (per node, device and model, and the cost of each network hop when a model is split): the next plans, *Optimize
+   placement* and the automatic redistribution use it. *Reset calibration* forgets it.
+
+### What we measured
+
+With Mixtral it tried eight placements in about six minutes:
+
+![Calibration result: estimated against real speed of each placement; the fastest is marked](img/real-mixtral-calibration.png)
+
+| Placement (layers) | Estimated | Real |
+|---|---|---|
+| RTX 3060 11 + RX 7600 XT 16 + RAM of vAI1 5 **(fastest)** | 12.6 | **14.5 tok/s** |
+| RTX 3060 11 + RX 7600 XT 16 + iGPU of vAI6 5 | 12.0 | 7.0 |
+| RX 7600 XT 16 + RAM of vAI1 15 + RAM of vAI4 1 | 5.5 | 8.6 |
+| RX 7600 XT 16 + RAM of vAI1 15 + vAI2 1 | 5.5 | 8.7 |
+| RX 7600 XT 16 + RAM of vAI1 15 + iGPU of vAI6 1 | 5.1 | 8.6 |
+| three more candidates | 4.3 – 5.0 | did not fit |
+
+- The **fastest** was the plan DLLM had already chosen: 14.5 tok/s real against 12.6 estimated.
+- **Adding an integrated GPU** looked as good on paper (12.0) and measured **7.0**: this is the kind of error calibration exists to learn. The same effect
+  showed with the small models: the estimate for the integrated GPU was 39 tok/s and it ran at 9.7.
+- Candidates without the RTX 3060 were *faster than estimated* (8.6 against 5.5): the planner is conservative with CPU RAM layers of a mixture of experts.
+- Three candidates **did not fit when tried** (they need 28.3 GiB and the nodes then offered 21–23 GiB); the table shows why instead of hiding them.
+  The planner proposed them as viable, so the candidate generator is worth a look.
+
+## 4. Four small models at the same time, each on its own computer
 
 | Model | Device | Alone | With the three running together |
 |---|---|---|---|
@@ -114,23 +160,23 @@ because each lives on a different node. The 7B model called a function correctly
 
 ![Panel chat with the 7B model: 49.9 tok/s, first token in a quarter of a second](img/real-multi-chat.png)
 
-## 4. Users, permissions and keys
+## 5. Users, permissions and keys
 
 A user in the `users` group (`view` and `chat`) can read the monitor and chat, but loading or unloading a model, listing users or signing in
 from a terminal return **403**; an operator cannot manage users either. API keys carry a rate limit (30 requests per minute for the test key).
 
 ![Users with the permissions that each group gives them](img/real-users.png)
 
-## 5. Two orchestrators and a fixed address (high availability)
+## 6. Two orchestrators and a fixed address (high availability)
 
-`vAI4` was turned into a second orchestrator (role *both*) and joined as a standby with `dllm ha join`; the cluster got the fixed address
-**192.168.1.238**, which only the orchestrator in charge puts on its network card. The standby copied the loaded model by itself.
+`vAI4` was turned into a second orchestrator (role *both*) and joined as a standby with `dllm ha join`; the cluster got a **fixed address**, which only the
+orchestrator in charge puts on its network card. The standby copied the loaded model by itself.
 
 ![High availability: the main orchestrator in charge, the standby synced with its model, the fixed address set](img/real-ha-cluster-before.png)
 
 | What | Result |
 |---|---|
-| vAI0 powered off abruptly (`qm stop`, like a power cut) with a 7B model loaded | the fixed address answered again after **18 s**; `/v1/models` after 47 s; **a chat completion with the restored model after 48 s**, nobody did anything |
+| vAI0 powered off abruptly (like a power cut) with a 7B model loaded | the fixed address answered again after **18 s**; `/v1/models` after 47 s; **a chat completion with the restored model after 48 s**, nobody did anything |
 | vAI0 started again | back as a standby after **13 s** |
 | planned hand-over back to vAI0 (`dllm ha stepdown`) | **1 failed probe out of 83** (probing every half second: about 0.5 s) |
 
@@ -143,18 +189,6 @@ standby, hand control to it (`dllm ha stepdown` on the active one), update the f
 on the fixed address through both hand-overs. It also showed the bug live: with `/etc/sudoers.d` at its Ubuntu 24.04 default (`0750`) the 0.49.49
 orchestrator lost the fixed IP, and after the update it kept it.
 
-## 6. Placement calibration
-
-*Models → Calibrate placement* tries real placements of the model one after another, measures them and remembers how far each device is from the
-estimate, so the next plans are better. With Mixtral it tried eight placements in about six minutes:
-
-![Calibration result: estimated against real speed of each placement; the fastest is marked](img/real-mixtral-calibration.png)
-
-- The **fastest** was the plan DLLM had already chosen (the two dedicated GPUs and five layers in RAM): 14.5 tok/s real against 12.6 estimated.
-- **Adding an integrated GPU** looked as good on paper (12.0) and measured **7.0**: this is the kind of error calibration exists to learn.
-- Three candidates **did not fit when tried** (they need 28.3 GiB and the nodes then offered 21–23 GiB); the table shows why instead of hiding them.
-  The planner proposed them as viable, so the candidate generator is worth a look.
-
 ## What the test found (and fixed in 0.49.50)
 
 1. **The fixed IP did not appear on Ubuntu 24.04.** `dllm vip status` said «Permission to set it: no» although the helper worked. On that
@@ -166,4 +200,4 @@ estimate, so the next plans are better. With Mixtral it tried eight placements i
    test used it from the first minute.
 4. **Open points, not fixed:** the garbage output after an automatic reload (not reproduced); the link measurement drops while the orchestrator
    downloads a model, and a node measured below the minimum (800 Mbps) is excluded from plans until the next measurement; two nodes that are
-   containers of the same host count the same integrated GPU twice.
+   containers of the same machine count the same integrated GPU twice; calibration proposes candidates that do not fit.

@@ -17,11 +17,11 @@ sys.path.insert(0, os.path.dirname(HERE))
 from dllm import cli, config, exposure  # noqa: E402
 
 IP_OUT = """1: lo    inet 127.0.0.1/8 scope host lo
-2: eth0    inet 192.168.1.50/24 brd 192.168.1.255 scope global eth0
-3: wg0    inet 10.8.0.2/24 scope global wg0
+2: eth0    inet 192.0.2.50/24 brd 192.0.2.255 scope global eth0
+3: wg0    inet 198.51.100.2/24 scope global wg0
 4: eth1    inet 169.254.7.7/16 scope link eth1
 """
-ADDRS = [{"ip": "192.168.1.50", "iface": "eth0"}, {"ip": "10.8.0.2", "iface": "wg0"}]
+ADDRS = [{"ip": "192.0.2.50", "iface": "eth0"}, {"ip": "198.51.100.2", "iface": "wg0"}]
 
 
 def conf(host="127.0.0.1", key=None, role="orchestrator"):
@@ -30,31 +30,31 @@ def conf(host="127.0.0.1", key=None, role="orchestrator"):
 
 class Modes(unittest.TestCase):
     def test_a_host_is_local_lan_or_one_address(self):
-        self.assertEqual([exposure.mode_of(h) for h in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::", "", "192.168.1.50")],
+        self.assertEqual([exposure.mode_of(h) for h in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::", "", "192.0.2.50")],
                          ["local", "local", "local", "lan", "lan", "lan", "ip"])
 
     def test_addresses_skip_loopback_and_link_local_and_put_the_lan_one_first(self):
-        with mock.patch.object(config, "lan_ip", return_value="192.168.1.50"):
+        with mock.patch.object(config, "lan_ip", return_value="192.0.2.50"):
             a = exposure.addresses(run=lambda cmd: IP_OUT)
         self.assertEqual(a, ADDRS)
 
     def test_addresses_on_windows_come_from_powershell(self):
-        with mock.patch.object(config, "lan_ip", return_value="192.168.1.50"), mock.patch.object(exposure, "os", types.SimpleNamespace(name="nt")):
-            a = exposure.addresses(run=lambda cmd: "Ethernet|192.168.1.50\nWireGuard|10.8.0.2\n")
-        self.assertEqual(a, [{"ip": "192.168.1.50", "iface": "Ethernet"}, {"ip": "10.8.0.2", "iface": "WireGuard"}])
+        with mock.patch.object(config, "lan_ip", return_value="192.0.2.50"), mock.patch.object(exposure, "os", types.SimpleNamespace(name="nt")):
+            a = exposure.addresses(run=lambda cmd: "Ethernet|192.0.2.50\nWireGuard|198.51.100.2\n")
+        self.assertEqual(a, [{"ip": "192.0.2.50", "iface": "Ethernet"}, {"ip": "198.51.100.2", "iface": "WireGuard"}])
 
     def test_a_failing_command_still_offers_the_lan_address(self):
         def boom(cmd):
             raise OSError("no ip command")
-        with mock.patch.object(config, "lan_ip", return_value="192.168.1.50"):
-            self.assertEqual(exposure.addresses(run=boom), [{"ip": "192.168.1.50", "iface": ""}])
+        with mock.patch.object(config, "lan_ip", return_value="192.0.2.50"):
+            self.assertEqual(exposure.addresses(run=boom), [{"ip": "192.0.2.50", "iface": ""}])
 
 
 class Validate(unittest.TestCase):
     def test_the_three_choices(self):
         self.assertEqual(exposure.validate("local"), "127.0.0.1")
         self.assertEqual(exposure.validate("lan"), "0.0.0.0")
-        self.assertEqual(exposure.validate("ip", "10.8.0.2", ADDRS), "10.8.0.2")
+        self.assertEqual(exposure.validate("ip", "198.51.100.2", ADDRS), "198.51.100.2")
 
     def test_bad_choices_say_why(self):
         for mode, ip, text in (("nope", None, "choose"), ("ip", "", "IPv4"), ("ip", "300.1.1.1", "IPv4"), ("ip", "a.b.c.d", "IPv4"),
@@ -71,7 +71,7 @@ class Apply(unittest.TestCase):
         self.assertEqual((r["host"], r["mode"], r["key_created"]), ("0.0.0.0", "lan", True))
         key = c["orchestrator"]["api_key"]
         self.assertEqual(len(key), 24)
-        r = exposure.apply(c, "ip", "192.168.1.50", ADDRS)
+        r = exposure.apply(c, "ip", "192.0.2.50", ADDRS)
         self.assertFalse(r["key_created"])
         self.assertEqual(c["orchestrator"]["api_key"], key)          # the key is kept, not renewed
 
@@ -81,9 +81,9 @@ class Apply(unittest.TestCase):
         self.assertEqual(c["orchestrator"]["api_key"], "k" * 24)
 
     def test_url_points_at_the_lan_address_when_it_listens_everywhere(self):
-        with mock.patch.object(config, "lan_ip", return_value="192.168.1.50"):
-            self.assertEqual(exposure.url_for("0.0.0.0", 8080), "http://192.168.1.50:8080/")
-            self.assertEqual(exposure.url_for("10.8.0.2", 9000, tls=True), "https://10.8.0.2:9000/")
+        with mock.patch.object(config, "lan_ip", return_value="192.0.2.50"):
+            self.assertEqual(exposure.url_for("0.0.0.0", 8080), "http://192.0.2.50:8080/")
+            self.assertEqual(exposure.url_for("198.51.100.2", 9000, tls=True), "https://198.51.100.2:9000/")
 
 
 class Decide(unittest.TestCase):
@@ -123,7 +123,7 @@ class Decide(unittest.TestCase):
         st, out = exposure.decide(c, "0.0.0.0", True, True, {"mode": "local"}, ADDRS)
         self.assertEqual(st, 409)
         self.assertEqual(c["orchestrator"]["host"], "0.0.0.0")       # nothing was written
-        st, out = exposure.decide(c, "0.0.0.0", True, True, {"mode": "ip", "ip": "192.168.1.50"}, ADDRS)   # other addresses are fine
+        st, out = exposure.decide(c, "0.0.0.0", True, True, {"mode": "ip", "ip": "192.0.2.50"}, ADDRS)   # other addresses are fine
         self.assertEqual(st, 200)
 
     def test_limiting_to_local_over_the_network_needs_confirmation(self):
@@ -148,7 +148,7 @@ class Cli(unittest.TestCase):
 
     def run_cli(self, *argv):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(config, "lan_ip", return_value="192.168.1.50"), \
+        with contextlib.redirect_stdout(out), mock.patch.object(config, "lan_ip", return_value="192.0.2.50"), \
                 mock.patch.object(exposure, "addresses", return_value=ADDRS), mock.patch.object(sys, "argv", ["dllm", "expose", *argv]):
             try:
                 cli.main()
@@ -167,7 +167,7 @@ class Cli(unittest.TestCase):
         self.assertIn("only this computer", text)
         self.assertIn("dllm expose network", text)
         config.save(conf("0.0.0.0", "k" * 24))
-        self.assertIn("http://192.168.1.50:8080/", self.run_cli("status")[1])
+        self.assertIn("http://192.0.2.50:8080/", self.run_cli("status")[1])
 
     def test_a_node_has_no_panel_to_expose(self):
         config.save(conf(role="node"))
@@ -184,17 +184,17 @@ class Cli(unittest.TestCase):
         saved = config.load()["orchestrator"]
         self.assertEqual(saved["host"], "0.0.0.0")
         self.assertEqual(len(saved["api_key"]), 24)
-        code, text = self.run_cli("--ip", "192.168.1.50")
-        self.assertEqual(config.load()["orchestrator"]["host"], "192.168.1.50")
+        code, text = self.run_cli("--ip", "192.0.2.50")
+        self.assertEqual(config.load()["orchestrator"]["host"], "192.0.2.50")
         self.assertNotIn("API key created", text)                                         # the key already existed
         code, text = self.run_cli("--ip", "203.0.113.9")
         self.assertEqual(code, 1)
         self.assertIn("not an address", text)
-        self.assertEqual(config.load()["orchestrator"]["host"], "192.168.1.50")           # unchanged by the failed attempt
+        self.assertEqual(config.load()["orchestrator"]["host"], "192.0.2.50")           # unchanged by the failed attempt
 
 
     def test_it_asks_the_address_where_dllm_really_listens(self):
-        c = conf("192.168.1.50", "k" * 24)
+        c = conf("192.0.2.50", "k" * 24)
         config.save(c)
         probed, called = [], []
         sock = mock.MagicMock()
@@ -209,11 +209,11 @@ class Cli(unittest.TestCase):
         with mock.patch.object(cli.socket, "create_connection", side_effect=connect), mock.patch.object(cli, "_api", side_effect=api):
             code, text = self.run_cli("local")
         self.assertEqual(code, 0)
-        self.assertEqual(probed, [("192.168.1.50", 8080)])             # loopback does not answer when it listens on one address
-        self.assertEqual(called[0][:3], ("http://192.168.1.50:8080", "POST", "/api/system/exposure"))
+        self.assertEqual(probed, [("192.0.2.50", 8080)])             # loopback does not answer when it listens on one address
+        self.assertEqual(called[0][:3], ("http://192.0.2.50:8080", "POST", "/api/system/exposure"))
         self.assertEqual(called[0][3]["mode"], "local")
         self.assertIn("this computer only", text)
-        self.assertEqual(config.load()["orchestrator"]["host"], "192.168.1.50")   # the running orchestrator writes it, not the command
+        self.assertEqual(config.load()["orchestrator"]["host"], "192.0.2.50")   # the running orchestrator writes it, not the command
 
     def test_with_https_it_saves_and_asks_to_restart_instead_of_calling_the_api(self):
         c = conf()
