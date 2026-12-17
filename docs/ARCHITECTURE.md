@@ -346,7 +346,7 @@ The **floating IP** (`vip.py`) is put on the network card of whichever orchestra
 
 | Port | Proto | Where | Who connects |
 |---|---|---|---|
-| 8080 | TCP | Orchestrator | Users / apps (loopback only unless `--expose`) |
+| 8080 | TCP | Orchestrator | Users / apps (loopback only unless `--expose`, or Settings → Network access / `dllm expose` afterwards) |
 | 11434 | TCP | Orchestrator | Ollama-compatible API (`dllm/ollama_api.py`, translates to `/v1` and passes `/v1/*` through; `--ollama-port 0` disables it) |
 | 50999 | UDP | Orchestrator | Node beacons |
 | 8765 | TCP | Node | Orchestrator (control API) |

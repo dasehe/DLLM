@@ -75,6 +75,19 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
+    def test_network_access_card_shows_where_the_panel_listens_and_the_choices(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p)
+            pg.click('#nav button[data-t="man"]')
+            pg.click('#subnav button[data-s="with"]')
+            pg.wait_for_timeout(1500)
+            self.assertTrue(pg.locator("#con_net").is_visible())
+            self.assertIn(f"127.0.0.1:{self.port}", pg.inner_text("#net_cur"))
+            self.assertEqual(pg.locator('input[name="net_mode"]').count(), 3)
+            self.assertTrue(pg.locator('input[name="net_mode"][value="local"]').is_checked())     # the test orchestrator listens on loopback
+            b.close()
+        self.assertEqual(self.errors, [])
+
     def test_open_section_and_typed_text_survive_the_refresh(self):
         with sync_playwright() as p:
             b, pg = self.page(p)

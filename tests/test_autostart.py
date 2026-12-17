@@ -75,7 +75,8 @@ class Status(unittest.TestCase):
         self.assertEqual((st["installed"], st["boot"]), (False, False))
 
     def test_user_service_without_linger_does_not_start_with_the_computer(self):
-        with mock.patch.object(installer.os.path, "exists", lambda p: False):
+        real_exists = installer.os.path.exists   # only the «linger» file is missing: from Python 3.13 Path.exists() uses os.path.exists too
+        with mock.patch.object(installer.os.path, "exists", lambda p: False if str(p).startswith("/var/lib/systemd/linger") else real_exists(p)):
             st, _ = self.run_status(scope="user")
         self.assertEqual((st["enabled"], st["boot"], st["kind"]), (True, False, "systemd-user"))
 

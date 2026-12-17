@@ -610,6 +610,58 @@ def cmd_autostart(a):
           + (f" · {detail}" if detail else ""))
 
 
+def cmd_expose(a):
+    """Where the panel and API listen: only this computer, the whole network or one address (changes config.json and restarts)."""
+    from . import exposure
+    cfg = config.load()
+    if not cfg or cfg.get("role") not in ("orchestrator", "both"):
+        sys.exit("this computer does not run the orchestrator (the panel and API): there is nothing to change here")
+    orch = cfg.setdefault("orchestrator", {})
+    port = orch.get("port", 8080)
+    mode = "ip" if a.ip else a.state
+    if mode in (None, "status"):
+        st = exposure.status(orch)
+        text = {"local": "only this computer (127.0.0.1)", "lan": "every address of this computer (the whole network)",
+                "ip": f"only {st['host']}"}[st["mode"]]
+        print(f"The panel and API listen on: {text} · port {port}")
+        if st["mode"] == "local":
+            print("To use them from other computers: `dllm expose network` (or `dllm expose --ip ADDRESS`); an API key is created.")
+        else:
+            print(f"Address to open: {exposure.url_for(st['host'], port, bool((orch.get('tls') or {}).get('mode') or (orch.get('tls') or {}).get('cert')))}")
+        print("Addresses of this computer: " + (", ".join(f"{x['ip']}" + (f" ({x['iface']})" if x["iface"] else "") for x in st["addresses"]) or "?"))
+        return
+    mode = {"network": "lan"}.get(mode, mode)
+    host = orch.get("host") or "127.0.0.1"
+    where = host if exposure.mode_of(host) == "ip" else "127.0.0.1"   # when it listens on one address, loopback does not answer
+    tls = bool((orch.get("tls") or {}).get("mode") or (orch.get("tls") or {}).get("cert"))
+    try:
+        s = socket.create_connection((where, port), timeout=2)
+        s.close()
+        running = True
+    except OSError:
+        running = False
+    body = {"mode": mode, "ip": a.ip, "confirm": True}
+    if running and not tls:
+        r = _api(argparse.Namespace(url=f"http://{where}:{port}", api_key=a.api_key), "POST", "/api/system/exposure", body)
+        if not r.get("changed", True):
+            print("It already listens like that: nothing changed.")
+            return
+        print(f"✓ The panel and API will listen {({'local': 'on this computer only', 'lan': 'on the whole network', 'ip': 'on ' + r['host']})[r['mode']]}; DLLM restarts in a few seconds.")
+        if r.get("api_key"):
+            print(f"  API key created for the network (shown once): {r['api_key']}")
+        print(f"  Open: {r['url']}")
+        return
+    try:
+        res = exposure.apply(cfg, mode, a.ip)
+    except ValueError as e:
+        sys.exit("✗ " + str(e))
+    config.save(cfg)
+    print("✓ Saved. " + ("DLLM is running with HTTPS: restart it (or use the panel, Settings → Network access) to apply it."
+                          if running else "DLLM is not running here: it takes effect the next time it starts."))
+    if res["key_created"]:
+        print(f"  API key created for the network (shown once): {cfg['orchestrator']['api_key']}")
+
+
 def cmd_command(a):
     from . import installer
     if a.action == "remove":
@@ -712,6 +764,11 @@ def build_parser():
     s = sub.add_parser("autostart", help="start with the computer (nobody has to log in): `dllm autostart [on|off|status]`")
     s.add_argument("state", nargs="?", choices=["on", "off", "status"])
     s.set_defaults(fn=cmd_autostart)
+    s = sub.add_parser("expose", help="where the panel and API listen: `dllm expose [status|local|network]` or `dllm expose --ip ADDRESS`")
+    s.add_argument("state", nargs="?", choices=["status", "local", "network"])
+    s.add_argument("--ip", help="listen only on this address of this computer")
+    s.add_argument("--api-key", help="API key of the running orchestrator (not needed on this computer)")
+    s.set_defaults(fn=cmd_expose)
     s = sub.add_parser("chat", help="chat with the loaded models from the terminal (also over SSH): `dllm chat`, `dllm chat \"question\"`")
     s.add_argument("prompt", nargs="*", help="a single question: answers and exits (also reads a pipe)")
     s.add_argument("--url", help="orchestrator (default: the one on this computer)")
