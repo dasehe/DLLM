@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.45] - 2026-12-17
+
+### Fixed
+- **The process cleanup (uninstaller, `dllm uninstall`, update) could miss DLLM processes on Linux when `ps` truncates long command lines** (found on the GitHub runner, where `ps` cut a command at 80 columns and the program name was lost): it now asks for the full line (`ps -ww`).
+
 ## [0.49.44] - 2026-12-16
 
 ### Fixed

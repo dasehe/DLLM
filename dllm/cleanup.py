@@ -40,7 +40,7 @@ def list_processes():
             out.append({"pid": int(p["ProcessId"]), "ppid": int(p.get("ParentProcessId") or 0),
                         "name": p.get("Name") or "", "cmd": p.get("CommandLine") or "", "exe": p.get("ExecutablePath") or ""})
         return out
-    r = subprocess.run(["ps", "-eo", "pid=,ppid=,args="], capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["ps", "-ww", "-eo", "pid=,ppid=,args="], capture_output=True, text=True, timeout=30)
     for line in r.stdout.splitlines():
         parts = line.split(None, 2)
         if len(parts) < 3 or not parts[0].isdigit():
