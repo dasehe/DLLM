@@ -250,7 +250,7 @@ gives it too, when opened on the orchestrator.
 *Settings → Network access* lets you choose **only this computer**, **the whole network** or **one address of this
 computer** (useful when it has several network cards, for example to listen only on the local network and not on a VPN).
 From a terminal it is `dllm expose` (shows where it listens), `dllm expose network`, `dllm expose local` or
-`dllm expose --ip 192.168.1.50`. Leaving this computer creates the API key if there is none (shown once); DLLM restarts in a
+`dllm expose --ip 192.0.2.50`. Leaving this computer creates the API key if there is none (shown once); DLLM restarts in a
 few seconds to apply it. A member of a high-availability group cannot go back to *only this computer*, because the
 other orchestrators and the nodes reach it over the network.
 
