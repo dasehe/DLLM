@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.51] - 2026-12-17
+
+### Changed
+- The [real-lab test](docs/REAL-LAB-TEST.md) no longer contains network details (addresses, host names): only the vAI machines, with the screenshots' addresses hidden. It also explains how the placement calibration works and how the day went. The example address in the `dllm expose` tests and docs is now one of the reserved documentation range.
+
 ## [0.49.50] - 2026-12-17
 
 ### Fixed
