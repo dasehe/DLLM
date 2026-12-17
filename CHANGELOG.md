@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.46] - 2026-12-17
+
+### Added
+- **DLLM now says when a GPU is there but is not being used.** A node asks the operating system (Windows: `Win32_VideoController`; Linux: `lspci` and the kernel driver) for its physical GPUs and compares them with what llama.cpp offers. Each one that is not offered is shown on the node card as «Found but not used», with the reason and what to try: the Windows device error (e.g. code 10, «the device cannot start»: fix the driver), a missing kernel driver, the CPU build of llama.cpp installed («Install and switch» to the Vulkan/CUDA build) or a backend that does not see it. Found on a Windows VM with a Quadro K600 and an Intel UHD 630 passed through whose drivers failed to start: DLLM only reported the CPU and said nothing about the two GPUs.
+
 ## [0.49.45] - 2026-12-17
 
 ### Fixed

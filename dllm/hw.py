@@ -230,6 +230,73 @@ def nvidia_gpus():
         return []
 
 
+# ---------------------------------------------------------------- GPUs the operating system sees
+_VIRTUAL_GPU = re.compile(r"microsoft|basic display|remote display|virtio|vmware|qxl|bochs|cirrus|hyper-v|red hat|parsec|llvmpipe", re.I)
+_VIRTUAL_PNP = re.compile(r"VEN_(1234|15AD|1AF4|1414)\b", re.I)
+
+
+def os_gpus(system=None, run=None):
+    """Physical GPUs the operating system reports, usable or not: [{name, vendor, problem}]. `problem` says why it does not work
+    (Windows: the device manager error code; Linux: no kernel driver), "" if the OS sees nothing wrong. Virtual adapters are left out."""
+    system = (system or platform.system()).lower()
+    run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout)
+    out = []
+    try:
+        if system == "windows":
+            import json as _json
+            ps = ("Get-CimInstance Win32_VideoController | Select-Object Name,AdapterCompatibility,ConfigManagerErrorCode,PNPDeviceID"
+                  " | ConvertTo-Json -Compress")
+            data = _json.loads(run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps]) or "[]")
+            for g in data if isinstance(data, list) else [data]:
+                name = g.get("Name") or ""
+                if not name or _VIRTUAL_GPU.search(name) or _VIRTUAL_PNP.search(g.get("PNPDeviceID") or ""):
+                    continue
+                code = int(g.get("ConfigManagerErrorCode") or 0)
+                out.append({"name": name, "vendor": g.get("AdapterCompatibility") or "",
+                            "problem": (f"Windows reports an error (code {code}" + (": the device cannot start, check its driver in Device Manager" if code == 10 else "")
+                                        + ")") if code else ""})
+        elif system == "linux":
+            for line in run(["lspci", "-nn"]).splitlines():
+                m = re.match(r"(\S+)\s+(?:VGA compatible controller|3D controller|Display controller)[^:]*:\s*(.+)", line)
+                if not m or _VIRTUAL_GPU.search(m.group(2)):
+                    continue
+                slot = m.group(1) if m.group(1).count(":") > 1 else "0000:" + m.group(1)
+                driver = os.path.exists(f"/sys/bus/pci/devices/{slot}/driver")
+                name = re.sub(r"\s*\[[0-9a-f]{4}:[0-9a-f]{4}\].*$", "", m.group(2)).strip()
+                vendor = "NVIDIA" if "nvidia" in name.lower() else "AMD" if re.search(r"amd|ati|radeon", name, re.I) else "Intel" if "intel" in name.lower() else ""
+                out.append({"name": name, "vendor": vendor, "problem": "" if driver else "no kernel driver is loaded for it"})
+    except Exception:   # noqa: BLE001
+        return []
+    return out
+
+
+def same_gpu(a, b):
+    """Is this OS name the same card as that llama.cpp device description? Compares the model numbers («630», «K600», «3060»)."""
+    ta = {t for t in re.findall(r"[a-z]*\d+[a-z0-9]*", (a or "").lower()) if len(t) >= 3}
+    tb = {t for t in re.findall(r"[a-z]*\d+[a-z0-9]*", (b or "").lower()) if len(t) >= 3}
+    return bool(ta & tb) or (a or "").lower() in (b or "").lower() or (b or "").lower() in (a or "").lower()
+
+
+def unused_gpus(seen, used_descs, backend):
+    """GPUs the OS sees that llama.cpp does not offer, each with the reason and what to try: [{name, reason, hint}]."""
+    out = []
+    for g in seen:
+        if any(same_gpu(g["name"], d) for d in used_descs):
+            continue
+        v = (g.get("vendor") or g["name"]).lower()
+        want = "CUDA or Vulkan" if "nvidia" in v else "Vulkan (or SYCL)" if "intel" in v else "Vulkan" if re.search(r"amd|ati|radeon", v) else "Vulkan"
+        if g.get("problem"):
+            reason, hint = g["problem"], "fix the driver first; llama.cpp cannot use a device the system could not start"
+        elif backend == "cpu":
+            reason = "this node runs the CPU build of llama.cpp"
+            hint = f"use «Install and switch» in the node's settings to get the {want} build"
+        else:
+            reason = f"the llama.cpp «{backend}» build does not offer it"
+            hint = f"its driver or runtime may be missing, or {want} may be the better backend for it (switch it in the node's settings)"
+        out.append({"name": g["name"], "reason": reason, "hint": hint})
+    return out
+
+
 def cpu_name():
     try:
         if sys.platform.startswith("linux"):
