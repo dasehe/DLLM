@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.48] - 2026-12-17
+
+### Fixed
+- «Found but not used» no longer lists two things the node cannot use: the virtual display adapter of a virtual machine (QEMU's standard VGA, which `lspci` shows as «Device») and a card the host keeps for passthrough (`vfio-pci`), which a container sees through `lspci` but cannot open. Both showed up on the real lab (a VM with the CPU build and two containers on a host whose Quadro K600 is passed to another VM) with advice that did not apply.
+
 ## [0.49.47] - 2026-12-17
 
 ### Changed
