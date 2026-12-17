@@ -77,7 +77,14 @@ class KillAll(unittest.TestCase):
         zipapp.create_archive(src, pyz)
         proc = subprocess.Popen([sys.executable, str(pyz)])
         try:
-            time.sleep(0.5)
+            # the process must show up in the process list (a slow machine needs a moment); say what `ps` saw if it never does
+            seen = []
+            for _ in range(50):
+                seen = [p for p in cleanup.list_processes() if p["pid"] == proc.pid]
+                if seen and cleanup.is_ours(seen[0]):
+                    break
+                time.sleep(0.2)
+            self.assertTrue(seen and cleanup.is_ours(seen[0]), f"not recognised as DLLM: {seen}")
             # only that process: without a filter it would close ALL of DLLM on the machine, including a real running service (0.38.2)
             closed, left = cleanup.kill_all(list_fn=lambda: [p for p in cleanup.list_processes() if p["pid"] == proc.pid])
             self.assertTrue(any(str(proc.pid) in c for c in closed), closed)

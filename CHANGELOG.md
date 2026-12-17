@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.44] - 2026-12-16
+
+### Fixed
+- Tests that depended on the machine: the floating-IP test assumed the computer was on 192.168.1.x (the GitHub runner is on 10.0.128.0/20, so the release workflow failed) and the process-cleanup test did not wait for the new process to appear in `ps` and now reports what it saw if it never does. No product change.
+
 ## [0.49.43] - 2026-12-16
 
 ### Fixed

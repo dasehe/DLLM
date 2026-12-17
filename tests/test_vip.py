@@ -101,6 +101,10 @@ class Role(unittest.TestCase):
         e = mock.patch.dict(os.environ, {"DLLM_VIP_DRYRUN": "1"})
         e.start()
         self.addCleanup(e.stop)
+        for q in (mock.patch.object(config, "lan_ip", return_value="192.168.1.10"),        # the machine's own network must not matter:
+                  mock.patch.object(vip, "iface_of", return_value=("eth0", 24))):          # the GitHub runner is on 10.0.128.0/20
+            q.start()
+            self.addCleanup(q.stop)
         config.save({"version": "x", "role": "orchestrator", "secret": SECRET})
         c = dict(ha.DEFAULTS, **ha.new_identity("A", 1, "http://192.168.1.10:8080"))
         c["vip"] = {"ip": "192.168.1.200", "off": False}
