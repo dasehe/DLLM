@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.49] - 2026-12-17
+
+### Added
+- **Choose where the panel and the API listen, without reinstalling.** *Settings → Network access* offers **only this computer**, **the whole network** or **one address of this computer** (the list shows each card's address, so a computer with a LAN card and a VPN can listen only on the LAN). The same from a terminal: `dllm expose` shows it and `dllm expose network`, `dllm expose local` or `dllm expose --ip ADDRESS` change it, also when DLLM is stopped. Leaving this computer creates the API key if there is none (shown once). DLLM restarts itself in a few seconds, because a listening socket cannot change address on the fly. Two safeguards: a member of a high-availability group cannot go back to «only this computer» (the other orchestrators and the nodes reach it over the network), and limiting the panel to this computer from another computer asks for confirmation first. Until now the only way was `--expose` at install time or editing `config.json` by hand; while testing the lab the panel could only be read through SSH.
+
+### Fixed
+- A test of the start-with-the-computer status failed on Python 3.13 and later (it hid the unit file along with the «linger» file, because `Path.exists()` now goes through `os.path.exists`). Only the test changes.
+
 ## [0.49.48] - 2026-12-17
 
 ### Fixed

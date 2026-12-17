@@ -439,6 +439,15 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <!-- ============================== CONNECT ============================== -->
 <div id="t-with" class="tab hide">
   <div class="grph">⚙️ Settings</div>
+  <section id="con_net" class="hide adm-sys"><h2>Network access</h2>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">Where the panel and the API listen. By default only this computer can reach them. To use DLLM from other computers, choose the whole network, or one address of this computer if it has several (for example only the one of the local network). An API key for the network is created and DLLM restarts in a few seconds to apply it.</div>
+    <div id="net_ha" class="slowbox hide" style="font-size:12px;margin:6px 0">⚠️ This orchestrator is in a high-availability group: the other orchestrators and the nodes reach it over the network, so it cannot be limited to this computer.</div>
+    <label class="switch" style="display:block;margin:4px 0"><input type="radio" name="net_mode" value="local"> <b>Only this computer</b> <span class="mut">(127.0.0.1)</span></label>
+    <label class="switch" style="display:block;margin:4px 0"><input type="radio" name="net_mode" value="lan"> <b>The whole network</b> <span class="mut">(every address of this computer)</span></label>
+    <label class="switch" style="display:block;margin:4px 0"><input type="radio" name="net_mode" value="ip"> <b>Only this address:</b> <select id="net_ip" style="min-width:210px"></select></label>
+    <div class="tool" style="margin-top:8px"><button class="sec sm" onclick="netSave()">Apply</button><span id="net_msg" class="mut"></span></div>
+    <div id="net_cur" class="mut" style="margin-top:6px;font-size:12.5px"></div>
+  </section>
   <section id="con_oi" class="hide adm-usr"><h2>API key for apps</h2>
     <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">By default apps connect to DLLM <b>without an API key</b> (AnythingLLM, Open WebUI, Ollama clients, scripts…). It only affects chat and the models (<code>/v1</code> and the Ollama API): the panel and the administration always need a user or a key.</div>
     <label class="switch" style="margin:6px 0"><input type="checkbox" id="oi_req" onchange="oiSave()"> <b>Require an API key to connect to DLLM</b></label>
@@ -1492,12 +1501,30 @@ async function copyText(t,btn){let ok=false;
   return ok}
 async function cp(id){const el=$(id);const t=el.dataset.v||el.textContent;const b=window.event&&window.event.target&&window.event.target.closest&&window.event.target.closest('button');
   if(!await copyText(t,b)){const r=document.createRange();r.selectNode(el);getSelection().removeAllRanges();getSelection().addRange(r)}}
+let NET=null;
+async function netLoad(){try{NET=await api('GET','/api/system/exposure')}catch(e){return}
+  const r=document.querySelector('input[name=net_mode][value='+NET.mode+']');if(r)r.checked=true;
+  $('net_ip').innerHTML=(NET.addresses||[]).map(a=>`<option value="${esc(a.ip)}"${NET.mode==='ip'&&NET.host===a.ip?' selected':''}>${esc(a.ip)}${a.iface?' ('+esc(a.iface)+')':''}</option>`).join('');
+  $('net_ha').classList.toggle('hide',!NET.ha);
+  $('net_cur').innerHTML=L('Listening now on')+' <code>'+esc(NET.running_host)+':'+NET.port+'</code>'+(NET.by_hand?' · <span class="warn">'+L('Started by hand: the change cannot be saved; restart it with --host.')+'</span>':'')}
+async function netSave(){const m=document.querySelector('input[name=net_mode]:checked');if(!m)return;const mode=m.value,ip=mode==='ip'?$('net_ip').value:undefined;
+  const lo=/^(127\.|localhost|\[?::1)/.test(location.hostname);
+  if(mode==='ip'&&!ip){$('net_msg').innerHTML=' <span class="err">'+L('Choose an address.')+'</span>';return}
+  if(mode==='local'&&!lo&&!confirm(L('You are connected over the network: limiting the panel to this computer will cut your connection. Continue?')))return;
+  if(!confirm(L('The panel and the API will restart to apply it (a few seconds). Continue?')))return;
+  $('net_msg').innerHTML=' <span class="mut">…</span>';
+  try{const r=await api('POST','/api/system/exposure',{mode,ip,confirm:true});
+    if(!r.changed){$('net_msg').innerHTML=' <span class="mut">'+L('It already listens like that: nothing changed.')+'</span>';return}
+    $('net_msg').innerHTML=' <span class="ok">✓ '+L('Applied. Restarting…')+'</span> <a href="'+esc(r.url)+'">'+esc(r.url)+'</a>'+(r.api_key?'<div class="slowbox" style="margin-top:6px">'+L('API key created for the network (shown once):')+' <code id="net_key">'+esc(r.api_key)+'</code> <button class="sec sm" onclick="copyText($(\'net_key\').textContent)">'+L('Copy')+'</button></div>':'');
+    if(!r.api_key)setTimeout(()=>{location.href=r.url},8000)
+  }catch(e){$('net_msg').innerHTML=' <span class="err">'+esc(e.message||String(e))+'</span>'}}
 function conBase(){return location.origin+'/v1'}
 async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=base;
   const lo=/^(127\.|localhost|\[?::1)/.test(location.hostname);
-  $('c_urlnote').textContent=lo?'Only reachable from this computer. For other computers, start with --host 0.0.0.0 (requires an API key) and use the orchestrator’s IP.':'Reachable from the network.';
+  $('c_urlnote').textContent=lo?'Only reachable from this computer. To use it from other computers, change it in Settings → Network access (or run `dllm expose network`).':'Reachable from the network.';
   $('c_key').textContent='…';$('c_keyraw').textContent='';$('c_keyraw').dataset.v='';
   try{const r=await api('GET','/v1/models');CON=r.data||[]}catch(e){CON=[]}
+  netLoad();
   try{const ac=await api('GET','/api/access');OLP=ac.ollama_port||0;OLN=ac.ollama_note||'';if(document.activeElement!==$('olp_in'))$('olp_in').value=OLP;
     APPK=!!ac.apps_key_required;
     // the admin key of this panel is never offered for apps: when keys are not required apps leave it empty; when they are, each app uses the key of a user

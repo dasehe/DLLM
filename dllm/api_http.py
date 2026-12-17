@@ -643,6 +643,23 @@ def make_handler(cfg, cl):
                         return self._send(200, cl.set_ollama_port(req))
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
+                if path == "/api/system/exposure":
+                    from . import exposure, ha
+                    saved = config.load() or {}
+                    orch = saved.get("orchestrator")
+                    if self.command == "GET":
+                        out = exposure.status(orch or {"host": cfg.host, "port": cfg.port})
+                        out.update({"running_host": cfg.host, "by_hand": not orch, "ha": bool(ha.conf().get("enabled")),
+                                    "url": exposure.url_for(cfg.host, cfg.port, bool(cl.tls))})
+                        return self._send(200, out)
+                    if self.command == "POST":
+                        st, out = exposure.decide(saved, cfg.host, self.client_address[0] in LOOP, bool(ha.conf().get("enabled")), req)
+                        if st == 200 and out.get("changed"):
+                            config.save(saved)
+                            cl.event(f"panel and API will listen on {out['host']} ({out['mode']}); restarting", kind="security")
+                            out["url"] = exposure.url_for(out["host"], cfg.port, bool(cl.tls))
+                            ha.restart_soon_as(None, cl, delay=1.5)
+                        return self._send(st, out)
                 if path == "/api/access":
                     local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
                     out = {"local": local, "key_required": False, "apps_key_required": cl.inference_require_key(), "login": True,
