@@ -252,9 +252,12 @@ def os_gpus(system=None, run=None):
                 if not name or _VIRTUAL_GPU.search(name) or _VIRTUAL_PNP.search(g.get("PNPDeviceID") or ""):
                     continue
                 code = int(g.get("ConfigManagerErrorCode") or 0)
+                why = {10: "the device cannot start: check its driver in Device Manager",
+                       43: "Windows stopped the device because it reported problems (typical of a GPU passed through to a virtual machine: "
+                           "check the passthrough settings and the driver)",
+                       28: "its driver is not installed"}.get(code, "")
                 out.append({"name": name, "vendor": g.get("AdapterCompatibility") or "",
-                            "problem": (f"Windows reports an error (code {code}" + (": the device cannot start, check its driver in Device Manager" if code == 10 else "")
-                                        + ")") if code else ""})
+                            "problem": f"Windows reports an error (code {code}" + (f": {why}" if why else "") + ")" if code else ""})
         elif system == "linux":
             for line in run(["lspci", "-nn"]).splitlines():
                 m = re.match(r"(\S+)\s+(?:VGA compatible controller|3D controller|Display controller)[^:]*:\s*(.+)", line)
