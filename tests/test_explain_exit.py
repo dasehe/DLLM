@@ -22,10 +22,21 @@ def explain(lines, ctx=8128):
     me = NS(logbuf=deque(lines), ctx=ctx)
     cls = [c for c in vars(cl_engine).values() if isinstance(c, type) and "_explain_exit" in vars(c)][0]
     me._FRAME = cls._FRAME
+    me._GENERIC_EXIT = cls._GENERIC_EXIT
     return cls._explain_exit(me)
 
 
 class Explain(unittest.TestCase):
+    def test_the_generic_last_line_does_not_hide_the_real_cause_and_a_missing_tensor_suggests_another_file(self):
+        # what llama.cpp b13418 prints for a 2023 Mixtral GGUF (one tensor per expert)
+        msg = explain(["0.00.050.909 E llama_model_load: error loading model: check_tensor_dims: tensor 'blk.0.ffn_down_exps.weight' not found",
+                       "0.00.050.967 E common_fit_params: encountered an error while trying to fit params to free device memory: failed to load model",
+                       "0.00.078.193 E llama_model_load: error loading model: check_tensor_dims: tensor 'blk.0.ffn_down_exps.weight' not found",
+                       "0.00.078.510 E srv  server_run_i: exiting due to model loading error"])
+        self.assertIn("tensor 'blk.0.ffn_down_exps.weight' not found", msg)
+        self.assertNotIn("exiting due to model loading error", msg)
+        self.assertIn("download a recent GGUF", msg)
+
     def test_out_of_memory_is_named_and_the_context_is_suggested(self):
         msg = explain(["load_tensors: offloaded 11/36 layers", "ggml_backend_cuda_buffer_type_alloc_buffer: allocating 1856.00 MiB on device 0: cudaMalloc failed: out of memory",
                        "llama_init_from_model: failed to allocate compute buffers"] + TRACE)

@@ -3441,5 +3441,6 @@
  "127.x.x.x is this computer only: choose «only this computer»": "127.x.x.x es solo este equipo: elige «solo este equipo»",
  "this orchestrator was started by hand (there is no config.json): restart it with --host": "este orquestador se arrancó a mano (no hay config.json): reinícialo con --host",
  "this orchestrator is in a high-availability group: the other orchestrators and the nodes reach it over the network. Leave the group first, or choose the network or one address": "este orquestador está en un grupo de alta disponibilidad: los otros orquestadores y los nodos llegan a él por la red. Sal antes del grupo, o elige la red o una dirección",
- "you are connected over the network: this would cut your connection to the panel": "estás conectado por la red: esto cortaría tu conexión con el panel"
+ "you are connected over the network: this would cut your connection to the panel": "estás conectado por la red: esto cortaría tu conexión con el panel",
+ "The file does not match this llama.cpp (an old or unusual conversion of the model): download a recent GGUF of it": "El fichero no encaja con este llama.cpp (una conversión antigua o poco habitual del modelo): descarga un GGUF reciente"
 }

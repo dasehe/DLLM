@@ -383,3 +383,20 @@ def urlopen_roots(req, timeout=30, opener=None, prime=refresh_windows_roots, sle
                 raise
             last = e
     raise last
+
+
+def sudoers_entry_visible(path, command):
+    """Is the sudoers entry `path` for the helper `command` in place? A normal user cannot always see it: on Ubuntu 24.04 `/etc/sudoers.d` is
+    0750 (root only), so `os.path.isfile` says no although the file exists and sudo honours it. In that case sudo is asked."""
+    if os.path.isfile(path):
+        return True
+    try:
+        os.stat(path)
+    except PermissionError:      # the directory cannot be searched by this user: ask sudo itself
+        try:
+            return subprocess.run(["sudo", "-n", "-l", command], capture_output=True, timeout=10).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+    except OSError:
+        return False
+    return False
