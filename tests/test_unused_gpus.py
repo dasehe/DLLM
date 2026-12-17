@@ -22,6 +22,7 @@ class UnusedGpus(unittest.TestCase):
         g = hw.os_gpus("windows", run=lambda c: WIN)
         self.assertEqual([x["name"] for x in g], ["NVIDIA Quadro K600", "Intel(R) UHD Graphics 630"])
         self.assertIn("code 10", g[0]["problem"])
+        self.assertIn("code 43", hw.os_gpus("windows", run=lambda c: WIN.replace('"ConfigManagerErrorCode": 10', '"ConfigManagerErrorCode": 43'))[0]["problem"])
         self.assertEqual(g[1]["problem"], "")
 
     def test_linux_lists_physical_gpus_and_skips_virtual_ones(self):
