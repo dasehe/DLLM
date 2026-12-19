@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dllm import thermal  # noqa: E402
@@ -182,6 +183,37 @@ class Environment(Fake):
     def test_sata_disks_without_a_temperature_suggest_drivetemp(self):
         os.makedirs(os.path.join(self.d, "sys", "block", "sda"))
         self.assertIn("drivetemp", " ".join(self.scan()["notes"]))
+
+
+class Servers(unittest.TestCase):
+    SENSOR = """CPU1 Temp        | 52.000     | degrees C  | ok    | na        | 0.000     | 5.000     | 85.000    | 90.000    | 95.000
+Inlet Temp       | 24.000     | degrees C  | ok    | na        | na        | na        | 38.000    | 42.000    | na
+PCH Temp         | 0.000      | degrees C  | ok    | na        | na        | na        | na        | na        | na
+FAN1             | 5040.000   | RPM        | ok    | na        | 420.000   | 600.000   | na        | na        | na
+FAN2             | na         | RPM        | na    | na        | na        | na        | na        | na        | na
+12V              | 12.100     | Volts      | ok    | na        | na        | na        | na        | na        | na
+"""
+
+    def test_a_bmc_gives_temperatures_with_its_thresholds_and_fans_read_only(self):
+        with mock.patch.object(thermal.os.path, "exists", return_value=True):
+            s, f = thermal.scan_ipmi(lambda cmd: self.SENSOR, which=lambda x: "/usr/bin/ipmitool")
+        by = {x["label"]: x for x in s}
+        self.assertEqual(set(by), {"CPU1 Temp", "Inlet Temp"})                 # a 0 °C reading has nothing connected
+        self.assertEqual((by["CPU1 Temp"]["limit"], by["CPU1 Temp"]["limit_source"]), (85.0, "bmc"))
+        self.assertEqual([(x["label"], x["rpm"]) for x in f], [("FAN1", 5040)])
+
+    def test_without_ipmitool_or_the_device_there_is_nothing(self):
+        self.assertEqual(thermal.scan_ipmi(lambda c: self.SENSOR, which=lambda x: None), ([], []))
+        self.assertEqual(thermal.scan_ipmi(lambda c: self.SENSOR, which=lambda x: "/x", device="/nonexistent/ipmi"), ([], []))
+
+    def test_a_card_fan_is_a_channel_the_helper_can_drive(self):
+        def run(cmd):
+            return Nvidia.Q if "TEMPERATURE" in cmd else "NVIDIA GeForce RTX 3060, 31 %\n"
+        with mock.patch.object(thermal, "nvml_available", return_value=True):
+            r = thermal.scan(root="/nonexistent", proc="/nonexistent", run=lambda c: "", nvidia_run=run, which=lambda x: "/bin/" + x if x == "nvidia-smi" else None, root_sys="/nonexistent", root_fs="/nonexistent")
+        ch = [c for c in r["channels"] if c["path"].startswith("nvidia:")]
+        self.assertEqual([(c["id"], c["path"], c["value"], c["writable"], c["has_tach"]) for c in ch], [("nvidia0/fan", "nvidia:0", 31, True, False)])
+        self.assertEqual(r["fans"][0]["channel"], "nvidia0/fan")
 
 
 class Nvidia(unittest.TestCase):

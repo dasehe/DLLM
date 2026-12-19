@@ -4,6 +4,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.54] - 2026-12-20
+
+### Added
+- **Calibrated mode (cooling phase 2).** *Calibrate* on a computer sweeps each writable fan channel (speed against percentage, waiting until the readings are steady), finds the fan that really follows the channel, where it **stalls** and where it **starts again** (a 3-pin fan driven by voltage starts late: the floor leaves room above that point), detects channels that move nothing (a 3-pin fan on a PWM header; with *try the other signal mode* it switches a header that allows it to DC and puts the original mode back), and fans with no tachometer (conservative floor). Optionally **with a CPU load made by DLLM** (stopped on any exit and aborted near a limit) it measures which sensors each fan cools, flags fans that barely cool anything (kept quiet) and warns of **dust** (a clear loss of speed at the same percentage since the last calibration). It proposes a curve per channel; nothing is applied until you press *Apply the proposed curves*. `POST /api/thermal/calibrate`, agent `POST /fan/calibrate`; progress and results in the panel.
+- **Custom curves** (2–12 points, distance to the component's own target against percent) and an **audit log** (`fan_audit.log`, shown in the panel) of what DLLM did with each fan.
+- **Anticipation (cooling phase 3).** While a model is loaded or running on a computer, its curves are read 6 °C hotter so the fans rise before the heat does (switch off per profile with `anticipate: false`).
+- **GPU fans.** An NVIDIA card's fans are a channel of 0–100 % driven through the driver (NVML, with `ctypes`: nothing to install) by the same helper, and given back to the card's own curve (`nvidia:N`). Tested on an RTX 3060 in a VM. AMD cards that expose `pwm1` work as any hwmon channel; RDNA3 and newer refuse the legacy write when the OverDrive feature is off: DLLM says so, leaves the card with its firmware and does not insist.
+- **Cooling-only mode** for hypervisor hosts and servers: `dllm agent --cooling-only` (or `"cooling_only": true` in the agent section of `config.json`) shows the computer in the Cooling tab and lets DLLM drive its fans, but it lends no memory or threads and never runs a model (it is excluded from every placement). Tested on a Proxmox host.
+- **BMC / IPMI** (read-only): with `ipmitool` and `/dev/ipmi0` the temperatures (with the thresholds the BMC declares) and fans are listed; fan control through a BMC is vendor specific and the BMC already regulates them.
+
+### Changed
+- **The helper reports what the hardware refuses.** `dllm-fan set` handles each order on its own, never leaves a channel half-driven when a chip refuses a write (everything it changed is put back) and answers with the reason per channel; the control stops insisting on a channel the chip refuses. It also saves the state before writing and starts its watcher first, so even a single order is always given back. **Re-run `dllm fan setup`** to update an installed helper.
+- A control channel is "writable" for the helper when the file is root-writable and its sysfs is not read-only (an unprivileged agent could not tell before).
+
 ## [0.49.53] - 2026-12-19
 
 ### Added

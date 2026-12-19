@@ -130,6 +130,8 @@ def agent_argv(cfg):
         argv += ["--install-dir", cfg["install_dir"]]
     if a.get("device"):
         argv += ["--device", a["device"]]
+    if a.get("cooling_only"):
+        argv += ["--cooling-only"]
     if a.get("auto_update") is False:
         argv += ["--no-auto-update"]
     if a.get("dllm_update") is False:

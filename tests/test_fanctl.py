@@ -88,6 +88,40 @@ class Helper(unittest.TestCase):
         helper.restore(PWM, root, self.state)
         self.assertEqual((d / "pwm1").read_text(), "10")
 
+    def test_a_card_is_accepted_as_a_channel_and_nothing_else_of_that_shape(self):
+        for ok in ("nvidia:0", "nvidia:12"):
+            self.assertEqual(helper.check(ok), ok)
+        for bad in ("nvidia:", "nvidia:123", "nvidia:a", "nvidia:0/../x", "nvidia:0 ", "NVIDIA:0"):
+            with self.assertRaises(SystemExit, msg=bad), mock.patch.object(sys, "stderr"):
+                helper.check(bad)
+
+    def test_the_header_mode_is_switched_and_given_back(self):
+        root, d = sysroot("2", "90")
+        (d / "pwm1_mode").write_text("1")
+        helper.set_percent(PWM, 50, 20, root=root, state=self.state, watch=False, mode=0)
+        self.assertEqual((d / "pwm1_mode").read_text(), "0")
+        helper.set_percent(PWM, 60, 20, root=root, state=self.state, watch=False, mode=0)
+        helper.restore(PWM, root, self.state)
+        self.assertEqual((d / "pwm1_mode").read_text(), "1")
+        self.assertEqual((d / "pwm1").read_text(), "90")
+
+    def test_a_header_with_no_mode_switch_says_so_and_still_works(self):
+        root, d = sysroot("2", "90")
+        out = helper.set_percent(PWM, 50, 20, root=root, state=self.state, watch=False, mode=0)
+        self.assertIn("mode_error", out)
+        self.assertEqual((d / "pwm1").read_text(), "128")
+
+    def test_a_chip_that_refuses_the_write_is_left_as_it_was_and_the_failure_is_reported(self):
+        root, d = sysroot("2", "90")
+        (d / "pwm1").chmod(0o444)                              # the kernel answers EACCES/EINVAL on some drivers: here a file that cannot be written
+        if os.geteuid() == 0:
+            self.skipTest("root can write anything")
+        with self.assertRaises(helper.Refused):
+            helper.set_percent(PWM, 50, 20, root=root, state=self.state, watch=False)
+        self.assertEqual((d / "pwm1_enable").read_text(), "2")  # the enable that was written is put back
+        self.assertEqual((d / "pwm1").read_text(), "90")
+        self.assertFalse(os.path.exists(helper._state_file(PWM, self.state)))
+
     def test_the_time_and_the_percentage_are_limited(self):
         root, _ = sysroot()
         for pct, secs in ((50, 0), (50, 4), (50, 121), (-1, 20), (101, 20)):
@@ -196,7 +230,7 @@ class Curves(unittest.TestCase):
 
     def test_the_presets_order_quiet_balanced_performance(self):
         s = [sens("cpu", 68, 75, 85)]
-        q, b, p = (fanctl.wanted(prof(preset=x), s)[0] for x in fanctl.PRESETS)
+        q, b, p = (fanctl.wanted(prof(preset=x), s)[0] for x in ("quiet", "balanced", "performance"))
         self.assertTrue(q < b < p)
 
     def test_the_worst_sensor_of_the_chosen_sources_decides(self):
@@ -237,6 +271,59 @@ class Curves(unittest.TestCase):
         self.assertEqual(fanctl.next_percent(50, None, 60, None), 50)
 
 
+class CustomAndAnticipation(unittest.TestCase):
+    def test_a_curve_of_your_own(self):
+        p = prof(preset="custom", curve=[[-10, 30], [0, 60], [5, 100]])
+        self.assertEqual(fanctl.wanted(p, [sens("cpu", 65, 75, 90)])[0], 30)
+        self.assertEqual(fanctl.wanted(p, [sens("cpu", 75, 75, 90)])[0], 60)
+        self.assertEqual(fanctl.wanted(p, [sens("cpu", 77, 75, 95)])[0], 76)
+        self.assertEqual(p["curve"][0], [-10, 30])
+
+    def test_bad_custom_curves(self):
+        for c in (None, [[0, 50]], [[0, 50], [0, 60]], [[0, 50], [5, 40]], [[0, 50], [5, 120]], [[-90, 10], [0, 20]], "x", [[0]], [[0, 1]] * 13):
+            with self.assertRaises(ValueError, msg=c):
+                fanctl.clean_profile({"mode": "curve", "preset": "custom", "curve": c, "sources": ["all"]})
+
+    def test_the_floor_still_holds_under_a_custom_curve(self):
+        p = prof(preset="custom", curve=[[-10, 0], [5, 100]])
+        self.assertEqual(fanctl.wanted(p, [sens("cpu", 10, 75, 90)])[0], 20)
+
+    def test_while_a_model_runs_the_curve_is_read_hotter(self):
+        s = [sens("cpu", 70, 75, 85)]
+        idle = fanctl.wanted(prof(), s)
+        busy = fanctl.wanted(prof(), s, busy=True)
+        self.assertEqual(idle[1], "curve")
+        self.assertEqual(busy[1], "anticipated")
+        self.assertGreater(busy[0], idle[0])
+        self.assertEqual(fanctl.wanted(prof(anticipate=False), s, busy=True)[1], "curve")
+
+    def test_a_header_that_needs_dc_keeps_its_mode_in_the_orders(self):
+        c = Control.make(Control(), [sens("cpu", 75, 75, 82, "warm")])
+        with mock.patch.object(fanctl, "can_write", return_value=True), mock.patch.object(c, "start"):
+            c.set_profile(PWM, {"mode": "fixed", "percent": 50, "mode_needed": "dc"}, Control.scan_of(c))
+        c.tick()
+        self.assertEqual(Control.sent_of(c)[-1], [(PWM, 50, 0)])
+
+    def test_the_audit_tells_what_happened(self):
+        c = Control.make(Control(), [sens("cpu", 90, 75, 92, "hot")])
+        with mock.patch.object(fanctl, "can_write", return_value=True), mock.patch.object(c, "start"):
+            c.set_profile(PWM, {"mode": "curve", "preset": "quiet"}, Control.scan_of(c))
+        c.tick()
+        with mock.patch.object(fanctl, "restore"):
+            c.release(PWM)
+        text = "\n".join(c.audit_tail())
+        for part in ("control on", "close to its limit", "given back to the firmware"):
+            self.assertIn(part, text)
+        self.assertEqual(len(c.view()["audit"]), 3)
+
+    def test_the_audit_keeps_only_the_last_lines(self):
+        c = Control.make(Control(), [])
+        for i in range(520):
+            c.audit(f"line {i}")
+        t = c.audit_tail(1000)
+        self.assertEqual((len(t), t[-1].endswith("line 519")), (500, True))
+
+
 class Control(unittest.TestCase):
     def make(self, sensors, rpm=None, controllers=()):
         self.tmp = tempfile.mkdtemp()
@@ -246,7 +333,16 @@ class Control(unittest.TestCase):
         self.sensors = sensors
         self.scan = dict(scan(), controllers=[{"name": n} for n in controllers])
         self.scan["channels"][0]["has_tach"] = True
+        c._test = self
         return c
+
+    @staticmethod
+    def scan_of(c):
+        return c._test.scan
+
+    @staticmethod
+    def sent_of(c):
+        return c._test.sent
 
     def adopt(self, c, **kw):
         with mock.patch.object(fanctl, "can_write", return_value=True), mock.patch.object(c, "start"):      # the loop is driven by hand with tick()
@@ -321,6 +417,24 @@ class Control(unittest.TestCase):
         with mock.patch.object(fanctl, "CONTROL", c), mock.patch.object(fanctl, "can_write", return_value=True):
             self.assertEqual(fanctl.identify(PWM, scan=scan())[0], 409)
 
+    def test_a_chip_that_refuses_is_left_to_the_firmware_and_not_insisted_on(self):
+        c = self.make([sens("cpu", 75, 75, 82, "warm")])
+        self.adopt(c)
+        c.writer = lambda orders: {PWM: "the chip refused the write"}
+        c.tick()
+        self.assertNotIn(PWM, c.profiles)
+        self.assertEqual(c.state[PWM]["alert"], "refused")
+        self.assertTrue(any("refused" in l for l in c.audit_tail()))
+
+    def test_the_helper_reports_the_refused_orders_of_a_batch(self):
+        out = json.dumps([{"ok": True, "path": "a", "percent": 5}, {"ok": False, "path": "b", "error": "refused it"}])
+        with mock.patch.object(fanctl, "_run", return_value=(False, out)):
+            self.assertEqual(fanctl.set_orders([("a", 5), ("b", 6)], 15), {"b": "refused it"})
+        with mock.patch.object(fanctl, "_run", return_value=(False, "sudo: a password is required")):
+            self.assertEqual(set(fanctl.set_orders([("a", 5), ("b", 6)], 15)), {"a", "b"})
+        with mock.patch.object(fanctl, "_run", return_value=(True, "[]")):
+            self.assertEqual(fanctl.set_orders([("a", 5)], 15), {})
+
     def test_it_comes_down_one_step_at_a_time(self):
         c = self.make([sens("cpu", 85, 75, 95, "hot")])
         self.adopt(c)
@@ -368,3 +482,26 @@ class Names(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CoolingOnly(unittest.TestCase):
+    """A hypervisor host or a server that only takes part in the Cooling section."""
+
+    def test_it_lends_nothing_and_runs_no_model(self):
+        from dllm import agent
+        fake = NS(a=NS(cooling_only=True))
+        with self.assertRaises(RuntimeError) as cm:
+            agent.Agent.start_rpc(fake, 0)
+        self.assertIn("cooling-only", str(cm.exception))
+
+    def test_the_flag_travels_from_config_json_to_the_command_line(self):
+        from dllm import config
+        cfg = dict(config.default("node"), secret="s", name="n")
+        self.assertNotIn("--cooling-only", config.agent_argv(cfg))
+        cfg["agent"] = dict(cfg["agent"], cooling_only=True)
+        self.assertIn("--cooling-only", config.agent_argv(cfg))
+
+    def test_the_agent_says_so(self):
+        import inspect
+        from dllm import agent
+        self.assertIn('"cooling_only"', inspect.getsource(agent.Agent.info))

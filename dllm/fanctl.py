@@ -100,6 +100,21 @@ def _run(*args, timeout=20):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def set_orders(orders, ttl):
+    """Gives the helper orders [(path, percent[, mode])]. Returns {path: reason} for those the hardware refused (an order that is not valid at all raises through the helper's exit)."""
+    ok, out = _run("set", str(ttl), *[f"{o[0]}={int(o[1])}" + (f":{o[2]}" if len(o) > 2 and o[2] is not None else "") for o in orders])
+    if ok:
+        return {}
+    try:
+        res = json.loads(out.splitlines()[-1])
+        failed = {r["path"]: r.get("error", "refused") for r in res if not r.get("ok")}
+        if failed:
+            return failed
+    except (ValueError, KeyError, IndexError, TypeError):
+        pass
+    return {o[0]: (out[:150] or "the helper failed") for o in orders}
+
+
 def _fans(scan):
     return {f["id"]: f.get("rpm") for f in scan.get("fans", []) if f.get("rpm") is not None}
 
@@ -129,9 +144,9 @@ def identify(path, seconds=SECONDS, scan=None, sleep=time.sleep):
     if path in CONTROL.profiles:
         return 409, {"error": "this channel is under DLLM's control: give it back to automatic first"}
     before = _fans(scan)
-    ok, out = _run("set", str(seconds), f"{path}=100")
-    if not ok:
-        return 500, {"error": out[:200] or "the helper failed"}
+    failed = set_orders([(path, 100)], seconds)
+    if failed:
+        return 500, {"error": failed[path][:200]}
     sleep(SETTLE)
     after = _fans(thermal.scan())
     return 200, {"ok": True, "path": path, "seconds": seconds, "responded": responded(before, after),
@@ -144,7 +159,7 @@ def restore(path):
 
 
 # ---------------------------------------------------------------------------------------------- control (phase 1)
-PRESETS = ("quiet", "balanced", "performance")
+PRESETS = ("quiet", "balanced", "performance", "custom")
 SOURCES = ("all", "cpu", "gpu", "storage", "memory")
 # Curves are drawn against the distance to each component's OWN target temperature (temp - target, in °C), so they fit any hardware: (distance, percent). The floor replaces the first value.
 CURVES = {"quiet": [(-20, None), (-6, 30), (0, 50), (4, 75), (8, 100)],
@@ -170,6 +185,21 @@ def interp(points, x):
     return pts[-1][1]
 
 
+def clean_curve(c):
+    """A curve of your own: 2 to 12 points [distance to the target in °C, percent]. Raises ValueError."""
+    try:
+        pts = sorted((float(x), int(y)) for x, y in c)
+    except (TypeError, ValueError):
+        raise ValueError("the curve must be a list of [distance, percent] pairs")
+    if not 2 <= len(pts) <= 12:
+        raise ValueError("a curve has 2 to 12 points")
+    if any(not -60 <= x <= 30 or not 0 <= y <= 100 for x, y in pts) or len({x for x, _ in pts}) != len(pts):
+        raise ValueError("distances go from -60 to 30 °C (no repeats) and percents from 0 to 100")
+    if any(b[1] < a[1] for a, b in zip(pts, pts[1:])):
+        raise ValueError("a curve never goes down as it gets hotter")
+    return [[x, y] for x, y in pts]
+
+
 def clean_profile(req):
     """Validates what the panel sends. Raises ValueError with the reason."""
     mode = req.get("mode")
@@ -185,14 +215,22 @@ def clean_profile(req):
         if req.get("preset") not in PRESETS:
             raise ValueError("preset must be one of " + ", ".join(PRESETS))
         out["preset"] = req["preset"]
+        if out["preset"] == "custom":
+            out["curve"] = clean_curve(req.get("curve"))
+        out["anticipate"] = bool(req.get("anticipate", True))
         src = req.get("sources", ["all"])
         if not isinstance(src, list) or not src or any(x not in SOURCES for x in src):
             raise ValueError("sources must be a list of: " + ", ".join(SOURCES))
         out["sources"] = src
+    if req.get("mode_needed") in ("dc", "pwm"):          # the calibration found that this header only answers in that mode
+        out["signal"] = 0 if req["mode_needed"] == "dc" else 1
     return out
 
 
-def wanted(profile, sensors):
+ANTICIPATE = 6.0          # °C added to the distance while DLLM is loading or running a model on this computer (the heat is coming)
+
+
+def wanted(profile, sensors, busy=False):
     """(percent, reason, temp): the speed this profile asks for with the sensors of this moment. A pure function: the heart of the control."""
     floor = profile["min"]
     prim = [x for x in sensors if x.get("primary")]
@@ -206,8 +244,9 @@ def wanted(profile, sensors):
     if not use:
         return None, "no sensor", None
     worst = max(use, key=lambda x: x["temp"] - x["target"])
-    pts = [(dx, floor if y is None else y) for dx, y in CURVES[profile["preset"]]]
-    return max(floor, min(100, round(interp(pts, worst["temp"] - worst["target"])))), "curve", worst["temp"]
+    pts = profile["curve"] if profile["preset"] == "custom" else [(dx, floor if y is None else y) for dx, y in CURVES[profile["preset"]]]
+    bias = ANTICIPATE if busy and profile.get("anticipate", True) else 0.0
+    return max(floor, min(100, round(interp(pts, worst["temp"] - worst["target"] + bias)))), ("anticipated" if bias else "curve"), worst["temp"]
 
 
 def next_percent(want, last, temp, last_temp):
@@ -222,8 +261,10 @@ def next_percent(want, last, temp, last_temp):
 class Controller:
     """Runs on the computer that owns the fans (agent or orchestrator process), independent of the network: the orchestrator only stores the wish and shows the state."""
 
-    def __init__(self, file=None, sensors=None, rpm=None, writer=None, controllers=None):
+    def __init__(self, file=None, sensors=None, rpm=None, writer=None, controllers=None, activity=None, audit_file=None):
         self._file = file
+        self.activity = activity            # () -> True while this computer is loading or running a model
+        self._audit_file = audit_file
         self.sensors, self.rpm, self.writer, self.controllers = sensors, rpm, writer, controllers
         self.profiles, self.state = {}, {}
         self.lock = __import__("threading").RLock()
@@ -272,6 +313,7 @@ class Controller:
             self.profiles[path] = prof
             self.state.pop(path, None)
             self.save()
+        self.audit(f"{path}: control on ({prof.get('preset') or 'fixed ' + str(prof.get('percent'))}{', pump' if prof['pump'] else ''}{', over ' + ', '.join(scan['controllers'][i]['name'] for i in range(len(scan.get('controllers') or []))) if scan.get('controllers') else ''})")
         self.start()
         return 200, {"ok": True, "profile": prof}
 
@@ -282,6 +324,7 @@ class Controller:
             self.save()
         if had:
             restore(path)
+            self.audit(f"{path}: given back to the firmware")
         return 200, {"ok": True, "released": had}
 
     def release_all(self):
@@ -325,18 +368,21 @@ class Controller:
             st = self.state.setdefault(path, {"pct": None, "temp": None, "stall": 0, "alert": None})
             if st.get("alert") == "stalled":
                 continue
-            want, why, temp = wanted(prof, sensors)
+            want, why, temp = wanted(prof, sensors, busy=self._busy())
             if want is None:                       # nothing to read: the firmware is safer than a blind curve
                 if st.get("alert") != "no sensor":
                     restore(path)
+                    self.audit(f"{path}: no readable sensor for {prof.get('sources') or ['all']}: given back to the firmware")
                 st.update(reason=why, alert="no sensor", pct=None)
                 continue
             st["alert"] = None
+            if why == "ceiling" and st.get("reason") != "ceiling":
+                self.audit(f"{path}: a component is close to its limit ({temp:.0f} °C): 100 %")
             pct = want if why == "ceiling" else next_percent(want, st["pct"], temp, st["temp"])
             if st["pct"] is None or pct > st["pct"] or why == "ceiling" or temp is None:
                 st["temp"] = temp
             st.update(pct=pct, reason=why)
-            orders.append((path, pct))
+            orders.append((path, pct) if prof.get("signal") is None else (path, pct, prof["signal"]))
             fan = rpm.get(path)                    # fan speed of this channel, when the chip says which fan it is
             if prof.get("tach") and fan is not None and pct >= 30:
                 st["stall"] = st["stall"] + 1 if fan == 0 else 0
@@ -348,9 +394,17 @@ class Controller:
                     restore(path)
                     from . import orch_base
                     orch_base.log(f"fan control: {path} at {pct}% and the fan does not turn: given back to the firmware")
+                    self.audit(f"{path}: at {pct} % the fan does not turn: given back to the firmware")
                     orders = [o for o in orders if o[0] != path]
         if orders:
-            (self.writer or _live_write)(orders)
+            failed = (self.writer or _live_write)(orders) or {}
+            for path, why in failed.items():          # the hardware refuses to be driven: the channel stays with the firmware and DLLM stops insisting
+                st = self.state.setdefault(path, {})
+                st.update(alert="refused", pct=None, why=why)
+                with self.lock:
+                    self.profiles.pop(path, None)
+                    self.save()
+                self.audit(f"{path}: the chip refused the order ({why}): left to the firmware")
 
     def give_back(self):
         """On a clean exit every channel goes back to the firmware right away (the profiles stay and the control resumes at the next start)."""
@@ -359,9 +413,33 @@ class Controller:
             for p in list(self.profiles):
                 restore(p)
 
+    def _busy(self):
+        try:
+            return bool(self.activity and self.activity())
+        except Exception:   # noqa: BLE001
+            return False
+
+    def audit(self, msg):
+        """One line per decision that changes something (profile, release, ceiling, stall…), with the time, so what happened to a fan can be told afterwards."""
+        try:
+            p = Path(self._audit_file) if self._audit_file else self.file().with_name("fan_audit.log")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            lines = p.read_text().splitlines()[-499:] if p.exists() else []
+            lines.append(time.strftime("%Y-%m-%d %H:%M:%S ") + msg)
+            p.write_text("\n".join(lines) + "\n")
+        except OSError:
+            pass
+
+    def audit_tail(self, n=20):
+        try:
+            p = Path(self._audit_file) if self._audit_file else self.file().with_name("fan_audit.log")
+            return p.read_text().splitlines()[-n:]
+        except OSError:
+            return []
+
     def view(self):
         with self.lock:
-            return {"profiles": dict(self.profiles), "state": {k: dict(v) for k, v in self.state.items()}}
+            return {"profiles": dict(self.profiles), "state": {k: dict(v) for k, v in self.state.items()}, "audit": self.audit_tail(12)}
 
 
 def _live_sensors():
@@ -387,20 +465,23 @@ def _live_rpm():
 
 
 def _live_write(orders):
+    """Returns {path: reason} for the channels the hardware refused."""
     if not can_write():
-        return
-    ok, out = _run("set", str(TTL), *[f"{p}={int(pct)}" for p, pct in orders])
-    if not ok:
+        return {}
+    failed = set_orders(orders, TTL)
+    if failed:
         from . import orch_base
-        orch_base.log(f"fan control: {out[:150]}")
+        orch_base.log("fan control: " + "; ".join(f"{p}: {r}" for p, r in failed.items()))
+    return failed
 
 
 CONTROL = Controller()
+COOLING_ONLY = False                 # set by an agent started with --cooling-only
 
 
 def live(scan):
     """A scan plus what only this process knows: whether it may move fans and what the control is doing."""
-    return dict(scan, can_identify=can_write(), control=CONTROL.view())
+    return dict(scan, can_identify=can_write(), cooling_only=COOLING_ONLY, control=dict(CONTROL.view(), calibration=calibration().view()))
 
 
 def profile(path, req, scan=None):
@@ -409,3 +490,42 @@ def profile(path, req, scan=None):
     if req.get("release"):
         return CONTROL.release(path)
     return CONTROL.set_profile(path, req, scan or thermal.scan())
+
+
+# ---------------------------------------------------------------------------------------------- calibration (phase 2)
+_CAL = {}
+
+
+def _scan_fast():
+    from . import thermal
+    return thermal.scan(smart=False)
+
+
+def _all_fans():
+    from . import thermal
+    root = thermal.HWMON
+    out = {}
+    for h in thermal._hwmon_dirs(root):
+        for f in os.listdir(h):
+            if f.startswith("fan") and f.endswith("_input"):
+                v = thermal._num(os.path.join(h, f))
+                if v is not None:
+                    out[f"{os.path.basename(h)}/{f[:-6]}"] = int(v)
+    return out
+
+
+def calibration():
+    if "c" not in _CAL:
+        from . import fancal
+        _CAL["c"] = fancal.Calibration(CONTROL, _scan_fast, _live_write, restore, _all_fans, _live_sensors)
+    return _CAL["c"]
+
+
+def calibrate(req):
+    """What the panel asks: {"cancel": true} | {"apply": true, "ids": [...], "override": bool} | {"paths": [...], "load": bool, "try_mode": bool, "hold": s}."""
+    c = calibration()
+    if req.get("cancel"):
+        return c.stop()
+    if req.get("apply"):
+        return c.apply(req.get("ids"), bool(req.get("override")))
+    return c.start(req.get("paths"), bool(req.get("load")), bool(req.get("try_mode")), max(10, min(120, int(req.get("hold") or 20))))

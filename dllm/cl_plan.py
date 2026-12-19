@@ -334,6 +334,9 @@ class PlanMixin:
         off = [n for n in up if self.node_settings(n.name).get("enabled") is False]
         excluded += [{"node": n.name, "reason": "disabled in the panel"} for n in off]
         up = [n for n in up if n not in off]
+        co = [n for n in up if (n.info or {}).get("cooling_only")]           # a computer that is only in the Cooling section (a hypervisor host, a server)
+        excluded += [{"node": n.name, "reason": "cooling only (it lends nothing)"} for n in co]
+        up = [n for n in up if n not in co]
         self.bench_all(up, force_bench)
         for n in up:
             i = n.info

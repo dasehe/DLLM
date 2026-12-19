@@ -858,6 +858,8 @@ def build_parser():
     s.add_argument("--llama-backend", help="llama.cpp package to use when updating (cpu, "
                                            "cuda, vulkan, rocm); by default the one installed")
     s.add_argument("--install-dir", help="DLLM folder (llama.cpp is updated in <folder>/llama.cpp)")
+    s.add_argument("--cooling-only", action="store_true",
+                   help="only the Cooling section: this computer (a hypervisor host, a server) shows its temperatures and lets DLLM drive its fans, but lends no memory or threads and never runs a model")
     s.add_argument("--no-auto-update", action="store_true",
                    help="do not let the orchestrator update llama.cpp on this node")
     s.add_argument("--no-dllm-update", action="store_true",
