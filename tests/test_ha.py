@@ -278,6 +278,39 @@ class Active(unittest.TestCase):
         self.assertFalse(rs.called)
         self.assertEqual((len(self.act.held), len(self.act.lost)), (1, 1))
 
+    def test_the_leased_agent_of_another_orchestrator_does_not_keep_two_active_ones_for_ever(self):
+        # B is a «both» machine of the group: its own agent is a node of this registry and is leased to this orchestrator, but B holds every real node
+        c = ha.conf()
+        c["peers"] = [{"id": "b", "name": "B", "url": "http://10.0.1.9:8080", "host": "10.0.1.9", "port": 8080, "beacon_port": 50999, "priority": 2}]
+        ha.save_conf(c)
+        self.reg.add("10.0.1.9", 8765).last_seen = time.time()
+
+        def fake(s, n, m, p, body=None, timeout=0):
+            if n.host in ("10.0.1.1", "10.0.1.2") and p == "/lease":
+                raise AgentError(409, "the other orchestrator has it")
+            return {"ok": True}
+        with mock.patch.object(ha, "call_agent", fake), mock.patch.object(ha.selfupdate, "restart") as rs:
+            self.act.tick()
+            self.assertFalse(rs.called)
+            self.act.tick()
+        self.assertTrue(rs.called)                       # it steps aside although it still holds B's own agent
+        os.environ.pop(ha.ENV_ROLE, None)
+
+    def test_a_group_member_s_agent_lost_alone_does_not_make_it_step_aside(self):
+        c = ha.conf()
+        c["peers"] = [{"id": "b", "name": "B", "url": "http://10.0.1.9:8080", "host": "10.0.1.9", "port": 8080, "beacon_port": 50999, "priority": 2}]
+        ha.save_conf(c)
+        self.reg.add("10.0.1.9", 8765).last_seen = time.time()
+
+        def fake(s, n, m, p, body=None, timeout=0):
+            if n.host == "10.0.1.9" and p == "/lease":
+                raise AgentError(409, "B has its own agent")
+            return {"ok": True}
+        with mock.patch.object(ha, "call_agent", fake), mock.patch.object(ha.selfupdate, "restart") as rs:
+            for _ in range(4):
+                self.act.tick()
+        self.assertFalse(rs.called)                      # it still commands every real node
+
     def test_orderly_handover_releases_the_nodes_and_notifies_the_next_one(self):
         c = ha.conf()
         c["peers"] = [{"id": "b", "name": "B", "url": "http://10.0.0.2:8080", "host": "10.0.0.2", "port": 8080, "beacon_port": 50999, "priority": 2}]

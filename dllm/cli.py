@@ -195,6 +195,19 @@ def cmd_ha(a):
             print(f"  ✗ {m['name'] or m['id']:<16} no answer  priority {m['priority']}  {m['url']}")
 
 
+def cmd_fan(a):
+    """`dllm fan setup` (Linux, once, asks for sudo): lets DLLM put ONE fan channel at full speed for a few seconds to identify it; `dllm fan status`; `dllm fan remove`."""
+    from . import fanctl
+    if platform.system().lower() != "linux":
+        print("Moving fans is only available on Linux for now.")
+        return
+    if a.action in ("setup", "remove"):
+        ok, d = (fanctl.install_helper if a.action == "setup" else fanctl.remove_helper)(interactive=True)
+        print(("✓ " if ok else "✗ ") + d)
+        sys.exit(0 if ok else 1)
+    print(f"Permission to identify fans: {'yes' if fanctl.can_write() else 'no (run “dllm fan setup”)'}")
+
+
 def cmd_vip(a):
     """Floating IP of the high-availability cluster: `dllm vip setup` (Linux, once, asks for sudo) and `dllm vip status`."""
     from . import ha, vip
@@ -940,6 +953,9 @@ def build_parser():
     s.add_argument("--url", help="URL the others use to reach this orchestrator (default http://its-IP:8080)")
     s.add_argument("--port", type=int, help="panel/API port of this orchestrator")
     s.set_defaults(fn=cmd_ha)
+    s = sub.add_parser("fan", help="fan identification on Linux (setup: grants the permission once; status; remove)")
+    s.add_argument("action", choices=["setup", "status", "remove"])
+    s.set_defaults(fn=cmd_fan)
     s = sub.add_parser("vip", help="floating IP of the high-availability cluster (setup: grants permission on Linux once; status)")
     s.add_argument("action", choices=["setup", "status"])
     s.set_defaults(fn=cmd_vip)

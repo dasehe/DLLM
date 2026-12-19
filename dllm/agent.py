@@ -1020,7 +1020,7 @@ def make_handler(agent):
                         return self._send(409, {"error": str(e), "lease": e.view})
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
-                solo_lectura = p.path in ("/ping", "/info") or p.path.startswith("/bench/")
+                solo_lectura = p.path in ("/ping", "/info", "/thermal") or p.path.startswith("/bench/")
                 if not solo_lectura and not agent.control_ok(self.headers.get("X-DLLM-Holder"), self.client_address[0]):
                     return self._send(409, {"error": "another orchestrator (or none) has control of this node", "lease": agent.lease_view()})
                 if p.path == "/ping":
@@ -1036,6 +1036,18 @@ def make_handler(agent):
                     self._send(200, agent.release())
                 elif p.path == "/info":
                     self._send(200, agent.info())
+                elif p.path == "/thermal":          # sensors, fans and cooling controllers of this computer (read-only; see docs/COOLING.md)
+                    from . import fanctl, thermal
+                    self._send(200, dict(thermal.cached(), can_identify=fanctl.can_write()))
+                elif p.path in ("/fan/identify", "/fan/restore") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
+                    from . import fanctl
+                    try:
+                        req = json.loads(body or b"{}")
+                        path = str(req.get("path") or "")
+                        st, out = fanctl.identify(path, req.get("seconds") or fanctl.SECONDS) if p.path == "/fan/identify" else fanctl.restore(path)
+                    except (ValueError, TypeError, AttributeError) as e:
+                        st, out = 400, {"error": str(e)}
+                    self._send(st, out)
                 elif p.path == "/rpc/start" and self.command == "POST":
                     try:
                         req = json.loads(body or b"{}")

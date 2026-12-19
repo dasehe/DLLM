@@ -4,6 +4,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.52] - 2026-12-19
+
+### Added
+- **Names of your own and fan identification.** Every sensor, fan and control channel has a ✏️ to give it a name (shown in bold, the original name in brackets; stored in the cluster options, per computer). **Identify** puts one channel at full speed for 20 s and says which fan sped up (**Identify one by one** walks through all of them, asking the name each time). Writing to a fan needs a one-time permission, `dllm fan setup` (a root helper `dllm-fan` with a sudo rule limited to it, like the fixed-IP one); the helper accepts only `hwmon` `pwmN` files, saves the mode and value the channel had, and a detached timer gives them back even if DLLM stops. `POST /api/thermal/name|identify|restore`; agent `POST /fan/identify|restore`.
+- **Cooling section (phase 0 of fan control, read-only).** *System → Cooling (experimental)* adds a **Cooling** tab with the temperatures, fans, control channels and other cooling controllers of every computer of the cluster. Each component is judged by **its own limits**, taken from what it declares: the `hwmon` thresholds (CPUs, NVMe drives, GPUs, memory), `nvidia-smi`, the kernel thermal zones (boards whose chip publishes none), `smartctl` for SATA disks, and only when nothing declares a limit, a conservative default by class marked «assumed». From the limit it derives a target temperature (limit minus 7 °C for CPUs, 8 °C for GPUs, memory and storage, 10 °C for the rest). It detects other controllers already running (CoolerControl, fancontrol, thermald…) and says when a computer is a container or a virtual machine, whose chassis fans belong to the host. It adapts to any hardware: unknown chips are classified by their labels, channels are described by how they can be driven (with or without an enable switch, DC or PWM, other ranges than 0-255, chip curves, RPM targets). It never writes to a fan. Agent route `GET /thermal`, panel route `GET /api/thermal`. Design, safety rules and the next phases (control, calibrated mode, hypervisor hosts) in [docs/COOLING.md](docs/COOLING.md); Windows is on the roadmap.
+
+### Fixed
+- **Two active orchestrators that never resolved.** After the active orchestrator was restarted within a few seconds, both could end up in command, each holding a different part of the nodes, and nothing fixed it. An orchestrator only stepped aside when it had lost *every* node, but it kept the agent of the other orchestrator (a machine that is orchestrator and node at once) leased, which counted as «held». Now only the nodes that are not orchestrators of the group tell who is in command. Found while testing the Cooling section on the real lab.
+- NVIDIA drivers that print decimals (`32.16 C`) made the temperature of the card unreadable.
+
 ## [0.49.51] - 2026-12-17
 
 ### Changed

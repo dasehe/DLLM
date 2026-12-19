@@ -136,7 +136,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('abt')" title="A new DLLM version is available: see About DLLM"></button><label class="advsw" title="Shows all technical parameters (split, cache, sampling, versions…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Advanced mode</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="My account">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
     <button data-t="mon" class="on">📊 Monitor</button><button data-t="man">🧰 Manage</button>
-    <button data-t="clu">🧩 Cluster</button><button data-t="not">🔔 Notifications</button><button data-t="ev">📜 Logs</button>
+    <button data-t="clu">🧩 Cluster</button><button data-t="not">🔔 Notifications</button><button data-t="ev">📜 Logs</button><button data-t="cool" id="nav_cool" class="hide">🌡️ Cooling</button>
     <button data-t="sys">⚙️ System</button><button data-t="chat">💬 Chat</button><button data-t="abt">ℹ️ About DLLM</button>
   </nav>
 </header>
@@ -394,6 +394,16 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </section>
 </div>
 
+<!-- ============================== COOLING ============================== -->
+<div id="t-cool" class="tab hide">
+  <section><h2>Cooling</h2>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">Temperatures, fans and the controllers of every computer, read from what each one publishes. The limit of every component is <b>its own</b> (what the chip, the driver or the disk declares); when it declares none, a conservative default is used and marked <i>assumed</i>. The <b>target</b> is the limit minus a margin (7 °C for CPUs, 8 °C for GPUs, memory and storage, 10 °C for the rest). This section only <b>reads</b>: it does not touch any fan.</div>
+    <label class="switch"><input type="checkbox" id="cool_all" onchange="coolRender()"> Show every sensor (cores, secondary sensors)</label>
+    <span class="mut" id="cool_msg"></span>
+  </section>
+  <div id="cool_body"></div>
+</div>
+
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
   <section id="term_sec" class="adm-sys"><details class="csec" data-k="term" open><summary><h2>Chat from a terminal (SSH)</h2></summary>
@@ -512,6 +522,10 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 </div>
 
 <div id="t-sys" class="tab hide">
+  <section class="adm-sys" id="cool_sw"><h2>Cooling (experimental)</h2>
+    <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">Adds a <b>Cooling</b> tab with the temperatures, fans and cooling controllers of every computer, each judged by the limits that component declares. For now it only reads: it never changes a fan. Fan control comes in later versions and will be optional and off by default.</div>
+    <label class="switch"><input type="checkbox" id="cool_en" onchange="coolSet()"> <b>Show the Cooling section</b></label> <span class="mut" id="cool_sw_msg"></span>
+  </section>
   <section><h2>HTTPS</h2>
     <div class="mut" style="line-height:1.6">Encrypts the panel and the API. Get a certificate in one of three ways, <b>try it</b> and keep it only if it works: if nobody confirms in time, DLLM <b>rolls back by itself</b> (plain HTTP keeps working from the network during the trial, so you cannot lock yourself out).</div>
     <div id="tls_st" style="margin-top:10px"></div>
@@ -732,7 +746,7 @@ function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';cur=t;const 
   $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
   try{history.replaceState(null,'','#'+t)}catch(e){}
-  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat'){termLoad();toolsLoad()}}
+  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='cool')coolLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat'){termLoad();toolsLoad()}}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 document.querySelectorAll('#subnav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
 
@@ -746,6 +760,7 @@ async function refresh(){if(document.hidden)return;try{const s=await api('GET','
   if(document.activeElement!==$('restoreon'))$('restoreon').checked=(s.cluster_opts||{}).restore_on_start!==false;
   if(document.activeElement!==$('planstrat'))$('planstrat').value=(s.cluster_opts||{}).plan_strategy||'speed';
   $('autocal').checked=(s.cluster_opts||{}).auto_calibrate!==false;
+  {const on=!!(s.cluster_opts||{}).cooling;if(document.activeElement!==$('cool_en'))$('cool_en').checked=on;$('nav_cool').classList.toggle('hide',!on);if(!on&&cur==='cool')show('mon')}
   {const ce=s.calibration||[],gen=ce.filter(e=>!e.model),per=ce.length-gen.length;const sp=(s.calibration_splits||[]).filter(x=>!x.model),spt=sp.length?` · ${L('Cost of splitting across machines')}: `+sp.map(x=>`<span class="notr">${esc(x.node)} +${x.ms} ms</span>`).join(' · '):'';
   $('calinfo').innerHTML=(ce.length?L('Learned factors (1 = the estimate is right; 2 = it takes twice as long)')+': '+gen.map(e=>`<span class="notr">${esc(e.node)} ${e.device==='cpu'?'RAM':'GPU'}${e.kind==='moe'?' MoE':''} ×${e.k}</span> <span class="mut">(${e.samples})</span>`).join(' · ')+(per?` · <span title="${esc(ce.filter(e=>e.model).map(e=>e.model+' · '+e.node+' '+(e.device==='cpu'?'RAM':'GPU')+' ×'+e.k).join('\n'))}">${L('per-model adjustments')}: <span class="notr">${per}</span></span>`:''):L('No measurements yet: they are learned as the models are used.'))+spt}
   // header: ALL loaded models (the /v1 proxy serves each one by its name), and the state that matters most
@@ -1518,6 +1533,58 @@ async function netSave(){const m=document.querySelector('input[name=net_mode]:ch
     $('net_msg').innerHTML=' <span class="ok">✓ '+L('Applied. Restarting…')+'</span> <a href="'+esc(r.url)+'">'+esc(r.url)+'</a>'+(r.api_key?'<div class="slowbox" style="margin-top:6px">'+L('API key created for the network (shown once):')+' <code id="net_key">'+esc(r.api_key)+'</code> <button class="sec sm" onclick="copyText($(\'net_key\').textContent)">'+L('Copy')+'</button></div>':'');
     if(!r.api_key)setTimeout(()=>{location.href=r.url},8000)
   }catch(e){$('net_msg').innerHTML=' <span class="err">'+esc(e.message||String(e))+'</span>'}}
+let COOL=null;
+const CLV={ok:'g',warm:'w',hot:'r',critical:'r',unknown:''};
+const LVN={ok:'within target',warm:'above target',hot:'over the limit',critical:'at shutdown level',unknown:'no reading'};
+const CLN={cpu:'processor',gpu:'graphics card',memory:'memory module',storage:'drive',board:'motherboard',other:'other sensor'};
+const SRC={sensor:'declared by the chip',known:'published maximum of this model',assumed:'assumed',zone:'kernel thermal zone',driver:'declared by the driver',disk:'declared by the disk'};
+const MODN={auto:'automatic (firmware)',manual:'manual control',full:'full speed'};
+async function coolSet(){const v=$('cool_en').checked;try{await api('POST','/api/cluster/settings',{cooling:v});$('cool_sw_msg').innerHTML=' <span class="ok">✓ '+L(v?'Cooling section shown':'Cooling section hidden')+'</span>';refresh()}catch(e){$('cool_en').checked=!v;$('cool_sw_msg').innerHTML=' <span class="err">'+esc(e.message||String(e))+'</span>'}}
+async function coolLoad(){try{COOL=await api('GET','/api/thermal');coolRender()}catch(e){$('cool_body').innerHTML='<section><span class="err">'+esc(e.message||String(e))+'</span></section>'}}
+function cnm(mid,id,label){const a=((COOL||{}).names||{})[mid+'|'+id];return {a:a||'',html:a?'<b>'+esc(a)+'</b> <span class="mut">('+esc(label)+')</span>':esc(label)}}
+function cedit(mid,id){return ' <a href="#" class="mut" title="'+L('Give it a name of your own')+'" data-m="'+esc(mid)+'" data-i="'+esc(id)+'" onclick="coolName(this);return false">✏️</a>'}
+async function coolSetName(mid,id,name){const r=await api('POST','/api/thermal/name',{machine:mid,id:id,name:name});COOL.names=r.names;coolRender()}
+async function coolName(el){const mid=el.dataset.m,id=el.dataset.i,cur=((COOL||{}).names||{})[mid+'|'+id]||'';
+  const v=prompt(L('Name for this one (empty = back to the original name)'),cur);if(v===null)return;try{await coolSetName(mid,id,v)}catch(e){alert(e.message)}}
+function coolFanName(m,id){const f=((m&&m.data&&m.data.fans)||[]).find(x=>x.id===id);return f?cnm(m.id,id,f.label).a||f.label:id}
+async function coolIdentify(mid,path,id,ask){const m=(COOL.machines||[]).find(x=>x.id===mid);
+  toast(L('Putting {0} at full speed for a few seconds…').replace('{0}',id));
+  let r;try{r=await api('POST','/api/thermal/identify',{machine:mid,path:path,seconds:20})}catch(e){
+    if(/permission to move fans/.test(e.message||''))alert(L('This computer has not given DLLM the permission to move fans. Run this once on it:')+'\n\n  dllm fan setup');else alert(e.message);return null}
+  const fans=(r.responded||[]).map(f=>coolFanName(m,f));
+  const info=fans.length?L('It made speed up: {0}.').replace('{0}',fans.join(', ')):(r.had_tach?L('No fan changed its speed (a fan with no tachometer, or nothing connected). Listen to which one spins up.'):L('This computer reports no fan speed: listen to which one spins up.'));
+  if(!ask){toast(info);return r}
+  const cur=((COOL.names||{})[mid+'|'+id])||(fans.length===1?fans[0]:'');
+  const v=prompt(id+' — '+info+'\n\n'+L('Name for this channel (Cancel = leave it as is)'),cur);
+  try{await api('POST','/api/thermal/restore',{machine:mid,path:path})}catch(e){}
+  if(v!==null){await coolSetName(mid,id,v);const one=(r.responded||[]);if(v&&one.length===1&&!((COOL.names||{})[mid+'|'+one[0]]))await coolSetName(mid,one[0],v)}
+  return r}
+async function coolIdentAll(mid){const m=(COOL.machines||[]).find(x=>x.id===mid);if(!m||!m.data)return;
+  const ch=(m.data.channels||[]).filter(c=>c.writable);
+  if(!confirm(L('This puts each fan channel at full speed for 20 seconds, one after the other, and gives it back to what it was. Continue?')))return;
+  for(const c of ch){const r=await coolIdentify(mid,c.path,c.id,true);if(r===null)break}
+  coolLoad()}
+function coolSensors(m,d,all){const mid=m.id;const rows=(d.sensors||[]).filter(x=>all||x.primary).sort((a,b)=>(b.temp-b.target)-(a.temp-a.target));
+  if(!rows.length)return '<div class="mut">'+L('No temperature sensor found.')+'</div>';
+  return '<table><tr><th>'+L('Sensor')+'</th><th>'+L('Now')+'</th><th>'+L('Limit')+'</th><th>'+L('Target temperature')+'</th><th>'+L('Margin')+'</th><th></th></tr>'+rows.map(x=>`<tr><td>${cnm(mid,x.id,x.label).html}${cedit(mid,x.id)} <span class="mut">${esc(x.chip)} · ${esc(L(CLN[x['class']]||x['class']))}</span></td><td><b>${x.temp.toFixed(0)} °C</b></td><td>${x.limit.toFixed(0)} °C${x.hard!=null?' <span class="mut" title="'+L('Where it throttles or shuts down')+'">(' +x.hard.toFixed(0)+')</span>':''}</td><td>${x.target.toFixed(0)} °C</td><td>${x.margin.toFixed(0)} °C</td><td><span class="pill ${CLV[x.level]||''}">${L(LVN[x.level]||x.level)}</span> <span class="pill${x.limit_source==='assumed'?' w':''}" title="${L('Where the limit comes from')}">${L(SRC[x.limit_source]||x.limit_source)}</span></td></tr>`).join('')+'</table>'}
+function coolFans(m,d){const mid=m.id,f=d.fans||[];if(!f.length)return '<div class="mut">'+L('No fan found.')+'</div>';
+  return '<table><tr><th>'+L('Fan')+'</th><th>'+L('Speed')+'</th><th>'+L('Channel')+'</th></tr>'+f.map(x=>`<tr><td>${cnm(mid,x.id,x.label).html}${cedit(mid,x.id)} <span class="mut">${esc(x.chip)}</span></td><td>${x.rpm!=null?x.rpm+' rpm':(x.percent!=null?x.percent+' %':'—')}</td><td class="mut">${x.channel?esc(x.channel):'—'}</td></tr>`).join('')+'</table>'}
+function coolChannels(m,d){const mid=m.id,c=d.channels||[];if(!c.length)return '';
+  return '<table><tr><th>'+L('Control channel')+'</th><th>'+L('Mode')+'</th><th>'+L('Value')+'</th><th>'+L('How it is driven')+'</th><th></th></tr>'+c.map(x=>`<tr><td>${cnm(mid,x.id,x.id).html}${cedit(mid,x.id)} <span class="mut">${esc(x.chip)}</span></td><td><span class="pill ${x.mode==='manual'?'w':x.mode==='full'?'r':'g'}">${L(MODN[x.mode]||x.mode)}</span></td><td>${x.value!=null?x.value+' %':'—'}</td><td class="mut">${x.signal==='dc'?L('DC voltage (3-pin fan)'):x.signal==='pwm'?L('PWM (4-pin fan)'):esc(x.method)}${x.signal_switchable?' · '+L('DC/PWM selectable'):''}${x.has_tach?'':' · '+L('no tachometer')}${x.chip_curve?' · '+L('chip curve'):''}${x.rpm_target?' · '+L('rpm target'):''}${x.writable?'':' · '+L('read-only here')}</td><td>${x.writable?`<button class="sm" title="${L('Puts this channel at full speed for a few seconds, to find out which fan it is')}" onclick="coolIdentify('${esc(mid)}','${esc(x.path)}','${esc(x.id)}',true)">${L('Identify')}</button>`:''}</td></tr>`).join('')+'</table>'}
+function coolMachine(m){const d=m.data;let h='<section><h2>🖥 '+esc(m.name)+(m.local?' <span class="mut" style="font-weight:400">('+L('this computer')+')</span>':'')+'</h2>';
+  if(!d)return h+'<div class="mut">'+(m.reason==='old'?L('This node runs a DLLM older than this feature and does not report it: update it.'):L('It does not answer right now.')+(m.error?' <span class="mut">('+esc(m.error)+')</span>':''))+'</div></section>';
+  const sm=d.summary||{},lv=sm.levels||{};
+  h+='<div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0 8px">'+(d.scope&&d.scope.virtual?'<span class="pill w">'+esc(d.scope.virtual)+'</span>':'<span class="pill">'+L('physical computer')+'</span>')+
+     (lv.critical?'<span class="pill r">'+lv.critical+' '+L(LVN.critical)+'</span>':'')+(lv.hot?'<span class="pill r">'+lv.hot+' '+L(LVN.hot)+'</span>':'')+(lv.warm?'<span class="pill w">'+lv.warm+' '+L(LVN.warm)+'</span>':'')+(lv.ok?'<span class="pill g">'+lv.ok+' '+L(LVN.ok)+'</span>':'')+
+     (sm.hottest?'<span class="mut">'+L('hottest')+': '+esc(sm.hottest.label)+' '+sm.hottest.temp.toFixed(0)+' °C</span>':'')+
+     (d.controllers||[]).map(c=>'<span class="pill w" title="'+L('Another controller is running')+'">⚙ '+esc(c.name)+'</span>').join('')+'</div>';
+  h+=coolSensors(m,d,$('cool_all').checked)+'<div style="height:8px"></div>'+coolFans(m,d)+'<div style="height:8px"></div>'+coolChannels(m,d);
+  if((d.channels||[]).some(c=>c.writable))h+='<div class="row" style="gap:8px;align-items:center;margin-top:8px"><button class="sm" onclick="coolIdentAll(\''+esc(m.id)+'\')">'+L('Identify one by one')+'</button>'+(d.can_identify?'':'<span class="mut">'+L('Needs a permission, once: run `dllm fan setup` on this computer.')+'</span>')+'</div>';
+  if((d.notes||[]).length)h+='<ul class="mut" style="font-size:12px;line-height:1.55;margin:8px 0 0 18px">'+d.notes.map(n=>'<li>'+esc(L(n))+'</li>').join('')+'</ul>';
+  return h+'</section>'}
+function coolRender(){if(!COOL){$('cool_body').innerHTML='';return}
+  if(!COOL.enabled){$('cool_body').innerHTML='<section class="mut">'+L('The Cooling section is off: turn it on in System.')+'</section>';return}
+  $('cool_body').innerHTML=(COOL.machines||[]).map(coolMachine).join('')||'<section class="mut">'+L('No computer.')+'</section>'}
 function conBase(){return location.origin+'/v1'}
 async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=base;
   const lo=/^(127\.|localhost|\[?::1)/.test(location.hostname);
@@ -1844,7 +1911,7 @@ function rToggle(r,p,on){const ps=new Set(U.roles[r]);on?ps.add(p):ps.delete(p);
 function rDel(r){if(confirm('Delete the role '+r+'?'))uPost('/api/roles/delete',{name:r})}
 function boot(){if(BOOTED)return;BOOTED=true;
   if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel='+upChan()).then(updBadge).catch(()=>{}),4000);
-  const start=POP?'chat':(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','sys','abt'].concat(MAN).includes(start)?start:'mon');
+  const start=POP?'chat':(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','cool','sys','abt'].concat(MAN).includes(start)?start:'mon');
   try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
   if(!chatRestore())chatNew();chatIncoming();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
