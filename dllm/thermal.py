@@ -450,7 +450,8 @@ def collect(cl, timeout=6.0):
     th = [threading.Thread(target=ask, args=(n,), daemon=True) for n in nodes]
     [t.start() for t in th]
     [t.join(timeout + 1) for t in th]
-    local = cached()
+    from . import fanctl
+    local = fanctl.live(cached())
     local_ids = {"127.0.0.1", "localhost"}
     out["machines"].append({"name": "orchestrator", "id": "local", "local": True, "data": local})
     for n in nodes:
@@ -486,19 +487,19 @@ def act(cl, what, req):
         cur["cooling_names"] = names
         cl._save_cluster_opts(cur)
         return 200, {"ok": True, "names": names}
-    if what not in ("identify", "restore"):
+    if what not in ("identify", "restore", "profile"):
         return 404, {"error": "unknown"}
     path = str(req.get("path") or "")
     secs = req.get("seconds") or fanctl.SECONDS
     if mid in ("local", ""):
         cl.event(f"cooling: {what} of {path} on the orchestrator's computer", kind="system")
-        return fanctl.identify(path, secs) if what == "identify" else fanctl.restore(path)
+        return fanctl.identify(path, secs) if what == "identify" else fanctl.profile(path, req) if what == "profile" else fanctl.restore(path)
     n = next((x for x in cl.reg.all() if x.id == mid), None)
     if n is None:
         return 404, {"error": "that computer is not in the cluster"}
     try:
         cl.event(f"cooling: {what} of {path} on {getattr(n, 'name', n.id)}", kind="system")
-        out = _o.call_agent(cl.reg.secret, n, "POST", f"/fan/{what}", {"path": path, "seconds": secs}, timeout=40)
+        out = _o.call_agent(cl.reg.secret, n, "POST", f"/fan/{what}", dict(req, path=path, seconds=secs), timeout=40)
         return 200, out
     except Exception as e:   # noqa: BLE001
         st = getattr(e, "status", None)

@@ -39,9 +39,11 @@ def sysroot(enable="2", value="90", top=None):
 
 
 class Helper(unittest.TestCase):
-    def run_helper(self, fn, *a, root, **kw):
+    def setUp(self):
         self.state = tempfile.mkdtemp()
-        return fn(*a, root=root, state=self.state, **kw)
+
+    def set(self, root, pct, secs=20):
+        return helper.set_percent(PWM, pct, secs, root=root, state=self.state, watch=False)
 
     def test_only_a_hwmon_pwm_file_is_accepted(self):
         root, _ = sysroot()
@@ -49,47 +51,88 @@ class Helper(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=bad), mock.patch.object(sys, "stderr"):
                 helper.check(bad, root)
 
-    def test_boost_goes_to_full_in_manual_and_restore_gives_back_the_mode_and_value(self):
+    def test_set_goes_to_manual_at_that_percentage_and_restore_gives_back_the_mode_and_value(self):
         root, d = sysroot("2", "90")
-        self.state = tempfile.mkdtemp()
-        helper.boost(PWM, 20, root=root, state=self.state, detach=False)
+        self.set(root, 100)
         self.assertEqual((d / "pwm1").read_text(), "255")
         self.assertEqual((d / "pwm1_enable").read_text(), "1")
+        self.set(root, 40)
+        self.assertEqual((d / "pwm1").read_text(), "102")
         self.assertTrue(helper.restore(PWM, root, self.state)["restored"])
         self.assertEqual((d / "pwm1_enable").read_text(), "2")           # automatic again
         self.assertEqual((d / "pwm1").read_text(), "90")
         self.assertFalse(helper.restore(PWM, root, self.state)["restored"])  # nothing left to give back
 
-    def test_a_second_boost_keeps_the_real_original_not_the_full_speed(self):
+    def test_later_orders_keep_the_real_original_not_the_last_speed(self):
         root, d = sysroot("1", "120")
-        self.state = tempfile.mkdtemp()
-        helper.boost(PWM, 20, root=root, state=self.state, detach=False)
-        helper.boost(PWM, 30, root=root, state=self.state, detach=False)
+        self.set(root, 100)
+        self.set(root, 30)
         helper.restore(PWM, root, self.state)
         self.assertEqual((d / "pwm1").read_text(), "120")
         self.assertEqual((d / "pwm1_enable").read_text(), "1")
 
-    def test_an_old_timer_does_not_cut_a_newer_boost_short(self):
-        root, d = sysroot("2", "90")
-        self.state = tempfile.mkdtemp()
-        first = helper.boost(PWM, 20, root=root, state=self.state, detach=False)["was"]["token"]
-        helper.boost(PWM, 20, root=root, state=self.state, detach=False)
-        self.assertFalse(helper.restore(PWM, root, self.state, token=first)["restored"])
-        self.assertEqual((d / "pwm1").read_text(), "255")
+    def test_every_order_moves_the_deadline_forward(self):
+        root, _ = sysroot()
+        self.set(root, 50, 10)
+        sf = helper._state_file(PWM, self.state)
+        d1 = helper._load(sf)["deadline"]
+        self.set(root, 50, 60)
+        self.assertGreater(helper._load(sf)["deadline"], d1 + 40)
 
     def test_a_channel_without_enable_file_and_with_its_own_range(self):
         root, d = sysroot(None, "10", top="100")
-        self.state = tempfile.mkdtemp()
-        helper.boost(PWM, 20, root=root, state=self.state, detach=False)
+        self.set(root, 100)
         self.assertEqual((d / "pwm1").read_text(), "100")
+        self.set(root, 25)
+        self.assertEqual((d / "pwm1").read_text(), "25")
         helper.restore(PWM, root, self.state)
         self.assertEqual((d / "pwm1").read_text(), "10")
 
-    def test_the_time_is_limited(self):
+    def test_the_time_and_the_percentage_are_limited(self):
         root, _ = sysroot()
-        for secs in (0, 4, 121):
+        for pct, secs in ((50, 0), (50, 4), (50, 121), (-1, 20), (101, 20)):
             with self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
-                helper.boost(PWM, secs, root=root, state=tempfile.mkdtemp(), detach=False)
+                self.set(root, pct, secs)
+
+    def test_a_single_order_leaves_a_watcher_that_gives_the_channel_back(self):
+        root, d = sysroot("2", "90")
+        pid = os.fork()
+        if pid == 0:                                         # a child plays the helper: it sets and exits, the detached watcher stays behind
+            try:
+                helper.set_percent(PWM, 100, 5, root=root, state=self.state)
+            finally:
+                os._exit(0)
+        os.waitpid(pid, 0)
+        sf = helper._state_file(PWM, self.state)
+        st = helper._load(sf)
+        self.assertTrue(helper._alive(st["watcher"]))        # the watcher exists even though no second order ever came
+        st["deadline"] = 0
+        helper._save(sf, st)
+        import time
+        for _ in range(60):
+            if not os.path.exists(sf):
+                break
+            time.sleep(0.1)
+        self.assertEqual((d / "pwm1").read_text(), "90")
+        self.assertEqual((d / "pwm1_enable").read_text(), "2")
+
+    def test_the_watcher_gives_the_channel_back_when_the_time_runs_out(self):
+        root, d = sysroot("2", "90")
+        helper.set_percent(PWM, 100, 5, root=root, state=self.state, watch=False)
+        sf = helper._state_file(PWM, self.state)
+        st = helper._load(sf)
+        st["deadline"] = 0                                   # time ran out
+        helper._save(sf, st)
+        pid = os.fork()
+        if pid == 0:                                         # the watcher of the helper, run in a child so it can exit
+            try:
+                with mock.patch.object(helper.os, "fork", return_value=0), mock.patch.object(helper.os, "setsid"), mock.patch.object(helper.os, "close"):
+                    helper._spawn_watcher(PWM, root, self.state)
+            finally:
+                os._exit(0)
+        os.waitpid(pid, 0)
+        self.assertEqual((d / "pwm1").read_text(), "90")
+        self.assertEqual((d / "pwm1_enable").read_text(), "2")
 
 
 def scan(writable=True):
@@ -120,13 +163,172 @@ class Identify(unittest.TestCase):
             st, out = fanctl.identify(PWM, 30, scan=scan(), sleep=lambda s: None)
         self.assertEqual(st, 200)
         self.assertEqual(out["responded"], ["hwmon3/fan1"])
-        run.assert_called_once_with("boost", PWM, "30")
+        run.assert_called_once_with("set", "30", PWM + "=100")
 
     def test_the_time_is_kept_between_5_and_120_seconds(self):
         with mock.patch.object(fanctl, "can_write", return_value=True), mock.patch.object(fanctl, "_run", return_value=(True, "{}")) as run, \
                 mock.patch.object(thermal, "scan", return_value=scan()):
             fanctl.identify(PWM, 9999, scan=scan(), sleep=lambda s: None)
-        self.assertEqual(run.call_args[0][2], "120")
+        self.assertEqual(run.call_args[0][1], "120")
+
+
+def sens(cls="cpu", temp=50, target=75, limit=82, level="ok", primary=True):
+    return {"id": f"{cls}/{temp}", "class": cls, "temp": temp, "target": target, "limit": limit, "level": level, "primary": primary}
+
+
+def prof(**kw):
+    return fanctl.clean_profile(dict({"mode": "curve", "preset": "balanced"}, **kw))
+
+
+class Curves(unittest.TestCase):
+    def test_interpolation(self):
+        pts = [(0, 10), (10, 30)]
+        self.assertEqual([fanctl.interp(pts, x) for x in (-5, 0, 5, 10, 20)], [10, 10, 20, 30, 30])
+
+    def test_the_curve_follows_the_distance_to_each_components_own_target(self):
+        cold = fanctl.wanted(prof(), [sens("cpu", 40, 75, 82)])[0]
+        warm = fanctl.wanted(prof(), [sens("cpu", 70, 75, 82)])[0]
+        at = fanctl.wanted(prof(), [sens("cpu", 75, 75, 82, "warm")])[0]
+        self.assertEqual(cold, 20)                                       # the floor, far under its target
+        self.assertTrue(cold < warm < at)
+        # the same temperature on a part with a higher target asks for less: it is judged by ITS limits
+        self.assertLess(fanctl.wanted(prof(), [sens("gpu", 70, 87, 95)])[0], warm)
+
+    def test_the_presets_order_quiet_balanced_performance(self):
+        s = [sens("cpu", 68, 75, 85)]
+        q, b, p = (fanctl.wanted(prof(preset=x), s)[0] for x in fanctl.PRESETS)
+        self.assertTrue(q < b < p)
+
+    def test_the_worst_sensor_of_the_chosen_sources_decides(self):
+        s = [sens("cpu", 40, 75, 82), sens("gpu", 80, 87, 95)]
+        self.assertEqual(fanctl.wanted(prof(sources=["cpu"]), s)[0], 20)
+        self.assertGreater(fanctl.wanted(prof(sources=["gpu"]), s)[0], 20)
+        self.assertGreater(fanctl.wanted(prof(sources=["all"]), s)[0], 20)
+
+    def test_a_secondary_sensor_never_drives_the_fans(self):
+        self.assertEqual(fanctl.wanted(prof(), [sens("cpu", 40), sens("other", 120, 70, 90, "critical", primary=False)])[0], 20)
+
+    def test_any_component_near_its_limit_forces_full_speed_whatever_the_curve_or_the_sources(self):
+        s = [sens("cpu", 40), sens("gpu", 92, 87, 95)]                   # 3 °C from its limit
+        self.assertEqual(fanctl.wanted(prof(sources=["cpu"]), s)[:2], (100, "ceiling"))
+        self.assertEqual(fanctl.wanted(fanctl.clean_profile({"mode": "fixed", "percent": 30}), s)[:2], (100, "ceiling"))
+        self.assertEqual(fanctl.wanted(prof(), [sens("cpu", 70, 75, 100, "hot")])[0], 100)
+
+    def test_no_sensor_of_those_sources_means_no_order(self):
+        self.assertEqual(fanctl.wanted(prof(sources=["storage"]), [sens("cpu", 50)])[:2], (None, "no sensor"))
+
+    def test_floors(self):
+        self.assertEqual(prof()["min"], 20)
+        self.assertEqual(prof(min=0)["min"], 20)                         # a fan does not stop unless asked to
+        self.assertEqual(prof(min=0, allow_stop=True)["min"], 0)
+        self.assertEqual(prof(pump=True, min=0, allow_stop=True)["min"], 40)    # a pump never stops
+        self.assertEqual(fanctl.wanted(prof(pump=True), [sens("cpu", 30)])[0], 40)
+
+    def test_bad_profiles_say_why(self):
+        for req in ({"mode": "x"}, {"mode": "curve", "preset": "wild"}, {"mode": "curve", "preset": "quiet", "sources": ["psu"]}, {"mode": "curve", "preset": "quiet", "sources": []}):
+            with self.assertRaises(ValueError):
+                fanctl.clean_profile(req)
+
+    def test_it_goes_up_at_once_and_comes_down_slowly_and_late(self):
+        self.assertEqual(fanctl.next_percent(80, 40, 70, 60), 80)
+        self.assertEqual(fanctl.next_percent(30, 80, 69, 70), 80)                     # only 1 °C lower: it keeps the speed
+        self.assertEqual(fanctl.next_percent(30, 80, 60, 70), 80 - fanctl.STEP_DOWN)   # 10 °C lower: one step
+        self.assertEqual(fanctl.next_percent(78, 80, 60, 70), 78)
+        self.assertEqual(fanctl.next_percent(50, None, 60, None), 50)
+
+
+class Control(unittest.TestCase):
+    def make(self, sensors, rpm=None, controllers=()):
+        self.tmp = tempfile.mkdtemp()
+        self.sent = []
+        c = fanctl.Controller(file=os.path.join(self.tmp, "p.json"), sensors=lambda: self.sensors, rpm=lambda: rpm if rpm is not None else {},
+                              writer=lambda o: self.sent.append(list(o)))
+        self.sensors = sensors
+        self.scan = dict(scan(), controllers=[{"name": n} for n in controllers])
+        self.scan["channels"][0]["has_tach"] = True
+        return c
+
+    def adopt(self, c, **kw):
+        with mock.patch.object(fanctl, "can_write", return_value=True), mock.patch.object(c, "start"):      # the loop is driven by hand with tick()
+            return c.set_profile(PWM, dict({"mode": "curve", "preset": "balanced"}, **kw), self.scan)
+
+    def test_adopting_validates_the_channel_the_permission_and_other_controllers(self):
+        c = self.make([sens()])
+        with mock.patch.object(fanctl, "can_write", return_value=False):
+            self.assertEqual(c.set_profile(PWM, {"mode": "fixed"}, self.scan)[0], 412)
+        with mock.patch.object(fanctl, "can_write", return_value=True):
+            self.assertEqual(c.set_profile("/sys/class/hwmon/hwmon9/pwm1", {"mode": "fixed"}, self.scan)[0], 404)
+            self.assertEqual(c.set_profile(PWM, {"mode": "nope"}, self.scan)[0], 400)
+        self.assertEqual(self.adopt(c)[0], 200)
+        self.assertIn(PWM, c.profiles)
+        c2 = self.make([sens()], controllers=["CoolerControl"])
+        st, out = self.adopt(c2)
+        self.assertEqual(st, 409)
+        self.assertIn("CoolerControl", out["error"])
+        self.assertEqual(self.adopt(c2, override=True)[0], 200)             # unless the user confirms it
+
+    def test_a_read_only_channel_cannot_be_adopted(self):
+        c = self.make([sens()])
+        self.scan["channels"][0]["writable"] = False
+        self.assertEqual(self.adopt(c)[0], 409)
+
+    def test_a_tick_sends_the_speed_and_the_profile_survives_a_restart(self):
+        c = self.make([sens("cpu", 75, 75, 82, "warm")])
+        self.adopt(c)
+        c.tick()
+        self.assertEqual(self.sent[-1], [(PWM, 75)])
+        c2 = fanctl.Controller(file=c.file())
+        self.assertEqual(c2.profiles, c.profiles)
+
+    def test_a_fan_that_does_not_turn_is_given_back_to_the_firmware(self):
+        c = self.make([sens("cpu", 75, 75, 82, "warm")], rpm={PWM: 0})
+        self.adopt(c)
+        with mock.patch.object(fanctl, "restore") as rest:
+            for _ in range(fanctl.STALL_TICKS):
+                c.tick()
+        rest.assert_called_once_with(PWM)
+        self.assertNotIn(PWM, c.profiles)
+        self.assertEqual(c.state[PWM]["alert"], "stalled")
+
+    def test_a_fan_that_turns_is_left_alone(self):
+        c = self.make([sens("cpu", 75, 75, 82, "warm")], rpm={PWM: 1200})
+        self.adopt(c)
+        for _ in range(fanctl.STALL_TICKS + 2):
+            c.tick()
+        self.assertIn(PWM, c.profiles)
+
+    def test_without_sensors_the_firmware_takes_over(self):
+        c = self.make([sens("cpu", 50)])
+        self.adopt(c, sources=["gpu"])
+        with mock.patch.object(fanctl, "restore") as rest:
+            c.tick()
+            c.tick()
+        rest.assert_called_once_with(PWM)                                    # once, not at every tick
+        self.assertEqual(self.sent, [])
+
+    def test_releasing_gives_the_channel_back_and_forgets_the_profile(self):
+        c = self.make([sens()])
+        self.adopt(c)
+        with mock.patch.object(fanctl, "restore") as rest:
+            self.assertEqual(c.release(PWM)[1]["released"], True)
+        rest.assert_called_once_with(PWM)
+        self.assertEqual(c.profiles, {})
+        self.assertEqual(c.view()["profiles"], {})
+
+    def test_a_channel_under_control_cannot_be_identified(self):
+        c = self.make([sens()])
+        self.adopt(c)
+        with mock.patch.object(fanctl, "CONTROL", c), mock.patch.object(fanctl, "can_write", return_value=True):
+            self.assertEqual(fanctl.identify(PWM, scan=scan())[0], 409)
+
+    def test_it_comes_down_one_step_at_a_time(self):
+        c = self.make([sens("cpu", 85, 75, 95, "hot")])
+        self.adopt(c)
+        c.tick()
+        self.sensors[:] = [sens("cpu", 40, 75, 95)]
+        c.tick()
+        c.tick()
+        self.assertEqual([o[0][1] for o in self.sent], [100, 100 - fanctl.STEP_DOWN, 100 - 2 * fanctl.STEP_DOWN])
 
 
 class Names(unittest.TestCase):

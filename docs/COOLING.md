@@ -1,7 +1,7 @@
 # Cooling and fan control
 
-**Status: phase 0 (read-only), since 0.49.52.** DLLM reads the temperatures, fans and cooling controllers of every computer and judges each component by **its own**
-limits. It only moves a fan to **identify** it (see below). Fan control (phase 1) and the calibrated mode (phase 2) are designed below and will be optional and off by default.
+**Status: phase 0 (read-only) since 0.49.52; phase 1 (control, opt-in) since 0.49.53.** DLLM reads the temperatures, fans and cooling controllers of every computer and judges each component by **its own**
+limits. Fan control (phase 1, Linux) is **optional and per channel**: nothing is touched until you choose a profile for a channel. The calibrated mode (phase 2) is designed below.
 
 Turn the section on in *System → Cooling (experimental)*; a **Cooling** tab appears with every computer of the cluster (the orchestrator's own and each node).
 
@@ -20,10 +20,34 @@ original name in brackets, and kept in the cluster options per computer.
 To find out which header is which, press **Identify** on a channel (or **Identify one by one** for all of them): the channel goes to full speed for 20 seconds, DLLM tells you which
 fan(s) sped up and asks for a name, and gives the channel back to what it was before moving to the next. If the computer reports no fan speed (no tachometer), you hear which one spins up.
 
-This is the only thing DLLM does to a fan yet, and it needs a one-time permission on that computer: `dllm fan setup` installs a small root helper (`/usr/local/libexec/dllm-fan`) with a `sudo`
+Moving a fan needs a one-time permission on that computer: `dllm fan setup` installs a small root helper (`/usr/local/libexec/dllm-fan`) with a `sudo`
 rule limited to that script (`dllm fan status` / `dllm fan remove`). The helper only accepts a `pwmN` file of a `hwmon` chip, saves the mode and value the channel had before the first
 boost, and a detached timer gives them back after the time asked even if DLLM dies. Another controller running (CoolerControl, `fancontrol`…) may overwrite the value while you test: the fan
 still shows the rise in rpm.
+
+## Controlling a fan (phase 1)
+
+In the **Control** column of a channel pick a profile (once, per computer, `dllm fan setup` must have been run so DLLM may move fans):
+
+- **Quiet, Balanced, Performance:** a curve of speed against how far the hottest chosen component is from **its own target** (not an absolute temperature), so the same preset suits a CPU that throttles at 82 °C and a GPU that does at 95 °C. Choose what it follows: everything, or only CPU, GPU, disks or memory.
+- **Fixed:** a constant speed (the floor and the safety ceiling still apply).
+- **Pump:** tick it for an AIO or custom-loop pump: it never goes under 40 % and never stops.
+- **Back to automatic** gives the channel back to the firmware.
+
+What keeps it safe:
+
+| Rule | Behaviour |
+|---|---|
+| Hard ceiling | any primary sensor within 4 °C of its limit, or hot/critical, forces 100 % whatever the curve or the chosen sources say |
+| Floor | a fan never goes under 20 % unless you allow it to stop; a pump never under 40 % |
+| No hunting | speed goes up at once, comes down 4 points per reading and only after the temperature fell 2 °C below the one that raised it |
+| Stall | at ≥30 % and 0 rpm for 4 readings: the channel is given back to the firmware and an alert is shown |
+| No sensor | if nothing readable matches, the channel is given back to the firmware |
+| Another controller | CoolerControl, `fancontrol`… running: DLLM refuses unless you confirm it may take the channel |
+| Dead man | every order lives 15 s and is renewed every 3 s; if DLLM dies or freezes, the helper's watcher gives the original mode and value back |
+| Not on the network | the loop runs on the computer that owns the fans and the profiles are stored there; losing the orchestrator changes nothing |
+
+The channel's own RPM (the `fanN` with the same number as `pwmN`) is used for stall detection when the chip reports it; a channel without tachometer is controlled by temperature alone.
 
 ## Principles
 
@@ -82,7 +106,7 @@ The panel already shows, per channel, whether it is driven by DC voltage or PWM,
 
 ## Design for the next phases
 
-### Safety (phase 1)
+### Safety (phase 1, done in 0.49.52 except where noted)
 - The agent runs without privileges and writing a fan needs root, so a small **privileged helper** (`dllm-fan`, installed with `dllm fan setup`, limited `sudoers`, like the ones of the
   fixed IP and the firewall) accepts only valid `hwmon` paths and a percentage, and every order carries a **time to live**: if the agent dies or freezes the order expires and the channel
   goes back to the firmware's automatic mode.
@@ -117,7 +141,7 @@ just for this section. Servers with a BMC (IPMI) are detected and flagged; manag
 |---|---|---|
 | 0 | Read-only: sensors, fans, channels, limits of each component, controller detection, panel tab | **0.49.52** |
 | 1a | Names of your own and **identify** a channel (full speed for a few seconds, then back) | **0.49.52** |
-| 1 | Linux control: privileged helper with time to live, manual mode and curves, presets, alerts, stall detection, audit | planned |
+| 1 | Linux control: privileged helper with time to live, presets and fixed speeds, ceiling, floors, stall detection | **0.49.53** (custom curves and an audit log are still to come) |
 | 2 | Calibrated mode: fan sweep, thermal response, computed curves, verification | planned |
 | 3 | Feed-forward on the model load, GPU fans (NVIDIA, AMD), «cooling only» mode for hosts, BMC/IPMI, CoolerControl adapter | planned |
 | — | **Windows** (GPU first; board fans have no standard interface and need drivers outside DLLM's standard-library rule) | roadmap |

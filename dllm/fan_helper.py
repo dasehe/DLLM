@@ -3,11 +3,12 @@
 # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 """dllm-fan: the only thing DLLM may do to a fan as root. Installed as /usr/local/libexec/dllm-fan with a sudo rule that lets the DLLM user run THIS script and nothing else.
 
-  dllm-fan boost   /sys/class/hwmon/hwmonN/pwmM SECONDS   puts that channel at full speed and gives it back by itself after SECONDS (5-120)
-  dllm-fan restore /sys/class/hwmon/hwmonN/pwmM           gives it back now (the mode and value it had before)
+  dllm-fan set SECONDS /sys/class/hwmon/hwmonN/pwmM=PERCENT [...]   puts those channels at that percentage (0-100) and keeps them there for SECONDS (5-120);
+                                                                      if it is not renewed before that, the channel is given back by itself
+  dllm-fan restore /sys/class/hwmon/hwmonN/pwmM [...]               gives them back now (the mode and value they had before)
 
-It accepts only a `pwmN` file of a hwmon chip, saves what the channel had BEFORE the first boost, and a detached timer restores it even if DLLM dies.
-Standard library only."""
+It accepts only a `pwmN` file of a hwmon chip, saves what the channel had BEFORE the first order, and a detached watcher gives it back when the time runs out, even if DLLM
+dies or freezes: the firmware's automatic mode is what remains. Standard library only."""
 import json
 import os
 import re
@@ -56,52 +57,86 @@ def _state_file(path, state=STATE):
     return os.path.join(state, path.strip("/").replace("/", "_") + ".json")
 
 
-def boost(path, seconds, root="", state=STATE, detach=True):
+def _save(sf, st):
+    tmp = sf + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+    os.replace(tmp, sf)
+
+
+def _alive(pid):
+    try:
+        if int(pid) <= 0:                           # kill(0, ...) would signal our own process group
+            return False
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def set_percent(path, percent, seconds, root="", state=STATE, watch=True):
+    """One channel at `percent` for `seconds`; the first call saves what the channel had."""
     seconds = int(seconds)
     if not 5 <= seconds <= 120:
         die("seconds must be between 5 and 120")
+    percent = int(percent)
+    if not 0 <= percent <= 100:
+        die("percent must be between 0 and 100")
     real = check(path, root)
     os.makedirs(state, mode=0o700, exist_ok=True)
     sf = _state_file(path, state)
-    if not os.path.exists(sf):                      # the first boost saves the real state; a second one only extends the time
-        orig = {"value": _read(real), "enable": _read(real + "_enable"), "token": 0}
-        if orig["value"] is None:
+    try:
+        st = _load(sf)
+    except (OSError, ValueError):
+        st = {"value": _read(real), "enable": _read(real + "_enable"), "watcher": 0}
+        if st["value"] is None:
             die("the channel cannot be read")
-        with open(sf, "w") as f:
-            json.dump(orig, f)
-    st = _load(sf)
-    st["token"] = time.time()
-    with open(sf, "w") as f:
-        json.dump(st, f)
+    st["deadline"] = time.time() + seconds
     top = _read(real + "_max")
+    top = int(top) if top and top.isdigit() and int(top) > 0 else 255
     if os.path.exists(real + "_enable"):
         _write(real + "_enable", 1)
-    _write(real, top if top and top.isdigit() and int(top) > 0 else 255)
-    if detach:
-        try:
-            pid = os.fork()
-        except OSError:
-            pid = -1
-        if pid == 0:                                # detached timer: restores even if DLLM disappears
+    _write(real, round(percent * top / 100))
+    _save(sf, st)                                   # before the watcher starts: it reads this file
+    if watch and not _alive(st.get("watcher")):
+        st["watcher"] = _spawn_watcher(path, root, state)
+        _save(sf, st)
+    return {"ok": True, "percent": percent}
+
+
+def _spawn_watcher(path, root, state):
+    """A detached process that gives the channel back as soon as its deadline passes (renewed by every `set`)."""
+    try:
+        pid = os.fork()
+    except OSError:
+        return 0
+    if pid:
+        return pid
+    try:
+        os.setsid()
+        for fd in (0, 1, 2):
+            os.close(fd)
+        sf = _state_file(path, state)
+        while True:
             try:
-                os.setsid()
-                for fd in (0, 1, 2):
-                    os.close(fd)
-                time.sleep(seconds)
-                restore(path, root, state, token=st["token"], quiet=True)
-            finally:
-                os._exit(0)
-    return {"ok": True, "was": st}
+                st = _load(sf)
+            except (OSError, ValueError):
+                break
+            left = st.get("deadline", 0) - time.time()
+            if left <= 0:
+                restore(path, root, state)
+                break
+            time.sleep(min(left, 2.0))
+    finally:
+        os._exit(0)
 
 
-def restore(path, root="", state=STATE, token=None, quiet=False):
+def restore(path, root="", state=STATE):
     real = check(path, root)
     sf = _state_file(path, state)
     try:
         st = _load(sf)
     except (OSError, ValueError):
-        return {"ok": True, "restored": False}
-    if token is not None and st.get("token") != token:      # a later boost extended the time: that one has its own timer
         return {"ok": True, "restored": False}
     try:
         _write(real, st["value"])                   # in automatic mode some chips refuse the write: the chip takes over again anyway
@@ -117,14 +152,22 @@ def restore(path, root="", state=STATE, token=None, quiet=False):
 
 
 def main(argv):
-    if len(argv) not in (3, 4) or argv[1] not in ("boost", "restore"):
-        die("usage: dllm-fan boost PWMFILE SECONDS | restore PWMFILE")
-    if argv[1] == "boost":
-        if len(argv) != 4 or not argv[3].isdigit():
-            die("usage: dllm-fan boost PWMFILE SECONDS")
-        out = boost(argv[2], argv[3])
+    if len(argv) >= 4 and argv[1] == "set" and argv[2].isdigit():
+        orders = []
+        for a in argv[3:]:
+            p, _, v = a.partition("=")
+            if not v.isdigit():
+                die("usage: dllm-fan set SECONDS PWMFILE=PERCENT [...]")
+            orders.append((p, v))
+        for p, _ in orders:
+            check(p)                                # nothing is written unless every channel is valid
+        out = [set_percent(p, v, argv[2]) for p, v in orders]
+    elif len(argv) >= 3 and argv[1] == "restore":
+        for p in argv[2:]:
+            check(p)
+        out = [restore(p) for p in argv[2:]]
     else:
-        out = restore(argv[2])
+        die("usage: dllm-fan set SECONDS PWMFILE=PERCENT [...] | restore PWMFILE [...]")
     sys.stdout.write(json.dumps(out) + "\n")
 
 
