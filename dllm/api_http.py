@@ -30,7 +30,7 @@ _PERM_PREFIX = (  # (prefix, permission); the first one that matches wins
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
-_VIEW = ("/api/state", "/api/telemetry", "/api/events", "/api/resources", "/api/models", "/api/downloads",
+_VIEW = ("/api/thermal", "/api/state", "/api/telemetry", "/api/events", "/api/resources", "/api/models", "/api/downloads",
          "/api/plan", "/api/hf/", "/api/access", "/api/ui/clients", "/api/me", "/metrics", "/api/calibration")
 
 
@@ -660,6 +660,13 @@ def make_handler(cfg, cl):
                             out["url"] = exposure.url_for(out["host"], cfg.port, bool(cl.tls))
                             ha.restart_soon_as(None, cl, delay=1.5)
                         return self._send(st, out)
+                if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore") and self.command == "POST":
+                    from . import thermal
+                    st, out = thermal.act(cl, path.rsplit("/", 1)[1], req if isinstance(req, dict) else {})
+                    return self._send(st, out)
+                if path == "/api/thermal" and self.command == "GET":
+                    from . import thermal
+                    return self._send(200, thermal.collect(cl))
                 if path == "/api/access":
                     local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
                     out = {"local": local, "key_required": False, "apps_key_required": cl.inference_require_key(), "login": True,

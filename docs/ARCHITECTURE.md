@@ -331,6 +331,10 @@ Node `bw`: NVIDIA GPU 300 GB/s by default; CPU measured with a single-thread `me
   `--rope-scaling/--rope-freq-base/--rope-freq-scale`, `--jinja`. The split's KV cache size uses the chosen type (bytes per
   element: f16 = 2, q8_0 = 34/32, q4_0 = 18/32…).
 
+
+**Cooling (0.49.52, read-only).** `dllm/thermal.py` reads the temperatures, fans, control channels and other cooling controllers of the computer where it runs (`hwmon`, kernel thermal zones,
+`nvidia-smi`, `smartctl`) and judges every component by its own limits. The agent serves it at `GET /thermal` (read-only, signed like the other GETs) and the orchestrator gathers every node and its own at
+`GET /api/thermal`, only when *System → Cooling* is on (`cooling` in the cluster options). It never writes to a fan; see [COOLING](COOLING.md).
 ## High availability (0.49.0)
 
 Several orchestrators of one cluster, one in charge (the *active*), the rest waiting (*standbys*). **The nodes are the arbiter**: each grants a **lease** (`/lease`: acquire, renew, release, with an epoch) to a single orchestrator at a time and obeys only that holder

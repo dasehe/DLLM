@@ -255,13 +255,17 @@ class HAActive:
                 except (AgentError, OSError) as e:
                     log(f"HA: could not give this machine's own node the list of orchestrators ({e})")
         self.held, self.lost, self.held_hosts = held, lost, held_hosts
-        if lost and not held:
+        members = {m["host"] for m in grp}
+        # Who has taken the command is told by the nodes that are NOT orchestrators of the group. The agent of another orchestrator («both» machine) may well be leased
+        # to this one while the other holds all the real nodes: counting it as «held» left two active orchestrators, each with part of the nodes, for ever.
+        outside = {n.id for n in self.remote_nodes() if n.host not in members}
+        lost_x, held_x = ((lost & outside), (held & outside)) if outside else (lost, held)
+        if lost_x and not held_x:
             self.lost_ticks += 1
             if self.lost_ticks >= 2:
                 self.fenced()
         else:
             self.lost_ticks = 0
-        members = {m["host"] for m in grp}
         ext = [n for n in self.reg.all() if not is_local(n.host) and n.host not in members]
         self.blind_ticks = self.blind_ticks + 1 if ext and not [h for h in held_hosts if h not in members] else 0
         self.ensure_vip()

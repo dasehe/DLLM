@@ -17,7 +17,7 @@ def tab(name):
 class Layout(unittest.TestCase):
     def test_main_navigation(self):
         nav = re.search(r'<nav id="nav">(.*?)</nav>', HTML, re.S).group(1)
-        self.assertEqual(re.findall(r'data-t="(\w+)"', nav), ["mon", "man", "clu", "not", "ev", "sys", "chat", "abt"])
+        self.assertEqual(re.findall(r'data-t="(\w+)"', nav), ["mon", "man", "clu", "not", "ev", "cool", "sys", "chat", "abt"])
 
     def test_manage_groups_five_sub_tabs(self):
         sub = re.search(r'<div id="subnav"[^>]*>(.*?)</div>', HTML, re.S).group(1)
