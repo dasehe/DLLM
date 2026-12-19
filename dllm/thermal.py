@@ -186,6 +186,17 @@ def _zone_of(dev):
     return m.group(1) if m else None
 
 
+def _can_be_written(p, readable):
+    """May this channel be written by root (the helper does it for the DLLM user)? The file must be readable, writable by its owner and not on a read-only sysfs (a container's)."""
+    try:
+        if os.access(p, os.W_OK):
+            return True
+        st = os.stat(p)
+        return bool(readable and st.st_mode & 0o200 and not os.statvfs(p).f_flag & os.ST_RDONLY)
+    except OSError:
+        return False
+
+
 def _hwmon_dirs(root):
     try:
         return sorted((os.path.join(root, d) for d in os.listdir(root) if d.startswith("hwmon")), key=lambda p: int(re.sub(r"\D", "", p) or 0))
@@ -254,8 +265,30 @@ def scan_hwmon(root=HWMON, zones=None, cpu=""):
                              "rpm_target": os.path.exists(os.path.join(h, f"fan{n}_target")),
                              "has_tach": os.path.exists(os.path.join(h, f"fan{n}_input")),            # without a tachometer there is no RPM feedback (a 2-pin fan)
                              "signal_switchable": os.path.exists(p + "_mode") and os.access(p + "_mode", os.W_OK),     # DC (voltage) or PWM can be chosen by software
-                             "writable": os.access(p, os.W_OK)})
+                             "writable": _can_be_written(p, raw is not None)})
     return sensors, fans, channels, chips
+
+
+_NVML = {}
+
+
+def nvml_available():
+    """Does the NVIDIA driver library load here (so the helper can drive the fans)?"""
+    if "v" not in _NVML:
+        try:
+            import ctypes
+            ok = False
+            for n in ("libnvidia-ml.so.1", "libnvidia-ml.so"):
+                try:
+                    ctypes.CDLL(n)
+                    ok = True
+                    break
+                except OSError:
+                    continue
+            _NVML["v"] = ok
+        except ImportError:
+            _NVML["v"] = False
+    return _NVML["v"]
 
 
 def scan_nvidia(run=None, which=shutil.which):
@@ -286,6 +319,43 @@ def scan_nvidia(run=None, which=shutil.which):
             pct = re.search(r"(\d+)", names[i].split(",", 1)[1])
             fans.append({"id": f"nvidia{i}/fan", "chip": "nvidia-smi", "label": name, "rpm": None, "percent": int(pct.group(1)) if pct else None, "min": None, "max": None, "channel": None})
     return out, fans
+
+
+def scan_ipmi(run=None, which=shutil.which, device="/dev/ipmi0"):
+    """Servers with a BMC: temperatures (with the thresholds the BMC declares) and fans from `ipmitool sensor`. READ ONLY: fan control through a BMC is vendor specific and
+    the BMC's own firmware already regulates them; DLLM shows them and says so. Empty without ipmitool, without the device or without permission."""
+    if not which("ipmitool") or not os.path.exists(device):
+        return [], []
+    run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout)
+    try:
+        text = run(["ipmitool", "sensor"])
+    except (OSError, subprocess.SubprocessError):
+        return [], []
+    sensors, fans = [], []
+
+    def num(x):
+        try:
+            return float(x)
+        except ValueError:
+            return None
+    for line in text.splitlines():
+        c = [x.strip() for x in line.split("|")]
+        if len(c) < 10:
+            continue
+        name, val, unit = c[0], num(c[1]), c[2].lower()
+        if val is None:
+            continue
+        if unit == "degrees c":
+            if val <= 0 or val > 150:
+                continue
+            cls = classify("ipmi", name)
+            limit, hard, target, src = derive_limits(cls, num(c[7]), num(c[8]), num(c[9]))
+            sensors.append({"id": "ipmi/" + re.sub(r"\W+", "_", name).strip("_").lower(), "chip": "ipmi", "label": name, "class": cls, "primary": cls in ("cpu", "gpu", "memory", "storage"),
+                            "temp": val, "limit": limit, "hard": hard, "target": target, "limit_source": "bmc" if src == "sensor" else src, "margin": round(limit - val, 1),
+                            "level": level(val, limit, hard, target)})
+        elif unit == "rpm":
+            fans.append({"id": "ipmi/" + re.sub(r"\W+", "_", name).strip("_").lower(), "chip": "ipmi", "label": name, "rpm": int(val), "percent": None, "min": None, "max": None, "channel": None})
+    return sensors, fans
 
 
 def scan_smart(run=None, which=shutil.which, root_sys="/sys", skip=False):
@@ -404,6 +474,16 @@ def scan(root=HWMON, proc="/proc", run=None, which=shutil.which, nvidia_run=None
         sensors.append({"id": f"{z}/temp", "chip": "thermal_zone", "label": v["type"], "class": zc, "primary": True, "temp": v["temp"], "limit": limit, "hard": hard,
                         "target": target, "limit_source": "zone" if src == "sensor" else src, "margin": round(limit - v["temp"], 1), "level": level(v["temp"], limit, hard, target)})
     ns, nf = scan_nvidia(nvidia_run, which)
+    for f in nf:                                                 # the fans of an NVIDIA card are driven through its driver (NVML), as a channel of 0-100 %
+        i = f["id"].split("/")[0][len("nvidia"):]
+        if f.get("percent") is not None:
+            f["channel"] = f"nvidia{i}/fan"
+            channels.append({"id": f"nvidia{i}/fan", "chip": "nvidia-smi", "path": f"nvidia:{i}", "range": 100, "value": f["percent"], "readable": True, "enable": None,
+                             "mode": "auto", "has_enable": False, "method": "nvml", "signal": None, "chip_curve": False, "rpm_target": False, "has_tach": False,
+                             "signal_switchable": False, "writable": nvml_available()})
+    is_, if_ = scan_ipmi(None if run is None else run, which)
+    sensors += is_
+    fans += if_
     sensors += ns + (scan_smart(run, which, root_sys) if smart and not any(c["chip"] == "drivetemp" for c in chips) else [])
     fans += nf
     controllers = detect_controllers(proc, run, which)
@@ -487,13 +567,13 @@ def act(cl, what, req):
         cur["cooling_names"] = names
         cl._save_cluster_opts(cur)
         return 200, {"ok": True, "names": names}
-    if what not in ("identify", "restore", "profile"):
+    if what not in ("identify", "restore", "profile", "calibrate"):
         return 404, {"error": "unknown"}
     path = str(req.get("path") or "")
     secs = req.get("seconds") or fanctl.SECONDS
     if mid in ("local", ""):
         cl.event(f"cooling: {what} of {path} on the orchestrator's computer", kind="system")
-        return fanctl.identify(path, secs) if what == "identify" else fanctl.profile(path, req) if what == "profile" else fanctl.restore(path)
+        return fanctl.identify(path, secs) if what == "identify" else fanctl.profile(path, req) if what == "profile" else fanctl.calibrate(req) if what == "calibrate" else fanctl.restore(path)
     n = next((x for x in cl.reg.all() if x.id == mid), None)
     if n is None:
         return 404, {"error": "that computer is not in the cluster"}

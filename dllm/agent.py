@@ -640,6 +640,8 @@ class Agent:
         """device: 'cpu' forces rpc-server's CPU device for this model (the node's RAM, leaving the GPU free
         for others); 'gpu+cpu' exposes the GPU and the RAM at once (what does not fit in VRAM goes to the node's RAM); None or
         'gpu' uses the device chosen by the agent."""
+        if getattr(self.a, "cooling_only", False):
+            raise RuntimeError("this computer is in cooling-only mode: it runs no model")
         if device not in (None, "", "gpu", "cpu", "gpu+cpu") and device not in {d["name"] for d in self.devices}:
             raise ValueError("invalid device (gpu, cpu, gpu+cpu or the name of one of its devices)")
         if device in ("cpu", "gpu+cpu") and not any(devices.is_cpu(d) for d in self.devices):
@@ -881,7 +883,7 @@ class Agent:
 
     def info(self):
         s = self.probe.snapshot(self.limits)
-        s.update({"limits_mode": self.mode, "limits": self.limits})
+        s.update({"limits_mode": self.mode, "limits": self.limits, "cooling_only": bool(getattr(self.a, "cooling_only", False))})
         s.update({"name": self.name, "uid": self.uid, "version": __version__, "channel": CHANNEL, "rpc_bin": bool(self.rpc_bin),
                   "rpc_build": self.build, "rpc_running": self.rpc_running(), "rpc_port": self.a.rpc_port,
                   "rpc_restarts": self.restarts, "rpc_last_exit": self.last_rpc_exit(), "cpu_device": any(devices.is_cpu(d) for d in self.devices), "multi_device": bool(getattr(self, "multi_device", False)), "rpc_slots": sorted(k for k, r in self.rpcs.items() if r.alive()), "uptime": int(time.time() - self.t0), "started": int(self.t0), "ha": bool(self.ha.get("enabled")), "ha_gen": int(self.ha.get("gen") or 0), "cluster_id": self.ha.get("cluster_id") or "", "cluster_name": self.ha.get("cluster_name") or "", "lease": self.lease_view(),
@@ -1039,13 +1041,13 @@ def make_handler(agent):
                 elif p.path == "/thermal":          # sensors, fans and cooling controllers of this computer (read-only; see docs/COOLING.md)
                     from . import fanctl, thermal
                     self._send(200, fanctl.live(thermal.cached()))
-                elif p.path in ("/fan/identify", "/fan/restore", "/fan/profile") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
+                elif p.path in ("/fan/identify", "/fan/restore", "/fan/profile", "/fan/calibrate") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
                     from . import fanctl
                     try:
                         req = json.loads(body or b"{}")
                         path = str(req.get("path") or "")
                         st, out = (fanctl.identify(path, req.get("seconds") or fanctl.SECONDS) if p.path == "/fan/identify"
-                                   else fanctl.profile(path, req) if p.path == "/fan/profile" else fanctl.restore(path))
+                                   else fanctl.profile(path, req) if p.path == "/fan/profile" else fanctl.calibrate(req) if p.path == "/fan/calibrate" else fanctl.restore(path))
                     except (ValueError, TypeError, AttributeError) as e:
                         st, out = 400, {"error": str(e)}
                     self._send(st, out)
@@ -1158,6 +1160,8 @@ def run(a):
         log("unpaired: waiting for an orchestrator to claim it (confirm with `dllm pair`)")
     atexit.register(ag.stop_rpc)  # do not leave an orphaned rpc-server on exit
     from . import fanctl
+    fanctl.CONTROL.activity = lambda: any(r.proc is not None and r.proc.poll() is None for r in list(ag.rpcs.values()))   # rpc-server running: a model is on this node
+    fanctl.COOLING_ONLY = bool(getattr(a, "cooling_only", False))
     fanctl.CONTROL.start()        # fan profiles saved on this computer resume by themselves (they never depend on the network)
     # HTTP port first: if another process holds it (e.g. an agent from a previous installation that is still alive)
     # nothing is announced, or the orchestrator would claim that other process and see "already paired"
