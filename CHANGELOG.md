@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.53] - 2026-12-19
+
+### Added
+- **Fan control (phase 1, Linux, opt-in per channel).** Each writable control channel has a **Control** cell: *Quiet / Balanced / Performance* curves or a *Fixed* speed, following everything or only CPU, GPU, disks or memory, and *Back to automatic* to give it back. Curves are drawn against the distance of each component to **its own target temperature**, so they fit any hardware. Safety: any component within 4 °C of its limit (or hot/critical) forces 100 % whatever the curve says; a fan never stops unless asked, a channel marked as pump never goes under 40 %; speed goes up at once and comes down in steps and with a hysteresis (no hunting); a fan that does not turn at ≥30 % for 4 readings is given back to the firmware; no readable sensor also gives the channel back; DLLM refuses to take a channel while another controller (CoolerControl, `fancontrol`…) runs unless the user confirms. The loop runs in the agent (or the orchestrator for its own computer), independent of the network, with the profiles stored on that computer and resumed at start. The helper (`dllm-fan set SECONDS PWM=PERCENT… | restore PWM…`) keeps a deadline per channel and a detached watcher that gives the original mode and value back when it is not renewed (every 3 s, 15 s of life), so if DLLM dies or freezes the firmware takes over again within seconds (tested with `kill -9` on real hardware). `POST /api/thermal/profile`, agent `POST /fan/profile`.
+
+### Changed
+- The fan helper's command is now `dllm-fan set SECONDS PWM=PERCENT… | restore PWM…` (a watcher per channel with a renewable deadline) instead of `boost`; **re-run `dllm fan setup`** on a computer where you had installed the previous one (until then the panel asks for it).
+
 ## [0.49.52] - 2026-12-19
 
 ### Added

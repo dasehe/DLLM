@@ -660,7 +660,7 @@ def make_handler(cfg, cl):
                             out["url"] = exposure.url_for(out["host"], cfg.port, bool(cl.tls))
                             ha.restart_soon_as(None, cl, delay=1.5)
                         return self._send(st, out)
-                if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore") and self.command == "POST":
+                if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore", "/api/thermal/profile") and self.command == "POST":
                     from . import thermal
                     st, out = thermal.act(cl, path.rsplit("/", 1)[1], req if isinstance(req, dict) else {})
                     return self._send(st, out)

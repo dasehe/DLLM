@@ -1038,13 +1038,14 @@ def make_handler(agent):
                     self._send(200, agent.info())
                 elif p.path == "/thermal":          # sensors, fans and cooling controllers of this computer (read-only; see docs/COOLING.md)
                     from . import fanctl, thermal
-                    self._send(200, dict(thermal.cached(), can_identify=fanctl.can_write()))
-                elif p.path in ("/fan/identify", "/fan/restore") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
+                    self._send(200, fanctl.live(thermal.cached()))
+                elif p.path in ("/fan/identify", "/fan/restore", "/fan/profile") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
                     from . import fanctl
                     try:
                         req = json.loads(body or b"{}")
                         path = str(req.get("path") or "")
-                        st, out = fanctl.identify(path, req.get("seconds") or fanctl.SECONDS) if p.path == "/fan/identify" else fanctl.restore(path)
+                        st, out = (fanctl.identify(path, req.get("seconds") or fanctl.SECONDS) if p.path == "/fan/identify"
+                                   else fanctl.profile(path, req) if p.path == "/fan/profile" else fanctl.restore(path))
                     except (ValueError, TypeError, AttributeError) as e:
                         st, out = 400, {"error": str(e)}
                     self._send(st, out)
@@ -1156,6 +1157,8 @@ def run(a):
     if ag.pairing:
         log("unpaired: waiting for an orchestrator to claim it (confirm with `dllm pair`)")
     atexit.register(ag.stop_rpc)  # do not leave an orphaned rpc-server on exit
+    from . import fanctl
+    fanctl.CONTROL.start()        # fan profiles saved on this computer resume by themselves (they never depend on the network)
     # HTTP port first: if another process holds it (e.g. an agent from a previous installation that is still alive)
     # nothing is announced, or the orchestrator would claim that other process and see "already paired"
     try:
