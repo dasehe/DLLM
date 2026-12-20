@@ -338,6 +338,10 @@ class Controller:
         except (ValueError, TypeError) as e:
             return 400, {"error": str(e)}
         prof["tach"] = bool(ch.get("has_tach"))
+        if ch.get("floor"):                                  # a fan with a few fixed speeds: its lowest step above «off» is the least DLLM ever asks for
+            prof["min"] = max(prof["min"], int(ch["floor"]))
+            if prof["mode"] == "fixed":
+                prof["percent"] = max(prof["percent"], prof["min"])
         with self.lock:
             self.profiles[path] = prof
             self.state.pop(path, None)

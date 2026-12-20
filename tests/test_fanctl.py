@@ -505,3 +505,53 @@ class CoolingOnly(unittest.TestCase):
         import inspect
         from dllm import agent
         self.assertIn('"cooling_only"', inspect.getsource(agent.Agent.info))
+
+
+class DiscreteFan(unittest.TestCase):
+    """Dell's BIOS fan: a few fixed speeds, value that cannot be read back, restored by its enable switch. State 0 is OFF and DLLM never asks for it."""
+
+    def test_the_scan_marks_it_and_still_offers_it(self):
+        from dllm import thermal
+        root = tempfile.mkdtemp()
+        d = Path(root, "hwmon3")
+        d.mkdir()
+        (d / "name").write_text("dell_smm")
+        (d / "pwm1_enable").write_text("2")
+        (d / "fan1_input").write_text("820")
+        os.mkfifo(d / "pwm1") if False else None
+        # pwm1 exists but reading it fails («No data available»): a directory makes open() fail like that
+        (d / "pwm1").mkdir()
+        s, f, ch, _ = thermal.scan_hwmon(root)
+        c = ch[0]
+        self.assertEqual((c["chip"], c["readable"], c["discrete"], c["floor"], c["enable"]), ("dell_smm", False, True, 40, 2))
+        self.assertTrue(c["has_tach"])
+
+    def test_a_profile_never_goes_under_the_floor_of_a_discrete_fan(self):
+        c = Control.make(Control(), [sens("cpu", 30, 75, 85)])
+        scan = Control.scan_of(c)
+        scan["channels"][0].update(discrete=True, floor=40)
+        with mock.patch.object(fanctl, "can_write", return_value=True), mock.patch.object(c, "start"):
+            self.assertEqual(c.set_profile(PWM, {"mode": "curve", "preset": "quiet", "allow_stop": True, "min": 0}, scan)[0], 200)
+            self.assertEqual(c.profiles[PWM]["min"], 40)
+            c.set_profile(PWM, {"mode": "fixed", "percent": 10}, scan)
+            self.assertEqual(c.profiles[PWM]["percent"], 40)
+        c.tick()
+        self.assertGreaterEqual(Control.sent_of(c)[-1][0][1], 40)
+
+    def test_the_helper_gives_back_a_value_it_could_not_read_through_the_enable_switch(self):
+        root, d = sysroot("2", "90")
+        (d / "pwm1").unlink()
+        (d / "pwm1").write_text("0")
+        st = tempfile.mkdtemp()
+        def read(p):
+            try:
+                return None if p.endswith("/pwm1") else Path(p).read_text().strip()
+            except OSError:
+                return None
+        with mock.patch.object(helper, "_read", side_effect=read):
+            helper.set_percent(PWM, 100, 20, root=root, state=st, watch=False)
+            saved = helper._load(helper._state_file(PWM, st))
+            self.assertEqual((saved["value"], saved["enable"]), (None, "2"))
+            self.assertEqual((d / "pwm1_enable").read_text(), "1")
+            helper.restore(PWM, root, st)
+        self.assertEqual((d / "pwm1_enable").read_text(), "2")                  # the BIOS has it again

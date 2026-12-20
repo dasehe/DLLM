@@ -147,6 +147,13 @@ changed the CPU by more than 0.5 °C: it was left quiet, as the manual test had 
 `dllm agent --cooling-only` (or `"cooling_only": true` in the `agent` section of `config.json`) runs a node that appears in the Cooling tab with its temperatures and fans and can be driven like any other,
 but lends no memory or threads, runs no model and is left out of every placement. A server with a BMC shows the temperatures and fans that `ipmitool sensor` reports (read-only: its firmware already regulates them).
 
+### What was checked on three Proxmox hosts
+| Board | Result |
+|---|---|
+| ASUS B550, Nuvoton NCT6798 | Six channels, fans and temperatures, calibration and control tested. CoolerControl was running: DLLM refuses to take a channel unless confirmed. |
+| Dell OptiPlex (`dell_smm`) | CPU fan with three fixed speeds: control tested (it never goes to «off» and returns to the BIOS). Temperatures of the CPU, the NVMe and the chipset. |
+| Gigabyte B550, ITE IT8688E | Temperatures and disks only: the kernel's `it87` does not know this chip («No such device»). Fan control needs the out-of-tree `it87` driver built with DKMS; DLLM says so. |
+
 ### Installing DLLM on the host from the panel
 If the Cooling tab finds a virtual machine, a card offers to put DLLM on its physical host, in cooling-only mode, without leaving the panel. You can pick one of the suggested hosts (computers of the subnet with Proxmox's
 web port open, and the gateway) or type its IP, then give a user and a password. The orchestrator connects once over SSH, copies its own `dllm.pyz` and installs a cooling-only service that joins the cluster
