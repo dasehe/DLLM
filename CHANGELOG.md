@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.55] - 2026-12-20
+
+### Changed
+- Cooling: on a virtual machine the note now says what to do (install DLLM on the physical host with `dllm agent --cooling-only` and add it to the cluster) instead of only saying that the sensors belong to the host.
+
 ## [0.49.54] - 2026-12-20
 
 ### Added
