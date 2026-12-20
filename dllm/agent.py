@@ -1041,13 +1041,13 @@ def make_handler(agent):
                 elif p.path == "/thermal":          # sensors, fans and cooling controllers of this computer (read-only; see docs/COOLING.md)
                     from . import fanctl, thermal
                     self._send(200, fanctl.live(thermal.cached()))
-                elif p.path in ("/fan/identify", "/fan/restore", "/fan/profile", "/fan/calibrate") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
+                elif p.path in ("/fan/identify", "/fan/restore", "/fan/profile", "/fan/calibrate", "/fan/lhm") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
                     from . import fanctl
                     try:
                         req = json.loads(body or b"{}")
                         path = str(req.get("path") or "")
                         st, out = (fanctl.identify(path, req.get("seconds") or fanctl.SECONDS) if p.path == "/fan/identify"
-                                   else fanctl.profile(path, req) if p.path == "/fan/profile" else fanctl.calibrate(req) if p.path == "/fan/calibrate" else fanctl.restore(path))
+                                   else fanctl.profile(path, req) if p.path == "/fan/profile" else fanctl.calibrate(req) if p.path == "/fan/calibrate" else fanctl.lhm_install(req) if p.path == "/fan/lhm" else fanctl.restore(path))
                     except (ValueError, TypeError, AttributeError) as e:
                         st, out = 400, {"error": str(e)}
                     self._send(st, out)

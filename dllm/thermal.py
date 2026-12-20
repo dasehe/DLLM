@@ -11,6 +11,7 @@ What it finds, using only what the kernel and the drivers already publish:
 
 From the limit a **target** is derived (the temperature a curve should aim at to keep a margin): the limit minus 7 °C for a CPU, 8 °C for GPUs, memory and
 storage, 10 °C for the rest. Standard library only; every path can be redirected (`root=`) so the tests build a fake sysfs."""
+import functools
 import os
 import re
 import shutil
@@ -508,10 +509,53 @@ def _pack(sensors, fans, channels, chips, controllers, notes, virt):
 
 
 def _scan_other(which, nvidia_run):
-    """Windows and macOS: no hwmon or thermal zones. NVIDIA cards are still read (nvidia-smi exists there); board sensors and fans have no standard interface."""
+    """Windows and macOS: no hwmon or thermal zones. NVIDIA cards are still read (nvidia-smi exists there). On Windows the CPU, board, fans and disks come from
+    LibreHardwareMonitor's library when it is installed (see docs/COOLING-WINDOWS.md); without it DLLM says how to get them."""
     ns, nf = scan_nvidia(nvidia_run, which)
-    notes = ["On this system DLLM reads the NVIDIA cards (nvidia-smi). Board and CPU sensors and fans have no standard interface here yet: Windows is on the roadmap (see docs/COOLING.md)."]
-    return _pack(ns, nf, [], [], [], notes, None)
+    sensors, fans, channels, notes, virt = list(ns), list(nf), [], [], None
+    if sys.platform == "win32":
+        virt = _win_virtual()
+        from . import winlhm
+        raw = winlhm.sensors() if not virt else []
+        if raw:
+            s2, f2, c2 = winlhm.to_scan(raw, _win_cpu())
+            sensors += s2
+            fans += f2
+            channels += c2
+            if not any(x["class"] == "cpu" for x in s2):
+                notes.append("LibreHardwareMonitor is running but reads no CPU temperature: its driver (PawnIO) is probably not installed, so the CPU, the board and the fans cannot be reached (see docs/COOLING-WINDOWS.md).")
+            if channels and not any(c["has_tach"] for c in channels):
+                notes.append("Some channels have no tachometer (no RPM feedback): they would be controlled from temperature alone, with a conservative floor.")
+        elif virt:
+            notes.append(f"This is a {virt}: the CPU, chassis fans and board sensors belong to the physical host, which a virtual machine cannot see. To see and control them, install DLLM on the host itself in cooling-only mode (`dllm agent --cooling-only`, it lends nothing and runs no model) and add it to this cluster.")
+        else:
+            notes.append("To read the CPU, the board and the fans of this Windows computer DLLM uses the library of LibreHardwareMonitor (open source) with its driver PawnIO: install it from the Cooling tab, or see docs/COOLING-WINDOWS.md.")
+    else:
+        notes.append("On this system DLLM reads the NVIDIA cards (nvidia-smi). Board and CPU sensors and fans have no standard interface here yet: Windows is on the roadmap (see docs/COOLING-WINDOWS.md).")
+    return _pack(sensors, fans, channels, [], [], notes, virt)
+
+
+@functools.lru_cache(maxsize=1)
+def _win_virtual():
+    """«kvm», «hyper-v»… on a virtual Windows (its sensors belong to the host), else None."""
+    try:
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_ComputerSystem | Select-Object -First 1 | ForEach-Object { $_.Manufacturer + '|' + $_.Model })"],
+                             capture_output=True, text=True, timeout=20).stdout.strip().lower()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for key, name in (("qemu", "kvm"), ("kvm", "kvm"), ("vmware", "vmware"), ("virtualbox", "virtualbox"), ("microsoft corporation|virtual machine", "hyper-v"), ("xen", "xen"), ("parallels", "parallels")):
+        if key in out:
+            return name
+    return None
+
+
+@functools.lru_cache(maxsize=1)
+def _win_cpu():
+    try:
+        return subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name"],
+                              capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def cached(ttl=5.0, **kw):
@@ -581,13 +625,13 @@ def act(cl, what, req):
         cur["cooling_names"] = names
         cl._save_cluster_opts(cur)
         return 200, {"ok": True, "names": names}
-    if what not in ("identify", "restore", "profile", "calibrate"):
+    if what not in ("identify", "restore", "profile", "calibrate", "lhm"):
         return 404, {"error": "unknown"}
     path = str(req.get("path") or "")
     secs = req.get("seconds") or fanctl.SECONDS
     if mid in ("local", ""):
         cl.event(f"cooling: {what} of {path} on the orchestrator's computer", kind="system")
-        return fanctl.identify(path, secs) if what == "identify" else fanctl.profile(path, req) if what == "profile" else fanctl.calibrate(req) if what == "calibrate" else fanctl.restore(path)
+        return fanctl.identify(path, secs) if what == "identify" else fanctl.profile(path, req) if what == "profile" else fanctl.calibrate(req) if what == "calibrate" else fanctl.lhm_install(req) if what == "lhm" else fanctl.restore(path)
     n = next((x for x in cl.reg.all() if x.id == mid), None)
     if n is None:
         return 404, {"error": "that computer is not in the cluster"}

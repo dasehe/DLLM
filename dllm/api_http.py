@@ -670,7 +670,7 @@ def make_handler(cfg, cl):
                     from . import hostsetup
                     st, out = hostsetup.start(cl, str(req.get("ip") or ""), str(req.get("user") or ""), str(req.get("password") or ""), str(req.get("name") or "") or None)
                     return self._send(st, out)
-                if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore", "/api/thermal/profile", "/api/thermal/calibrate") and self.command == "POST":
+                if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore", "/api/thermal/profile", "/api/thermal/calibrate", "/api/thermal/lhm") and self.command == "POST":
                     from . import thermal
                     st, out = thermal.act(cl, path.rsplit("/", 1)[1], req if isinstance(req, dict) else {})
                     return self._send(st, out)

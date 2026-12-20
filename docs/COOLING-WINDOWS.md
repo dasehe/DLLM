@@ -1,6 +1,6 @@
 # Cooling on Windows: research and plan
 
-**Status: researched and checked on the lab's Windows 11 virtual machines (nothing implemented yet).** What Windows allows, what needs help from outside DLLM, the measured results and a plan in steps. Items marked *to verify* come from secondary
+**Status: researched on the lab's Windows 11 virtual machines; the LibreHardwareMonitor bridge (W1, with control) is implemented since 0.49.60 and still to be confirmed on real hardware.** What Windows allows, what needs help from outside DLLM, the measured results and a plan in steps. Items marked *to verify* come from secondary
 sources and have not been checked on real hardware. Sources at the end.
 
 ## The short answer
@@ -57,6 +57,19 @@ Everything was read through the QEMU guest agent as SYSTEM, which is how DLLM's 
 
 **Conclusion.** On Windows, GPUs are fully viable: NVIDIA (read and **control**, confirmed) and AMD (read confirmed, control to be built and tested on an owned card). Disks are viable on physical machines. CPU, case fans and board need
 a third-party tool (LibreHardwareMonitor or HWiNFO) on a physical machine. A Windows VM sees only its passed-through GPU, exactly like a Linux VM.
+
+## What is implemented (0.49.60)
+
+`dllm/winlhm.py` implements W1 and the control of W3 through LibreHardwareMonitor's library, for a **physical** Windows computer (a virtual one is sent to its host):
+
+- The Cooling tab shows **Download the library**: DLLM fetches `LibreHardwareMonitor.zip` from the project's latest release, checks it against the SHA-256 that GitHub publishes for the asset and unpacks it into DLLM's folder (`lhm`). It installs **no driver**: PawnIO is a kernel driver and the user installs it knowingly
+  (without it only disks and memory are read, and DLLM says so).
+- A PowerShell bridge, started by DLLM and holding the library, answers `scan`, `set` (with a deadline) and `default`. It gives every control back when the deadline passes, when DLLM dies (its input closes) and on exit.
+- Temperatures, fans and controls go through the same code as on Linux (limits and targets of each component, the table of known CPUs, board inputs that never alarm, curves, calibration, stall detection, audit).
+- GPUs are left to their own drivers (the bridge does not open them); NVIDIA is still read through `nvidia-smi`.
+
+**Not yet confirmed:** the PowerShell bridge has not been run against the real library. It was written against the library's documented API (`Computer`, `IHardware`, `ISensor`, `IControl.SetSoftware`/`SetDefault`) and tested with a fake; the first
+run on a Windows machine has to confirm the member names, that the controls of a real Super I/O chip show up as `Control` sensors, and how the driver loads inside DLLM's SYSTEM service.
 
 ## Plan
 

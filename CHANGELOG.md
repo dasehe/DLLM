@@ -4,6 +4,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.60] - 2026-12-20
+
+### Added
+- **Fans and temperatures of a physical Windows computer (experimental).** DLLM ships no driver: it uses the library of **LibreHardwareMonitor** (open source) with its driver **PawnIO**, which the user installs. A small PowerShell bridge (`dllm/winlhm.py`) loads the library and talks to DLLM in lines of JSON: it reads the CPU package, the disks, the memory, the board's chip, the fans and the controls, and moves a control at a percentage with a deadline. The bridge gives a control back to its firmware when the deadline passes (DLLM froze), when its input closes (DLLM died) and when it exits. The same profiles, curves, calibration, stall detection and audit as on Linux work through it (`fanctl` drives the bridge instead of the sudo helper). The Cooling tab offers **Download the library** (from the project's own releases, checked against the SHA-256 GitHub publishes for the asset, unpacked without paths that leave the folder); the driver is installed by the user. A virtual Windows says so and points to its host, as a Linux guest does. `GET /thermal` of a Windows node carries `lhm` (installed / started); agent `POST /fan/lhm`, `POST /api/thermal/lhm`.
+- `dllm fan status` on Windows.
+
+### Notes
+- The PowerShell bridge has been checked with a fake and the download against the real release, but **not yet run against the real library** on a Windows machine; its first run on one is what the docs ask to confirm.
+
 ## [0.49.59] - 2026-12-20
 
 ### Changed

@@ -1590,6 +1590,16 @@ function coolFans(m,d){const mid=m.id,f=d.fans||[];if(!f.length)return '<div cla
   return '<table><tr><th>'+L('Fan')+'</th><th>'+L('Speed')+'</th><th>'+L('Channel')+'</th></tr>'+f.map(x=>`<tr><td>${cnm(mid,x.id,x.label).html}${cedit(mid,x.id)} <span class="mut">${esc(x.chip)}</span></td><td>${x.rpm!=null?x.rpm+' rpm':(x.percent!=null?x.percent+' %':'—')}</td><td class="mut">${x.channel?esc(x.channel):'—'}</td></tr>`).join('')+'</table>'}
 function coolChannels(m,d){const mid=m.id,c=d.channels||[];if(!c.length)return '';
   return '<table><tr><th>'+L('Control channel')+'</th><th>'+L('Mode')+'</th><th>'+L('Value')+'</th><th>'+L('How it is driven')+'</th><th></th><th>'+L('Control')+'</th></tr>'+c.map(x=>`<tr><td>${cnm(mid,x.id,x.id).html}${cedit(mid,x.id)} <span class="mut">${esc(x.chip)}</span></td><td><span class="pill ${x.mode==='manual'?'w':x.mode==='full'?'r':'g'}">${L(MODN[x.mode]||x.mode)}</span></td><td>${x.value!=null?x.value+' %':'—'}</td><td class="mut">${x.signal==='dc'?L('DC voltage (3-pin fan)'):x.signal==='pwm'?L('PWM (4-pin fan)'):esc(x.method)}${x.signal_switchable?' · '+L('DC/PWM selectable'):''}${x.has_tach?'':' · '+L('no tachometer')}${x.chip_curve?' · '+L('chip curve'):''}${x.rpm_target?' · '+L('rpm target'):''}${x.writable?'':' · '+L('read-only here')}</td><td>${x.writable?`<button class="sm" title="${L('Puts this channel at full speed for a few seconds, to find out which fan it is')}" onclick="coolIdentify('${esc(mid)}','${esc(x.path)}','${esc(x.id)}',true)">${L('Identify')}</button>`:''}</td><td>${coolCtl(m,x)}</td></tr>`).join('')+'</table>'}
+function coolLhmView(m){const l=m.data.lhm;if(!l||l.installed&&l.started)return '';
+  const a=`data-m="${esc(m.id)}"`;
+  let h='<div style="margin-top:10px"><b>'+L('CPU, board and fans on Windows')+'</b> <span class="mut">'+L('Windows has no standard way to read them: DLLM uses the library of LibreHardwareMonitor (open source) together with its driver PawnIO, which you install yourself. DLLM can download the library from the project\'s own releases into its folder.')+'</span><div class="row" style="gap:8px;align-items:center;margin:6px 0">';
+  if(l.running)h+='<span class="pill w">'+L('downloading…')+'</span>';
+  else if(!l.installed)h+=`<button class="sm" ${a} onclick="coolLhmInstall(this)">${L('Download the library')}</button>`;
+  else h+='<span class="pill w">'+L('library installed but it does not start')+(l.reason?' · '+esc(l.reason):'')+'</span>';
+  if(l.error)h+='<span class="err">'+esc(l.error)+'</span>';
+  return h+'</div><div class="mut">'+L('The driver: install PawnIO (github.com/namazso/PawnIO.Setup) and LibreHardwareMonitor can then reach the CPU and the board\'s chip. Without it only disks and memory are read.')+'</div></div>'}
+async function coolLhmInstall(el){if(!confirm(L('DLLM will download LibreHardwareMonitor from its GitHub releases and check its checksum. It does not install any driver. Continue?')))return;
+  try{await api('POST','/api/thermal/lhm',{machine:el.dataset.m});coolLoad();setTimeout(coolLoad,6000);setTimeout(coolLoad,15000)}catch(e){alert(e.message)}}
 function coolCalView(m){const d=m.data,c=((d.control||{}).calibration)||{},res=c.results||{},ids=Object.keys(res);
   if(!(d.channels||[]).some(x=>x.writable))return '';
   const a=`data-m="${esc(m.id)}"`;
@@ -1623,7 +1633,7 @@ function coolMachine(m){const d=m.data;let h='<section><h2>🖥 '+esc(m.name)+(m
      (d.controllers||[]).map(c=>'<span class="pill w" title="'+L('Another controller is running')+'">⚙ '+esc(c.name)+'</span>').join('')+'</div>';
   h+=coolSensors(m,d,$('cool_all').checked)+'<div style="height:8px"></div>'+coolFans(m,d)+'<div style="height:8px"></div>'+coolChannels(m,d);
   if((d.channels||[]).some(c=>c.writable))h+='<div class="row" style="gap:8px;align-items:center;margin-top:8px"><button class="sm" onclick="coolIdentAll(\''+esc(m.id)+'\')">'+L('Identify one by one')+'</button>'+(d.can_identify?'':'<span class="mut">'+L('Needs a permission, once: run `dllm fan setup` on this computer.')+'</span>')+'</div>';
-  h+=coolCalView(m)+coolAudit(d);
+  h+=coolLhmView(m)+coolCalView(m)+coolAudit(d);
   if((d.notes||[]).length)h+='<ul class="mut" style="font-size:12px;line-height:1.55;margin:8px 0 0 18px">'+d.notes.map(n=>'<li>'+esc(L(n))+'</li>').join('')+'</ul>';
   return h+'</section>'}
 let HOSTCAND=[],HOSTT=null;
