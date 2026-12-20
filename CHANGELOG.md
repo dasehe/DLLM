@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.63] - 2026-12-20
+
+### Changed
+- The Cooling section is marked **experimental** in the panel (a notice at the top of the tab and a badge), in `docs/COOLING.md` and in the README, until it has been tested on more machines. It was already off by default and nothing moves until a profile is chosen for a channel.
+
 ## [0.49.62] - 2026-12-20
 
 ### Added

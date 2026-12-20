@@ -124,7 +124,7 @@ Panel, CLI, API, Prometheus/Zabbix metrics: **[docs/USAGE.md](docs/USAGE.md)**.
 | [High availability for a homelab](docs/HA-HOMELAB.md) | Two orchestrators, fixed IP, shared models, maintenance without outages |
 | [Architecture](docs/ARCHITECTURE.md) | Components, flow, scheduler, ports, limits |
 | [Reference measurements](docs/BENCHMARKS.md) | Real speeds by model and split, and accuracy of the estimate |
-| [Cooling](docs/COOLING.md) | Temperatures, fans and cooling controllers of every computer, judged by each component's own limits; fan control, calibrated mode, GPU fans, cooling-only hosts · [Windows research](docs/COOLING-WINDOWS.md) |
+| [Cooling](docs/COOLING.md) (experimental) | Temperatures, fans and cooling controllers of every computer, judged by each component's own limits; fan control, calibrated mode, GPU fans, cooling-only hosts · [Windows research](docs/COOLING-WINDOWS.md) |
 | [Real-lab test](docs/REAL-LAB-TEST.md) | A 70B model and a 46.7B mixture of experts across seven mixed computers, four models at once, high availability, with screenshots |
 | [Security](docs/SECURITY.md) | Threat model, authentication, deployment recommendations |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common errors and how to diagnose them |
