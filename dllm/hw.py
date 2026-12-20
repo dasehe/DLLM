@@ -231,7 +231,9 @@ def nvidia_gpus():
 
 
 # ---------------------------------------------------------------- GPUs the operating system sees
-_VIRTUAL_GPU = re.compile(r"microsoft|basic display|remote display|virtio|vmware|qxl|bochs|cirrus|hyper-v|red hat|parsec|llvmpipe", re.I)
+_VIRTUAL_GPU = re.compile(r"microsoft|basic display|remote display|virtio|vmware|qxl|bochs|cirrus|hyper-v|red hat|parsec|llvmpipe"
+                          # virtual monitors that game-streaming and remote-desktop tools add (no hardware, never used for compute)
+                          r"|virtual (display|monitor|graphics)|indirect display|iddsample|spacedesk|amyuni|displaylink|usb mobile monitor|meta virtual|sunshine|duet display|splashtop|citrix", re.I)
 _VIRTUAL_PNP = re.compile(r"VEN_(1234|15AD|1AF4|1414)\b", re.I)
 # PCI vendors of virtual display adapters (QEMU/Bochs, VMware, virtio, QXL, VirtualBox, Hyper-V): the name alone is not enough
 # («Device» for the QEMU standard VGA).

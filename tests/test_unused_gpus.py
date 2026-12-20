@@ -67,3 +67,38 @@ class UnusedGpus(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VirtualDisplays(unittest.TestCase):
+    """Game-streaming and remote-desktop tools add virtual monitors that look like GPUs to Windows: they are never compute devices and must not be reported as unused GPUs."""
+    NAMES = ["Virtual Display Driver", "IddSampleDriver Device", "Meta Virtual Monitor", "Spacedesk Graphics Adapter", "Amyuni USB Mobile Monitor Virtual Display",
+             "Sunshine Virtual Display", "Citrix Indirect Display Adapter", "DisplayLink USB Graphics Adapter", "Parsec Virtual Display Adapter"]
+
+    def test_none_of_them_is_listed(self):
+        data = json.dumps([{"Name": n, "AdapterCompatibility": "x", "ConfigManagerErrorCode": 0, "PNPDeviceID": "ROOT\\DISPLAY\\0000"} for n in self.NAMES]
+                          + [{"Name": "AMD Radeon RX 7600 XT", "AdapterCompatibility": "AMD", "ConfigManagerErrorCode": 0, "PNPDeviceID": "PCI\\VEN_1002&DEV_7480"}])
+        self.assertEqual([g["name"] for g in hw.os_gpus("windows", run=lambda c: data)], ["AMD Radeon RX 7600 XT"])
+
+    def test_real_cards_are_not_mistaken_for_virtual_ones(self):
+        for n in ("NVIDIA GeForce RTX 3060", "AMD Radeon RX 7600 XT", "Intel(R) Arc(TM) A770 Graphics", "Intel(R) UHD Graphics 630", "NVIDIA Quadro K600"):
+            self.assertIsNone(hw._VIRTUAL_GPU.search(n), n)
+
+
+class CoolingOnlyNodes(unittest.TestCase):
+    def test_a_cooling_only_node_gets_no_gpu_advice(self):
+        from types import SimpleNamespace as NS
+        from dllm import agent
+        fake = NS(a=NS(cooling_only=True), devices=[], probe=NS(backend="cpu"))
+        self.assertEqual(agent.Agent.unused_gpus(fake), [])
+
+    def test_it_is_left_out_of_nodes_and_monitor_but_not_out_of_the_cooling_tab(self):
+        from types import SimpleNamespace as NS
+        from dllm import cl_metrics, thermal
+        real = NS(id="a", name="vAI1", host="h1", info={"backend": "gpu"}, hist=[])
+        cool = NS(id="b", name="host-b", host="h2", info={"backend": "cpu", "cooling_only": True}, hist=[])
+        fake = NS(reg=NS(all=lambda: [real, cool], is_up=lambda n: True, secret="s"), slots={}, node_settings=lambda n: {}, node_models=lambda n: [], llama_hist=[], state="IDLE", model=None)
+        t = cl_metrics.MetricsMixin.telemetry(fake)
+        self.assertEqual([n["name"] for n in t["nodes"]], ["vAI1"])
+        import inspect
+        self.assertEqual(inspect.getsource(cl_metrics.MetricsMixin.snapshot).count('i.get("cooling_only")'), 1)     # the Nodes list too
+        self.assertNotIn("cooling_only", inspect.getsource(thermal.collect))                                          # the Cooling tab asks the registry itself
