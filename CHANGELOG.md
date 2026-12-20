@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.59] - 2026-12-20
+
+### Changed
+- [Cooling on Windows](docs/COOLING-WINDOWS.md): results measured on the lab's Windows 11 virtual machines. NVIDIA fan control through `nvml.dll` **works** on Windows (set, read back, return to the card's own curve); AMD reading through ADL works; a Windows VM sees no host sensors; the disks of a VM report zeros. Plan updated. Documentation only.
+
 ## [0.49.58] - 2026-12-20
 
 ### Added
