@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.56] - 2026-12-20
+
+### Added
+- **Put DLLM on the physical host of a virtual machine from the panel.** When the Cooling tab finds a virtual machine, a card offers to install DLLM on the host in cooling-only mode: it looks for the likely hosts (computers with Proxmox's web port open on the subnet, and the gateway) or you type the IP, you give a user and a password, and the orchestrator connects **once** over SSH, copies its own `dllm.pyz`, and runs `dllm cooling-host` there (as root, or with `sudo` using the same password), which installs the service and joins this cluster. The host then shows its CPU, fans and sensors in the tab. The password goes only in the environment of the `ssh` process (through a throw-away askpass script that never contains it), is scrubbed from every message, never written to disk, logged or kept in the job state, and the join code travels through stdin, not on a command line. The host key is accepted the first time into DLLM's own `known_hosts_cooling` and refused if it changes. `GET /api/thermal/host`, `POST /api/thermal/host/scan|install`; needs an `ssh` client on the orchestrator (Linux or macOS; Windows orchestrators install the host by hand with `dllm agent --cooling-only`) and Python 3.9+ and systemd on the host. A host that already has another DLLM role is never overwritten.
+
 ## [0.49.55] - 2026-12-20
 
 ### Changed

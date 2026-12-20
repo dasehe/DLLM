@@ -3572,5 +3572,22 @@
  "verified under load": "verificado con carga",
  "made more aggressive after verifying under load": "hecha más agresiva tras verificar con carga",
  "verifying": "verificando",
- "This is a {0}: the CPU, chassis fans and board sensors belong to the physical host, which a virtual machine cannot see. To see and control them, install DLLM on the host itself in cooling-only mode (`dllm agent --cooling-only`, it lends nothing and runs no model) and add it to this cluster.": "Esto es un {0}: la CPU, los ventiladores de la caja y los sensores de la placa pertenecen al equipo físico, que una máquina virtual no ve. Para verlos y controlarlos, instala DLLM en el propio equipo físico en modo solo refrigeración (`dllm agent --cooling-only`, no presta nada ni ejecuta modelos) y añádelo a este clúster."
+ "This is a {0}: the CPU, chassis fans and board sensors belong to the physical host, which a virtual machine cannot see. To see and control them, install DLLM on the host itself in cooling-only mode (`dllm agent --cooling-only`, it lends nothing and runs no model) and add it to this cluster.": "Esto es un {0}: la CPU, los ventiladores de la caja y los sensores de la placa pertenecen al equipo físico, que una máquina virtual no ve. Para verlos y controlarlos, instala DLLM en el propio equipo físico en modo solo refrigeración (`dllm agent --cooling-only`, no presta nada ni ejecuta modelos) y añádelo a este clúster.",
+ "Put DLLM on the physical host": "Poner DLLM en el equipo físico (host)",
+ "{0} is a virtual machine: its CPU, fans and board sensors belong to the physical computer it runs on, which it cannot see. DLLM can install itself there in cooling-only mode (it lends nothing and runs no model) so it joins this cluster and shows them. It connects once over SSH with the user and password you give; the password is used for that and is not stored.": "{0} es una máquina virtual: su CPU, ventiladores y sensores de la placa son del equipo físico donde corre, que no ve. DLLM puede instalarse allí en modo solo refrigeración (no presta nada ni ejecuta modelos) para unirse a este clúster y mostrarlos. Se conecta una sola vez por SSH con el usuario y la contraseña que des; la contraseña se usa para eso y no se guarda.",
+ "Host IP": "IP del host",
+ "gateway": "puerta de enlace",
+ "Find it": "Buscarlo",
+ "Looking…": "Buscando…",
+ "Password (not stored)": "Contraseña (no se guarda)",
+ "Name (optional)": "Nombre (opcional)",
+ "Install on the host": "Instalar en el host",
+ "Done: the host is in the cluster. Its sensors appear below.": "Hecho: el host está en el clúster. Sus sensores aparecen debajo.",
+ "Give the host IP, the user and its password.": "Indica la IP del host, el usuario y su contraseña.",
+ "DLLM will connect to {0} as {1} and install itself there in cooling-only mode. Continue?": "DLLM se conectará a {0} como {1} y se instalará allí en modo solo refrigeración. ¿Continuar?",
+ "starting…": "empezando…",
+ "signed in": "conexión hecha",
+ "copying DLLM to the host": "copiando DLLM al host",
+ "installing the cooling-only service": "instalando el servicio solo de refrigeración",
+ "waiting for the host to join the cluster": "esperando a que el host se una al clúster"
 }

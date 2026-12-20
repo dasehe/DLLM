@@ -147,6 +147,17 @@ changed the CPU by more than 0.5 °C: it was left quiet, as the manual test had 
 `dllm agent --cooling-only` (or `"cooling_only": true` in the `agent` section of `config.json`) runs a node that appears in the Cooling tab with its temperatures and fans and can be driven like any other,
 but lends no memory or threads, runs no model and is left out of every placement. A server with a BMC shows the temperatures and fans that `ipmitool sensor` reports (read-only: its firmware already regulates them).
 
+### Installing DLLM on the host from the panel
+If the Cooling tab finds a virtual machine, a card offers to put DLLM on its physical host, in cooling-only mode, without leaving the panel. You can pick one of the suggested hosts (computers of the subnet with Proxmox's
+web port open, and the gateway) or type its IP, then give a user and a password. The orchestrator connects once over SSH, copies its own `dllm.pyz` and installs a cooling-only service that joins the cluster
+(`dllm cooling-host`, used by the panel; as root, or through `sudo` with the same password). Details:
+
+- The password is used for that connection (and `sudo`) and **never stored**: it only exists in the environment of the `ssh` process, is scrubbed from every message and is not in the job's state, the events or the audit log.
+  The cluster's join code goes through the SSH session's standard input, not on a command line.
+- The host's key is accepted the first time into DLLM's own `known_hosts_cooling` and refused if it changes.
+- It needs an `ssh` client on the orchestrator (Linux or macOS), and Python 3.9+ and systemd on the host. A Windows orchestrator, or a host without systemd, can use `dllm agent --cooling-only` by hand.
+- A host that already runs DLLM with another role is not touched. To remove it: `dllm uninstall` on the host.
+
 ### CoolerControl and similar
 DLLM detects them (and `fancontrol`, `thermald`…) and refuses to take a channel while they run, unless you confirm. It does not talk to CoolerControl's API (its credentials and versions are its own): to hand a
 channel over, stop that controller for it, or confirm and let DLLM write; the audit log records it.
