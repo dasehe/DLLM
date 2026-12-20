@@ -396,7 +396,8 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== COOLING ============================== -->
 <div id="t-cool" class="tab hide">
-  <section><h2>Cooling</h2>
+  <section><h2>Cooling <span class="pill w">experimental</span></h2>
+    <div class="slowbox" style="margin-bottom:8px">⚠️ <b>Experimental.</b> Reading temperatures is safe. Moving fans has been tested on a few machines only (Linux; Windows even less): start with one channel, keep an eye on the temperatures, and give it back to automatic if anything looks wrong. Nothing is touched until you choose a profile for a channel.</div>
     <div class="mut" style="font-size:12.5px;line-height:1.6;margin-bottom:8px">Temperatures, fans and the controllers of every computer, read from what each one publishes. The limit of every component is <b>its own</b> (what the chip, the driver or the disk declares); when it declares none, a conservative default is used and marked <i>assumed</i>. The <b>target</b> is the limit minus a margin (7 °C for CPUs, 8 °C for GPUs, memory and storage, 10 °C for the rest). This section only <b>reads</b>: it does not touch any fan.</div>
     <label class="switch"><input type="checkbox" id="cool_all" onchange="coolRender()"> Show every sensor (cores, secondary sensors)</label>
     <span class="mut" id="cool_msg"></span>

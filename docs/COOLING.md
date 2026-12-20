@@ -1,5 +1,7 @@
 # Cooling and fan control
 
+> **Experimental.** Reading temperatures is safe. Fan control has been tested on a few machines only (Linux more than Windows); keep an eye on the temperatures when you try it. It stays off until you turn it on, and nothing moves until you choose a profile for a channel.
+
 **Status: phase 0 (read-only) 0.49.52; phase 1 (control, opt-in) 0.49.53; phases 2 and 3 (calibrated mode, GPU fans, anticipation, cooling-only hosts, BMC reading) 0.49.54.** DLLM reads the temperatures, fans and cooling controllers of every computer and judges each component by **its own**
 limits. Fan control (phase 1, Linux) is **optional and per channel**: nothing is touched until you choose a profile for a channel. The calibrated mode learns each fan by measuring (see below).
 
