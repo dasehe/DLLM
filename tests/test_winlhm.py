@@ -146,6 +146,15 @@ class Protocol(unittest.TestCase):
         b.close()
         self.assertTrue(ps.quit)                                          # closing asks the bridge to give every control back
 
+    def test_a_list_of_one_that_powershell_writes_as_an_object_is_still_a_list(self):
+        b, ps = fake_bridge()
+        b.start(timeout=5)
+        with mock.patch.object(b, "ask", return_value={"ok": True, "sensors": RAW[0]}):
+            self.assertEqual(b.scan(), [RAW[0]])
+        with mock.patch.object(b, "ask", return_value={"ok": True, "sensors": None}):
+            self.assertEqual(b.scan(), [])
+        b.close()
+
     def test_the_library_path_travels_in_the_environment_not_in_the_script(self):
         b, ps = fake_bridge()
         b.start(timeout=5)
@@ -177,6 +186,8 @@ class Protocol(unittest.TestCase):
         self.assertIn("$touched[$id] -lt $now", s)                        # deadline passed: DLLM froze
         self.assertIn("finally", s)                                       # and always on exit
         self.assertNotIn("IsGpuEnabled = $true", s)
+        self.assertIn("OpenStandardInput", s)                              # [Console]::In.ReadLineAsync never completes in PowerShell 5.1 (found on a real Windows 11)
+        self.assertNotIn("$task = [Console]::In", s)
 
 
 class Library(unittest.TestCase):

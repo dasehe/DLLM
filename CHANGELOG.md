@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.61] - 2026-12-20
+
+### Fixed
+- **Windows PowerShell bridge (0.49.60) did not read its commands.** Run for the first time against the real LibreHardwareMonitor library on a Windows 11 virtual machine, the bridge started and said it was ready but never answered: `[Console]::In.ReadLineAsync()` never completes when polled in Windows PowerShell 5.1. It now reads a `StreamReader` over the raw standard input. Checked on the real library: it starts, answers `scan`, `set` (an unknown identifier is refused), `default` and an unknown command, and exits cleanly on `quit`. A list of one sensor that PowerShell writes as a bare object is read as a list.
+
+### Notes
+- Still unchecked on real hardware: the controls of a physical Super I/O chip (a virtual machine has none) and the PawnIO driver.
+
 ## [0.49.60] - 2026-12-20
 
 ### Added
