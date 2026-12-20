@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.64] - 2026-12-21
+
+### Fixed
+- **Cooling-only computers no longer appear in *Nodes* or *Monitor*.** A computer installed in cooling-only mode (a hypervisor host, a server) lends nothing and runs no model, so it is shown only in the **Cooling** tab, where it gets a *Remove from the cluster* button. It is no longer counted in the node totals, and it stops reporting GPU advice («the llama.cpp CPU build does not offer your GPU»).
+- **«Virtual Display Driver» was reported as an unused GPU on Windows nodes.** Virtual monitors added by game-streaming and remote-desktop tools (Virtual Display Driver, IddSampleDriver, Meta Virtual Monitor, Spacedesk, Amyuni, Sunshine, Citrix indirect display, DisplayLink…) are now ignored, as the virtual adapters of virtual machines already were.
+
 ## [0.49.63] - 2026-12-20
 
 ### Changed

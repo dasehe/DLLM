@@ -870,6 +870,8 @@ class Agent:
 
     def unused_gpus(self):
         """GPUs the operating system sees but llama.cpp does not offer (checked every 10 minutes: it runs a system command)."""
+        if getattr(self.a, "cooling_only", False):          # a computer that is only here for its fans lends nothing: GPU advice would be noise
+            return []
         now = time.time()
         c = getattr(self, "_ugpu", None)
         if c is None or now - c[0] > 600 or (self.devices and c[2] != len(self.devices)):

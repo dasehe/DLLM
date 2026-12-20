@@ -120,6 +120,8 @@ class MetricsMixin:
         nodes = []
         for n in self.reg.all():
             i = n.info
+            if i.get("cooling_only"):         # shown in the Cooling tab, not in Nodes or Monitor: it lends nothing
+                continue
             nodes.append({"id": n.id, "name": n.name, "up": self.reg.is_up(n), "used": any(n.id in c.used for c in list(self.slots.values())),
                           "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "gpu_note": i.get("gpu_note"), "unused_gpus": i.get("unused_gpus") or [], "cores": i.get("cores"),
                           "threads": i.get("threads"), "cap_bytes": i.get("cap_bytes"), "igpu": bool(i.get("igpu")),
@@ -148,6 +150,8 @@ class MetricsMixin:
         nodes = []
         for n in self.reg.all():
             i = n.info
+            if i.get("cooling_only"):         # shown in the Cooling tab, not in Nodes or Monitor: it lends nothing
+                continue
             nodes.append({"id": n.id, "name": n.name, "host": n.host, "up": self.reg.is_up(n),
                           "backend": i.get("backend"), "cap_bytes": i.get("cap_bytes"),
                           "bw_gbps": i.get("bw_gbps"), "cpu": i.get("cpu"), "os": i.get("os"),
