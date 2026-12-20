@@ -68,8 +68,9 @@ a third-party tool (LibreHardwareMonitor or HWiNFO) on a physical machine. A Win
 - Temperatures, fans and controls go through the same code as on Linux (limits and targets of each component, the table of known CPUs, board inputs that never alarm, curves, calibration, stall detection, audit).
 - GPUs are left to their own drivers (the bridge does not open them); NVIDIA is still read through `nvidia-smi`.
 
-**Not yet confirmed:** the PowerShell bridge has not been run against the real library. It was written against the library's documented API (`Computer`, `IHardware`, `ISensor`, `IControl.SetSoftware`/`SetDefault`) and tested with a fake; the first
-run on a Windows machine has to confirm the member names, that the controls of a real Super I/O chip show up as `Control` sensors, and how the driver loads inside DLLM's SYSTEM service.
+**Checked on a real library (0.49.61), in a Windows 11 virtual machine:** the library v0.9.6 loads in Windows PowerShell 5.1 as SYSTEM, `IControl` has `SetSoftware`, `SetDefault`, `ControlMode`, `MinSoftwareValue` and `MaxSoftwareValue`, and the bridge starts, scans (the guest's CPU, memory and network; the CPU temperature reads 0 and is ignored), refuses an unknown control, gives back, and exits cleanly. The first run found a bug (the bridge never read its commands) that the fake could not show.
+
+**Still to confirm on a physical computer:** that the controls of a real Super I/O chip show up as `Control` sensors that `SetSoftware` moves, and how the PawnIO driver loads inside DLLM's service.
 
 ## Plan
 

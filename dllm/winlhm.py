@@ -72,13 +72,15 @@ function GiveBack($id) {
   $touched.Remove($id)
 }
 Emit @{ ok = $true; ready = $true }
-$task = [Console]::In.ReadLineAsync()
+# [Console]::In.ReadLineAsync() never completes under Windows PowerShell 5.1 when polled (checked on a real Windows 11): a StreamReader on the raw stdin does
+$stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding($false)))
+$task = $stdin.ReadLineAsync()
 try {
   while ($true) {
     if ($task.IsCompleted) {
       $line = $task.Result
       if ($line -eq $null) { break }
-      $task = [Console]::In.ReadLineAsync()
+      $task = $stdin.ReadLineAsync()
       try {
         $m = $line | ConvertFrom-Json
         if ($m.cmd -eq 'quit') { break }
@@ -237,7 +239,8 @@ class Bridge:
         r = self.ask({"cmd": "scan"})
         if not r.get("ok"):
             raise RuntimeError(r.get("error") or "scan failed")
-        return r["sensors"]
+        s = r.get("sensors") or []
+        return [s] if isinstance(s, dict) else s            # Windows PowerShell 5.1 may write a list of one as a bare object
 
     def set(self, orders, ttl):
         """orders: [(identifier, percent)]. Returns {identifier: reason} for those refused."""
