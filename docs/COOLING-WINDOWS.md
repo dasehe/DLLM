@@ -1,7 +1,7 @@
 # Cooling on Windows: research and plan
 
-**Status: research (nothing implemented yet).** What Windows allows, what needs help from outside DLLM, and a plan in steps. Items marked *to verify* come from secondary sources and
-must be checked on a real machine before they are relied on. Sources at the end.
+**Status: researched and checked on the lab's Windows 11 virtual machines (nothing implemented yet).** What Windows allows, what needs help from outside DLLM, the measured results and a plan in steps. Items marked *to verify* come from secondary
+sources and have not been checked on real hardware. Sources at the end.
 
 ## The short answer
 
@@ -41,6 +41,23 @@ The CPU temperature (digital thermal sensor, read through MSRs) and the fan and 
 - **FanControl (Rem0o):** the popular fan control application, built on LibreHardwareMonitor. Its documented command line is `-c/--config`, `-w`, `-m`, `-r`, `-e` and `-sc/--service-client`: it can switch to a
   configuration file, but it has no remote API documented, so it is a **controller to coexist with**, not one DLLM can drive remotely. It is installable with winget, Scoop and Chocolatey.
 
+## Lab results (Windows 11 virtual machines, QEMU, GPU passthrough)
+
+Everything was read through the QEMU guest agent as SYSTEM, which is how DLLM's own service runs on Windows. Only reads, except one short fan test (below).
+
+| Question | Result |
+|---|---|
+| Does a Windows VM see the host's sensors? | **No.** `MSAcpi_ThermalZoneTemperature`, the *Thermal Zone Information* counters, `Win32_Fan` and `Win32_TemperatureProbe` return nothing. Same as Linux guests. |
+| Disks in a VM | `Get-StorageReliabilityCounter` answers but with **zeros** (virtual SAS disks): a 0 °C reading must be ignored, as on Linux. |
+| NVIDIA card passed through (RTX 3060, driver 621.24) | `nvidia-smi` works: name, temperature, fan %. `nvml.dll` loads and exports `nvmlDeviceSetFanSpeed_v2`, `nvmlDeviceSetDefaultFanSpeed_v2`, `nvmlDeviceGetFanControlPolicy_v2` and `nvmlDeviceSetFanControlPolicy`; the card has 2 fans. |
+| **NVML fan control on Windows** | **Works.** Asking 55 % moved both fans to 53 % and 54 % within 6 s and switched the policy to manual; `nvmlDeviceSetDefaultFanSpeed_v2` gave the fans back to the card's own curve (0 %, idle zero-RPM) and the policy to temperature control. The forum report that the reset does not resume the automatic curve did **not** reproduce. A request for 20 % returned success but the fans stayed above it while ramping down (cards usually have a floor around 30 %). |
+| AMD card passed through (RX 7600 XT, RDNA3) | `atiadlxx.dll` is present and loadable by a SYSTEM process. **Reading works** through ADL's `ADL2_New_QueryPMLogData_Get` (P/Invoke from PowerShell; the same calls are reachable from `ctypes`): temperatures (edge, memory, hotspot), fan rpm and percentage, clocks, power. ADL exports the fan write functions (`ADL2_Overdrive6_FanSpeed_Set`, `ADL2_OverdriveN_FanControl_Set`, `ADL2_Overdrive8_Setting_Set`); an RDNA3 card uses the **Overdrive8** interface, whose structures are large. Not written to: it is the owner's own machine. |
+| `nvidia-smi.exe` on a machine without an NVIDIA card | Exists (a leftover driver) and fails with a message: the scan must treat it as «no card» (it does: no card matches). |
+| LibreHardwareMonitor, OpenHardwareMonitor, HWiNFO | Not installed; the detection probes (`root\LibreHardwareMonitor`, `root\OpenHardwareMonitor`, the HWiNFO shared memory) all answer «absent» without error. They need a **physical** Windows PC to check the shape of their data. |
+
+**Conclusion.** On Windows, GPUs are fully viable: NVIDIA (read and **control**, confirmed) and AMD (read confirmed, control to be built and tested on an owned card). Disks are viable on physical machines. CPU, case fans and board need
+a third-party tool (LibreHardwareMonitor or HWiNFO) on a physical machine. A Windows VM sees only its passed-through GPU, exactly like a Linux VM.
+
 ## Plan
 
 **W0: read, no install (small, safe).** On Windows, DLLM scans: NVIDIA (already), disks (`Get-StorageReliabilityCounter`), ACPI zones as secondary sensors, and **detects** LibreHardwareMonitor, HWiNFO and FanControl (like it
@@ -50,9 +67,8 @@ detects CoolerControl on Linux) to tell the user how to get CPU and fan data. Th
 (`/amdcpu/0/temperature/…`, `/intelcpu/…`, `/gpu-nvidia/…`, `/nvme/…`, `/lpc/nct6798d/fan/…`) and show them with the same limits and targets as on Linux; if HWiNFO shared memory is enabled, read it with `mmap`. DLLM
 installs nothing and ships no driver: the user installs the tool, which brings its own driver. The channels (`Control` sensors) are shown as read-only.
 
-**W2: GPU control.** First **test** `nvmlDeviceSetFanSpeed_v2` and `nvmlDeviceSetDefaultFanSpeed_v2` from `nvml.dll` on Windows with `ctypes` (NVIDIA's documentation lists the call for Maxwell and newer cards; an old forum
-post says Windows lacked it and that resetting to the automatic curve was unreliable: verify). If it does not work, NVAPI cooler calls are what the open projects *nvfancontrol* and *NvapiFans* use, but they are not
-documented, so DLLM would not depend on them. For AMD, **ADL** (`atiadlxx.dll`, C API: Overdrive5, 6, N and 8 fan functions) and the newer **ADLX** (`IADLXManualFanTuning`, COM) are documented; ADL is reachable with `ctypes`.
+**W2: GPU control.** **NVIDIA: confirmed in the lab** (see results): `nvmlDeviceSetFanSpeed_v2` and `nvmlDeviceSetDefaultFanSpeed_v2` from `nvml.dll` with `ctypes`, the same code as the Linux helper plus a Windows watcher (there is no `fork`: a detached process that gives the
+card back when the deadline passes). NVAPI cooler calls (what *nvfancontrol* and *NvapiFans* use) are not needed. For AMD, **ADL** (`atiadlxx.dll`, C API: Overdrive5, 6, N and 8 fan functions) and the newer **ADLX** (`IADLXManualFanTuning`, COM) are documented; ADL is reachable with `ctypes`.
 The same helper rules as on Linux apply: the service already runs as SYSTEM, every order has a deadline, and the card goes back to its own curve when DLLM stops.
 
 **W3: board and CPU fans.** There is no OS API. Honest options, in order of preference: (a) **coexist** with FanControl or the maker's tool and only read; (b) per-vendor **WMI methods** on laptops (Lenovo, ASUS, HP expose fan or thermal-mode methods): case by case and out of the standard library's promise only in being vendor specific; (c) a
@@ -72,11 +88,11 @@ To see the host, DLLM goes on the host in cooling-only mode, as for Linux (see *
   `python dllm.pyz cooling-host`, which would create the scheduled task. It needs Python on that host and an administrator account; the password would follow the same rule (used once, never stored). It is
   not built yet.
 
-## What to test in the lab (small, before writing code)
+## What is still to test
 
-1. In a Windows VM with GPU passthrough: `nvidia-smi` fan reading, and a short `ctypes` call to `nvmlDeviceSetFanSpeed_v2` / `nvmlDeviceSetDefaultFanSpeed_v2` on `nvml.dll` (decides W2 for NVIDIA).
-2. In a Windows VM without GPU: what `Get-StorageReliabilityCounter`, `MSAcpi_ThermalZoneTemperature` and the *Thermal Zone Information* counters return (expected: little or nothing).
-3. On any physical Windows PC: install LibreHardwareMonitor (with PawnIO), and read `root\LibreHardwareMonitor` with `Get-CimInstance` to settle the shape of W1 and whether it exposes a write method.
+1. **Done in the lab:** NVML on Windows (reads and fan control) and a Windows VM's native sensors (nothing), ADL reading on a Radeon.
+2. On a **physical Windows PC** (none in the lab): install LibreHardwareMonitor (with PawnIO) and read `root\LibreHardwareMonitor` with `Get-CimInstance` to settle the shape of W1 and whether it exposes a write method; `Get-StorageReliabilityCounter` on real NVMe and SATA disks; the ACPI zones.
+3. Fan control on the Radeon (Overdrive8 through `ctypes`): needs a card that can be moved and put back; the lab's is the owner's gaming machine.
 
 ## Sources
 - [Win32_TemperatureProbe (Microsoft)](https://learn.microsoft.com/nl-nl/windows/win32/cimwin32prov/win32-temperatureprobe): `CurrentReading` is not populated by current WMI implementations.
