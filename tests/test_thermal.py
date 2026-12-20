@@ -185,6 +185,25 @@ class Environment(Fake):
         self.assertIn("drivetemp", " ".join(self.scan()["notes"]))
 
 
+class DriverHints(unittest.TestCase):
+    def test_a_board_without_channels_is_told_which_driver_its_maker_usually_needs(self):
+        with mock.patch.object(thermal.os.path, "exists", return_value=True):
+            g = thermal.driver_hint("Gigabyte Technology Co., Ltd.")
+            a = thermal.driver_hint("ASUSTeK COMPUTER INC.")
+            m = thermal.driver_hint("Micro-Star International Co., Ltd.")
+        self.assertIn("out-of-tree", g)
+        self.assertIn("`modprobe it87`", g)                                   # the kernel has the module: try it first
+        self.assertIn("modprobe nct6775", a)
+        self.assertIn("nct6687d", m)
+        with mock.patch.object(thermal.os.path, "exists", return_value=False):
+            self.assertIn("no `it87` module", thermal.driver_hint("Gigabyte"))
+        self.assertIn("sensors-detect", thermal.driver_hint("Some Maker"))
+
+    def test_the_note_of_a_scan_names_the_maker(self):
+        notes = thermal._hints([], [], [], [], None, root_sys=tempfile.mkdtemp())
+        self.assertIn("sensors-detect", " ".join(notes))
+
+
 class OtherSystems(unittest.TestCase):
     def test_windows_still_reads_the_nvidia_cards_and_says_what_is_missing(self):
         def run(cmd):

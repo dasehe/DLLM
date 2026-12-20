@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.62] - 2026-12-20
+
+### Added
+- **Dell BIOS fans (`dell_smm`) can be driven.** A Dell desktop's fan has a few fixed speeds (off, low, high), its value cannot be read back (the driver answers «no data» until it is written once) and it goes back to the BIOS with its enable switch. DLLM now recognises it as a *discrete* channel: it is offered as writable, it never asks for less than 40 % (below that the driver picks state 0, which is **off**: profiles, fixed speeds and the calibration sweep all respect it), and the helper gives it back through the enable switch when the value cannot be restored. Checked on a real Dell desktop: the CPU fan went from 820 to 1858 rpm in 12 s and returned to the BIOS by itself.
+- **Driver hints by board maker** when a computer shows no fan channel: Gigabyte (ITE IT86xx: newer boards need the out-of-tree `it87`), ASUS (`nct6775`), ASRock, MSI (`nct6687d`), and whether the kernel has the module to try. Found on a real Gigabyte B550 (IT8688E): the kernel's `it87` answers «No such device».
+
 ## [0.49.61] - 2026-12-20
 
 ### Fixed

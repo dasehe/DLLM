@@ -141,7 +141,7 @@ def set_percent(path, percent, seconds, root="", state=STATE, watch=True, mode=N
         st = _load(sf)
     except (OSError, ValueError):
         st = {"value": _read(real) if not nv else "nvml", "enable": _read(real + "_enable") if not nv else None, "mode": None, "watcher": 0}
-        if st["value"] is None:
+        if st["value"] is None and st["enable"] is None:         # a value that cannot be read back is fine when there is an enable switch to give the channel back with (Dell's BIOS fan)
             die("the channel cannot be read")
     st["deadline"] = time.time() + seconds
     out = {"ok": True, "percent": percent}
@@ -225,10 +225,11 @@ def restore(path, root="", state=STATE):
             _write(real + "_mode", st["mode"])
         except OSError:
             pass
-    try:
-        _write(real, st["value"])                   # in automatic mode some chips refuse the write: the chip takes over again anyway
-    except OSError:
-        pass
+    if st.get("value") is not None:
+        try:
+            _write(real, st["value"])               # in automatic mode some chips refuse the write: the chip takes over again anyway
+        except OSError:
+            pass
     if st.get("enable") is not None and os.path.exists(real + "_enable"):
         _write(real + "_enable", st["enable"])
     try:

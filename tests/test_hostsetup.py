@@ -22,7 +22,7 @@ PW = "S3cr3t-pw-zzz"
 
 class Validate(unittest.TestCase):
     def test_good_and_bad_input(self):
-        hostsetup.validate("192.0.2.250", "root", "host-0", own="192.0.2.153")
+        hostsetup.validate("192.0.2.250", "root", "host-a", own="192.0.2.153")
         for ip, user, name, why in (("nope", "root", None, "IPv4"), ("300.1.1.1", "root", None, "IPv4"), ("127.0.0.1", "root", None, "this computer"),
                                     ("192.0.2.153", "root", None, "this computer"), ("192.0.2.2", "ro ot", None, "user"), ("192.0.2.2", "root; rm -rf /", None, "user"),
                                     ("192.0.2.2", "root", "bad name;", "name"), ("192.0.2.2", "", None, "user")):
@@ -45,7 +45,7 @@ class Candidates(unittest.TestCase):
 
 
 class OnTheHost(unittest.TestCase):
-    CODE = config.encode_join({"secret": "clustersecret", "orch": "192.0.2.153", "beacon": 50999, "name": "vZ"})
+    CODE = config.encode_join({"secret": "clustersecret", "orch": "192.0.2.153", "beacon": 50999, "name": "orch"})
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -63,11 +63,11 @@ class OnTheHost(unittest.TestCase):
         self.addCleanup(self.inst.stop)
 
     def test_it_writes_a_cooling_only_node_that_lends_nothing_and_joins_the_cluster(self):
-        r = hostsetup.cooling_host(self.CODE, "host-2")
+        r = hostsetup.cooling_host(self.CODE, "host-b")
         self.assertTrue(r["ok"], r)
         c = config.load()
         a = c["agent"]
-        self.assertEqual((c["role"], c["secret"], c["name"]), ("node", "clustersecret", "host-2"))
+        self.assertEqual((c["role"], c["secret"], c["name"]), ("node", "clustersecret", "host-b"))
         self.assertTrue(a["cooling_only"])
         self.assertFalse(a["auto_update"])                                  # the orchestrator must not try to update llama.cpp on a host without it
         self.assertEqual(a["announce_to"], ["192.0.2.153:50999"])
@@ -153,7 +153,7 @@ class FakeSsh:
 class Cl:
     def __init__(self, join=True):
         self.events = []
-        nodes = [NS(id="h:8765", host="192.0.2.250", name="host-0")] if join else []
+        nodes = [NS(id="h:8765", host="192.0.2.250", name="host-a")] if join else []
         self.reg = NS(all=lambda: nodes, is_up=lambda n: True)
 
     def join_code(self):
@@ -186,7 +186,7 @@ class Install(unittest.TestCase):
         return r, hostsetup.status(), cl
 
     def test_root_end_to_end_the_code_goes_through_stdin_and_the_pyz_is_copied(self):
-        r, st, cl = self.go(name="host-0")
+        r, st, cl = self.go(name="host-a")
         self.assertEqual(r[0], 202)
         self.assertTrue(st["ok"], st)
         copy = next(x for x in FakeSsh.log if ".dllm-cooling.pyz" in x[0] and x[1] == b"PYZ-BYTES")
@@ -194,7 +194,7 @@ class Install(unittest.TestCase):
         run = next(x for x in FakeSsh.log if "cooling-host" in x[0])
         self.assertNotIn("sudo", run[0])
         self.assertIn("--join-stdin", run[0])
-        self.assertIn("--name host-0", run[0])
+        self.assertIn("--name host-a", run[0])
         self.assertEqual(run[1], b"DLLM1-THECODE\n")                       # no password line for root
         self.assertNotIn("THECODE", run[0])                                # the code is never on a command line
         self.assertTrue(any(x[0].startswith("rm -f") for x in FakeSsh.log))

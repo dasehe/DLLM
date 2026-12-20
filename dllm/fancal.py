@@ -145,6 +145,7 @@ class Calibration:
         self.cancel = threading.Event()
         self.thread = None
         self._pct = 0
+        self._floor = 0
         self.state = {"running": False, "phase": "", "channel": None, "done": 0, "total": 0, "log": [], "results": {}, "error": None}
 
     def file(self):
@@ -226,7 +227,8 @@ class Calibration:
 
     def _sweep(self, path, mode=None):
         down, up = [], []
-        for p in STEPS:
+        steps = [p for p in STEPS if p >= self._floor] or [100]          # never below a discrete fan's lowest safe step (below it the BIOS would turn it off)
+        for p in steps:
             if self.cancel.is_set():
                 break
             self._pct = p
@@ -237,9 +239,9 @@ class Calibration:
         low = analyse_sweep(down, [])
         if low.get("verdict") == "ok" and low.get("stall_pct") is not None:           # it stopped: from here, how far up before it starts
             self._hold(path, 100, 2.0, mode)                                          # the kick a stopped fan needs (and a faster way down to 0 again)
-            self._pct = 0
+            self._pct = self._floor
             self._steady(path, mode)
-            for p in UP:
+            for p in [x for x in UP if x >= self._floor]:
                 if self.cancel.is_set():
                     break
                 self._pct = p
@@ -256,7 +258,7 @@ class Calibration:
         a = {s["id"]: s["temp"] for s in self.sensors() if s.get("primary")}
         if abort():
             return None
-        self._hold(path, fanctl.FLOOR, hold)
+        self._hold(path, max(fanctl.FLOOR, self._floor), hold)
         b = {s["id"]: s["temp"] for s in self.sensors() if s.get("primary")}
         if abort():
             return None
@@ -280,6 +282,7 @@ class Calibration:
                 path = ch["path"]
                 with self.lock:
                     self.state.update(channel=ch["id"], phase="sweep", done=i)
+                self._floor = int(ch.get("floor") or 0)
                 self.say(f"{ch['id']}: sweeping")
                 try:
                     sw = self._sweep(path)
@@ -300,7 +303,7 @@ class Calibration:
                         sw = sw2
                         self.say(f"{ch['id']}: it answers in {'DC' if other == 0 else 'PWM'} mode")
                 self.restore(path)
-                sw["floor"] = floor_for(sw)
+                sw["floor"] = max(floor_for(sw), self._floor)
                 old = (hist.get(ch["id"]) or {}).get("table")
                 if old and sw.get("table"):
                     d = dust(old, sw["table"])

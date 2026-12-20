@@ -188,6 +188,12 @@ def _zone_of(dev):
     return m.group(1) if m else None
 
 
+# Chips whose fan has a few fixed speeds, not a range (Dell's BIOS: off, low, high), and whose value cannot be read back (the driver answers «no data» until it was written once).
+# A percentage below the floor would pick state 0, which is OFF: DLLM never asks for it.
+DISCRETE_CHIPS = ("dell_smm",)
+DISCRETE_FLOOR = 40
+
+
 def _can_be_written(p, readable):
     """May this channel be written by root (the helper does it for the DLLM user)? The file must be readable, writable by its owner and not on a read-only sysfs (a container's)."""
     try:
@@ -267,7 +273,8 @@ def scan_hwmon(root=HWMON, zones=None, cpu=""):
                              "rpm_target": os.path.exists(os.path.join(h, f"fan{n}_target")),
                              "has_tach": os.path.exists(os.path.join(h, f"fan{n}_input")),            # without a tachometer there is no RPM feedback (a 2-pin fan)
                              "signal_switchable": os.path.exists(p + "_mode") and os.access(p + "_mode", os.W_OK),     # DC (voltage) or PWM can be chosen by software
-                             "writable": _can_be_written(p, raw is not None)})
+                             "discrete": chip in DISCRETE_CHIPS, "floor": DISCRETE_FLOOR if chip in DISCRETE_CHIPS else None,
+                             "writable": _can_be_written(p, raw is not None or (chip in DISCRETE_CHIPS and en is not None))})
     return sensors, fans, channels, chips
 
 
@@ -430,13 +437,33 @@ def virtualization(root="/", run=None, which=shutil.which):
     return "hypervisor" if "hypervisor" in (_read(os.path.join(root, "proc/cpuinfo")) or "") else None
 
 
+VENDOR_CHIPS = (        # (what board_vendor contains, the chip family its boards use, the module, what to know)
+    ("gigabyte", "ITE IT86xx", "it87", "the kernel's it87 supports the older chips; newer boards (IT8688E, IT8689E: most B550/X570/B650) need the out-of-tree it87 driver (github.com/frankcrawford/it87, built with DKMS) and often `ignore_resource_conflict=1`"),
+    ("asus", "Nuvoton NCT67xx", "nct6775", "the kernel's nct6775 covers them (load it with `modprobe nct6775`)"),
+    ("asrock", "Nuvoton NCT67xx or ITE", "nct6775", "try nct6775, then it87"),
+    ("micro-star", "Nuvoton NCT6687D", "nct6683", "the kernel's nct6683 reads some boards (`modprobe nct6683 force=1`), but fan control needs the out-of-tree nct6687d driver"),
+    ("msi", "Nuvoton NCT6687D", "nct6683", "the kernel's nct6683 reads some boards (`modprobe nct6683 force=1`), but fan control needs the out-of-tree nct6687d driver"),
+)
+
+
+def driver_hint(vendor, root_sys="/sys"):
+    """What to do when a computer shows no fan channel: by board maker, which chip family it usually has and whether the kernel has the module."""
+    v = (vendor or "").lower()
+    for key, chip, mod, what in VENDOR_CHIPS:
+        if key in v:
+            have = any(os.path.exists(f"/lib/modules/{os.uname().release}/kernel/drivers/hwmon/{mod}.ko{x}") for x in ("", ".xz", ".zst", ".gz")) if hasattr(os, "uname") else False
+            return (f"{vendor} boards usually carry a chip of the {chip} family: {what}." + (f" The kernel has the `{mod}` module: `modprobe {mod}` and, if it answers «No such device», the chip is not one it knows." if have else f" This kernel has no `{mod}` module."))
+    return "the board's chip may need a kernel module (try `sensors-detect`; common ones are nct6775 and it87)."
+
+
 def _hints(sensors, fans, channels, controllers, virt, root_sys="/sys", sysfs_rw=True):
     notes = []
     board = (_read(os.path.join(root_sys, "class/dmi/id/board_name")) or "").strip()
     if virt:
         notes.append(f"This is a {virt}: the CPU, chassis fans and board sensors belong to the physical host, which a virtual machine cannot see. To see and control them, install DLLM on the host itself in cooling-only mode (`dllm agent --cooling-only`, it lends nothing and runs no model) and add it to this cluster.")
     if not channels and not virt:
-        notes.append("No fan control channel found" + (f" on {board}" if board else "") + ": the board's chip may need a kernel module (try `sensors-detect`; common ones are nct6775 and it87).")
+        vendor = (_read(os.path.join(root_sys, "class/dmi/id/board_vendor")) or "").strip()
+        notes.append("No fan control channel found" + (f" on {board}" if board else "") + ": " + driver_hint(vendor, root_sys))
     if channels and not any(c["writable"] for c in channels) and not virt:
         notes.append("The channels are read-only for this user: controlling them needs the privileged helper (`dllm fan setup`).")
     if any(c["signal"] == "dc" for c in channels):
@@ -445,7 +472,10 @@ def _hints(sensors, fans, channels, controllers, virt, root_sys="/sys", sysfs_rw
         notes.append("Some channels have no tachometer (no RPM feedback): they would be controlled from temperature alone, with a conservative floor.")
     for c in channels:
         if not c["readable"]:
-            notes.append(f"{c['chip']} {c['id'].split('/')[-1]}: the driver does not let its value be read; it is probably managed by the firmware.")
+            if c.get("discrete"):
+                notes.append(f"{c['chip']}: the BIOS fan has a few fixed speeds (off, low, high) and cannot be read back. DLLM can raise it and gives it back to the BIOS, and never lets it be off.")
+            else:
+                notes.append(f"{c['chip']} {c['id'].split('/')[-1]}: the driver does not let its value be read; it is probably managed by the firmware.")
     if controllers:
         notes.append("Another controller is running (" + ", ".join(x["name"] for x in controllers) + "): DLLM will not take over a channel without being told to.")
     try:
