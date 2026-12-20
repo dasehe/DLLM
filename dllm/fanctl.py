@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -26,7 +27,14 @@ def helper_source():
     return pkgutil.get_data("dllm", "fan_helper.py").decode("utf-8")
 
 
+def windows():
+    return sys.platform == "win32"
+
+
 def is_root():
+    if windows():
+        from . import installer
+        return installer.is_windows_admin()
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
@@ -75,6 +83,9 @@ def remove_helper(interactive=False):
 
 
 def can_write():
+    if windows():                                    # no helper: the service is already an administrator and drives the controls through LibreHardwareMonitor's library
+        from . import winlhm
+        return is_root() and winlhm.bridge() is not None
     return is_root() or (helper_installed() and not helper_outdated())      # an old helper does not know today's commands: `dllm fan setup` again
 
 
@@ -102,6 +113,15 @@ def _run(*args, timeout=20):
 
 def set_orders(orders, ttl):
     """Gives the helper orders [(path, percent[, mode])]. Returns {path: reason} for those the hardware refused (an order that is not valid at all raises through the helper's exit)."""
+    if windows():
+        from . import winlhm
+        b = winlhm.bridge()
+        if b is None:
+            return {o[0]: winlhm.last_error() or "LibreHardwareMonitor is not available" for o in orders}
+        try:
+            return b.set([(o[0], o[1]) for o in orders], ttl)
+        except RuntimeError as e:
+            return {o[0]: str(e)[:150] for o in orders}
     ok, out = _run("set", str(ttl), *[f"{o[0]}={int(o[1])}" + (f":{o[2]}" if len(o) > 2 and o[2] is not None else "") for o in orders])
     if ok:
         return {}
@@ -154,6 +174,15 @@ def identify(path, seconds=SECONDS, scan=None, sleep=time.sleep):
 
 
 def restore(path):
+    if windows():
+        from . import winlhm
+        b = winlhm.bridge()
+        try:
+            if b is not None:
+                b.default([path])
+            return 200, {"ok": True}
+        except RuntimeError as e:
+            return 500, {"error": str(e)[:200]}
     ok, out = _run("restore", path)
     return (200, {"ok": True}) if ok else (500, {"error": out[:200]})
 
@@ -444,6 +473,8 @@ class Controller:
 
 def _live_sensors():
     from . import thermal
+    if windows():
+        return thermal.cached(ttl=3)["sensors"]
     root = thermal.HWMON
     zones = thermal.scan_zones("/sys/class/thermal")
     s, _f, _c, _ch = thermal.scan_hwmon(root, zones, thermal.cpu_model("/"))
@@ -455,6 +486,9 @@ def _live_rpm():
     """{pwm path: rpm} for the channels whose fan number is the same as the channel's (fanN of pwmN, the usual wiring)."""
     out = {}
     from . import thermal
+    if windows():
+        from . import winlhm
+        return winlhm.rpm_by_channel(winlhm.sensors())
     for h in thermal._hwmon_dirs(thermal.HWMON):
         for f in os.listdir(h):
             if f.startswith("pwm") and f[3:].isdigit():
@@ -481,7 +515,7 @@ COOLING_ONLY = False                 # set by an agent started with --cooling-on
 
 def live(scan):
     """A scan plus what only this process knows: whether it may move fans and what the control is doing."""
-    return dict(scan, can_identify=can_write(), cooling_only=COOLING_ONLY, control=dict(CONTROL.view(), calibration=calibration().view()))
+    return dict(scan, can_identify=can_write(), cooling_only=COOLING_ONLY, lhm=lhm_status(), control=dict(CONTROL.view(), calibration=calibration().view()))
 
 
 def profile(path, req, scan=None):
@@ -503,6 +537,8 @@ def _scan_fast():
 
 def _all_fans():
     from . import thermal
+    if windows():
+        return {f["id"]: f["rpm"] for f in thermal.cached(ttl=3)["fans"] if f.get("rpm") is not None}
     root = thermal.HWMON
     out = {}
     for h in thermal._hwmon_dirs(root):
@@ -529,3 +565,39 @@ def calibrate(req):
     if req.get("apply"):
         return c.apply(req.get("ids"), bool(req.get("override")))
     return c.start(req.get("paths"), bool(req.get("load")), bool(req.get("try_mode")), max(10, min(120, int(req.get("hold") or 20))))
+
+
+# ---------------------------------------------------------------------------------------------- Windows: the library of LibreHardwareMonitor
+_LHM = {"running": False, "error": None, "version": None}
+_LHM_LOCK = threading.Lock()
+
+
+def lhm_status():
+    if not windows():
+        return None
+    from . import winlhm
+    return dict(_LHM, installed=bool(winlhm.find_lib()), started=bool(winlhm.bridge() is not None) if winlhm.find_lib() else False, reason=winlhm.last_error())
+
+
+def lhm_install(req=None):
+    """Downloads LibreHardwareMonitor's library from the project's own releases into DLLM's folder (the user asked for it in the panel). Not the driver: see docs/COOLING-WINDOWS.md."""
+    if not windows():
+        return 409, {"error": "this is for Windows"}
+    from . import winlhm
+    with _LHM_LOCK:
+        if _LHM["running"]:
+            return 409, {"error": "already downloading"}
+        _LHM.update(running=True, error=None)
+
+    def go():
+        try:
+            lib = winlhm.install_lib()
+            _LHM.update(version=Path(lib).parent.joinpath("VERSION").read_text() if Path(lib).parent.joinpath("VERSION").exists() else None)
+            winlhm._B["b"] = None
+            winlhm.bridge()
+        except Exception as e:   # noqa: BLE001
+            _LHM.update(error=str(e)[:200])
+        finally:
+            _LHM["running"] = False
+    threading.Thread(target=go, daemon=True, name="lhm-install").start()
+    return 202, {"ok": True}

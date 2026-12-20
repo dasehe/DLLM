@@ -207,8 +207,13 @@ def cmd_cooling_host(a):
 def cmd_fan(a):
     """`dllm fan setup` (Linux, once, asks for sudo): lets DLLM put ONE fan channel at full speed for a few seconds to identify it; `dllm fan status`; `dllm fan remove`."""
     from . import fanctl
+    if platform.system().lower() == "windows":
+        from . import fanctl, winlhm
+        print("On Windows DLLM drives the fans through LibreHardwareMonitor's library; no helper is needed.")
+        print(f"Library: {winlhm.find_lib() or 'not installed (install it from the Cooling tab)'} · can move fans: {'yes' if fanctl.can_write() else 'no' + ((' (' + winlhm.last_error() + ')') if winlhm.last_error() else '')}")
+        return
     if platform.system().lower() != "linux":
-        print("Moving fans is only available on Linux for now.")
+        print("Moving fans is only available on Linux and Windows.")
         return
     if a.action in ("setup", "remove"):
         ok, d = (fanctl.install_helper if a.action == "setup" else fanctl.remove_helper)(interactive=True)
