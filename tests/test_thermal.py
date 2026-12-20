@@ -185,6 +185,23 @@ class Environment(Fake):
         self.assertIn("drivetemp", " ".join(self.scan()["notes"]))
 
 
+class OtherSystems(unittest.TestCase):
+    def test_windows_still_reads_the_nvidia_cards_and_says_what_is_missing(self):
+        def run(cmd):
+            return Nvidia.Q if "TEMPERATURE" in cmd else "NVIDIA GeForce RTX 3060, 31 %\n"
+        with mock.patch.object(thermal.sys, "platform", "win32"):
+            r = thermal.scan(nvidia_run=run, which=lambda x: "nvidia-smi.exe" if x == "nvidia-smi" else None)
+        self.assertEqual([s["id"] for s in r["sensors"]], ["nvidia0/temp"])
+        self.assertEqual((r["channels"], r["controllers"], r["scope"]["virtual"]), ([], [], None))
+        self.assertIn("roadmap", " ".join(r["notes"]))
+        self.assertEqual(r["summary"]["sensors"], 1)
+
+    def test_windows_without_nvidia_is_empty_not_an_error(self):
+        with mock.patch.object(thermal.sys, "platform", "win32"):
+            r = thermal.scan(which=lambda x: None)
+        self.assertEqual((r["sensors"], r["fans"], r["summary"]["hottest"]), ([], [], None))
+
+
 class Servers(unittest.TestCase):
     SENSOR = """CPU1 Temp        | 52.000     | degrees C  | ok    | na        | 0.000     | 5.000     | 85.000    | 90.000    | 95.000
 Inlet Temp       | 24.000     | degrees C  | ok    | na        | na        | na        | 38.000    | 42.000    | na

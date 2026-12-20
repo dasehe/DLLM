@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.57] - 2026-12-20
+
+### Fixed
+- Cooling on Windows and macOS: the scan no longer assumes Linux files; it reads the NVIDIA cards (`nvidia-smi`) and says that board sensors and fans are on the roadmap, instead of failing.
+- The notes of the Cooling tab no longer mention features as «planned» that already exist (privileged helper, BMC reading).
+
 ## [0.49.56] - 2026-12-20
 
 ### Added

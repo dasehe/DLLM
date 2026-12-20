@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
@@ -436,7 +437,7 @@ def _hints(sensors, fans, channels, controllers, virt, root_sys="/sys", sysfs_rw
     if not channels and not virt:
         notes.append("No fan control channel found" + (f" on {board}" if board else "") + ": the board's chip may need a kernel module (try `sensors-detect`; common ones are nct6775 and it87).")
     if channels and not any(c["writable"] for c in channels) and not virt:
-        notes.append("The channels are read-only for this user: controlling them needs the privileged helper (`dllm fan setup`, phase 1).")
+        notes.append("The channels are read-only for this user: controlling them needs the privileged helper (`dllm fan setup`).")
     if any(c["signal"] == "dc" for c in channels):
         notes.append("Some channels drive the fan by voltage (DC mode, 3-pin fans): they need a higher minimum to start turning, and calibration will measure it.")
     if any(not c["has_tach"] for c in channels):
@@ -453,13 +454,15 @@ def _hints(sensors, fans, channels, controllers, virt, root_sys="/sys", sysfs_rw
     if disks and not any(s["chip"] in ("drivetemp", "smartctl") for s in sensors) and not virt:
         notes.append("SATA disks found but no temperature for them: `modprobe drivetemp` (and load it at boot) makes the kernel publish it.")
     if os.path.exists(os.path.join(root_sys, "../dev/ipmi0")) or os.path.exists("/dev/ipmi0") or os.path.isdir(os.path.join(root_sys, "module/ipmi_si")):
-        notes.append("A BMC (IPMI) is present: server fans and sensors are usually managed through it (support planned).")
+        notes.append("A BMC (IPMI) is present: its temperatures and fans are listed when `ipmitool` can read them (as root); its own firmware regulates the fans and DLLM does not take them over.")
     if any(s["limit_source"] == "assumed" for s in sensors if s["primary"]):
         notes.append("Some components publish no limit: a conservative default by class is used for them (marked «assumed»).")
     return notes
 
 
 def scan(root=HWMON, proc="/proc", run=None, which=shutil.which, nvidia_run=None, root_sys="/sys", root_fs="/", smart=True):
+    if not sys.platform.startswith("linux") and root == HWMON:        # (tests give their own sysfs)
+        return _scan_other(which, nvidia_run)
     zones = scan_zones(os.path.join(root_sys, "class/thermal"))
     sensors, fans, channels, chips = scan_hwmon(root, zones, cpu_model(root_fs))
     covered = {_zone_of(c["device"]) for c in chips}
@@ -488,16 +491,27 @@ def scan(root=HWMON, proc="/proc", run=None, which=shutil.which, nvidia_run=None
     fans += nf
     controllers = detect_controllers(proc, run, which)
     virt = virtualization(root_fs, run, which)
+    return _pack(sensors, fans, channels, chips, controllers, _hints(sensors, fans, channels, controllers, virt, root_sys), virt)
+
+
+def _pack(sensors, fans, channels, chips, controllers, notes, virt):
     prim = [s for s in sensors if s["primary"]]
     worst = max(prim or sensors, key=lambda s: (s["temp"] - s["target"]), default=None)
     ctl = bool(channels) and not virt
     return {
         "time": time.time(), "scope": {"virtual": virt}, "sensors": sensors, "fans": fans, "channels": channels, "chips": chips, "controllers": controllers,
-        "notes": _hints(sensors, fans, channels, controllers, virt, root_sys),
+        "notes": notes,
         "summary": {"sensors": len(sensors), "fans": len(fans), "channels": len(channels), "controllable": ctl and any(c["writable"] for c in channels),
                     "control_possible": ctl, "hottest": ({"label": worst["label"], "chip": worst["chip"], "temp": worst["temp"], "level": worst["level"]} if worst else None),
                     "levels": {k: sum(1 for s in prim if s["level"] == k) for k in ("ok", "warm", "hot", "critical")}},
     }
+
+
+def _scan_other(which, nvidia_run):
+    """Windows and macOS: no hwmon or thermal zones. NVIDIA cards are still read (nvidia-smi exists there); board sensors and fans have no standard interface."""
+    ns, nf = scan_nvidia(nvidia_run, which)
+    notes = ["On this system DLLM reads the NVIDIA cards (nvidia-smi). Board and CPU sensors and fans have no standard interface here yet: Windows is on the roadmap (see docs/COOLING.md)."]
+    return _pack(ns, nf, [], [], [], notes, None)
 
 
 def cached(ttl=5.0, **kw):
