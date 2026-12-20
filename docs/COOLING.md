@@ -172,4 +172,4 @@ channel over, stop that controller for it, or confirm and let DLLM write; the au
 | 2 | Calibrated mode: fan sweep, DC/PWM handling, thermal response, computed curves, verification, dust | **0.49.54** |
 | 3 | Feed-forward on the model load, GPU fans (NVIDIA; AMD where the card allows), «cooling only» mode for hosts, BMC/IPMI (read) | **0.49.54** |
 | 3b | Fan control through a BMC (vendor specific), CoolerControl API adapter, AMD OverDrive fan curve (RDNA3+) | not done |
-| — | **Windows** (GPU first; board fans have no standard interface and need drivers outside DLLM's standard-library rule) | roadmap |
+| — | **Windows** (GPU first; board fans have no standard interface and need drivers outside DLLM's standard-library rule): researched, see [COOLING-WINDOWS](COOLING-WINDOWS.md) | roadmap |

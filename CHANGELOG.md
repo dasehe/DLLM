@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.58] - 2026-12-20
+
+### Added
+- [Cooling on Windows: research and plan](docs/COOLING-WINDOWS.md): what Windows gives natively (NVIDIA, disks, ACPI zones), what needs a driver or a maker's SDK (CPU, fans, board), how LibreHardwareMonitor, HWiNFO and FanControl fit, a plan in four steps, Windows virtual machines and hosts, and what to test in the lab first. Documentation only.
+
 ## [0.49.57] - 2026-12-20
 
 ### Fixed
