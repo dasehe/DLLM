@@ -1626,9 +1626,30 @@ function coolMachine(m){const d=m.data;let h='<section><h2>🖥 '+esc(m.name)+(m
   h+=coolCalView(m)+coolAudit(d);
   if((d.notes||[]).length)h+='<ul class="mut" style="font-size:12px;line-height:1.55;margin:8px 0 0 18px">'+d.notes.map(n=>'<li>'+esc(L(n))+'</li>').join('')+'</ul>';
   return h+'</section>'}
+let HOSTCAND=[],HOSTT=null;
+function coolHostCard(){const vms=(COOL.machines||[]).filter(m=>m.data&&m.data.scope&&m.data.scope.virtual);if(!vms.length)return '';
+  return '<section id="cool_host"><h2>🖥 '+L('Put DLLM on the physical host')+'</h2><div class="mut" style="margin-bottom:8px">'+
+    L('{0} is a virtual machine: its CPU, fans and board sensors belong to the physical computer it runs on, which it cannot see. DLLM can install itself there in cooling-only mode (it lends nothing and runs no model) so it joins this cluster and shows them. It connects once over SSH with the user and password you give; the password is used for that and is not stored.').replace('{0}',esc(vms.map(m=>m.name).join(', ')))+'</div>'+
+    '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><input id="cool_h_ip" list="cool_h_list" placeholder="'+L('Host IP')+'" style="width:150px" autocomplete="off"><datalist id="cool_h_list">'+HOSTCAND.map(c=>'<option value="'+esc(c.ip)+'">'+esc(c.kind==='proxmox'?'Proxmox':L('gateway'))+'</option>').join('')+'</datalist>'+
+    '<button class="sm" onclick="coolHostScan(this)">'+L('Find it')+'</button>'+
+    '<input id="cool_h_user" value="root" style="width:110px" autocomplete="off" placeholder="'+L('User')+'"><input id="cool_h_pw" type="password" placeholder="'+L('Password (not stored)')+'" style="width:170px" autocomplete="new-password">'+
+    '<input id="cool_h_name" placeholder="'+L('Name (optional)')+'" style="width:140px" autocomplete="off"><button id="cool_h_go" onclick="coolHostInstall(this)">'+L('Install on the host')+'</button></div>'+
+    (HOSTCAND.length?'<div class="mut" style="margin-top:6px">'+HOSTCAND.map(c=>esc(c.ip)+' ('+esc(c.kind==='proxmox'?'Proxmox':L('gateway'))+')').join(' · ')+'</div>':'')+
+    '<div id="cool_hostst" style="margin-top:8px"></div></section>'}
+function coolHostStatus(j){const el=$('cool_hostst');if(!el)return;if(!j||!(j.steps||[]).length){el.innerHTML='';return}
+  el.innerHTML='<ul style="margin:0 0 0 18px;line-height:1.6">'+j.steps.map(x=>'<li class="'+(x.level==='error'?'err':'mut')+'">'+esc(L(x.msg))+'</li>').join('')+'</ul>'+(j.ok?'<div class="ok">✓ '+L('Done: the host is in the cluster. Its sensors appear below.')+'</div>':'')}
+async function coolHostPoll(){if(HOSTT)return;HOSTT=setInterval(async()=>{try{const j=await api('GET','/api/thermal/host');coolHostStatus(j);if(!j.running){clearInterval(HOSTT);HOSTT=null;$('cool_h_go')&&($('cool_h_go').disabled=false);const pw=$('cool_h_pw');if(pw)pw.value='';if(j.ok)coolLoad()}}catch(e){}},2000)}
+async function coolHostScan(b){b.disabled=true;b.textContent=L('Looking…');try{const r=await api('POST','/api/thermal/host/scan',{});HOSTCAND=r.candidates||[];const v=$('cool_h_ip').value;coolRender();if($('cool_h_ip')){$('cool_h_ip').value=v||(HOSTCAND[0]||{}).ip||''}}catch(e){alert(e.message);b.disabled=false}}
+async function coolHostInstall(b){const ip=$('cool_h_ip').value.trim(),user=$('cool_h_user').value.trim(),pw=$('cool_h_pw').value,name=$('cool_h_name').value.trim();
+  if(!ip||!user||!pw){alert(L('Give the host IP, the user and its password.'));return}
+  if(!confirm(L('DLLM will connect to {0} as {1} and install itself there in cooling-only mode. Continue?').replace('{0}',ip).replace('{1}',user)))return;
+  b.disabled=true;try{await api('POST','/api/thermal/host/install',{ip:ip,user:user,password:pw,name:name});$('cool_h_pw').value='';coolHostStatus({steps:[{msg:L('starting…'),level:'ok'}]});coolHostPoll()}catch(e){b.disabled=false;alert(e.message)}}
 function coolRender(){if(!COOL){$('cool_body').innerHTML='';return}
   if(!COOL.enabled){$('cool_body').innerHTML='<section class="mut">'+L('The Cooling section is off: turn it on in System.')+'</section>';return}
-  $('cool_body').innerHTML=(COOL.machines||[]).map(coolMachine).join('')||'<section class="mut">'+L('No computer.')+'</section>'}
+  const keep=$('cool_host')?{ip:$('cool_h_ip').value,u:$('cool_h_user').value,n:$('cool_h_name').value}:null;
+  $('cool_body').innerHTML=coolHostCard()+((COOL.machines||[]).map(coolMachine).join('')||'<section class="mut">'+L('No computer.')+'</section>');
+  if(keep&&$('cool_host')){$('cool_h_ip').value=keep.ip;$('cool_h_user').value=keep.u||'root';$('cool_h_name').value=keep.n}
+  api('GET','/api/thermal/host').then(j=>{coolHostStatus(j);if(j.running)coolHostPoll()}).catch(()=>{})}
 function conBase(){return location.origin+'/v1'}
 async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=base;
   const lo=/^(127\.|localhost|\[?::1)/.test(location.hostname);

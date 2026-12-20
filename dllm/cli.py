@@ -195,6 +195,15 @@ def cmd_ha(a):
             print(f"  ✗ {m['name'] or m['id']:<16} no answer  priority {m['priority']}  {m['url']}")
 
 
+def cmd_cooling_host(a):
+    """Runs ON THE HOST (as root), started by the panel over SSH: installs DLLM there in cooling-only mode and joins the cluster of the join code (read from stdin)."""
+    from . import hostsetup
+    code = sys.stdin.readline().strip() if a.join_stdin else (a.join or "")
+    r = hostsetup.cooling_host(code, a.name)
+    print(json.dumps(r))
+    sys.exit(0 if r["ok"] else 1)
+
+
 def cmd_fan(a):
     """`dllm fan setup` (Linux, once, asks for sudo): lets DLLM put ONE fan channel at full speed for a few seconds to identify it; `dllm fan status`; `dllm fan remove`."""
     from . import fanctl
@@ -955,6 +964,11 @@ def build_parser():
     s.add_argument("--url", help="URL the others use to reach this orchestrator (default http://its-IP:8080)")
     s.add_argument("--port", type=int, help="panel/API port of this orchestrator")
     s.set_defaults(fn=cmd_ha)
+    s = sub.add_parser("cooling-host", help="(used by the panel over SSH) install DLLM on this physical host in cooling-only mode")
+    s.add_argument("--join-stdin", action="store_true", help="read the join code from the first line of the standard input")
+    s.add_argument("--join", help="join code (prefer --join-stdin: a command line is visible to other users)")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_cooling_host)
     s = sub.add_parser("fan", help="fan identification on Linux (setup: grants the permission once; status; remove)")
     s.add_argument("action", choices=["setup", "status", "remove"])
     s.set_defaults(fn=cmd_fan)

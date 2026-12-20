@@ -660,6 +660,16 @@ def make_handler(cfg, cl):
                             out["url"] = exposure.url_for(out["host"], cfg.port, bool(cl.tls))
                             ha.restart_soon_as(None, cl, delay=1.5)
                         return self._send(st, out)
+                if path == "/api/thermal/host" and self.command == "GET":
+                    from . import hostsetup
+                    return self._send(200, hostsetup.status())
+                if path == "/api/thermal/host/scan" and self.command == "POST":
+                    from . import hostsetup
+                    return self._send(200, {"candidates": hostsetup.candidates()})
+                if path == "/api/thermal/host/install" and self.command == "POST":
+                    from . import hostsetup
+                    st, out = hostsetup.start(cl, str(req.get("ip") or ""), str(req.get("user") or ""), str(req.get("password") or ""), str(req.get("name") or "") or None)
+                    return self._send(st, out)
                 if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore", "/api/thermal/profile", "/api/thermal/calibrate") and self.command == "POST":
                     from . import thermal
                     st, out = thermal.act(cl, path.rsplit("/", 1)[1], req if isinstance(req, dict) else {})
