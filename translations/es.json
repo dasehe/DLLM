@@ -3491,7 +3491,6 @@
  "automatic (firmware)": "automático (firmware)",
  "manual control": "control manual",
  "full speed": "máxima velocidad",
- "This is a {0}: the chassis fans and most board sensors belong to the physical host (to control them, DLLM must run on it).": "Esto es un {0}: los ventiladores de la caja y la mayoría de sensores de la placa son del equipo físico (para controlarlos, DLLM debe ejecutarse en él).",
  "cooling section enabled (read-only)": "sección de refrigeración activada (solo lectura)",
  "cooling section disabled": "sección de refrigeración desactivada",
  "published maximum of this model": "máximo publicado del modelo",
@@ -3572,5 +3571,6 @@
  "It lends nothing to the cluster and runs no model: it is here only for its fans and temperatures": "No presta nada al clúster ni ejecuta modelos: está aquí solo por sus ventiladores y temperaturas",
  "verified under load": "verificado con carga",
  "made more aggressive after verifying under load": "hecha más agresiva tras verificar con carga",
- "verifying": "verificando"
+ "verifying": "verificando",
+ "This is a {0}: the CPU, chassis fans and board sensors belong to the physical host, which a virtual machine cannot see. To see and control them, install DLLM on the host itself in cooling-only mode (`dllm agent --cooling-only`, it lends nothing and runs no model) and add it to this cluster.": "Esto es un {0}: la CPU, los ventiladores de la caja y los sensores de la placa pertenecen al equipo físico, que una máquina virtual no ve. Para verlos y controlarlos, instala DLLM en el propio equipo físico en modo solo refrigeración (`dllm agent --cooling-only`, no presta nada ni ejecuta modelos) y añádelo a este clúster."
 }

@@ -432,7 +432,7 @@ def _hints(sensors, fans, channels, controllers, virt, root_sys="/sys", sysfs_rw
     notes = []
     board = (_read(os.path.join(root_sys, "class/dmi/id/board_name")) or "").strip()
     if virt:
-        notes.append(f"This is a {virt}: the chassis fans and most board sensors belong to the physical host (to control them, DLLM must run on it).")
+        notes.append(f"This is a {virt}: the CPU, chassis fans and board sensors belong to the physical host, which a virtual machine cannot see. To see and control them, install DLLM on the host itself in cooling-only mode (`dllm agent --cooling-only`, it lends nothing and runs no model) and add it to this cluster.")
     if not channels and not virt:
         notes.append("No fan control channel found" + (f" on {board}" if board else "") + ": the board's chip may need a kernel module (try `sensors-detect`; common ones are nct6775 and it87).")
     if channels and not any(c["writable"] for c in channels) and not virt:
