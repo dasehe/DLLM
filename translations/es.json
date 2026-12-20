@@ -3589,5 +3589,8 @@
  "signed in": "conexión hecha",
  "copying DLLM to the host": "copiando DLLM al host",
  "installing the cooling-only service": "instalando el servicio solo de refrigeración",
- "waiting for the host to join the cluster": "esperando a que el host se una al clúster"
+ "waiting for the host to join the cluster": "esperando a que el host se una al clúster",
+ "The channels are read-only for this user: controlling them needs the privileged helper (`dllm fan setup`).": "Los canales son de solo lectura para este usuario: para controlarlos hace falta el ayudante con privilegios (`dllm fan setup`).",
+ "A BMC (IPMI) is present: its temperatures and fans are listed when `ipmitool` can read them (as root); its own firmware regulates the fans and DLLM does not take them over.": "Hay un BMC (IPMI): sus temperaturas y ventiladores se listan cuando `ipmitool` puede leerlos (como root); su propio firmware regula los ventiladores y DLLM no los toma.",
+ "On this system DLLM reads the NVIDIA cards (nvidia-smi). Board and CPU sensors and fans have no standard interface here yet: Windows is on the roadmap (see docs/COOLING.md).": "En este sistema DLLM lee las tarjetas NVIDIA (nvidia-smi). Los sensores de CPU y placa y los ventiladores no tienen aún una interfaz estándar aquí: Windows está en la hoja de ruta (ver docs/COOLING.md)."
 }
