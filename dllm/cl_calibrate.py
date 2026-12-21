@@ -83,6 +83,23 @@ class CalibrateMixin:
             c.pop("plan", None)
         return res
 
+    def settle_memory(self, timeout=30.0, step=2.0, quiet=256 << 20):
+        """After unloading a model: waits until every node has reported again and its free RAM and VRAM have stopped growing (the last report was made with the model loaded)."""
+        def free(n):
+            i = n.info or {}
+            return (i.get("ram_free") or 0) + ((i.get("gpu") or {}).get("free") or 0)
+        end, last = time.time() + timeout, None
+        while time.time() < end:
+            time.sleep(step)
+            nodes = [n for n in self.compute_nodes() if self.reg.is_up(n)]
+            for n in nodes:
+                self.reg.probe(n)
+            now = {n.id: free(n) for n in nodes}
+            if last is not None and all(v - last.get(k, 0) < quiet for k, v in now.items()):
+                return
+            last = now
+
+
     def calib_preview(self, model, ctx):
         s0 = self.slots[0]
         path = s0.resolve_model(model)
@@ -188,6 +205,8 @@ class CalibrateMixin:
                 row = {"label": cand["label"], "targets": cand["targets"], "est_tok_s": cand["est_tok_s"], "tok_s": None, "error": None}
                 job["results"].append(row)
                 try:
+                    log("calibration: free before", k, {n.name: (round(((n.info or {}).get("ram_free") or 0) / 2**30, 1), round(((n.info or {}).get("ram_cap_bytes") or 0) / 2**30, 1))
+                                                        for n in self.compute_nodes() if self.reg.is_up(n)})
                     self.load_model(model, ctx, 0, True, cand["targets"] or None)
                     end = time.time() + self.cfg.load_timeout + 90
                     while s0.state in (LOADING, RECOVERING, IDLE, UNLOADING) and time.time() < end and not job.get("cancel"):
@@ -210,6 +229,7 @@ class CalibrateMixin:
                         end = time.time() + 90
                         while time.time() < end and (s0.used or s0.state in (UNLOADING, LOADING, RECOVERING)):
                             time.sleep(0.5)
+                        self.settle_memory()      # the next candidate is planned with what is free NOW, not with what was free while this one was loaded
                     except Exception as e:   # noqa: BLE001
                         log("calibration: unload", e)
             ok = [r for r in job["results"] if r.get("tok_s")]

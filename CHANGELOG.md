@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.67] - 2026-12-21
+
+### Fixed
+- **Calibrate placement listed candidates that then did not fit.** Each candidate was planned with the free memory the nodes had reported while the previous one was still loaded. After unloading, DLLM now waits until every node has reported again and its free memory has stopped growing. On the lab, the six candidates for a 26 GiB model all load (before, three failed).
+
 ## [0.49.66] - 2026-12-21
 
 ### Fixed
