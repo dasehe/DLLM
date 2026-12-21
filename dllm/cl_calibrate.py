@@ -28,7 +28,7 @@ class CalibrateMixin:
         """Placements worth measuring: every one that fits (simulated as if nothing was loaded), the best estimated first.
         [{label, targets, est_tok_s, auto}]; the automatic one always comes first when it fits."""
         s0 = self.slots[0]
-        ups = [n for n in self.reg.all() if self.reg.is_up(n) and self.node_settings(n.name).get("enabled") is not False]
+        ups = [n for n in self.compute_nodes() if self.reg.is_up(n) and self.node_settings(n.name).get("enabled") is not False]
 
         def devs(n):
             return ["gpu", "both", "cpu"] if (n.info or {}).get("backend", "cpu") != "cpu" else ["cpu"]

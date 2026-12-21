@@ -6,6 +6,11 @@ from .orch_base import *  # noqa: F401,F403
 
 class PlanMixin:
 
+    def compute_nodes(self):
+        """The computers that can take part in a model: a computer installed in cooling-only mode (a hypervisor host, a server) is only in the Cooling tab, so Models, plans and
+        resources do not mention it (not even as «excluded»)."""
+        return [n for n in self.reg.all() if not (n.info or {}).get("cooling_only")]
+
     def suggest_targets(self, c, path, ctx, targets, max_add=4, own=True):
         """Manually chosen split that does not fit: which nodes to add and with how much memory (only what is needed, not everything they
         contribute) so that it fits. It tries the GPUs first and then the RAM of the fastest nodes; the user can
@@ -191,7 +196,7 @@ class PlanMixin:
         nodes, tot = [], {k: 0 for k in ("vram_cap", "vram_reserved", "vram_after", "ram_total", "ram_free",
                                          "ram_reserved", "ram_after", "cores", "threads")}
         local = False
-        for n in self.reg.all():
+        for n in self.compute_nodes():
             i, up = n.info, self.reg.is_up(n)
             gpu = i.get("backend", "cpu") != "cpu"
             igpu = bool(gpu and i.get("igpu"))
@@ -322,7 +327,7 @@ class PlanMixin:
             p["reserve"] = {"vram": {}, "ram": {HOST: p["host_ram"]}} if p["ok"] else {}
             p["placement"] = "host"
             return m, p
-        nodes, excluded, ok_nodes, excluded_note = self.reg.all(), [], [], []
+        nodes, excluded, ok_nodes, excluded_note = self.compute_nodes(), [], [], []
         igpu_notes = []
         up = [n for n in nodes if self.reg.is_up(n)]
         excluded += [{"node": n.name, "reason": "no response"} for n in nodes if n not in up]
@@ -334,9 +339,6 @@ class PlanMixin:
         off = [n for n in up if self.node_settings(n.name).get("enabled") is False]
         excluded += [{"node": n.name, "reason": "disabled in the panel"} for n in off]
         up = [n for n in up if n not in off]
-        co = [n for n in up if (n.info or {}).get("cooling_only")]           # a computer that is only in the Cooling section (a hypervisor host, a server)
-        excluded += [{"node": n.name, "reason": "cooling only (it lends nothing)"} for n in co]
-        up = [n for n in up if n not in co]
         self.bench_all(up, force_bench)
         for n in up:
             i = n.info

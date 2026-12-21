@@ -102,3 +102,16 @@ class CoolingOnlyNodes(unittest.TestCase):
         import inspect
         self.assertEqual(inspect.getsource(cl_metrics.MetricsMixin.snapshot).count('i.get("cooling_only")'), 1)     # the Nodes list too
         self.assertNotIn("cooling_only", inspect.getsource(thermal.collect))                                          # the Cooling tab asks the registry itself
+
+    def test_models_plans_and_resources_do_not_mention_it_at_all(self):
+        import inspect
+        from types import SimpleNamespace as NS
+        from dllm import cl_calibrate, cl_plan
+        real = NS(id="a", name="vAI1", info={"backend": "gpu"})
+        cool = NS(id="b", name="host-b", info={"cooling_only": True})
+        fake = NS(reg=NS(all=lambda: [real, cool]))
+        self.assertEqual([n.name for n in cl_plan.PlanMixin.compute_nodes(fake)], ["vAI1"])
+        src = inspect.getsource(cl_plan.PlanMixin)
+        self.assertNotIn("cooling only", src)                                          # no «excluded: cooling only» line in the plan
+        self.assertGreaterEqual(src.count("self.compute_nodes()"), 2)                  # the plan and the resources table
+        self.assertIn("self.compute_nodes()", inspect.getsource(cl_calibrate))         # and the placements worth measuring
