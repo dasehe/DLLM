@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.65] - 2026-12-21
+
+### Fixed
+- **A cooling-only computer no longer shows up in *Management → Models*.** Plans listed it among the excluded nodes («cooling only»), and the resources table and the placement calibration counted it. They now ignore it completely: it is only in the Cooling tab.
+
 ## [0.49.64] - 2026-12-21
 
 ### Fixed
