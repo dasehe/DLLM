@@ -243,6 +243,16 @@ def bench_node(secret, node, size=16 << 20):
     return r
 
 
+def settle_link(old, new, busy, min_mbps):
+    """A link measured while this computer is downloading a model competes with the download and reads low: it must not take a good node out of the plans.
+    With a good previous measurement that one is kept; without one the low value stands, marked so that it is measured again at the next plan."""
+    if not busy or new["mbps"] >= min_mbps:
+        return new
+    if old and old.get("mbps", 0) >= min_mbps:
+        return dict(old, ignored_mbps=new["mbps"])
+    return dict(new, while_busy=True)
+
+
 def _bench_http(secret, node, size):
     """RTT and real throughput orchestrator↔node (HTTP, 16 MiB each way)."""
     c = http.client.HTTPConnection(node.host, node.http_port, timeout=60)

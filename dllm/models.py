@@ -782,6 +782,10 @@ class Manager(_ShareBase):
     def views(self):
         return [j.view() for j in reversed(self.jobs)]
 
+    def downloading(self):
+        """True while a model is being downloaded or copied from another DLLM: it takes this computer's network."""
+        return any(j.status == "downloading" for j in list(self.jobs))
+
     def clear(self, jid=None):
         """Removes finished downloads (completed, cancelled or failed) from the history: one (`jid`) or all.
         Does not touch files (a .part of a cancelled download is still usable to resume) nor active ones."""

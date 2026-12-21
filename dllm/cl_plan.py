@@ -6,6 +6,22 @@ from .orch_base import *  # noqa: F401,F403
 
 class PlanMixin:
 
+    def shared_igpus(self, nodes):
+        """{node name: name of the node that keeps the GPU} for containers of one physical computer that see the same integrated GPU: it is one GPU, so only one of them
+        lends it (the first by name); the others can still lend RAM."""
+        first, out = {}, {}
+        for n in sorted(nodes, key=lambda x: x.name):
+            i = n.info or {}
+            key = i.get("host_key")
+            if not key or not i.get("igpu") or i.get("backend", "cpu") == "cpu":
+                continue
+            if key in first:
+                out[n.name] = first[key]
+            else:
+                first[key] = n.name
+        return out
+
+
     def compute_nodes(self):
         """The computers that can take part in a model: a computer installed in cooling-only mode (a hypervisor host, a server) is only in the Cooling tab, so Models, plans and
         resources do not mention it (not even as «excluded»)."""
@@ -340,6 +356,7 @@ class PlanMixin:
         excluded += [{"node": n.name, "reason": "disabled in the panel"} for n in off]
         up = [n for n in up if n not in off]
         self.bench_all(up, force_bench)
+        shared = self.shared_igpus(up)
         for n in up:
             i = n.info
             gpu_native = i.get("backend", "cpu") != "cpu"
@@ -358,6 +375,12 @@ class PlanMixin:
                     igpu_notes.append(f"{n.name}: {i['gpu_old']}, used as a CPU; measure CPU and GPU in Nodes to decide")
                 else:
                     igpu_notes.append(f"{n.name}: integrated GPU used as a CPU; measure CPU and GPU in Nodes to decide")
+            if n.name in shared and dev is None:      # a second container on the same computer: its integrated GPU is already lent by another
+                igpu_notes.append(f"{n.name}: same integrated GPU as {shared[n.name]} (containers of one computer), counted once")
+                if not i.get("cpu_device"):
+                    excluded.append({"node": n.name, "reason": "its integrated GPU is the same as another node's and its agent offers no CPU device"})
+                    continue
+                dev = "cpu"
             gpu = gpu_native and dev != "cpu"
             if dev == "both" and not gpu_native:
                 dev = "cpu"                  # "GPU + RAM" on a node without a GPU: its RAM
