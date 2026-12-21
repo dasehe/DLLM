@@ -738,6 +738,10 @@ def local_pairing(agent_port, decide=None):
     return data
 
 
+PAIR_LATER = ("DLLM is installed and waiting to be claimed. In the orchestrator's panel, claim this computer under Nodes; then, on THIS computer, "
+              "run `dllm pair` (or the Open DLLM shortcut) and confirm that the verification code matches.")
+
+
 def pair_console(agent_port, ask=input, out=print, poll=2.0):
     """`dllm pair`: waits for the orchestrator's request, shows the verification code and asks for confirmation."""
     out("Waiting for the orchestrator to claim this computer (panel → Nodes → Computers waiting to join)…  Ctrl+C exits")
@@ -761,6 +765,9 @@ def pair_console(agent_port, ask=input, out=print, poll=2.0):
             time.sleep(poll)
     except KeyboardInterrupt:
         return 1
+    except EOFError:                   # no keyboard attached (an unattended or remote installation): nothing is accepted
+        out("\n" + PAIR_LATER)
+        return 0
 
 
 def _print_result(r):
@@ -965,6 +972,9 @@ def run_tui(a):
         return 1
     _print_result(r)
     if r.get("pairing") and not a.dry_run:
+        if a.yes:                      # «no questions»: confirming the pairing is a question, and it is never answered by itself
+            print("\n" + PAIR_LATER)
+            return 0
         return pair_console(r["agent_port"])
     return 0
 

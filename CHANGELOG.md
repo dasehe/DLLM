@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.66] - 2026-12-21
+
+### Fixed
+- **An unattended node installation ended with a crash.** With `--yes` and no join code the installer asked to confirm the pairing with no keyboard attached and failed with `EOFError`, although DLLM was installed and running. It now says how to claim the computer and confirm with `dllm pair`; nothing is ever accepted by itself.
+- **A download could take a node out of the plans.** A link measured while the orchestrator was downloading a model reads low; a low reading taken then no longer replaces a good previous one, and without a previous one it is measured again at the next plan.
+- **Two containers of one computer counted its integrated GPU twice.** They are recognised as the same computer (same physical disks) and only one lends the GPU; the other can still lend RAM.
+
 ## [0.49.65] - 2026-12-21
 
 ### Fixed

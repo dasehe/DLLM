@@ -2,6 +2,7 @@
 # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 """Node hardware probing: memory, NVIDIA GPU, estimated memory bandwidth."""
 import ctypes
+import hashlib
 import os
 import platform
 import re
@@ -289,6 +290,38 @@ def os_gpus(system=None, run=None):
     except Exception:   # noqa: BLE001
         return []
     return out
+
+
+CONTAINERS = ("lxc", "lxc-libvirt", "docker", "podman", "systemd-nspawn", "openvz")
+
+
+def physical_host_key(sysfs="/sys/block", virt=None):
+    """In a Linux container, a fingerprint of the physical computer underneath, "" anywhere else. Two containers of one host see the same physical disks in sysfs
+    (boot_id does not work: LXC gives each container its own), so this tells that their integrated GPU is one and the same."""
+    if virt is None:
+        if not sys.platform.startswith("linux"):
+            return ""
+        from . import thermal
+        virt = thermal.virtualization()
+    if virt not in CONTAINERS:
+        return ""
+    ids = []
+    try:
+        for d in os.listdir(sysfs):
+            if not d.startswith(("sd", "nvme", "mmcblk", "vd")):
+                continue
+            for rel in ("wwid", "device/wwid", "device/serial"):
+                try:
+                    with open(os.path.join(sysfs, d, rel), errors="replace") as f:
+                        v = f.read().strip()
+                except OSError:
+                    continue
+                if v:
+                    ids.append(v)
+                    break
+    except OSError:
+        return ""
+    return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()[:16] if ids else ""
 
 
 def same_gpu(a, b):

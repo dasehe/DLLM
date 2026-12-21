@@ -525,7 +525,7 @@ class NodesMixin:
                 job["current"] = n.name
                 it = {"node": n.name, "id": n.id}
                 try:
-                    n.net = bench_node(self.reg.secret, n)
+                    n.net = settle_link(n.net, bench_node(self.reg.secret, n), self.models.downloading(), self.cfg.min_mbps)
                     it.update(mbps=n.net["mbps"], rtt_ms=n.net["rtt_ms"], tier=n.net.get("tier"),
                               local=n.net.get("local"))
                 except Exception as e:

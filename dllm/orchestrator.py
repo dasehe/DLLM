@@ -179,10 +179,10 @@ class Cluster(OptsMixin, RebalanceMixin, PlanMixin, SlotsMixin, EngineMixin, Nod
         # SEQUENTIAL on purpose: in parallel the nodes would share the orchestrator's link
         # and all of them would look slower than they are.
         for n in nodes:
-            if not force and n.net and time.time() - n.net["at"] < 60:
+            if not force and n.net and not n.net.get("while_busy") and time.time() - n.net["at"] < 60:
                 continue
             try:
-                n.net = bench_node(self.reg.secret, n)
+                n.net = settle_link(n.net, bench_node(self.reg.secret, n), self.models.downloading(), self.cfg.min_mbps)
             except Exception as e:
                 n.net, n.last_error = None, f"bench: {e}"[:200]
 

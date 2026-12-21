@@ -893,6 +893,7 @@ class Agent:
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
                   "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note, "unused_gpus": self.unused_gpus(),
                   "igpu": bool(self.device and self.device.get("igpu")),
+                  "host_key": hw.physical_host_key() if self.device and self.device.get("igpu") else "",
                   "gpu_old": devices.old_gpu_reason(self.device) if self.device else None,
                   "extra_gpus": [self.probe.extra_snapshot(d, self.limits) for d in self.lent[1:]],
                   "lent_devices": [d["name"] for d in self.lent],
