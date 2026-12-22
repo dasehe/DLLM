@@ -2,6 +2,7 @@
 # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 """Terminal wizard: language first, menu if there is already an installation (update keeping everything), menus on
 separate lines when translating, and the update that stops DLLM before replacing dllm.pyz."""
+import atexit
 import io
 import json
 import os
@@ -16,8 +17,14 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dllm import __version__, config, i18n, installer, wizard  # noqa: E402
 
-# the Spanish translation is a file of the repository: tests use it from there (no download)
-os.environ.setdefault("DLLM_I18N_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "translations"))
+# the Spanish translation is a file of the repository: tests use a COPY marked as current, so nothing is downloaded and the
+# file of the repository is never overwritten by the published one
+if "DLLM_I18N_DIR" not in os.environ:
+    _I18N = tempfile.mkdtemp(prefix="dllm-i18n-")
+    shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "translations", "es.json"), _I18N)
+    Path(_I18N, "es.version").write_text(__version__)
+    os.environ["DLLM_I18N_DIR"] = _I18N
+    atexit.register(shutil.rmtree, _I18N, True)
 
 
 class TuiTest(unittest.TestCase):
