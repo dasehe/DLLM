@@ -1,10 +1,13 @@
-# UNTESTED: draft. With network_mode host the container uses the host network (needed to see the nodes).
+# DLLM orchestrator in a container (CPU). The host network is needed to see the nodes.
+# Once, to download llama.cpp and write the configuration:  docker compose run --rm dllm setup --tui --role orchestrator --yes --no-service --install-dir /data/DLLM
+# Then:                                                      docker compose up -d
 services:
   dllm:
     build: {context: ../.., dockerfile: packaging/docker/Dockerfile}
+    image: dllm
     network_mode: host
     restart: unless-stopped
-    volumes: [dllm-config:/home/dllm/.config]
-    # command: ["run"]   # adjust to the subcommand you use after configuring with `dllm setup`
+    command: ["run"]
+    volumes: [dllm-data:/data]
 volumes:
-  dllm-config: {}
+  dllm-data: {}

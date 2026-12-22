@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from dllm import cl_calibrate
+from dllm import cl_engine
 
 
 class Settle(unittest.TestCase):
@@ -18,13 +18,21 @@ class Settle(unittest.TestCase):
             probes.append(1)
             n.info = {"ram_free": next(seq)}
         fake = NS(compute_nodes=lambda: [node], reg=NS(is_up=lambda n: True, probe=probe))
-        with mock.patch.object(cl_calibrate.time, "sleep"):
-            cl_calibrate.CalibrateMixin.settle_memory(fake)
+        with mock.patch.object(cl_engine.time, "sleep"):
+            cl_engine.EngineMixin.settle_memory(fake)
         return len(probes), node.info["ram_free"]
 
     def test_it_waits_while_memory_is_still_being_freed(self):
         G = 1 << 30
         self.assertEqual(self.run_settle([4 * G, 9 * G, 16 * G, 16 * G, 16 * G]), (4, 16 * G))
+
+    def test_every_reachable_node_is_told_to_let_go_of_the_slot(self):
+        nodes = [NS(id="a"), NS(id="b"), NS(id="down")]
+        told = []
+        fake = NS(compute_nodes=lambda: nodes, reg=NS(secret="s", is_up=lambda n: n.id != "down"))
+        with mock.patch.object(cl_engine, "call_agent", side_effect=lambda secret, n, m, p, b, timeout: told.append((n.id, p, b["slot"]))):
+            cl_engine.EngineMixin.release_nodes(fake, 0)
+        self.assertEqual(sorted(told), [("a", "/rpc/stop", 0), ("b", "/rpc/stop", 0)])
 
     def test_it_does_not_wait_when_nothing_changes(self):
         self.assertEqual(self.run_settle([8 << 30, 8 << 30, 8 << 30])[0], 2)

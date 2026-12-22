@@ -83,9 +83,11 @@ class PersistMixin:
         self.event(f"recovering {len(entries)} model(s) that were loaded before the restart", kind="load")
         want = {n for e in entries for n in (e.get("nodes") or [])}
         end = time.time() + self.RESTORE_WAIT
+        # a model kept on the orchestrator alone (@host) has no node to wait for
+        host_only = all(e.get("targets") and all(t.get("node") == "@host" for t in e["targets"]) for e in entries)
         while time.time() < end and not self.dead:
             up = {n.name for n in self.reg.all() if self.reg.is_up(n)}
-            if up and want <= up:
+            if (up or host_only) and want <= up:
                 break
             time.sleep(2)
         missing = want - {n.name for n in self.reg.all() if self.reg.is_up(n)}

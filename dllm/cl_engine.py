@@ -14,11 +14,14 @@ def is_device_lost(raw):
 
 
 class EngineMixin:
+    stale_memory = False
+
 
     def _load_worker(self, path, name, ctx, gen, recovering):
         with self.work:
             if gen != self.gen:
                 return
+            had = bool(self.used)
             self._teardown()
             t_load0 = time.time()
             self.model, self.ctx = name, ctx
@@ -30,8 +33,11 @@ class EngineMixin:
                 if not self.cfg.llama_bin:
                     raise LoadError("llama-server not found (--bin-dir / --llama-bin)")
                 self.event(f"{'recovering' if recovering else 'loading'} {name} (ctx {ctx})")
-                if recovering:
-                    time.sleep(1.5)  # let the agents free memory before measuring capacity
+                if recovering or had or self.stale_memory:    # something was just running here or a load failed: plan with what is free now
+                    if not self.direct:
+                        self.release_nodes(self.slot)
+                    self.settle_memory()
+                    self.stale_memory = False
                 with self.ledger.plan_lock:  # plan and reserve in one go: two loads must not see the same memory
                     mm_, plan = self.make_plan(path, ctx)
                     hint, self.layout_hint = (self.layout_hint if not self.targets else None), None
@@ -428,6 +434,37 @@ class EngineMixin:
                 self.event(f"{n.name}: could not request the llama.cpp update ({e})")
 
 
+    def settle_memory(self, timeout=30.0, step=2.0, quiet=256 << 20):
+        """After unloading a model: waits until every node has reported again and its free RAM and VRAM have stopped growing (the last report was made with the model loaded)."""
+        def free(n):
+            i = n.info or {}
+            return (i.get("ram_free") or 0) + ((i.get("gpu") or {}).get("free") or 0)
+        end, last = time.time() + timeout, None
+        while time.time() < end:
+            time.sleep(step)
+            nodes = [n for n in self.compute_nodes() if self.reg.is_up(n)]
+            for n in nodes:
+                self.reg.probe(n)
+            now = {n.id: free(n) for n in nodes}
+            if last is not None and all(v - last.get(k, 0) < quiet for k, v in now.items()):
+                return
+            last = now
+
+
+    def release_nodes(self, slot):
+        """Tells every node that answers to stop the rpc-server of this slot: one that was unreachable when the model was taken down still holds its memory."""
+        def stop(n):
+            try:
+                call_agent(self.reg.secret, n, "POST", "/rpc/stop", {"slot": slot}, timeout=3)
+            except Exception:   # noqa: BLE001
+                pass
+        ths = [threading.Thread(target=stop, args=(n,), daemon=True) for n in self.compute_nodes() if self.reg.is_up(n)]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join(4)
+
+
     def _nodesig(self):
         return frozenset((n.id, n.info.get("rpc_build")) for n in self.reg.all() if self.reg.is_up(n))
 
@@ -466,6 +503,7 @@ class EngineMixin:
                     self._start_worker(desired, True)
             elif st == ERROR and desired and self._nodesig() != self.last_nodeset:
                 self.event("the set of nodes changed: retrying load")
+                self.stale_memory = True                 # the node that came back may still hold the model it had
                 self._start_worker(desired, False)
 
 

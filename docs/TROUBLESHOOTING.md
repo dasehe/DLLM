@@ -179,3 +179,13 @@ Check with `rpc-server --list-devices` and `python3 ~/.dllm/dllm.pyz doctor`.
 dllm uninstall --purge     # on every computer
 ```
 and install again starting with the orchestrator.
+
+## A node says «llama.cpp with rocm does not see the GPU: missing libraries»
+
+The ROCm runtime is not installed, or it is installed and the system does not know where its libraries are. On Ubuntu, after installing AMD's `rocm-hip-runtime`, `rocblas` and `hipblas`:
+
+```
+echo /opt/rocm-<version>/lib | sudo tee /etc/ld.so.conf.d/rocm.conf && sudo ldconfig
+```
+
+Then restart DLLM on the node and change the backend again. The DLLM user must be in the `render` group.

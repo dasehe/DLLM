@@ -4,6 +4,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.69] - 2026-12-22
+
+### Fixed
+- **On a phone the Logs tab was wider than the screen** (the model selector grew with long model names).
+- **A model kept on the orchestrator alone waited for nodes before being restored.** With no node connected, the restore after a restart waited the whole waiting time before loading a model that needs none.
+- **The Docker draft did not keep its configuration** (the volume was mounted where DLLM does not write) and had no way to get llama.cpp. The image is now Ubuntu 24.04 with `DLLM_HOME=/data`, installs llama.cpp with `setup` once and then runs; built and tried: download, load on the CPU, answer and restore after a restart.
+
+## [0.49.68] - 2026-12-22
+
+### Fixed
+- **A model could stay in ERROR after a node came back.** A node that was unreachable when its model was taken down still held it in memory, and the retry planned at once with that low figure («does not fit») and was not tried again. Before planning after a failure, a recovery or a replacement, DLLM now tells every reachable node to let go of the model's rpc-server and waits for stable free-memory reports.
+
 ## [0.49.67] - 2026-12-21
 
 ### Fixed
