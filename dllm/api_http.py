@@ -728,6 +728,8 @@ def make_handler(cfg, cl):
                     return self._send(200, p)
                 if path == "/api/load" and self.command == "POST":
                     ctx = req.get("ctx") or mm.settings(req["model"]).get("ctx") or 4096
+                    if req.get("auto"):
+                        return self._send(202, cl.start_auto(req["model"], int(ctx), req.get("pinned", True)))
                     slot = cl.load_model(req["model"], int(ctx), req.get("slot", 0), req.get("pinned", True),
                                          req.get("targets") or None)
                     return self._send(202, {"accepted": True, "slot": slot})
