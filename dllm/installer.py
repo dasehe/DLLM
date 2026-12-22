@@ -384,7 +384,7 @@ def bin_path(bin_dir, name):
 WIN_BLOCKED = {0xC0E90002: "sac", 0xC0000428: "signature", 0xC000007B: "image", 0xC0000135: "dll"}
 SAC_HINT = ("Windows blocked it: “Smart App Control” does not allow loading llama.cpp's unsigned DLLs "
             "(error 0xc0e90002). Turn it off in Windows Security → App & browser control "
-            "→ Smart App Control settings → Off (it is irreversible: Windows will not "
+            "→ Smart App Control settings → Off (it is irreversible on many Windows versions: Windows will not "
             "let you turn it on again unless you reinstall), and install again. See docs/TROUBLESHOOTING.md")
 
 
@@ -489,11 +489,24 @@ def smart_app_control(read=None):
 
 _SAC_TAIL = ("Windows will block llama.cpp, which is not signed, and DLLM will not be able to start its engine. To use "
              "this computer with DLLM you have to turn it off in Windows Security → App & browser control → Smart "
-             "App Control settings → Off. CAUTION: it is irreversible; Windows will not let you turn it on again unless you "
+             "App Control settings → Off. CAUTION: it is irreversible on many Windows versions: Windows will not let you turn it on again unless you "
              "reinstall the system (Defender and SmartScreen stay on). If you do not want to turn it off, use another computer or Linux.")
 SAC_WARNING = "This computer has Smart App Control turned on:  " + _SAC_TAIL
 SAC_WARNING_EVAL = ("This computer has Smart App Control in evaluation mode, "
-                    "and Windows may turn it on by itself:  " + _SAC_TAIL)
+                    "which can already block unsigned programs:  " + _SAC_TAIL)
+SAC_SETTINGS = "windowsdefender://smartapp/"       # the Smart App Control page of Windows Security itself
+
+
+def open_sac_settings(start=None):
+    """Opens the Windows Security page where the USER can turn Smart App Control off. DLLM never changes that setting itself. False if it could not be opened."""
+    start = start or getattr(os, "startfile", None)
+    if not start:
+        return False
+    try:
+        start(SAC_SETTINGS)
+        return True
+    except OSError:
+        return False
 
 
 def sac_warning(read=None):

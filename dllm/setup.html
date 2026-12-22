@@ -34,6 +34,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--mut)}.dot{display:inl
 <div class="steps"><div id="s1" class="on"></div><div id="s2"></div><div id="s3"></div><div id="s4"></div></div>
 <div class="lbl"><span>Role</span><span>Settings</span><span>Installation</span><span>Done</span></div>
 
+<div id="sacbox" class="hide err" style="border:2px solid currentColor;border-radius:8px;padding:12px;margin:0 0 12px"></div>
 <section id="p1">
   <h3>1 · What do you want to do with this computer?</h3>
   <div class="cards">
@@ -179,7 +180,7 @@ async function init(){
   const p=D.platform,gpu=(p.nvidia.map(g=>g.name).concat(p.other_gpu)).join(', ')||'no GPU detected';
   $('ver').textContent='v'+D.version;$('sub').textContent=`${D.hostname} · ${p.os}/${p.arch} · version ${D.version}`;
   $('hwbox').innerHTML=`<b>Your computer</b><br>${gib(p.ram_total)} of RAM · ${p.cores} cores · ${gpu}<br><span class="mut">Suggested backend: <b>${D.suggested_backend}</b>${D.existing?` · <span class="warn">there is already a configuration (${D.existing.role}); it will be replaced</span>`:''}</span>`;
-  if(D.sac_warning)$('hwbox').innerHTML+=`<div class="err" style="margin-top:8px">⚠️ ${(window.L||(x=>x))(D.sac_warning)}</div>`;
+  if(D.sac_warning){$('sacbox').classList.remove('hide');sacShow()}   // shown from the first step: it decides whether this computer can be used at all
   if(D.vcredist_warning)$('hwbox').innerHTML+=`<div class="mut" style="margin-top:8px">ℹ️ ${(window.L||(x=>x))(D.vcredist_warning)}</div>`;
   if(D.autostart&&D.autostart.installed&&!D.autostart.enabled)$('autostart').checked=false;
   if(D.existing){$('exist').classList.remove('hide');$('exist_info').textContent=`(rol ${D.existing.role}${D.existing.install_dir?' · '+D.existing.install_dir:''})`;
@@ -190,6 +191,11 @@ async function init(){
   $('recv').textContent=`(recommended now: ~${D.recommended.mem_gb} GiB and ${D.recommended.threads} of ${p.cores} threads)`;calc();
   $('backend').innerHTML=['auto'].concat(D.backends).map(b=>`<option value="${b}" ${b==='auto'?'selected':''}>${b==='auto'?'auto: '+D.suggested_backend+' (recommended; if it fails try the next one)':b+' — '+((D.backend_notes||{})[b]||'')}</option>`).join('');
 }
+function sacShow(){const t=window.L||(x=>x),b=$('sacbox');if(!b)return;
+  if(!D.sac_warning){b.className='ok';b.style.border='0';b.textContent='✓ '+t('Smart App Control is off.');return}
+  b.innerHTML=`⚠️ ${t(D.sac_warning)}<div style="margin-top:6px"><button type="button" onclick="sacOpen()">${t('Open Windows Security')}</button> <button type="button" onclick="sacCheck()">${t('Check again')}</button> <span id="sacmsg"></span></div>`}
+async function sacOpen(){const t=window.L||(x=>x),r=await api('POST','/api/sac',{});if(!r.opened)$('sacmsg').textContent=t('It could not be opened: Start menu → Windows Security → App & browser control → Smart App Control settings.')}
+async function sacCheck(){const t=window.L||(x=>x),r=await api('GET','/api/sac');D.sac_warning=r.warning;D.sac_state=r.state;sacShow();if(r.warning)$('sacmsg').textContent=t('Smart App Control is still on.')}
 async function install(){
   $('e2').textContent='';
   if(D.sac_warning&&!confirm((window.L||(x=>x))(D.sac_warning)+'\n\n'+(window.L||(x=>x))('Continue with the installation anyway?')))return;
