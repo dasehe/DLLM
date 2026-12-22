@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.71] - 2026-12-22
+
+### Changed
+- **Smart App Control: a clear warning and a button to the exact Windows screen.** The browser wizard shows the warning from the first step, with *Open Windows Security* (opens `windowsdefender://smartapp/`, the Smart App Control page) and *Check again*. The terminal installer offers to open it and checks again. With `--yes` and Smart App Control on, nothing is downloaded. DLLM never turns it off itself. Windows offers no per-program exception.
+- The warning says that evaluation mode can already block, and that turning it off cannot be undone on *many* versions of Windows (a recent build still offered to turn it on again).
+
 ## [0.49.70] - 2026-12-22
 
 ### Changed

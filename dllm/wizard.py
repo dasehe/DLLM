@@ -149,7 +149,7 @@ class Setup:
                 "default_install_dir": config.default_install_dir(), "existing": config.redacted(cfg),
                 "existing_version": installer.installed_version(cfg) if cfg else None,
                 "autostart": installer.autostart_status() if cfg else None,
-                "pyz": installer.running_from_pyz(), "sac_warning": installer.sac_warning(),
+                "pyz": installer.running_from_pyz(), "sac_warning": installer.sac_warning(), "sac_state": installer.smart_app_control(),
                 "vcredist_warning": installer.vcredist_warning()}
 
     # ------------------------------------------------------------ validation
@@ -848,6 +848,25 @@ def _ask_contribution(o, d):
     o["threads"] = _ask("  CPU threads", "") or None
 
 
+def sac_step(a, d):
+    """Smart App Control in the terminal installer: offers to open the Windows screen where the user turns it off, and checks again. False = do not install.
+    With --yes nothing is asked: if it is ON (it will block llama.cpp) nothing is downloaded; in evaluation mode the warning stands and it goes on."""
+    if a.yes:
+        if d.get("sac_state") == "on" and not getattr(a, "bin_dir", None):
+            print("\n" + i18n.tr("Nothing was installed: turn Smart App Control off first and run the installer again."))
+            return False
+        return True
+    if _yn("Open Windows Security now, to turn it off yourself?", False):
+        if not installer.open_sac_settings():
+            print(i18n.tr("It could not be opened: Start menu → Windows Security → App & browser control → Smart App Control settings."))
+        _ask("Press Enter when you have finished")
+        if installer.smart_app_control() == "off":
+            print("✓ " + i18n.tr("Smart App Control is off."))
+            return True
+        print(i18n.tr("Smart App Control is still on."))
+    return _yn("Continue with the installation anyway?", False)
+
+
 def run_tui(a):
     lang = _ask_lang(a)
     sp = Setup(emit=_print_event, dry_run=a.dry_run)
@@ -861,7 +880,7 @@ def run_tui(a):
         print("\nℹ️  " + i18n.tr(d["vcredist_warning"]))
     if d.get("sac_warning"):  # it cannot be fixed without touching the user's security: a warning is shown BEFORE downloading anything
         print("\n⚠️  " + i18n.tr(d["sac_warning"]))
-        if not a.yes and not _yn("Continue with the installation anyway?", False):
+        if not sac_step(a, d):
             return 1
     if d["existing"] and not a.role and not a.yes:
         what = _existing_menu(d)
@@ -1117,6 +1136,9 @@ def _make_web_handler(st):
                     return self._send(200 if ok else 502, {"ok": True, "message": msg} if ok else {"ok": False, "error": msg})
                 if path == "/api/detect":
                     return self._send(200, sp.detect())
+                if path == "/api/sac":       # Smart App Control: GET = its state now; POST = open the Windows screen (the user turns it off, not DLLM)
+                    opened = installer.open_sac_settings() if self.command == "POST" else False
+                    return self._send(200, {"state": installer.smart_app_control(), "warning": installer.sac_warning(), "opened": opened})
                 if path == "/api/install" and self.command == "POST":
                     sp.normalize(body)  # validates before starting so the error appears in the form
                     sp.start(body)
