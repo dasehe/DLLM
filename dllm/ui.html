@@ -1018,7 +1018,8 @@ function nupdCheck(nodes){let ch=false;const nu=S.nodes_update;
     else if(Date.now()-u.t0>240000){toast(`❌ ${name}: has not come back with DLLM ${u.to} in 4 minutes (if it did not start, it goes back to the previous one by itself)`,'err');delete NUPD[name];ch=true}}
   if(ch)nupdSave()}
 async function rollDllm(id){if(!confirm('Go back to the previous DLLM version on this node? Its agent restarts.'))return;try{await api('POST','/api/nodes/rollback-dllm',{node:id});refresh()}catch(e){alert(e.message)}}
-function llamaBox(n){const bks=n.llama_backends||[],u=n.update||{};
+function llamaBox(n){const bks=[...(n.llama_backends||[])],u=n.update||{};
+  if(bks.length&&n.llama_backend&&!bks.includes(n.llama_backend))bks.push(n.llama_backend);   // what it runs now is always shown, even if it would not be offered
   $('ne_llama').classList.toggle('hide',!bks.length);
   $('ne_llcur').textContent=`· ${n.llama_backend||'?'} · ${n.rpc_build||'?'}`+(u.state==='downloading'?` · installing ${u.backend||''} ${u.progress||0} %`:u.state==='error'?` · error: ${u.error||''}`:'');
   const m=$('ne_msg3'),w=m.dataset.want;
@@ -1639,7 +1640,8 @@ function coolMachine(m){const d=m.data;let h='<section><h2>🖥 '+esc(m.name)+(m
   if((d.notes||[]).length)h+='<ul class="mut" style="font-size:12px;line-height:1.55;margin:8px 0 0 18px">'+d.notes.map(n=>'<li>'+esc(L(n))+'</li>').join('')+'</ul>';
   return h+'</section>'}
 let HOSTCAND=[],HOSTT=null;
-function coolHostCard(){const vms=(COOL.machines||[]).filter(m=>m.data&&m.data.scope&&m.data.scope.virtual);if(!vms.length)return '';
+let HOSTOK=null;      // whether this orchestrator can install on a host: the card is only shown if it can
+function coolHostCard(){if(HOSTOK!==true)return '';const vms=(COOL.machines||[]).filter(m=>m.data&&m.data.scope&&m.data.scope.virtual);if(!vms.length)return '';
   return '<section id="cool_host"><h2>🖥 '+L('Put DLLM on the physical host')+'</h2><div class="mut" style="margin-bottom:8px">'+
     L('{0} is a virtual machine: its CPU, fans and board sensors belong to the physical computer it runs on, which it cannot see. DLLM can install itself there in cooling-only mode (it lends nothing and runs no model) so it joins this cluster and shows them. It connects once over SSH with the user and password you give; the password is used for that and is not stored.').replace('{0}',esc(vms.map(m=>m.name).join(', ')))+'</div>'+
     '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><input id="cool_h_ip" list="cool_h_list" placeholder="'+L('Host IP')+'" style="width:150px" autocomplete="off"><datalist id="cool_h_list">'+HOSTCAND.map(c=>'<option value="'+esc(c.ip)+'">'+esc(c.kind==='proxmox'?'Proxmox':L('gateway'))+'</option>').join('')+'</datalist>'+
@@ -1663,7 +1665,7 @@ function coolRender(){if(!COOL){$('cool_body').innerHTML='';return}
   const keep=$('cool_host')?{ip:$('cool_h_ip').value,u:$('cool_h_user').value,n:$('cool_h_name').value}:null;
   $('cool_body').innerHTML=coolHostCard()+((COOL.machines||[]).map(coolMachine).join('')||'<section class="mut">'+L('No computer.')+'</section>');
   if(keep&&$('cool_host')){$('cool_h_ip').value=keep.ip;$('cool_h_user').value=keep.u||'root';$('cool_h_name').value=keep.n}
-  api('GET','/api/thermal/host').then(j=>{coolHostStatus(j);if(j.running)coolHostPoll()}).catch(()=>{})}
+  api('GET','/api/thermal/host').then(j=>{if(HOSTOK!==!!j.supported){HOSTOK=!!j.supported;if(HOSTOK){coolRender();return}}coolHostStatus(j);if(j.running)coolHostPoll()}).catch(()=>{})}
 function conBase(){return location.origin+'/v1'}
 async function conLoad(){const base=conBase(),k=key();$('c_url').textContent=base;
   const lo=/^(127\.|localhost|\[?::1)/.test(location.hostname);

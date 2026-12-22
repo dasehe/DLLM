@@ -86,7 +86,15 @@ def platform_info():
     total, avail = hw.mem_info()
     return {"os": osn, "arch": arch, "python": platform.python_version(), "cores": os.cpu_count() or 1,
             "ram_total": total, "ram_free": avail, "nvidia": hw.nvidia_gpus(), "cuda": _cuda_version(),
-            "other_gpu": _other_gpus(osn), "host": platform.node()}
+            "other_gpu": _other_gpus(osn), "rocm": _rocm_runtime(osn), "host": platform.node()}
+
+
+def _rocm_runtime(osn):
+    """Linux: is AMD's ROCm runtime installed and known to the system (what llama.cpp's ROCm package loads)?"""
+    if osn != "linux":
+        return False
+    import ctypes.util
+    return bool(ctypes.util.find_library("amdhip64"))
 
 
 # Backends with an official package per system and architecture, from fastest to most compatible
@@ -100,18 +108,25 @@ MIN_CUDA = (12, 4)  # the oldest CUDA package llama.cpp publishes
 BACKEND_NOTES = {
     "cuda": "NVIDIA, the fastest (needs a driver with CUDA ≥ 12.4)",
     "vulkan": "any GPU (AMD, Intel, NVIDIA) with an up-to-date driver",
-    "rocm": "AMD with ROCm/HIP installed (experimental; Vulkan usually works as well)",
+    "rocm": "AMD with the ROCm runtime (experimental on Windows; Vulkan usually works as well)",
     "sycl": "Intel Arc with oneAPI installed (experimental)",
     "cpu": "no GPU",
 }
 
 
 def suggest_backends(info):
-    """(suggested, [valid alternatives on this platform, from fastest to most compatible]).
-    NVIDIA with a sufficient driver -> CUDA; another GPU (or old NVIDIA) -> Vulkan; no GPU -> CPU."""
-    opts = BACKENDS_BY_OS.get((info["os"], info.get("arch", "x64")), ["cpu"])
+    """(suggested, [the alternatives that work on this computer, from fastest to most compatible]).
+    NVIDIA with a sufficient driver -> CUDA; another GPU (or old NVIDIA) -> Vulkan; no GPU -> CPU.
+    Only what can work here is offered: CUDA needs an NVIDIA card with a new enough driver; ROCm an AMD card (and on Linux its runtime installed);
+    SYCL an Intel card on Windows (the official Linux package has no rpc-server, so it cannot serve as a node); Vulkan any GPU."""
     cuda_ok = bool(info["nvidia"]) and _ver(info["cuda"]) >= MIN_CUDA
     gpu = bool(info["nvidia"] or info["other_gpu"])
+    others = " ".join(str(g) for g in info["other_gpu"]).lower()
+    windows = info["os"] == "windows"
+    works = {"cpu": True, "vulkan": gpu, "cuda": cuda_ok,
+             "rocm": bool(re.search(r"amd|radeon|\bati\b", others)) and (windows or bool(info.get("rocm"))),
+             "sycl": "intel" in others and windows}
+    opts = [b for b in BACKENDS_BY_OS.get((info["os"], info.get("arch", "x64")), ["cpu"]) if works.get(b)]
     sug = "cuda" if cuda_ok and "cuda" in opts else ("vulkan" if gpu and "vulkan" in opts else "cpu")
     return sug, opts
 

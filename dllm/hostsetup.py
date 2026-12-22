@@ -104,9 +104,19 @@ def candidates(own=None, probe=_open, gw=gateway):
 
 
 # ------------------------------------------------------------------ the job
+def supported(pyz=None):
+    """Can this orchestrator install on a host at all? (an ssh client, not Windows, and a dllm.pyz to copy)"""
+    if os.name == "nt" or not shutil.which("ssh"):
+        return False
+    if pyz is None:
+        from . import selfupdate
+        pyz = selfupdate.current_pyz()
+    return bool(pyz)
+
+
 def status():
     with _LOCK:
-        return json.loads(json.dumps(_JOB))
+        return dict(json.loads(json.dumps(_JOB)), supported=supported())
 
 
 def _step(msg, level="ok"):

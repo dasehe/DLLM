@@ -361,7 +361,7 @@
  "A small model is needed to measure and none is installed.": "Hace falta un modelo pequeño para medir y no hay ninguno instalado.",
  "A small model of the same family proposes tokens and the large one validates them: more tokens/s. It runs on the orchestrator's CPU.": "Un modelo pequeño de la misma familia propone tokens y el grande los valida: más tokens/s. Corre en la CPU del orquestador.",
  "A small model of the same family proposes tokens and the large one validates them: more tokens/s. It runs on the orchestrator’s CPU.": "Un modelo pequeño de la misma familia propone tokens y el grande los valida: más tokens/s. Corre en la CPU del orquestador.",
- "AMD with ROCm/HIP installed (experimental; Vulkan usually works as well)": "AMD con ROCm/HIP instalado (experimental; Vulkan suele ir igual de bien)",
+ "AMD with the ROCm runtime (experimental on Windows; Vulkan usually works as well)": "AMD con el runtime ROCm (experimental en Windows; Vulkan suele ir igual de bien)",
  "API key for apps": "API key para aplicaciones",
  "API key generated: ": "API key generada: ",
  "API key of the other DLLM": "API key del otro DLLM",

@@ -4,6 +4,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.70] - 2026-12-22
+
+### Changed
+- **Only what can work is offered.** The llama.cpp backends shown for a computer are now the ones it can use: CUDA with an NVIDIA card and a new enough driver; ROCm with an AMD card (on Linux only with its runtime installed; on Windows experimental); SYCL only for Intel cards on Windows, experimental (the official Linux package has no `rpc-server`); Vulkan with any GPU; CPU always. What a node is running now is always shown.
+- The card to install DLLM on the physical host is only shown if the orchestrator can do it (not on Windows or without an `ssh` client).
+
+### Removed
+- The winget draft, which could not work (a `.zip` package needs a nested installer and DLLM has none).
+
 ## [0.49.69] - 2026-12-22
 
 ### Fixed
