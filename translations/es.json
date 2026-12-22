@@ -3648,5 +3648,20 @@
  "Chat": "Chat",
  "Model maximum": "Máximo del modelo",
  "Largest that fits": "Máximo que cabe",
- "tokens of context": "tokens de contexto"
+ "tokens of context": "tokens de contexto",
+ "One always ready, a bigger one when more computers are on": "Uno siempre listo y otro más grande cuando haya más equipos encendidos",
+ "A small model stays on one computer. A bigger one waits for the computers you tick: it loads by itself when they are switched on and waits again when they are off.": "Un modelo pequeño se queda en un equipo. Otro más grande espera a los equipos que marques: se carga solo cuando los enciendes y vuelve a esperar cuando se apagan.",
+ "Always available": "Siempre disponible",
+ "Bigger model": "Modelo grande",
+ "on": "en",
+ "off": "apagado",
+ "when these computers are on:": "cuando estén encendidos estos equipos:",
+ "Turn on": "Activar",
+ "In your chat apps choose the bigger model: while its computers are off, the small one answers.": "En tus aplicaciones de chat elige el modelo grande: mientras sus equipos estén apagados, contesta el pequeño.",
+ "Choose two different models.": "Elige dos modelos distintos.",
+ "Tick at least one computer for the bigger model.": "Marca al menos un equipo para el modelo grande.",
+ "The models loaded now are replaced by these two. Continue?": "Los modelos cargados ahora se sustituyen por estos dos. ¿Seguir?",
+ "Done: see “In use now”.": "Hecho: míralo en «En uso ahora».",
+ "Waiting for": "Esperando a",
+ "This replaces the model that is always available. Continue?": "Esto sustituye al modelo que está siempre disponible. ¿Seguir?"
 }
