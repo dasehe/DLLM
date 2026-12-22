@@ -3645,5 +3645,8 @@
  "it answers correctly": "responde correctamente",
  "Downloaded: it is in your models": "Descargado: está en tus modelos",
  "searching…": "buscando…",
- "Chat": "Chat"
+ "Chat": "Chat",
+ "Model maximum": "Máximo del modelo",
+ "Largest that fits": "Máximo que cabe",
+ "tokens of context": "tokens de contexto"
 }

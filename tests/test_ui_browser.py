@@ -77,6 +77,35 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
+    def test_simple_mode_context_choices(self):
+        """Sizes below the model limit, the model maximum and the largest that fits (checked, not just the estimate)."""
+        with sync_playwright() as p:
+            b, pg = self.page(p, advanced=False)
+            asked = []
+
+            def plan(route):
+                ctx = route.request.post_data_json["ctx"]
+                asked.append(ctx)
+                route.fulfill(json={"ok": ctx <= 20000, "max_ctx": 24576, "assignments": [{"device": "gpu"}]})
+            pg.route("**/api/plan", plan)
+            pg.route("**/api/models", lambda r: r.fulfill(json=[{"name": "m", "size": 1, "ctx_train": 40960, "settings": {}}]))
+            pg.evaluate("show('home')")
+            pg.wait_for_timeout(2500)
+            values = pg.eval_on_selector_all("#hm_ctx0 option", "o=>o.map(x=>x.value)")
+            self.assertEqual(values, ["4096", "8192", "16384", "32768", "40960", "max"])
+            pg.select_option("#hm_ctx0", "max")
+            pg.wait_for_timeout(1500)
+            self.assertIn("19.", pg.inner_text("#hm_fit0"))          # 24576 did not fit: lowered until it did
+            self.assertFalse(pg.locator("#hm_b0").is_disabled())
+            pg.select_option("#hm_ctx0", "40960")
+            pg.wait_for_timeout(800)
+            self.assertTrue(pg.locator("#hm_b0").is_disabled())
+            pg.evaluate("HSIG='';hmRender()")                        # a refresh keeps the choice
+            pg.wait_for_timeout(800)
+            self.assertEqual(pg.input_value("#hm_ctx0"), "40960")
+            b.close()
+        self.assertEqual(self.errors, [])
+
     def test_every_tab_loads_without_javascript_errors(self):
         with sync_playwright() as p:
             b, pg = self.page(p)

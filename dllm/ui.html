@@ -753,7 +753,22 @@ const fmt=(x,d=0,u='')=>x==null?na:`${(+x).toFixed(d)}${u}`;
 const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+' KB/s');
 
 /* ---------- home (simple mode) ---------- */
-const HCTX=[[4096,'Normal'],[16384,'Long'],[32768,'Very long']];let HFIT={},HSIG='';
+// context choices: fixed sizes below the model's own limit, that limit, and the largest that fits on the computers
+const HCTX=[4096,8192,16384,32768,65536,131072];let HFIT={},HMAX={},HSEL={},HSIG='';
+const kt=c=>(c%1024?(c/1024).toFixed(1):c/1024)+'K';
+function hmOptions(m){const top=m.ctx_train||0,sizes=HCTX.filter(v=>!top||v<top),saved=(m.settings||{}).ctx;
+  if(saved&&saved!==top&&!sizes.includes(saved))sizes.push(saved);
+  const all=sizes.sort((a,b)=>a-b).concat(top?[top]:[]),def=HSEL[m.name]||String(saved||(all.includes(4096)?4096:all[0]));
+  return all.map(v=>`<option value="${v}"${def===String(v)?' selected':''}>${v===top?L('Model maximum')+' ('+kt(v)+')':kt(v)}</option>`).join('')+
+    `<option value="max"${def==='max'?' selected':''}>${L('Largest that fits')}</option>`}
+const hmPlan=(name,ctx)=>{const k=name+'|'+ctx;if(!HFIT[k])HFIT[k]=api('POST','/api/plan',{model:name,ctx,slot:0}).catch(e=>{delete HFIT[k];throw e});return HFIT[k]};
+// the planner gives an upper bound for all the memory added up: it is checked, and lowered until it really fits
+async function hmMax(name){let p=await hmPlan(name,4096);if(!p.max_ctx&&!p.ok)p=await hmPlan(name,512);
+  let c=Math.floor((p.max_ctx||0)/256)*256;
+  for(let i=0;c>=512&&i<12;i++){if((await hmPlan(name,c)).ok)return c;c=Math.floor(c*0.9/256)*256}
+  return 0}
+async function hmCtx(i){const m=M[i],v=$('hm_ctx'+i).value;return v==='max'?(HMAX[m.name]||(HMAX[m.name]=hmMax(m.name))):+v}
+function hmPickCtx(i){HSEL[M[i].name]=$('hm_ctx'+i).value;hmFit(i)}
 const hmUp=()=>((S&&S.nodes)||[]).filter(n=>n.up);
 // an old GPU is used as a CPU: it does not count
 const hmVram=()=>hmUp().reduce((a,n)=>a+(n.gpu_old?0:(n.gpu||{}).total||0),0);
@@ -765,20 +780,22 @@ function hmRender(){if(cur!=='home'||!S)return;
   const checked=x=>au.state==='done'&&au.model===x.model&&au.tok_s?` · ${L('it answers correctly')} · <span class="notr">${au.tok_s} tok/s</span>`:'';
   $('hm_now').innerHTML=step+(au.state==='calibrating'?'':sl.length?sl.map(x=>`<div class="hrow"><div><b class="notr">${esc(hmName(x.model))}</b><br><span class="${x.state==='READY'?'ok':x.state==='ERROR'?'err':'mut'}">${x.state==='READY'?'✅ '+L('Ready')+checked(x):x.state==='ERROR'?'❌ '+esc(x.error||''):'⏳ '+L('Loading')}</span>${x.state!=='READY'?progHtml(x.progress):''}</div>${x.state==='READY'?`<button onclick="show('chat')">💬 ${L('Chat')}</button>`:''}<button class="sec" onclick="dropSlot(${x.slot})">${L('Unload')}</button></div>`).join(''):step?'':L('No model loaded. Choose one below and press Load.'));
   $('hm_pcs').innerHTML=`🖥️ ${up.length} ${L(up.length===1?'computer connected':'computers connected')} · ${gib(hmVram())} ${L('of GPU memory')} · <a href="#" onclick="setAdv(true);show('nod');return false">${L('Add another computer')}</a>`;
-  const sig=JSON.stringify([M.map(m=>m.name),up.map(n=>n.id),busy,au.state==='calibrating'?[]:sl.map(x=>[x.model,x.state])]);if(sig!==HSIG){HSIG=sig;HFIT={};hmModels()}}
+  const sig=JSON.stringify([M.map(m=>m.name),up.map(n=>n.id),busy,au.state==='calibrating'?[]:sl.map(x=>[x.model,x.state])]);if(sig!==HSIG){HSIG=sig;HFIT={};HMAX={};hmModels()}}
 const hmName=m=>shortName(m).split('/').pop();
 const hmBusy=()=>['calibrating','loading','checking'].includes((((S||{}).jobs||{}).auto||{}).state);
 function hmModels(){const sl=((S&&S.slots)||[]).filter(x=>x.state!=='IDLE').map(x=>x.model);
   $('hm_models').innerHTML=M.length?M.map((m,i)=>`<div class="hrow"><div><b class="notr" title="${esc(m.name)}">${esc(hmName(m.name))}</b> <span class="mut notr">${gib(m.size)}</span><br><span id="hm_fit${i}" class="mut" style="font-size:12px"></span></div>
-    <label class="mut" style="font-size:12px">${L('Context')} <select id="hm_ctx${i}" onchange="hmFit(${i})">${HCTX.map(([v,n])=>`<option value="${v}"${(m.settings||{}).ctx===v?' selected':''}>${L(n)} (${v/1024}K)</option>`).join('')}</select></label>
+    <label class="mut" style="font-size:12px">${L('Context')} <select id="hm_ctx${i}" onchange="hmPickCtx(${i})">${hmOptions(m)}</select></label>
     <button onclick="hmLoad(${i})" id="hm_b${i}"${sl.includes(m.name)||hmBusy()?' disabled':''}>${sl.includes(m.name)?L('Loaded'):L('Load')}</button></div>`).join(''):L('You have no models yet. Search for one below.');
   M.forEach((m,i)=>hmFit(i))}
-async function hmFit(i){const m=M[i],e=$('hm_fit'+i);if(!m||!e)return;const ctx=+$('hm_ctx'+i).value,k=m.name+'|'+ctx;
-  try{const p=HFIT[k]||(HFIT[k]=await api('POST','/api/plan',{model:m.name,ctx,slot:0}));if(!$('hm_fit'+i)||+$('hm_ctx'+i).value!==ctx)return;
+async function hmFit(i){const m=M[i],e=$('hm_fit'+i);if(!m||!e)return;const sel=$('hm_ctx'+i),v=sel.value,stale=()=>$('hm_ctx'+i)!==sel||sel.value!==v;
+  const btn=$('hm_b'+i),loaded=btn.textContent===L('Loaded');
+  try{const ctx=await hmCtx(i);if(stale())return;
+    const p=ctx?await hmPlan(m.name,ctx):{ok:false};if(stale())return;
     const cpu=(p.assignments||[]).some(a=>a.device==='cpu');
-    e.className=p.ok?(cpu?'warn':'ok'):'err';e.textContent=p.ok?(cpu?L('Fits using RAM: it will be slower'):L('Fits on GPU: fast')):L('Does not fit on your computers');$('hm_b'+i).disabled=!p.ok||hmBusy()||$('hm_b'+i).textContent===L('Loaded')}
+    e.className=p.ok?(cpu?'warn':'ok'):'err';e.textContent=(p.ok?(cpu?L('Fits using RAM: it will be slower'):L('Fits on GPU: fast')):L('Does not fit on your computers'))+(v==='max'&&ctx?' · '+kt(ctx)+' '+L('tokens of context'):'');btn.disabled=!p.ok||hmBusy()||loaded}
   catch(err){e.textContent=''}}
-async function hmLoad(i){try{await api('POST','/api/load',{model:M[i].name,ctx:+$('hm_ctx'+i).value,slot:0,pinned:true,auto:true});await refresh();hmRender()}catch(e){alert(e.message)}}
+async function hmLoad(i){try{const ctx=await hmCtx(i);if(!ctx)return;await api('POST','/api/load',{model:M[i].name,ctx,slot:0,pinned:true,auto:true});await refresh();hmRender()}catch(e){alert(e.message)}}
 async function hmSearch(){const q=$('hm_q').value.trim();if(!q)return;$('hm_res').innerHTML='<div class="mut">'+L('searching…')+'</div>';
   try{const r=(await api('GET','/api/hf/search?q='+encodeURIComponent(q))).filter(x=>!x.gated).slice(0,6);
     $('hm_res').innerHTML=r.length?r.map((x,i)=>`<div class="hrow"><div><b class="notr">${esc(x.id)}</b><br><span class="mut" style="font-size:12px" id="hm_s${i}">⬇ ${x.downloads.toLocaleString()} · ♥ ${x.likes}</span></div><button class="sec" onclick="hmGet('${esc(x.id)}',${i},this)">${L('Download')}</button></div>`).join(''):'<div class="mut">'+L('No results')+'</div>'}
