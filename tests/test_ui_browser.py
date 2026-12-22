@@ -49,14 +49,33 @@ class Browser(unittest.TestCase):
             cls.proc.kill()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def page(self, p):
+    def page(self, p, advanced=True):
         b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
         pg = b.new_page(viewport={"width": 1300, "height": 900})
         self.errors = []
         pg.on("pageerror", lambda e: self.errors.append(str(e)))
         pg.goto(f"http://127.0.0.1:{self.port}/")
         pg.wait_for_timeout(1500)
+        if advanced:          # most tests look at pages that the simple view (the default) does not show
+            pg.check("#advsw")
+            pg.wait_for_timeout(300)
         return b, pg
+
+    def test_simple_mode_is_the_default_and_advanced_brings_the_rest_back(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p, advanced=False)
+            shown = lambda: pg.evaluate("[...document.querySelectorAll('#nav button')].filter(b=>b.offsetParent).map(b=>b.dataset.t)")
+            self.assertEqual(shown(), ["home", "chat", "abt"])
+            self.assertTrue(pg.locator("#t-home").is_visible())
+            pg.click('#nav button[data-t="chat"]')
+            self.assertFalse(pg.locator("#term_sec").is_visible())
+            pg.check("#advsw")
+            self.assertNotIn("home", shown())
+            self.assertIn("sys", shown())
+            pg.uncheck("#advsw")
+            self.assertEqual(shown(), ["home", "chat", "abt"])
+            b.close()
+        self.assertEqual(self.errors, [])
 
     def test_every_tab_loads_without_javascript_errors(self):
         with sync_playwright() as p:

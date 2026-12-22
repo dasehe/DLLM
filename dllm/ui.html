@@ -117,6 +117,13 @@ nav button.on{font-weight:600}
 .tool input{min-width:120px}
 .pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;background:var(--track)}
 .pill.g{background:rgba(22,163,74,.15);color:var(--ok)}.pill.w{background:rgba(217,119,6,.18);color:var(--warn)}.pill.r{background:rgba(220,38,38,.15);color:var(--bad)}
+body.advanced .smp{display:none!important}
+#t-home{max-width:820px;margin:0 auto}
+.hrow{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--bd,#8884)}
+.hrow:first-child{border-top:0}
+.hrow>div:first-child{flex:1;min-width:200px}
+.hrow select{width:auto}
+#hm_now{font-size:15px}
 .advsw{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);cursor:pointer;user-select:none}.advsw input{padding:0;width:auto}
 footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-align:center}
 @media(max-width:600px){.m{grid-template-columns:80px 1fr auto}.msg{max-width:92%}}
@@ -136,9 +143,9 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
     <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('abt')" title="A new DLLM version is available: see About DLLM"></button><label class="advsw" title="Shows all technical parameters (split, cache, sampling, versions…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Advanced mode</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="My account">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
-    <button data-t="mon" class="on">📊 Monitor</button><button data-t="man">🧰 Manage</button>
-    <button data-t="clu">🧩 Cluster</button><button data-t="not">🔔 Notifications</button><button data-t="ev">📜 Logs</button><button data-t="cool" id="nav_cool" class="hide">🌡️ Cooling</button>
-    <button data-t="sys">⚙️ System</button><button data-t="chat">💬 Chat</button><button data-t="abt">ℹ️ About DLLM</button>
+    <button data-t="home" class="on smp">🏠 Home</button><button data-t="mon" class="adv">📊 Monitor</button><button data-t="man" class="adv">🧰 Manage</button>
+    <button data-t="clu" class="adv">🧩 Cluster</button><button data-t="not" class="adv">🔔 Notifications</button><button data-t="ev" class="adv">📜 Logs</button><button data-t="cool" id="nav_cool" class="hide adv">🌡️ Cooling</button>
+    <button data-t="sys" class="adv">⚙️ System</button><button data-t="chat">💬 Chat</button><button data-t="abt">ℹ️ About DLLM</button>
   </nav>
 </header>
 <div id="pwwarn" class="slowbox hide" style="max-width:1240px;margin:8px auto">⚠️ <b>You are using admin’s default password.</b> Anyone who knows it can administer DLLM. <button class="sm" onclick="userMenu()">Change password</button></div>
@@ -170,6 +177,17 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 </div>
 <main>
 <div id="subnav" class="tabs hide" style="margin-bottom:12px"><button class="sec" data-s="nod">🖥️ Nodes</button><button class="sec" data-s="mod">🧠 Models</button><button class="sec hide" data-s="usr" id="sn_usr">👥 Users</button><button class="sec" data-s="with">🔌 Connect</button><button class="sec" data-s="bak">💾 Backup</button></div>
+
+<!-- ============================== HOME (simple mode) ============================== -->
+<div id="t-home" class="tab hide">
+  <section><h2>In use now</h2><div id="hm_now" class="mut">…</div><div id="hm_pcs" class="mut" style="font-size:12px;margin-top:10px"></div></section>
+  <section><h2>Your models</h2><div id="hm_models" class="mut">…</div></section>
+  <section><h2>Get a model</h2>
+    <div class="row"><input id="hm_q" placeholder="Search, e.g. qwen2.5 7b instruct" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')hmSearch()"><button onclick="hmSearch()">Search</button></div>
+    <div class="mut" style="font-size:12px;margin-top:4px">DLLM picks the file version that suits your computers.</div>
+    <div id="hm_res"></div><div id="hm_dl" style="margin-top:8px"></div>
+  </section>
+</div>
 
 <!-- ============================== MONITOR ============================== -->
 <div id="t-mon" class="tab">
@@ -408,7 +426,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 
 <!-- ============================== CHAT ============================== -->
 <div id="t-chat" class="tab hide">
-  <section id="term_sec" class="adm-sys"><details class="csec" data-k="term" open><summary><h2>Chat from a terminal (SSH)</h2></summary>
+  <section id="term_sec" class="adm-sys adv"><details class="csec" data-k="term" open><summary><h2>Chat from a terminal (SSH)</h2></summary>
     <div class="mut" style="line-height:1.6">Chat with the models from any computer with an SSH client, without the web panel. You connect over SSH, DLLM asks for your DLLM user and password (to check your permissions) and you can chat.</div>
     <div class="oh">This computer</div>
     <div class="opts">
@@ -418,7 +436,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <div id="term_how" class="hide"></div>
     <div class="mut" id="term_msg" style="font-size:12px;margin-top:6px"></div>
   </details></section>
-  <section id="tools_sec" class="adm-sys"><details class="csec" data-k="tools"><summary><h2>Tools and MCP servers</h2></summary>
+  <section id="tools_sec" class="adv adm-sys"><details class="csec" data-k="tools"><summary><h2>Tools and MCP servers</h2></summary>
     <div class="mut" style="line-height:1.6">Prepared for chats that use tools (MCP servers, web search…): servers can be registered, enabled and tested here. The test chats do not call them yet. Only HTTP (Streamable HTTP) MCP servers are supported.</div>
     <div class="scroll" style="max-height:none;margin-top:8px"><table><thead><tr><th>Name</th><th>URL</th><th>Enabled</th><th></th></tr></thead><tbody id="ts_list"></tbody></table></div>
     <div class="oh">Add a server</div>
@@ -712,7 +730,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const gib=b=>{b=b||0;return b>=2**30||b===0?(b/2**30).toFixed(1)+' GiB':(b/2**20).toFixed(b<10*2**20?1:0)+' MB'};
 const na='<span class="mut" title="Not available on this system">—</span>';
 const colors=['#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#db2777'];
-let APPK=false,TIERSIG='';let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='mon';
+let APPK=false,TIERSIG='';let S=null,T=null,M=[],msel=null,lastDl='',editing=null,cur='home';
 
 /* ---------- utilities ---------- */
 // "for other computers" link (…/#key=…): stores the key in this browser and removes it from the address bar
@@ -734,6 +752,50 @@ function meter(label,pct,valtxt,cls){const p=pct==null?0:Math.max(0,Math.min(100
 const fmt=(x,d=0,u='')=>x==null?na:`${(+x).toFixed(d)}${u}`;
 const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+' KB/s');
 
+/* ---------- home (simple mode) ---------- */
+const HCTX=[[4096,'Normal'],[16384,'Long'],[32768,'Very long']];let HFIT={},HSIG='';
+const hmUp=()=>((S&&S.nodes)||[]).filter(n=>n.up);
+// an old GPU is used as a CPU: it does not count
+const hmVram=()=>hmUp().reduce((a,n)=>a+(n.gpu_old?0:(n.gpu||{}).total||0),0);
+function hmRender(){if(cur!=='home'||!S)return;
+  const sl=(S.slots||[]).filter(x=>x.model&&x.state!=='IDLE'),up=hmUp(),au=((S.jobs||{}).auto)||{},ca=((S.jobs||{}).calib)||{};
+  const busy=['calibrating','loading','checking'].includes(au.state);
+  // what DLLM is doing on its own after pressing Load, and the result of its check
+  const step=au.state==='calibrating'?`<div class="hrow"><div>⏳ ${L('Finding the fastest way to run it')} <b class="notr">${esc(hmName(au.model))}</b> <span class="notr">${ca.i||0}/${ca.n||'?'}</span><br><span class="mut" style="font-size:12px">${L('Only the first time; it can take several minutes.')}</span></div><button class="sec" onclick="calibCancel()">${L('Skip')}</button></div>`:au.state==='checking'?`<div class="hrow"><div>⏳ ${L('Checking that it answers…')}</div></div>`:au.state==='error'?`<div class="hrow"><div class="err">⚠️ <span class="notr">${esc(hmName(au.model))}</span>: ${esc(au.error)}</div></div>`:'';
+  const checked=x=>au.state==='done'&&au.model===x.model&&au.tok_s?` · ${L('it answers correctly')} · <span class="notr">${au.tok_s} tok/s</span>`:'';
+  $('hm_now').innerHTML=step+(au.state==='calibrating'?'':sl.length?sl.map(x=>`<div class="hrow"><div><b class="notr">${esc(hmName(x.model))}</b><br><span class="${x.state==='READY'?'ok':x.state==='ERROR'?'err':'mut'}">${x.state==='READY'?'✅ '+L('Ready')+checked(x):x.state==='ERROR'?'❌ '+esc(x.error||''):'⏳ '+L('Loading')}</span>${x.state!=='READY'?progHtml(x.progress):''}</div>${x.state==='READY'?`<button onclick="show('chat')">💬 ${L('Chat')}</button>`:''}<button class="sec" onclick="dropSlot(${x.slot})">${L('Unload')}</button></div>`).join(''):step?'':L('No model loaded. Choose one below and press Load.'));
+  $('hm_pcs').innerHTML=`🖥️ ${up.length} ${L(up.length===1?'computer connected':'computers connected')} · ${gib(hmVram())} ${L('of GPU memory')} · <a href="#" onclick="setAdv(true);show('nod');return false">${L('Add another computer')}</a>`;
+  const sig=JSON.stringify([M.map(m=>m.name),up.map(n=>n.id),busy,au.state==='calibrating'?[]:sl.map(x=>[x.model,x.state])]);if(sig!==HSIG){HSIG=sig;HFIT={};hmModels()}}
+const hmName=m=>shortName(m).split('/').pop();
+const hmBusy=()=>['calibrating','loading','checking'].includes((((S||{}).jobs||{}).auto||{}).state);
+function hmModels(){const sl=((S&&S.slots)||[]).filter(x=>x.state!=='IDLE').map(x=>x.model);
+  $('hm_models').innerHTML=M.length?M.map((m,i)=>`<div class="hrow"><div><b class="notr" title="${esc(m.name)}">${esc(hmName(m.name))}</b> <span class="mut notr">${gib(m.size)}</span><br><span id="hm_fit${i}" class="mut" style="font-size:12px"></span></div>
+    <label class="mut" style="font-size:12px">${L('Context')} <select id="hm_ctx${i}" onchange="hmFit(${i})">${HCTX.map(([v,n])=>`<option value="${v}"${(m.settings||{}).ctx===v?' selected':''}>${L(n)} (${v/1024}K)</option>`).join('')}</select></label>
+    <button onclick="hmLoad(${i})" id="hm_b${i}"${sl.includes(m.name)||hmBusy()?' disabled':''}>${sl.includes(m.name)?L('Loaded'):L('Load')}</button></div>`).join(''):L('You have no models yet. Search for one below.');
+  M.forEach((m,i)=>hmFit(i))}
+async function hmFit(i){const m=M[i],e=$('hm_fit'+i);if(!m||!e)return;const ctx=+$('hm_ctx'+i).value,k=m.name+'|'+ctx;
+  try{const p=HFIT[k]||(HFIT[k]=await api('POST','/api/plan',{model:m.name,ctx,slot:0}));if(!$('hm_fit'+i)||+$('hm_ctx'+i).value!==ctx)return;
+    const cpu=(p.assignments||[]).some(a=>a.device==='cpu');
+    e.className=p.ok?(cpu?'warn':'ok'):'err';e.textContent=p.ok?(cpu?L('Fits using RAM: it will be slower'):L('Fits on GPU: fast')):L('Does not fit on your computers');$('hm_b'+i).disabled=!p.ok||hmBusy()||$('hm_b'+i).textContent===L('Loaded')}
+  catch(err){e.textContent=''}}
+async function hmLoad(i){try{await api('POST','/api/load',{model:M[i].name,ctx:+$('hm_ctx'+i).value,slot:0,pinned:true,auto:true});await refresh();hmRender()}catch(e){alert(e.message)}}
+async function hmSearch(){const q=$('hm_q').value.trim();if(!q)return;$('hm_res').innerHTML='<div class="mut">'+L('searching…')+'</div>';
+  try{const r=(await api('GET','/api/hf/search?q='+encodeURIComponent(q))).filter(x=>!x.gated).slice(0,6);
+    $('hm_res').innerHTML=r.length?r.map((x,i)=>`<div class="hrow"><div><b class="notr">${esc(x.id)}</b><br><span class="mut" style="font-size:12px" id="hm_s${i}">⬇ ${x.downloads.toLocaleString()} · ♥ ${x.likes}</span></div><button class="sec" onclick="hmGet('${esc(x.id)}',${i},this)">${L('Download')}</button></div>`).join(''):'<div class="mut">'+L('No results')+'</div>'}
+  catch(e){$('hm_res').innerHTML='<div class="err">'+esc(e.message)+'</div>'}}
+// the file to download without asking: the usual balance (Q4_K_M) when it fits, otherwise the largest one that does
+function hmPick(files){const room=hmVram()||hmUp().reduce((a,n)=>a+(n.ram_total||0)/2,0),ok=files.filter(f=>!f.mmproj&&f.size<room*0.85);
+  return ok.find(f=>/Q4_K_M/i.test(f.quant||f.file))||ok.sort((a,b)=>b.size-a.size)[0]}
+async function hmGet(repo,i,b){b.disabled=true;try{const f=hmPick(await api('GET','/api/hf/files?repo='+encodeURIComponent(repo)));
+    if(!f){$('hm_s'+i).innerHTML='<span class="err">'+L('No version of this model fits on your computers')+'</span>';return}
+    $('hm_s'+i).className='mut hm-dling';$('hm_s'+i).textContent=`${L('Downloading')} ${f.quant||''} · ${gib(f.size)}`;dlHf(repo,f.file)}
+  catch(e){b.disabled=false;alert(e.message)}}
+async function hmDl(){if(cur!=='home'||document.hidden)return;try{const all=await api('GET','/api/downloads'),j=all.filter(x=>['queued','downloading','error'].includes(x.status)),run=j.filter(x=>x.status!=='error').length;
+  $('hm_dl').innerHTML=j.map(x=>`<div class="hrow"><div><span class="notr">${esc(x.label)}</span><br><span class="${x.status==='error'?'err':'mut'}" style="font-size:12px">${esc(x.status)}${x.error?': '+esc(x.error):''} · ${gib(x.done)} / ${gib(x.total)}${x.status==='downloading'?' · '+secs(x.eta):''}</span><div class="track"><div class="fill" style="width:${x.total?100*x.done/x.total:0}%"></div></div></div></div>`).join('');
+  if(run<HDLN||(HDLN<0&&all.length))await models();HDLN=run;
+  if(!run)document.querySelectorAll('#hm_res .hm-dling').forEach(e=>{e.classList.remove('hm-dling');e.textContent=L('Downloaded: it is in your models')})}catch(e){}}
+let HDLN=-1;
+
 /* ---------- tabs ---------- */
 const MAN=['nod','mod','usr','with','bak'];let lastMan=null;try{lastMan=sessionStorage.getItem('dllm_man')}catch(e){}
 document.querySelectorAll('details.csec').forEach(d=>{try{if(localStorage.getItem('dllm_csec_'+d.dataset.k)==='0')d.open=false}catch(e){}d.addEventListener('toggle',()=>{try{localStorage.setItem('dllm_csec_'+d.dataset.k,d.open?'1':'0')}catch(e){}})});
@@ -743,12 +805,13 @@ function setPane(g,p){PANES[g]=p;try{sessionStorage.setItem('dllm_pane_'+g,p)}ca
   document.querySelectorAll(`#pn_${g} button`).forEach(b=>b.classList.toggle('on',b.dataset.p===p))}
 ['mod','usr'].forEach(g=>{try{const v=sessionStorage.getItem('dllm_pane_'+g);if(v&&document.querySelector(`#pn_${g} [data-p="${v}"]`))PANES[g]=v}catch(e){}setPane(g,PANES[g])});
 function useModel(i){const m=M[i];if(!m)return;setPane('mod','run');$('models').value=m.name;pickModel();$('loadbtn').scrollIntoView({behavior:'smooth',block:'center'})}
-function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';cur=t;const inMan=MAN.includes(t);if(inMan){lastMan=t;try{sessionStorage.setItem('dllm_man',t)}catch(e){}}
+function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';
+  const adv=document.body.classList.contains('advanced');if(!adv&&!['home','chat','abt'].includes(t))t='home';if(adv&&t==='home')t='mon';cur=t;const inMan=MAN.includes(t);if(inMan){lastMan=t;try{sessionStorage.setItem('dllm_man',t)}catch(e){}}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(inMan?'man':t)));
   $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
   try{history.replaceState(null,'','#'+t)}catch(e){}
-  if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='cool')coolLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat'){termLoad();toolsLoad()}}
+  if(t==='home'){HSIG='';models().then(hmRender);hmDl()}if(t==='mon')tele();if(t==='mod'){models();dl();loadRes();tpLoad()}if(t==='ev')evLoad();if(t==='cool')coolLoad();if(t==='with')conLoad();if(t==='sys')tlsLoad();if(t==='clu'){clkLoad();haLoad()}if(t==='not')whLoad();if(t==='bak')bsLoad();if(t==='abt')upCheck(false);if(t==='usr')uLoad();if(t==='chat'){termLoad();toolsLoad()}}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 document.querySelectorAll('#subnav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
 
@@ -984,7 +1047,8 @@ async function allowSlow(id,on){const n=S.nodes.find(x=>x.id===id)||{};
 async function forgetNode(id){const n=S.nodes.find(x=>x.id===id)||{};
   if(!confirm(`Delete ${n.name} (${n.host}) from the list?\n\nIt is only removed from the orchestrator; the computer is not uninstalled.${n.up?'\nStill connected: its announcements are ignored for 10 minutes.':''}`))return;
   try{const r=await api('POST','/api/nodes/forget',{node:id});if(r.note)alert(r.note);refresh()}catch(e){alert(e.message)}}
-function setAdv(v){document.body.classList.toggle('advanced',!!v);const c=$('advsw');if(c)c.checked=!!v;try{localStorage.setItem('dllm_adv',v?'1':'0')}catch(e){}}
+function setAdv(v){document.body.classList.toggle('advanced',!!v);const c=$('advsw');if(c)c.checked=!!v;try{localStorage.setItem('dllm_adv',v?'1':'0')}catch(e){}
+  if(v&&cur==='home')show('mon');if(!v&&!['home','chat','abt'].includes(cur))show('home')}
 async function renameNode(){const n=S.nodes.find(x=>x.id===editing),v=$('ne_name').value.trim(),m=$('ne_msg0');if(!n||!v||v===n.name)return;
   if(!confirm(L('Rename the node?')+` ${n.name} → ${v}`))return;
   try{await api('POST','/api/node/rename',{node:editing,name:v});m.className='ok';m.textContent=L('Name changed');$('ne_title').textContent=v;refresh()}catch(e){m.className='err';m.textContent=e.message}}
@@ -1992,9 +2056,10 @@ function rToggle(r,p,on){const ps=new Set(U.roles[r]);on?ps.add(p):ps.delete(p);
 function rDel(r){if(confirm('Delete the role '+r+'?'))uPost('/api/roles/delete',{name:r})}
 function boot(){if(BOOTED)return;BOOTED=true;
   if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel='+upChan()).then(updBadge).catch(()=>{}),4000);
-  const start=POP?'chat':(location.hash||'#mon').slice(1);show(['mon','chat','man','clu','not','ev','cool','sys','abt'].concat(MAN).includes(start)?start:'mon');
-  try{setAdv(localStorage.getItem('dllm_adv')==='1')}catch(e){}
-  if(!chatRestore())chatNew();chatIncoming();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500)}
+  const start=POP?'chat':(location.hash||'#home').slice(1);
+  // no preference stored yet (e.g. a new address after turning HTTPS on): a link to an advanced page means advanced mode
+  try{const pref=localStorage.getItem('dllm_adv');setAdv(pref===null?!['home','chat','abt'].includes(start):pref==='1')}catch(e){}show(['home','mon','chat','man','clu','not','ev','cool','sys','abt'].concat(MAN).includes(start)?start:'home');
+  if(!chatRestore())chatNew();chatIncoming();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500);setInterval(hmDl,1500);setInterval(hmRender,2000)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
 // hidden tab: nothing is polled; on return, it refreshes immediately
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();tele();dl()}});

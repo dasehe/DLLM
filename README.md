@@ -13,7 +13,7 @@ Ollama** (including **multimodal** ones with vision and audio, with no extra set
 (temperature, system prompt…). You can keep **several models loaded at once**, choose **on which nodes and on which
 device (GPU or CPU)** each one runs and see the cluster resources before loading (simulation), with **logs** by level,
 model and node and per-model metrics; nodes can be **added by IP, searched on the network, measured (one by one and
-together) and removed** from the panel, and an **advanced mode** shows every parameter (a single `/v1` endpoint that
+together) and removed** from the panel, and a **simple mode** (the default) with little more than *download* and *Load*; an **advanced mode** shows every parameter (a single `/v1` endpoint that
 routes by the `model` field, with pinned or on-demand models). Splitting takes the **network topology** into account
 (fewer hops between computers). Each computer decides **how much it shares** (memory and threads), either setting it
 itself or letting the orchestrator manage it from the panel, and the more memory the cluster adds up, **the more

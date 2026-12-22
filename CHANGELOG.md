@@ -4,6 +4,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.72] - 2026-12-22
+
+### Added
+- **Simple mode (the default view).** A **Home** page with what is in use, your models (context *Normal* / *Long* / *Very long*, **Load**, and whether it fits on GPU, needs RAM or does not fit) and a model search whose **Download** picks the file that suits your computers. Besides Home it shows only Chat and About; **Advanced mode** brings back every tab and option.
+- Chat in simple mode shows only the test chat (the terminal and tools sections are advanced).
+- **Automatic load** (`POST /api/load` with `"auto": true`, what Home uses). The first time a model is loaded at a given context with nothing else in memory and more than one possible placement, DLLM measures them and keeps the fastest (it can be skipped), and remembers it for the same computers. After every load it asks the model something and shows that it answers, and at what speed.
+
 ## [0.49.71] - 2026-12-22
 
 ### Changed
