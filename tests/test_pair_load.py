@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David Serrano Hernando and DLLM contributors
+"""One model always ready on a computer and a bigger one that waits for another: it loads when that computer is on,
+waits (not "failed") when it is off, the small one answers meanwhile, and both come back after a restart."""
+import os
+import signal
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("DLLM_INSECURE_NO_LOGIN", "1")
+os.environ.setdefault("DLLM_NO_FIREWALL", "1")
+import _proc  # noqa: E402
+import test_restore  # noqa: E402
+from ports import free_port  # noqa: E402
+
+
+class Pair(test_restore.Cluster):
+    @classmethod
+    def big_computer(cls):
+        return cls._spawn("big", dict(cls.base, DLLM_HOME=os.path.join(cls.tmp, "g")),
+                          ["agent", "--secret", test_restore.SECRET, "--name", "big1", "--port", str(cls.gp), "--rpc-port",
+                           str(cls.gr), "--bin-dir", cls.mock, "--backend", "cpu", "--mem-gb", "8", "--bw-gbps", "300",
+                           "--announce-to", f"127.0.0.1:{cls.bp}", "--beacon-interval", "0.5"])
+
+    def slots(self):
+        return {x["slot"]: x for x in self.api("GET", "/api/state")[1]["slots"]}
+
+    def switch_off(self, p):
+        _proc.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=20)
+
+    def test_small_stays_and_big_follows_its_computer(self):
+        cls = type(self)
+        cls.gp, cls.gr = free_port(), free_port()
+        big = lambda: self.slots().get(1) or {}
+        for model, slot, node in (("small.gguf", 0, "n1"), ("other.gguf", "new", "big1")):
+            code, body = self.api("POST", "/api/load", {"model": model, "ctx": 512, "slot": slot, "targets": [{"node": node, "device": "cpu"}]})
+            self.assertEqual(code, 202, body)
+        self.wait(lambda: self.slots()[0]["state"] == "READY" and big().get("state") == "ERROR", 60, "small ready, big waiting")
+        self.assertEqual(big()["waiting"], ["big1"])
+        code, body = self.api("POST", "/v1/chat/completions", {"model": "other.gguf", "max_tokens": 4, "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(code, 200, body)          # answered by the small one
+        agent = self.big_computer()
+        self.wait(lambda: big().get("state") == "READY", 60, "big loads when its computer is on")
+        self.assertEqual(big()["waiting"], [])
+        self.switch_off(agent)
+        self.wait(lambda: big().get("waiting") == ["big1"], 90, "big waits again")
+        self.assertEqual(self.slots()[0]["state"], "READY")
+        self.stop_orch()
+        self.start_orch()
+        self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "the small one does not wait for the absent computer")
+        self.big_computer()
+        self.wait(lambda: big().get("state") == "READY", 200, "big comes back")
+
+
+if __name__ == "__main__":
+    unittest.main()

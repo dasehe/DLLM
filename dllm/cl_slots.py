@@ -444,11 +444,19 @@ class SlotsMixin:
                 "tokens_total": h.get("tokens_total"), "prompt_tokens_total": h.get("prompt_total")}
 
 
+    def _waiting_for(self, c):
+        """Computers chosen by hand for a model that could not load and are not connected: it is retried when they appear."""
+        if c.state != ERROR or not c.desired or not c.targets:
+            return []
+        up = {n.name for n in self.reg.all() if self.reg.is_up(n)}
+        return sorted({t["node"] for t in c.targets if t.get("node") != HOST} - up)
+
+
     def slots_view(self):
         out = []
         for k in sorted(self.slots):
             c = self.slots[k]
-            out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx,
+            out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx, "waiting": self._waiting_for(c),
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
                         "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "measured": getattr(c, "measured", None), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,
                         "active_requests": c.inflight, "queue": c.gate.stats(), "activity": "BUSY" if c.inflight else "IDLE",

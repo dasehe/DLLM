@@ -37,6 +37,28 @@ class PersistMixin:
         except OSError as e:
             log("could not save the loaded models:", e)
 
+    def _restore_placed(self, entries, end):
+        """Each model is loaded as soon as its own computers are there; after RESTORE_WAIT the rest are asked for too
+        (they stay waiting and load when their computers appear)."""
+        pending = sorted(entries, key=lambda e: e.get("slot", 0))
+        while pending and not self.dead:
+            up = {n.name for n in self.reg.all() if self.reg.is_up(n)}
+            late = time.time() >= end
+            ready = [e for e in pending if late or {t.get("node") for t in e["targets"]} - {"@host"} <= up]
+            for e in ready:
+                pending.remove(e)
+                try:
+                    if e["slot"] == 0:
+                        if self.slots[0].desired:  # the user already loaded something: theirs takes precedence
+                            continue
+                        self.load_model(e["model"], e["ctx"], 0, True, e["targets"], None, e.get("rank"))
+                    else:
+                        self.load_model(e["model"], e["ctx"], "new", True, e["targets"], None, e.get("rank"))
+                except Exception as ex:   # noqa: BLE001
+                    self.event(f"could not reload {e['model']}: {ex}", level="warn", kind="load")
+            if pending and not ready:
+                time.sleep(2)
+
     @staticmethod
     def layout_of(plan, caps=False):
         """Split of a plan as a list of targets [{node, device}] (gpu, cpu or both if the node uses both): what is
@@ -83,6 +105,8 @@ class PersistMixin:
         self.event(f"recovering {len(entries)} model(s) that were loaded before the restart", kind="load")
         want = {n for e in entries for n in (e.get("nodes") or [])}
         end = time.time() + self.RESTORE_WAIT
+        if all(e.get("targets") for e in entries):    # every model has its computers chosen: none waits for another's
+            return self._restore_placed(entries, end)
         # a model kept on the orchestrator alone (@host) has no node to wait for
         host_only = all(e.get("targets") and all(t.get("node") == "@host" for t in e["targets"]) for e in entries)
         while time.time() < end and not self.dead:

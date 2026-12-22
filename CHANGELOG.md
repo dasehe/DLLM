@@ -4,6 +4,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.76] - 2026-12-22
+
+### Added
+- Simple mode, **One always ready, a bigger one when more computers are on**: a small model stays on one computer and a bigger one loads by itself when the computers you tick are switched on.
+
+### Changed
+- A model whose chosen computers are not connected shows **Waiting for …** instead of an error.
+- After a restart, when every model has its computers chosen by hand, each one loads as soon as its own are there: an absent computer no longer delays the others (before, up to 2 minutes).
+
 ## [0.49.75] - 2026-12-22
 
 ### Changed

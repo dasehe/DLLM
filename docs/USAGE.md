@@ -283,7 +283,7 @@ login until it is changed (*👤 → Change password*). Logins with the default 
 
 ### Adding, searching, measuring and deleting nodes
 
-**Advanced mode** switch (header): without it (the default) you see **Home** (what is in use, your models with a **Load** button, and a model search), Monitor, Chat and About, and DLLM decides the rest: the first time a model is loaded alone it measures the possible placements and keeps the fastest, and after each load it checks that the model answers. With it, every tab, option and technical parameter. It is
+**Advanced mode** switch (header): without it (the default) you see **Home** (what is in use, your models with a **Load** button, and a model search), Monitor, Chat and About, and DLLM decides the rest: the first time a model is loaded alone it measures the possible placements and keeps the fastest, and after each load it checks that the model answers. With it, every tab, option and technical parameter. Home also has **One always ready, a bigger one when more computers are on**: a small model on one computer plus a bigger one that loads when the ticked computers are switched on and waits (“Waiting for …”) while they are off; clients that ask for the bigger model are answered by the small one meanwhile. It is
 remembered by the browser.
 
 | Action | What it does |

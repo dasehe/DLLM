@@ -108,6 +108,50 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
+    def test_simple_mode_one_always_ready_and_a_bigger_one(self):
+        """The card asks for two pinned models with their computers chosen; a waiting one is not shown as an error."""
+        G = 1 << 30
+        node = lambda i, gpu, up: {"id": i, "name": i, "host": i, "up": up, "ram_total": 16 * G, "cores": 8, "settings": {}, "limits": {},
+                                   "gpu": {"name": "g", "total": 8 * G} if gpu else None, "info": {}}
+        with sync_playwright() as p:
+            b, pg = self.page(p, advanced=False)
+            sent, slots = [], []
+
+            def state(route):
+                j = route.fetch().json()
+                j["nodes"], j["slots"] = [node("pc", False, True), node("gpubox", True, False)], slots
+                route.fulfill(json=j)
+
+            def load(route):
+                sent.append(route.request.post_data_json)
+                route.fulfill(status=202, json={"accepted": True, "slot": len(sent) - 1})
+            pg.route("**/api/state", state)
+            pg.route("**/api/load", load)
+            pg.route("**/api/plan", lambda r: r.fulfill(json={"ok": True, "assignments": []}))
+            pg.route("**/api/models", lambda r: r.fulfill(json=[{"name": "small", "size": G, "ctx_train": 8192, "settings": {}},
+                                                              {"name": "big", "size": 9 * G, "ctx_train": 8192, "settings": {}}]))
+            pg.wait_for_timeout(2500)
+            pg.evaluate("show('home')")
+            pg.wait_for_timeout(2500)
+            pg.click("#hm_pair_sec summary") if not pg.locator("#pr_go").is_visible() else None
+            pg.click("#pr_go")
+            self.assertIn("Tick", pg.inner_text("#pr_msg"))
+            pg.check('#pr_n2 input[value="gpubox"]')
+            pg.wait_for_timeout(2500)                                # the refresh keeps the tick
+            self.assertTrue(pg.is_checked('#pr_n2 input[value="gpubox"]'))
+            pg.click("#pr_go")
+            pg.wait_for_timeout(1500)
+            self.assertEqual([(x["model"], x["slot"], x["targets"]) for x in sent],
+                             [("small", 0, [{"node": "pc", "device": "cpu"}]), ("big", "new", [{"node": "gpubox", "device": "gpu"}])])
+            slots.append({"slot": 1, "model": "big", "state": "ERROR", "error": "does not fit", "waiting": ["gpubox"], "assignments": []})
+            pg.wait_for_function("document.querySelector('#hm_now').innerText.includes('gpubox')", timeout=15000)
+            now = pg.inner_text("#hm_now")
+            self.assertIn("Waiting for gpubox", now)
+            self.assertNotIn("does not fit", now)
+            self.assertNotEqual(pg.inner_text("#state"), "ERROR")
+            b.close()
+        self.assertEqual(self.errors, [])
+
     def test_every_tab_loads_without_javascript_errors(self):
         with sync_playwright() as p:
             b, pg = self.page(p)
