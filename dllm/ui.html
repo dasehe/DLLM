@@ -143,7 +143,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
     <span id="state" class="badge">…</span><span id="model" class="mut"></span><span id="toks" class="badge hide"></span><div id="slotpop" class="pop hide"></div>
     <span style="flex:1"></span><button class="sm hide" id="updbadge" onclick="show('abt')" title="A new DLLM version is available: see About DLLM"></button><label class="advsw" title="Shows all technical parameters (split, cache, sampling, versions…)"><input type="checkbox" id="advsw" onchange="setAdv(this.checked)"> Advanced mode</label><button class="sec sm notr" id="userbtn" onclick="userMenu()" title="My account">👤</button><select id="langsel" class="langsel notr" title="Language / Idioma" onchange="setLang(this.value)"><option value="en">English</option><option value="es">Español (España)</option></select></div>
   <nav id="nav">
-    <button data-t="home" class="on smp">🏠 Home</button><button data-t="mon" class="adv">📊 Monitor</button><button data-t="man" class="adv">🧰 Manage</button>
+    <button data-t="home" class="on smp">🏠 Home</button><button data-t="mon">📊 Monitor</button><button data-t="man" class="adv">🧰 Manage</button>
     <button data-t="clu" class="adv">🧩 Cluster</button><button data-t="not" class="adv">🔔 Notifications</button><button data-t="ev" class="adv">📜 Logs</button><button data-t="cool" id="nav_cool" class="hide adv">🌡️ Cooling</button>
     <button data-t="sys" class="adv">⚙️ System</button><button data-t="chat">💬 Chat</button><button data-t="abt">ℹ️ About DLLM</button>
   </nav>
@@ -814,7 +814,8 @@ async function hmDl(){if(cur!=='home'||document.hidden)return;try{const all=awai
 let HDLN=-1;
 
 /* ---------- tabs ---------- */
-const MAN=['nod','mod','usr','with','bak'];let lastMan=null;try{lastMan=sessionStorage.getItem('dllm_man')}catch(e){}
+const MAN=['nod','mod','usr','with','bak'],SIMPLE=['home','mon','chat','abt'];   // pages of the simple view
+let lastMan=null;try{lastMan=sessionStorage.getItem('dllm_man')}catch(e){}
 document.querySelectorAll('details.csec').forEach(d=>{try{if(localStorage.getItem('dllm_csec_'+d.dataset.k)==='0')d.open=false}catch(e){}d.addEventListener('toggle',()=>{try{localStorage.setItem('dllm_csec_'+d.dataset.k,d.open?'1':'0')}catch(e){}})});
 const PANES={mod:'run',usr:'users'};
 function setPane(g,p){PANES[g]=p;try{sessionStorage.setItem('dllm_pane_'+g,p)}catch(e){}
@@ -823,7 +824,7 @@ function setPane(g,p){PANES[g]=p;try{sessionStorage.setItem('dllm_pane_'+g,p)}ca
 ['mod','usr'].forEach(g=>{try{const v=sessionStorage.getItem('dllm_pane_'+g);if(v&&document.querySelector(`#pn_${g} [data-p="${v}"]`))PANES[g]=v}catch(e){}setPane(g,PANES[g])});
 function useModel(i){const m=M[i];if(!m)return;setPane('mod','run');$('models').value=m.name;pickModel();$('loadbtn').scrollIntoView({behavior:'smooth',block:'center'})}
 function show(t){if(t==='man')t=MAN.includes(lastMan)?lastMan:'nod';
-  const adv=document.body.classList.contains('advanced');if(!adv&&!['home','chat','abt'].includes(t))t='home';if(adv&&t==='home')t='mon';cur=t;const inMan=MAN.includes(t);if(inMan){lastMan=t;try{sessionStorage.setItem('dllm_man',t)}catch(e){}}
+  const adv=document.body.classList.contains('advanced');if(!adv&&!SIMPLE.includes(t))t='home';if(adv&&t==='home')t='mon';cur=t;const inMan=MAN.includes(t);if(inMan){lastMan=t;try{sessionStorage.setItem('dllm_man',t)}catch(e){}}
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===(inMan?'man':t)));
   $('subnav').classList.toggle('hide',!inMan);document.querySelectorAll('#subnav button').forEach(b=>b.classList.toggle('on',b.dataset.s===t));
   document.querySelectorAll('.tab').forEach(d=>d.classList.toggle('hide',d.id!=='t-'+t));
@@ -939,7 +940,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   h+=blk('Network (RPC traffic)',down?`<div class="nbody">${ST.off}</div>`:`<div class="m"><span class="lb">Now</span><svg class="spark" id="sr${i}" style="height:22px"></svg><span class="val">${t.rpc_rx_bps==null&&t.rpc_tx_bps==null?ST.nodata:n.used||tr?mbps(tr):ST.idle}</span></div>`,'b-net');
   // models
   h+=blk('Models',`<div>${(n.models||[]).length?nodeChips(n):ST.idle}</div>`,'b-mod');
-  h+=`<div class="facts mut" style="font-size:12px">${(n.settings||{}).layers?`<span>${n.settings.layers} fixed layers</span>`:''}<button class="sec sm" style="margin-left:auto" onclick="show('nod');editNode('${esc(n.id)}')">Configure</button></div></div>`;
+  h+=`<div class="facts mut" style="font-size:12px">${(n.settings||{}).layers?`<span>${n.settings.layers} fixed layers</span>`:''}<button class="sec sm adv" style="margin-left:auto" onclick="show('nod');editNode('${esc(n.id)}')">Configure</button></div></div>`;
   return h}
 
 /* ---------- nodes ---------- */
@@ -1065,7 +1066,7 @@ async function forgetNode(id){const n=S.nodes.find(x=>x.id===id)||{};
   if(!confirm(`Delete ${n.name} (${n.host}) from the list?\n\nIt is only removed from the orchestrator; the computer is not uninstalled.${n.up?'\nStill connected: its announcements are ignored for 10 minutes.':''}`))return;
   try{const r=await api('POST','/api/nodes/forget',{node:id});if(r.note)alert(r.note);refresh()}catch(e){alert(e.message)}}
 function setAdv(v){document.body.classList.toggle('advanced',!!v);const c=$('advsw');if(c)c.checked=!!v;try{localStorage.setItem('dllm_adv',v?'1':'0')}catch(e){}
-  if(v&&cur==='home')show('mon');if(!v&&!['home','chat','abt'].includes(cur))show('home')}
+  if(v&&cur==='home')show('mon');if(!v&&!SIMPLE.includes(cur))show('home')}
 async function renameNode(){const n=S.nodes.find(x=>x.id===editing),v=$('ne_name').value.trim(),m=$('ne_msg0');if(!n||!v||v===n.name)return;
   if(!confirm(L('Rename the node?')+` ${n.name} → ${v}`))return;
   try{await api('POST','/api/node/rename',{node:editing,name:v});m.className='ok';m.textContent=L('Name changed');$('ne_title').textContent=v;refresh()}catch(e){m.className='err';m.textContent=e.message}}
@@ -2075,7 +2076,7 @@ function boot(){if(BOOTED)return;BOOTED=true;
   if(ME&&ME.perms.includes('system'))setTimeout(()=>api('GET','/api/update/check?channel='+upChan()).then(updBadge).catch(()=>{}),4000);
   const start=POP?'chat':(location.hash||'#home').slice(1);
   // no preference stored yet (e.g. a new address after turning HTTPS on): a link to an advanced page means advanced mode
-  try{const pref=localStorage.getItem('dllm_adv');setAdv(pref===null?!['home','chat','abt'].includes(start):pref==='1')}catch(e){}show(['home','mon','chat','man','clu','not','ev','cool','sys','abt'].concat(MAN).includes(start)?start:'home');
+  try{const pref=localStorage.getItem('dllm_adv');setAdv(pref===null?!SIMPLE.includes(start):pref==='1')}catch(e){}show(['home','mon','chat','man','clu','not','ev','cool','sys','abt'].concat(MAN).includes(start)?start:'home');
   if(!chatRestore())chatNew();chatIncoming();refresh();models();initTok();setInterval(refresh,2000);setInterval(tele,2000);setInterval(chatPoll,2000);setInterval(dl,1500);setInterval(hmDl,1500);setInterval(hmRender,2000)}
 api('GET','/api/me').then(m=>{applyMe(m);boot()}).catch(()=>showLogin());
 // hidden tab: nothing is polled; on return, it refreshes immediately

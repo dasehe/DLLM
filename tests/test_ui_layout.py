@@ -19,10 +19,10 @@ class Layout(unittest.TestCase):
         nav = re.search(r'<nav id="nav">(.*?)</nav>', HTML, re.S).group(1)
         self.assertEqual(re.findall(r'data-t="(\w+)"', nav), ["home", "mon", "man", "clu", "not", "ev", "cool", "sys", "chat", "abt"])
 
-    def test_simple_mode_shows_only_home_chat_and_about(self):
+    def test_simple_mode_shows_only_home_monitor_chat_and_about(self):
         nav = re.search(r'<nav id="nav">(.*?)</nav>', HTML, re.S).group(1)
         shown = [name for name, attrs in re.findall(r'<button data-t="(\w+)"([^>]*)>', nav) if not re.search(r'\badv\b', attrs)]
-        self.assertEqual(shown, ["home", "chat", "abt"])
+        self.assertEqual(shown, ["home", "mon", "chat", "abt"])
         self.assertIn("body.advanced .smp{display:none!important}", HTML)
 
     def test_manage_groups_five_sub_tabs(self):
