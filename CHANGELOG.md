@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.75] - 2026-12-22
+
+### Changed
+- **Monitor** is also part of simple mode (without the node *Configure* button).
+
 ## [0.49.74] - 2026-12-22
 
 ### Changed
