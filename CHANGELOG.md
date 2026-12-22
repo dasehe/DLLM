@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.74] - 2026-12-22
+
+### Changed
+- Simple mode, context: sizes from 4K to 128K (only those below the model's limit), **Model maximum** and **Largest that fits** (the biggest context the computers can hold with that model, shown in tokens). The choice is no longer lost when the page refreshes.
+
 ## [0.49.73] - 2026-12-22
 
 ### Fixed
