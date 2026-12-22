@@ -92,6 +92,18 @@ class OnTheHost(unittest.TestCase):
         self.assertEqual((r["ok"], "root" in r["detail"]), (False, True))
 
 
+class Supported(unittest.TestCase):
+    def test_the_card_is_only_offered_where_it_can_work(self):
+        with mock.patch.object(hostsetup.os, "name", "posix"), mock.patch.object(hostsetup.shutil, "which", return_value="/usr/bin/ssh"):
+            self.assertTrue(hostsetup.supported("x.pyz"))
+            with mock.patch("dllm.selfupdate.current_pyz", return_value=None):
+                self.assertFalse(hostsetup.supported())
+        with mock.patch.object(hostsetup.os, "name", "nt"):
+            self.assertFalse(hostsetup.supported("x.pyz"))
+        with mock.patch.object(hostsetup.os, "name", "posix"), mock.patch.object(hostsetup.shutil, "which", return_value=None):
+            self.assertFalse(hostsetup.supported("x.pyz"))
+
+
 class Session(unittest.TestCase):
     def test_the_askpass_script_never_holds_the_password_and_the_child_gets_it_in_its_environment(self):
         seen = {}
