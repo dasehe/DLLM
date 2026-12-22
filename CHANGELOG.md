@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.73] - 2026-12-22
+
+### Fixed
+- Spanish texts of simple mode, which 0.49.72 was published without: a test replaced the repository's translation file with the published one while running. It now works on a copy.
+
 ## [0.49.72] - 2026-12-22
 
 ### Added
