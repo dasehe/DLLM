@@ -392,6 +392,10 @@ class PlanMixin:
                     excluded.append({"node": n.name, "reason": "its integrated GPU is the same as another node's and its agent offers no CPU device"})
                     continue
                 dev = "cpu"
+            seen_devs = i.get("devices") or []
+            if gpu_native and dev != "cpu" and i.get("cpu_device") and seen_devs and all(devices.is_cpu(d) for d in seen_devs):
+                dev = "cpu"                  # it has a GPU but its llama.cpp does not offer it: planned as what it is
+                igpu_notes.append(f"{n.name}: its llama.cpp does not see the GPU, used as a CPU; choose its backend again in Nodes")
             gpu = gpu_native and dev != "cpu"
             if dev == "both" and not gpu_native:
                 dev = "cpu"                  # "GPU + RAM" on a node without a GPU: its RAM
