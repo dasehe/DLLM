@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.80] - 2026-12-23
+
+### Changed
+- A model with several chosen computers **loads at once with the ones that are on** (GPU, plus RAM if needed) and is **split again by itself when another of them appears**, if it then runs better with it (requests wait in the queue while it reloads). This replaces the 60 s wait of 0.49.79. Home shows which chosen computer it is running without. After a restart it also loads with part of them (after 15 s).
+
 ## [0.49.79] - 2026-12-23
 
 ### Fixed

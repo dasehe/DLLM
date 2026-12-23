@@ -6,6 +6,7 @@ from .orch_base import *  # noqa: F401,F403
 
 
 class PersistMixin:
+    RESTORE_PARTIAL = 15.0  # s after which a model with only some of its chosen computers is loaded with them
     RESTORE_WAIT = 120.0  # seconds to wait for the nodes each model used to come back
 
     def _loaded_file(self):
@@ -41,10 +42,16 @@ class PersistMixin:
         """Each model is loaded as soon as its own computers are there; after RESTORE_WAIT the rest are asked for too
         (they stay waiting and load when their computers appear)."""
         pending = sorted(entries, key=lambda e: e.get("slot", 0))
+        start = time.time()
         while pending and not self.dead:
             up = {x for n in self.reg.all() if self.reg.is_up(n) for x in (n.name, getattr(n, "id", n.name))}
             late = time.time() >= end
-            ready = [e for e in pending if late or {t.get("node") for t in e["targets"]} - {"@host"} <= up]
+            settled = time.time() - start >= self.RESTORE_PARTIAL      # by then every computer that is on has been heard
+            ready = []
+            for e in pending:
+                want = {t.get("node") for t in e["targets"]} - {"@host"}
+                if late or want <= up or (settled and want & up):     # with part of them: split again when the rest appear
+                    ready.append(e)
             for e in ready:
                 pending.remove(e)
                 try:

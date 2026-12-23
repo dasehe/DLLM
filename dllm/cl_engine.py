@@ -29,6 +29,7 @@ class EngineMixin:
             self.progress = None
             self._phase("planning")
             self.last_nodeset = self._nodesig()
+            self.absent, self._join_sig, self._joined_at = self._missing_targets(), None, None
             try:
                 if not self.cfg.llama_bin:
                     raise LoadError("llama-server not found (--bin-dir / --llama-bin)")
@@ -465,20 +466,43 @@ class EngineMixin:
             t.join(4)
 
 
-    PARTNER_WAIT = 60.0      # s a model waits for the rest of its chosen computers once the first of them is back
+    JOIN_SETTLE = 8.0      # s after a chosen computer appears before looking at it (its data keeps arriving)
 
-    def _hold_for_partners(self):
-        """Computers switched on together do not appear at the same second: loading with the first one alone could leave
-        the model in its RAM (or split badly) although the others were about to arrive."""
-        missing = self._waiting_for(self)
+    def _missing_targets(self):
+        """Computers chosen by hand for this slot that are not connected."""
         chosen = {t["node"] for t in self.canon_targets(self.targets) or [] if t.get("node") != HOST}
-        if not missing or len(missing) >= len(chosen):      # all there, or still none of them
-            self._partners_since = None
-            return False
-        since = getattr(self, "_partners_since", None)
-        if since is None:
-            since = self._partners_since = time.time()
-        return time.time() - since < self.PARTNER_WAIT
+        return chosen - {n.name for n in self.reg.all() if self.reg.is_up(n)}
+
+    def _check_joined(self, desired):
+        """A model loaded without one of its chosen computers is split again when that computer appears, if it then
+        runs better with it (requests wait in the queue while it reloads)."""
+        back = set(getattr(self, "absent", None) or ()) - self._missing_targets() if self.targets and not self.reloading else set()
+        if not back:
+            self._joined_at = None
+            return
+        sig = self._nodesig()
+        if sig == getattr(self, "_join_sig", None):
+            return
+        now = time.time()
+        if getattr(self, "_joined_at", None) is None:
+            self._joined_at = now
+        if now - self._joined_at < self.JOIN_SETTLE:
+            return
+        self._join_sig, self._joined_at = sig, None
+        with self.ledger.plan_lock:
+            _, p = self.make_plan(self.resolve_model(desired[0]), desired[1])
+        on_cpu = lambda pl: sum(a.get("bytes") or 0 for a in pl.get("assignments") or [] if a.get("device") == "cpu")
+        cur, new = (self.plan or {}).get("est_tok_s") or 0, p.get("est_tok_s") or 0
+        if not p.get("ok") or not any(a.get("name") in back for a in p.get("assignments") or []):
+            return
+        if new < cur * 1.05 and on_cpu(p) >= on_cpu(self.plan or {}):
+            return
+        names = ", ".join(sorted(back))
+        try:
+            (self.parent or self).reload_slot(self.slot, why=f"{names} is now on: splitting {desired[0]} again")
+        except (Busy, ValueError) as e:
+            self._join_sig = None
+            self.event(f"redistribution with {names} postponed: {e}", level="warn")
 
 
     def _nodesig(self):
@@ -517,7 +541,12 @@ class EngineMixin:
                     self.recoveries += 1
                     self.event(f"{why}: replanning with the available nodes")
                     self._start_worker(desired, True)
-            elif st == ERROR and desired and self._nodesig() != self.last_nodeset and not self._hold_for_partners():
+                else:
+                    try:
+                        self._check_joined(desired)
+                    except Exception as e:   # noqa: BLE001
+                        log("joined computer:", e)
+            elif st == ERROR and desired and self._nodesig() != self.last_nodeset:
                 self.event("the set of nodes changed: retrying load")
                 self.stale_memory = True                 # the node that came back may still hold the model it had
                 self._start_worker(desired, False)
