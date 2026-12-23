@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.79] - 2026-12-23
+
+### Fixed
+- A waiting model with several chosen computers loaded as soon as the first one appeared (in part on its RAM, and it stayed there). It now waits up to 60 s for the others before loading with what there is.
+
 ## [0.49.78] - 2026-12-23
 
 ### Fixed
