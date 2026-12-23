@@ -34,16 +34,18 @@ class Pair(test_restore.Cluster):
         cls = type(self)
         cls.gp, cls.gr = free_port(), free_port()
         big = lambda: self.slots().get(1) or {}
-        for model, slot, node in (("small.gguf", 0, "n1"), ("other.gguf", "new", "big1")):
-            code, body = self.api("POST", "/api/load", {"model": model, "ctx": 512, "slot": slot, "targets": [{"node": node, "device": "cpu"}]})
+        address = f"127.0.0.1:{cls.gp}"           # the big computer has never answered: only its address is known
+        for model, slot, node, device in (("small.gguf", 0, "n1", "cpu"), ("other.gguf", "new", address, "auto")):
+            code, body = self.api("POST", "/api/load", {"model": model, "ctx": 512, "slot": slot, "targets": [{"node": node, "device": device}]})
             self.assertEqual(code, 202, body)
         self.wait(lambda: self.slots()[0]["state"] == "READY" and big().get("state") == "ERROR", 60, "small ready, big waiting")
-        self.assertEqual(big()["waiting"], ["big1"])
+        self.assertEqual(big()["waiting"], [address])
         code, body = self.api("POST", "/v1/chat/completions", {"model": "other.gguf", "max_tokens": 4, "messages": [{"role": "user", "content": "hi"}]})
         self.assertEqual(code, 200, body)          # answered by the small one
         agent = self.big_computer()
         self.wait(lambda: big().get("state") == "READY", 60, "big loads when its computer is on")
         self.assertEqual(big()["waiting"], [])
+        self.assertEqual([t["node"] for t in big()["targets"]], ["big1"])      # shown by its name once it has answered
         self.switch_off(agent)
         self.wait(lambda: big().get("waiting") == ["big1"], 90, "big waits again")
         self.assertEqual(self.slots()[0]["state"], "READY")
@@ -64,7 +66,7 @@ class Pair(test_restore.Cluster):
         self.wait(lambda: 1 not in self.slots(), 60, "slot removed")
         # the automatic load into a new slot with chosen computers: loads, checks and reports
         code, body = self.api("POST", "/api/load", {"model": "other.gguf", "ctx": 512, "slot": "new", "auto": True,
-                                                   "targets": [{"node": "big1", "device": "cpu"}]})
+                                                   "targets": [{"node": "big1", "device": "auto"}]})
         self.assertEqual((code, body["slot"]), (202, 1), body)
         job = lambda: self.api("GET", "/api/state")[1]["jobs"]["auto"]
         self.wait(lambda: job()["state"] in ("done", "error"), 60, "automatic load")

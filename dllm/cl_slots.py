@@ -460,7 +460,7 @@ class SlotsMixin:
         if c.state != ERROR or not c.desired or not c.targets:
             return []
         up = {n.name for n in self.reg.all() if self.reg.is_up(n)}
-        return sorted({t["node"] for t in c.targets if t.get("node") != HOST} - up)
+        return sorted({t["node"] for t in self.canon_targets(c.targets) if t.get("node") != HOST} - up)
 
 
     def slots_view(self):
@@ -473,7 +473,7 @@ class SlotsMixin:
                         "active_requests": c.inflight, "queue": c.gate.stats(), "activity": "BUSY" if c.inflight else "IDLE",
                         "policy": (c.plan or {}).get("policy"),
                         "reserved": dict(self.ledger.res.get(k, {})),
-                        "targets": c.targets, "recoveries": c.recoveries,
+                        "targets": self.canon_targets(c.targets), "recoveries": c.recoveries,
                         "direct": c.direct["desc"] if c.direct else None,
                         "tools": c.tools, "tool_template": c.tool_template, "thinking_toggle": bool(getattr(c, "thinking", False)) and c.state == READY, "vision": bool(c.mmproj),
                         "assignments": [{k2: a.get(k2) for k2 in ("name", "layers", "bytes", "device", "backend", "gidx", "gpu_label")}
