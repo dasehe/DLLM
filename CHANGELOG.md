@@ -4,6 +4,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.77] - 2026-12-23
+
+### Changed
+- Simple mode, **slots and pinning** (replaces the *One always ready…* card of 0.49.76): each model chooses its context, computers (automatic or ticked), slot (replace one or a new one) and **📌 Pin**. A pinned model keeps its slot and settings, waits for its computers and comes back after a restart; it can be pinned or unpinned in *In use now*, and unloading it removes the slot. The model list folds up (each model is one line that opens, with a filter and scroll when there are many). A note points to Advanced mode for the rest.
+- A restored model goes back to the same slot number. New `POST /api/slot/pin`.
+
+### Fixed
+- The placement measured by the automatic load was fixed to the model like a manual choice, so it did not move elsewhere if one of those computers went away. It is now only the starting placement.
+
 ## [0.49.76] - 2026-12-22
 
 ### Added

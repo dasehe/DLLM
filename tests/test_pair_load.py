@@ -47,11 +47,28 @@ class Pair(test_restore.Cluster):
         self.switch_off(agent)
         self.wait(lambda: big().get("waiting") == ["big1"], 90, "big waits again")
         self.assertEqual(self.slots()[0]["state"], "READY")
+        import json
+        saved = lambda: [(e["slot"], e["model"]) for e in json.load(open(os.path.join(cls.tmp, "o", "loaded.json")))["slots"]]
+        self.assertEqual(self.api("POST", "/api/slot/pin", {"slot": 0, "pinned": False})[0], 200)
+        self.assertEqual(saved(), [(1, "other.gguf")])                  # unpinned: not brought back
+        self.assertEqual(self.api("POST", "/api/slot/pin", {"slot": 0, "pinned": True})[0], 200)
+        self.assertEqual(saved(), [(0, "small.gguf"), (1, "other.gguf")])
+        self.assertEqual(self.api("POST", "/api/slot/pin", {"slot": 5, "pinned": True})[0], 400)
         self.stop_orch()
         self.start_orch()
         self.wait(lambda: self.slots()[0]["state"] == "READY", 60, "the small one does not wait for the absent computer")
         self.big_computer()
         self.wait(lambda: big().get("state") == "READY", 200, "big comes back")
+        # unloading removes the slot
+        self.assertEqual(self.api("POST", "/api/unload", {"slot": 1})[0], 200)
+        self.wait(lambda: 1 not in self.slots(), 60, "slot removed")
+        # the automatic load into a new slot with chosen computers: loads, checks and reports
+        code, body = self.api("POST", "/api/load", {"model": "other.gguf", "ctx": 512, "slot": "new", "auto": True,
+                                                   "targets": [{"node": "big1", "device": "cpu"}]})
+        self.assertEqual((code, body["slot"]), (202, 1), body)
+        job = lambda: self.api("GET", "/api/state")[1]["jobs"]["auto"]
+        self.wait(lambda: job()["state"] in ("done", "error"), 60, "automatic load")
+        self.assertEqual(job()["state"], "done", job())
 
 
 if __name__ == "__main__":

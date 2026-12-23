@@ -95,6 +95,7 @@ class Browser(unittest.TestCase):
             pg.wait_for_timeout(2500)
             values = pg.eval_on_selector_all("#hm_ctx0 option", "o=>o.map(x=>x.value)")
             self.assertEqual(values, ["4096", "8192", "16384", "32768", "40960", "max"])
+            pg.click("#hm_models .hm_m > summary")
             pg.select_option("#hm_ctx0", "max")
             pg.wait_for_timeout(1500)
             self.assertIn("19.", pg.inner_text("#hm_fit0"))          # 24576 did not fit: lowered until it did
@@ -108,45 +109,52 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
-    def test_simple_mode_one_always_ready_and_a_bigger_one(self):
-        """The card asks for two pinned models with their computers chosen; a waiting one is not shown as an error."""
+    def test_simple_mode_slots_and_pinning(self):
+        """A pinned main model is not replaced by default; computers can be chosen (even if off) and the pin toggled."""
         G = 1 << 30
         node = lambda i, gpu, up: {"id": i, "name": i, "host": i, "up": up, "ram_total": 16 * G, "cores": 8, "settings": {}, "limits": {},
                                    "gpu": {"name": "g", "total": 8 * G} if gpu else None, "info": {}}
         with sync_playwright() as p:
             b, pg = self.page(p, advanced=False)
-            sent, slots = [], []
+            sent, pins = [], []
+            slots = [{"slot": 0, "model": "small", "state": "READY", "pinned": True, "ctx": 4096, "targets": None, "assignments": []}]
 
             def state(route):
                 j = route.fetch().json()
-                j["nodes"], j["slots"] = [node("pc", False, True), node("gpubox", True, False)], slots
+                j["nodes"], j["slots"], j["jobs"] = [node("pc", False, True), node("gpubox", True, False)], slots, {}
                 route.fulfill(json=j)
 
-            def load(route):
-                sent.append(route.request.post_data_json)
-                route.fulfill(status=202, json={"accepted": True, "slot": len(sent) - 1})
+            def take(route, box):
+                box.append(route.request.post_data_json)
+                route.fulfill(status=202, json={"accepted": True})
             pg.route("**/api/state", state)
-            pg.route("**/api/load", load)
+            pg.route("**/api/load", lambda r: take(r, sent))
+            pg.route("**/api/slot/pin", lambda r: take(r, pins))
             pg.route("**/api/plan", lambda r: r.fulfill(json={"ok": True, "assignments": []}))
             pg.route("**/api/models", lambda r: r.fulfill(json=[{"name": "small", "size": G, "ctx_train": 8192, "settings": {}},
                                                               {"name": "big", "size": 9 * G, "ctx_train": 8192, "settings": {}}]))
             pg.wait_for_timeout(2500)
             pg.evaluate("show('home')")
-            pg.wait_for_timeout(2500)
-            pg.click("#hm_pair_sec summary") if not pg.locator("#pr_go").is_visible() else None
-            pg.click("#pr_go")
-            self.assertIn("Tick", pg.inner_text("#pr_msg"))
-            pg.check('#pr_n2 input[value="gpubox"]')
-            pg.wait_for_timeout(2500)                                # the refresh keeps the tick
-            self.assertTrue(pg.is_checked('#pr_n2 input[value="gpubox"]'))
-            pg.click("#pr_go")
-            pg.wait_for_timeout(1500)
-            self.assertEqual([(x["model"], x["slot"], x["targets"]) for x in sent],
-                             [("small", 0, [{"node": "pc", "device": "cpu"}]), ("big", "new", [{"node": "gpubox", "device": "gpu"}])])
-            slots.append({"slot": 1, "model": "big", "state": "ERROR", "error": "does not fit", "waiting": ["gpubox"], "assignments": []})
-            pg.wait_for_function("document.querySelector('#hm_now').innerText.includes('gpubox')", timeout=15000)
+            pg.wait_for_function("document.querySelector('#hm_now').innerText.includes('small') && !!document.querySelector('#hm_slot1')", timeout=15000)
+            self.assertFalse(pg.locator("#hm_b1").is_visible())               # folded: one line per model
+            pg.click("#hm_models .hm_m:nth-child(2) > summary")
+            self.assertEqual(pg.input_value("#hm_slot1"), "new")
+            pg.click("#hm_models .hm_m:nth-child(2) .hm_pc summary")
+            pg.check('#hm_models .hm_m:nth-child(2) input[value="gpubox"]')
+            self.assertIn("Will wait for gpubox", pg.inner_text("#hm_fit1"))
+            pg.wait_for_timeout(4500)                                        # the refresh keeps the choices
+            pg.click("#hm_b1")
+            pg.wait_for_timeout(1000)
+            self.assertEqual([(x["model"], x["slot"], x["pinned"], x["targets"]) for x in sent],
+                             [("big", "new", True, [{"node": "gpubox", "device": "gpu"}])])
+            pg.uncheck('#hm_now input[type="checkbox"]')
+            pg.wait_for_timeout(1000)
+            self.assertEqual(pins, [{"slot": 0, "pinned": False}])
+            slots.append({"slot": 1, "model": "big", "state": "ERROR", "pinned": True, "ctx": 4096, "error": "does not fit",
+                          "targets": [{"node": "gpubox", "device": "gpu"}], "waiting": ["gpubox"], "assignments": []})
+            pg.wait_for_function("document.querySelector('#hm_now').innerText.includes('Waiting for')", timeout=15000)
             now = pg.inner_text("#hm_now")
-            self.assertIn("Waiting for gpubox", now)
+            self.assertIn("Slot 1", now)
             self.assertNotIn("does not fit", now)
             self.assertNotEqual(pg.inner_text("#state"), "ERROR")
             b.close()

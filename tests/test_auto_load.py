@@ -16,6 +16,7 @@ class Fake(cl_auto.AutoLoadMixin):
     def __init__(self, d, candidates=("auto", "a GPU"), fail_with_targets=False, settings=None):
         self.d, self.candidates, self.fail, self.st = d, list(candidates), fail_with_targets, settings or {}
         self.slots = {0: NS(desired=None, state="IDLE", error="", resolve_model=lambda m: m)}
+        self.manual = []
         self.jobs, self.loads, self.calibrations, self.cfg = {}, [], 0, NS(load_timeout=5)
         self.models = NS(settings=lambda m: self.st)
         self.reg = NS(is_up=lambda n: True)
@@ -40,17 +41,23 @@ class Fake(cl_auto.AutoLoadMixin):
         self.jobs["calib"] = {"state": "done", "best": 1, "results": [
             {"targets": [], "tok_s": 5}, {"targets": [{"node": "n2", "device": "gpu"}], "tok_s": 9}]}
 
-    def load_model(self, model, ctx, slot, pinned, targets):
-        self.loads.append(targets)
-        s = self.slots[0]
-        s.desired, s.state = (model, ctx), (ERROR if targets and self.fail else READY)
+    def load_model(self, model, ctx, slot, pinned, targets, layout=None):
+        self.loads.append(targets or layout)
+        self.manual.append(targets)
+        slot = max(self.slots) + 1 if slot == "new" else slot
+        s = self.slots.setdefault(slot, NS(desired=None, state="IDLE", error=""))
+        s.desired, s.state = (model, ctx), (ERROR if (targets or layout) and self.fail else READY)
+        return slot
+
+    def _waiting_for(self, c):
+        return ["off"] if c.state == ERROR else []
 
     def _calib_measure_one(self, s0):
         return 12.5, None
 
 
-def run(f, model="m", ctx=4096):
-    out = f.start_auto(model, ctx)
+def run(f, model="m", ctx=4096, **kw):
+    out = f.start_auto(model, ctx, **kw)
     end = time.time() + 5
     while f.jobs["auto"]["state"] in ("calibrating", "loading", "checking") and time.time() < end:
         time.sleep(0.01)
@@ -73,6 +80,18 @@ class AutoLoad(unittest.TestCase):
         out, job = run(f2)
         self.assertEqual((out["calibrating"], f2.calibrations, job["state"]), (False, 0, "done"))
         self.assertEqual(f2.loads, f.loads)
+
+    def test_a_measured_placement_is_a_starting_point_not_a_manual_choice(self):
+        f = Fake(self.d)
+        run(f)
+        run(f2 := Fake(self.d))
+        self.assertEqual((f.manual, f2.manual), ([None], [None]))
+
+    def test_new_slot_with_chosen_computers_that_are_off_stays_waiting(self):
+        f = Fake(self.d, fail_with_targets=True)
+        f.slots[0] = NS(desired=("small", 4096), state=READY, resolve_model=lambda m: m)
+        out, job = run(f, slot="new", targets=[{"node": "off", "device": "gpu"}])
+        self.assertEqual((out["slot"], job["state"], f.calibrations), (1, "done", 0))
 
     def test_with_another_model_loaded_it_does_not_calibrate(self):
         f = Fake(self.d)
