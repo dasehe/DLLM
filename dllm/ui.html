@@ -769,9 +769,8 @@ function hmOptions(m){const top=m.ctx_train||0,sizes=HCTX.filter(v=>!top||v<top)
   const all=sizes.sort((a,b)=>a-b).concat(top?[top]:[]),def=HSEL[m.name]||String(saved||(all.includes(4096)?4096:all[0]));
   return all.map(v=>`<option value="${v}"${def===String(v)?' selected':''}>${v===top?L('Model maximum')+' ('+kt(v)+')':kt(v)}</option>`).join('')+
     `<option value="max"${def==='max'?' selected':''}>${L('Largest that fits')}</option>`}
-// what each chosen computer lends: its GPU (plus its RAM, where the node can combine them) or its processor
-function hmTarget(name){const n=((S&&S.nodes)||[]).find(x=>x.name===name)||{},r=((R&&R.nodes)||[]).find(x=>x.name===name)||{};
-  return {node:name,device:!(n.gpu&&!n.gpu_old)?'cpu':!n.igpu&&r.cpu_device&&r.multi_device?'both':'gpu'}}
+// only the computers are chosen: what each one lends is decided when it is there (an off computer's GPU is not known yet)
+const hmTarget=name=>({node:name,device:'auto'});
 const hmTargets=name=>[...(HTG[name]||[])].map(hmTarget);
 const hmSlots=()=>((S&&S.slots)||[]).filter(x=>x.model&&x.state!=='IDLE');
 // where Load puts it: a pinned main model is not replaced unless asked to
@@ -830,7 +829,7 @@ async function hmFit(i){const m=M[i],e=$('hm_fit'+i),sel=$('hm_ctx'+i);if(!m||!e
     const cpu=(p.assignments||[]).some(a=>a.device==='cpu');
     e.className=p.ok?(cpu?'warn':'ok'):'err';e.textContent=(p.ok?(cpu?L('Fits using RAM: it will be slower'):L('Fits on GPU: fast')):L('Does not fit on your computers'))+(v==='max'&&ctx?' · '+kt(ctx)+' '+L('tokens of context'):'');btn.disabled=!p.ok||hmBusy()}
   catch(err){e.textContent=''}}
-async function hmLoad(i){const name=M[i].name;try{if(HTG[name]&&HTG[name].size)await loadRes();
+async function hmLoad(i){const name=M[i].name;try{
   const ctx=await hmCtx(i);if(!ctx)return;const slot=hmSlot(name),old=hmSlots().find(x=>x.slot===slot);
   if(old&&old.pinned&&!confirm(L('This replaces the pinned model')+' '+hmName(old.model)+'. '+L('Continue?')))return;
   await api('POST','/api/load',{model:name,ctx,slot,pinned:$('hm_pin'+i).checked,targets:hmTargets(name),auto:true});delete HSLOT[name];await refresh();hmRender()}catch(e){alert(e.message)}}
@@ -1382,7 +1381,7 @@ const where=(x,nm)=>x.assignments&&x.assignments.length?x.assignments.map(a=>`${
 function progHtml(p){if(!p)return'';const fmt=v=>v>=60?Math.floor(v/60)+' min '+(v%60)+' s':v+' s';
   return `<div class="lprog"><div class="mut" style="font-size:12px"><span>${esc(p.phase)}</span>${p.pct!=null?` <b class="notr">${p.pct} %</b>`:''} · <span class="notr">${fmt(p.elapsed||0)}</span>${p.eta!=null?` · <span>remaining</span> <span class="notr">≈ ${fmt(p.eta)}</span>`:''}</div>`+
     (p.pct!=null?`<div class="lbar"><div style="width:${p.pct}%"></div></div>`:'<div class="lbar ind"><div></div></div>')+'</div>'}
-function optLay(l){return (l||[]).map(t=>`${esc(t.node)} <span class="badge ${t.device==='cpu'?'b-off':'b-use'}">${t.device==='both'?'GPU + RAM':t.device==='gpu'?'GPU':'RAM'}</span>`).join(' + ')||'—'}
+function optLay(l){return (l||[]).map(t=>`${esc(t.node)} <span class="badge ${t.device==='cpu'?'b-off':'b-use'}">${t.device==='both'?'GPU + RAM':t.device==='gpu'?'GPU':t.device==='auto'?L('Automatic'):'RAM'}</span>`).join(' + ')||'—'}
 function renderOpt(){const o=(S&&S.optimize)||{},b=$('optbox');if(!b)return;const p=o.proposal;
   if(o.state==='running'){b.innerHTML='<div class="okbox"><span>Computing the best placement…</span></div>';return}
   if(o.state==='applying'){const g=o.progress||{};b.innerHTML=`<div class="okbox"><span>Optimizing the placement…</span> ${g.done||0}/${g.total||'?'}</div>`;return}

@@ -42,7 +42,7 @@ class PersistMixin:
         (they stay waiting and load when their computers appear)."""
         pending = sorted(entries, key=lambda e: e.get("slot", 0))
         while pending and not self.dead:
-            up = {n.name for n in self.reg.all() if self.reg.is_up(n)}
+            up = {x for n in self.reg.all() if self.reg.is_up(n) for x in (n.name, getattr(n, "id", n.name))}
             late = time.time() >= end
             ready = [e for e in pending if late or {t.get("node") for t in e["targets"]} - {"@host"} <= up]
             for e in ready:

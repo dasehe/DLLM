@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.78] - 2026-12-23
+
+### Fixed
+- A model waiting for computers that were off when they were chosen never loaded when they were switched on: they were remembered by their address and, once connected, they are known by their name.
+- Simple mode asked those computers to use only their RAM (their GPU was not known while off). It now chooses the computers only and each one lends what it normally does (new target device `auto`). A model pinned with 0.49.77 and computers ticked has to be unloaded and loaded again.
+
 ## [0.49.77] - 2026-12-23
 
 ### Changed

@@ -274,6 +274,15 @@ class PlanMixin:
         return self.ledger.available_ram(HOST, total, avail, skip)
 
 
+    def canon_targets(self, targets):
+        """A computer chosen before it had ever answered is known by its address (node id): its name is used from then on."""
+        if not isinstance(targets, list):
+            return targets
+        names = {n.id: n.name for n in self.reg.all()}
+        return [dict(t, node=names[t["node"]]) if isinstance(t, dict) and isinstance(t.get("node"), str) and t["node"] in names else t
+                for t in targets]
+
+
     @staticmethod
     def parse_targets(targets):
         """[{node, device[, vram_gb, ram_gb]}] → {node: 'gpu'|'cpu'|'both'}; None/[] = automatic. Validates the format.
@@ -288,8 +297,8 @@ class PlanMixin:
             if not isinstance(t, dict) or not isinstance(t.get("node"), str) or not t["node"]:
                 raise ValueError("each target needs “node”")
             dev = str(t.get("device") or "gpu").lower()
-            if dev not in ("gpu", "cpu", "both"):
-                raise ValueError(f"invalid device for {t['node']}: use gpu, cpu or both")
+            if dev not in ("gpu", "cpu", "both", "auto"):     # auto: whatever that computer normally lends
+                raise ValueError(f"invalid device for {t['node']}: use gpu, cpu, both or auto")
             for k in ("vram_gb", "ram_gb"):
                 v = t.get(k)
                 if v not in (None, "") and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 4096):
@@ -328,7 +337,7 @@ class PlanMixin:
         skip = ({self.slot} if own else set()) | set(ignore)  # own=False: a new slot, it does not replace this one
         kt, vt = ms.get("cache_type_k"), ms.get("cache_type_v")
         policy = ms.get("device_policy", "auto")
-        tsel = self.targets if targets is None else targets
+        tsel = self.canon_targets(self.targets if targets is None else targets)
         tmap = self.parse_targets(tsel)
         tcaps = self.target_caps(tsel)
         if HOST in tmap:
@@ -361,6 +370,8 @@ class PlanMixin:
             i = n.info
             gpu_native = i.get("backend", "cpu") != "cpu"
             dev = tmap.get(n.name)           # None: automatic; 'gpu', 'cpu' or 'both': chosen by hand
+            if dev == "auto":                # this computer was chosen, what to use from it was not
+                dev = None
             igpu = bool(gpu_native and i.get("igpu"))   # integrated GPU: uses the machine's RAM (0.46.0)
             if igpu and dev == "both":
                 dev = "gpu"                  # its memory and its RAM are the same: they are not added up

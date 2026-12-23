@@ -146,7 +146,7 @@ class Browser(unittest.TestCase):
             pg.click("#hm_b1")
             pg.wait_for_timeout(1000)
             self.assertEqual([(x["model"], x["slot"], x["pinned"], x["targets"]) for x in sent],
-                             [("big", "new", True, [{"node": "gpubox", "device": "gpu"}])])
+                             [("big", "new", True, [{"node": "gpubox", "device": "auto"}])])
             pg.uncheck('#hm_now input[type="checkbox"]')
             pg.wait_for_timeout(1000)
             self.assertEqual(pins, [{"slot": 0, "pinned": False}])
