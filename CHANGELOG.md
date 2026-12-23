@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.88] - 2026-12-23
+
+### Fixed
+- The vision projector did not go back to its computer when that one returned if the model filled the memory where it ran: it now looks only at whether that GPU can take the projector.
+
 ## [0.49.87] - 2026-12-23
 
 ### Added
