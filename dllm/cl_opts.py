@@ -503,6 +503,13 @@ class OptsMixin:
                 cur["use_ram"] = False
             else:
                 cur.pop("use_ram", None)
+        if "when_used" in req:  # somebody uses the computer: yield, share the free memory, or ignore
+            if req["when_used"] in (None, "", "auto"):
+                cur.pop("when_used", None)
+            elif req["when_used"] in ("share", "yield", "ignore"):
+                cur["when_used"] = req["when_used"]
+            else:
+                raise ValueError("'when_used' must be auto, yield, share or ignore")
         if "bench_ignore" in req:  # do not recommend measuring CPU and GPU on this node again
             if req["bench_ignore"] not in (True, False, None):
                 raise ValueError("'bench_ignore' must be true or false")

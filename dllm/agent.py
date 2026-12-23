@@ -133,7 +133,8 @@ class Agent:
         self.restarts = 0
         self.detect_devices()
         self.sampler = telemetry.Sampler(lambda: self.device, lent_fn=lambda: self.lent,
-                                         devices_fn=lambda: [d for d in self.devices if not devices.is_cpu(d)])
+                                         devices_fn=lambda: [d for d in self.devices if not devices.is_cpu(d)],
+                                         pids_fn=self.engine_pids)
 
     # ------------------------------------------------------------ devices
     def detect_devices(self):
@@ -218,6 +219,22 @@ class Agent:
                                 mine.update(free=d["free"], total=d["total"], clean=True)
                 except RuntimeError:
                     pass
+
+    def engine_pids(self):
+        """Processes of DLLM's llama.cpp on this machine: this agent's rpc-servers and, if the orchestrator also runs
+        here, its llama-server (looked up every 10 s: listing processes is not free)."""
+        mine = {r.proc.pid for r in list(self.rpcs.values()) if r.proc and r.proc.poll() is None}
+        now, cache = time.time(), getattr(self, "_engine_pids", None)
+        if not cache or now - cache[0] > 10 or cache[1] != mine:
+            from . import cleanup
+            extra = (os.path.dirname(self.rpc_bin),) if self.rpc_bin else ()
+            try:
+                found = {p["pid"] for p in cleanup.list_processes()
+                         if cleanup._stem(p["name"]).lower() in cleanup.ENGINES and cleanup.is_ours(p, extra)}
+            except Exception:   # noqa: BLE001
+                found = set()
+            cache = self._engine_pids = (now, mine, found | mine)
+        return cache[2]
 
     def engines_running(self):
         """Is any DLLM llama.cpp engine running on this machine (rpc-server or an orchestrator's
@@ -892,6 +909,7 @@ class Agent:
                   "devices": self.devices, "device": self.device and self.device["name"],
                   "device_desc": self.device and self.device["desc"], "device_error": self.device_error,
                   "gpu_warning": self.gpu_warning, "gpu_note": self.gpu_note, "unused_gpus": self.unused_gpus(),
+                  "gpu_other": ((self.sampler.latest.get("gpu") or {}).get("other_used") if getattr(self, "sampler", None) else None),
                   "igpu": bool(self.device and self.device.get("igpu")),
                   "host_key": hw.physical_host_key() if self.device and self.device.get("igpu") else "",
                   "gpu_old": devices.old_gpu_reason(self.device) if self.device else None,

@@ -3661,5 +3661,15 @@
  "This replaces the pinned model": "Esto sustituye al modelo fijado",
  "Loaded in": "Cargado en",
  "To change its settings, unload it first.": "Para cambiar su configuración, descárgalo primero.",
- "without": "sin"
+ "without": "sin",
+ "When someone is using this computer": "Cuando alguien está usando este equipo",
+ "automatic (Windows: leave it; others: share)": "automático (Windows: cedérselo; otros: compartir)",
+ "leave it to them while in use": "cedérselo mientras lo usa",
+ "use only the memory they leave free": "usar solo la memoria que deje libre",
+ "ignore them": "no tenerlo en cuenta",
+ "A game or another program on its GPU. DLLM moves its models elsewhere and comes back when it is free.": "Un juego u otro programa en su GPU. DLLM se lleva sus modelos a otra parte y vuelve cuando quede libre.",
+ "in use: DLLM leaves room": "en uso: DLLM le deja sitio",
+ "In use by someone else": "Lo está usando otra persona",
+ "DLLM leaves it to them": "DLLM se lo cede",
+ "DLLM uses only the free memory": "DLLM usa solo la memoria libre"
 }

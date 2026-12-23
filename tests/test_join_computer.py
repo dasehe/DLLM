@@ -17,7 +17,7 @@ class Join(unittest.TestCase):
     def setUp(self):
         self.now, self.missing, self.reloads = [1000.0], {"b"}, []
         self.new = plan(50, ("a", "gpu"), ("b", "gpu"))
-        self.c = NS(targets=[{"node": "a"}, {"node": "b"}], reloading=False, absent={"b"}, slot=1, parent=None, JOIN_SETTLE=8.0, JOIN_AGAIN=30.0, JOIN_TRIES=10,
+        self.c = NS(targets=[{"node": "a"}, {"node": "b"}], reloading=False, absent={"b"}, slot=1, parent=None, limited_by_use=lambda: set(), JOIN_SETTLE=8.0, JOIN_AGAIN=30.0, JOIN_TRIES=10,
                     plan=plan(30, ("a", "gpu"), ("a", "cpu")), _missing_targets=lambda: self.missing, _nodesig=lambda: "sig",
                     ledger=NS(plan_lock=threading.Lock()), resolve_model=lambda m: m, make_plan=lambda *a: (None, self.new),
                     reload_slot=lambda slot, why: self.reloads.append(slot), event=lambda *a, **k: None)

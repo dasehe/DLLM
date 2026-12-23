@@ -155,6 +155,7 @@ class MetricsMixin:
             nodes.append({"id": n.id, "name": n.name, "host": n.host, "up": self.reg.is_up(n),
                           "backend": i.get("backend"), "cap_bytes": i.get("cap_bytes"),
                           "bw_gbps": i.get("bw_gbps"), "cpu": i.get("cpu"), "os": i.get("os"),
+                          "gpu_other": i.get("gpu_other"), "in_use": self.in_use(n), "when_used": self.when_used(n),
                           "ram_free": i.get("ram_free"), "gpu": i.get("gpu"), "net": n.net,
                           "rpc_bin": i.get("rpc_bin"), "rpc_build": i.get("rpc_build"),
                           "device": i.get("device"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"),
