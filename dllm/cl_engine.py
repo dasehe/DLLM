@@ -465,6 +465,22 @@ class EngineMixin:
             t.join(4)
 
 
+    PARTNER_WAIT = 60.0      # s a model waits for the rest of its chosen computers once the first of them is back
+
+    def _hold_for_partners(self):
+        """Computers switched on together do not appear at the same second: loading with the first one alone could leave
+        the model in its RAM (or split badly) although the others were about to arrive."""
+        missing = self._waiting_for(self)
+        chosen = {t["node"] for t in self.canon_targets(self.targets) or [] if t.get("node") != HOST}
+        if not missing or len(missing) >= len(chosen):      # all there, or still none of them
+            self._partners_since = None
+            return False
+        since = getattr(self, "_partners_since", None)
+        if since is None:
+            since = self._partners_since = time.time()
+        return time.time() - since < self.PARTNER_WAIT
+
+
     def _nodesig(self):
         return frozenset((n.id, n.info.get("rpc_build")) for n in self.reg.all() if self.reg.is_up(n))
 
@@ -501,7 +517,7 @@ class EngineMixin:
                     self.recoveries += 1
                     self.event(f"{why}: replanning with the available nodes")
                     self._start_worker(desired, True)
-            elif st == ERROR and desired and self._nodesig() != self.last_nodeset:
+            elif st == ERROR and desired and self._nodesig() != self.last_nodeset and not self._hold_for_partners():
                 self.event("the set of nodes changed: retrying load")
                 self.stale_memory = True                 # the node that came back may still hold the model it had
                 self._start_worker(desired, False)
