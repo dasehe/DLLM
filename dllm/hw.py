@@ -158,10 +158,17 @@ def _version_of(binary):
         # llama-server --version loads all the backends (Vulkan, CUDA...): on Windows it can take a while
         r = subprocess.run([str(binary), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=60)
-        m = re.search(r"version:\s*(\d+)\s*\(([^)]+)\)", r.stdout + r.stderr)
-        return f"{m.group(1)} ({m.group(2)})" if m else None
+        return parse_build(r.stdout + r.stderr)
     except Exception:
         return None
+
+
+def parse_build(out):
+    """'1234 (abcdef)' from `--version`. Two formats: "version: 1234 (abcdef)" and, in newer llama.cpp,
+    "version: 1.2.0-dev (build 1234, commit abcdef)"."""
+    m = (re.search(r"version:[^\n]*\(build (\d+), commit (\w+)\)", out)
+         or re.search(r"version:\s*(\d+)\s*\(([^)]+)\)", out))
+    return f"{m.group(1)} ({m.group(2)})" if m else None
 
 
 def is_rpc_server(binary):
