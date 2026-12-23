@@ -49,6 +49,20 @@ class Join(unittest.TestCase):
         self.look(25)
         self.assertEqual(self.reloads, [1])
 
+    def test_only_the_projector_moves_when_its_gpu_can_take_it(self):
+        """Without planning the model again (that did not count the memory the loaded model frees itself)."""
+        self.c.targets, self.c.absent, self.c.proj_wait, self.c.mmproj_bytes = None, set(), "p", 100
+        self.c.reg = NS(all=lambda: [NS(name="p")], is_up=lambda n: True)
+        self.c.make_plan = lambda *a: self.fail("the model is not planned again")
+        free = [None]
+        self.c._projector_host = lambda *a: (free[0], "full")
+        self.look()
+        self.look(10)
+        self.assertEqual(self.reloads, [])
+        free[0] = "node"
+        self.look(35)
+        self.assertEqual(self.reloads, [1])
+
     def test_left_alone_when_the_newcomer_would_not_help(self):
         self.missing, self.new = set(), plan(30, ("a", "gpu"))
         self.look()

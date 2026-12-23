@@ -63,6 +63,7 @@ class EngineMixin:
                     self._chk(gen)
                     self.plan = plan
                     self.proj_wait = (plan.get("mmproj") or {}).get("wanted")
+                    self.mmproj_bytes = (plan.get("mmproj") or {}).get("bytes") or 0
                     if not plan["ok"]:
                         raise LoadError(plan["reason"])
                     rsv = plan.get("reserve") or {}
@@ -513,19 +514,25 @@ class EngineMixin:
             return
         self._join_tries, self._join_next = self._join_tries + 1, now + self.JOIN_AGAIN
         names = ", ".join(sorted(back))
+        if proj and back == {proj}:
+            # only the projector moves: its GPU is all that has to be looked at (planning the whole model again while it
+            # is loaded would not count the memory it frees itself)
+            host, why = self._projector_host(proj, self.mmproj_bytes, {self.slot}, True)
+            if host:
+                try:
+                    (self.parent or self).reload_slot(self.slot, why=f"{proj} is available: the vision projector goes to its GPU")
+                except (Busy, ValueError) as e:
+                    self.event(f"redistribution with {proj} postponed: {e}", level="warn")
+            elif self._join_tries in (1, self.JOIN_TRIES):
+                self.event(f"the vision projector of {desired[0]} stays on the CPU: {why}", kind="load")
+            return
         try:
             with self.ledger.plan_lock:
                 _, p = self.make_plan(self.resolve_model(desired[0]), desired[1])
             on_cpu = lambda pl: sum(a.get("bytes") or 0 for a in pl.get("assignments") or [] if a.get("device") == "cpu")
             cur, new = (self.plan or {}).get("est_tok_s") or 0, p.get("est_tok_s") or 0
-            mm = p.get("mmproj") or {}
-            if p.get("ok") and proj and mm.get("device") == "gpu" and mm.get("node") == proj:
-                (self.parent or self).reload_slot(self.slot, why=f"{proj} is available: the vision projector goes to its GPU")
-                return
             if not p.get("ok"):
                 why = p.get("reason") or "it does not fit"
-            elif proj and back == {proj}:
-                why = mm.get("why") or "the projector cannot go there"
             elif not any(a.get("name") in back for a in p.get("assignments") or []):
                 why = next((f"{e['node']}: {e['reason']}" for e in p.get("excluded") or [] if e.get("node") in back),
                            "the model runs faster without it")
