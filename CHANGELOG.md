@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.83] - 2026-12-23
+
+### Fixed
+- Newer llama.cpp builds (b13418) write their version differently and DLLM could not read it: it did not know which build it had, so the projector stayed off the nodes' GPUs and nodes with a different build were neither detected nor updated.
+
 ## [0.49.82] - 2026-12-23
 
 ### Changed
