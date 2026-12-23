@@ -863,9 +863,13 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
     rel = fetch_release(tag)
     tag = rel["tag"]
     target = Path(dest_root) / f"llama-{tag}-{backend}"
-    bin_dir = locate_bin(target, need) if target.exists() else None
-    if bin_dir and not llama_complete(bin_dir, backend):
-        bin_dir = None      # half installed: downloaded again
+    bin_dir = None
+    others = [d for d in Path(dest_root).glob(target.name + "-*") if d.is_dir()]     # a repaired copy (see below)
+    for d in [target] + sorted(others, reverse=True):
+        found = locate_bin(d, need) if d.exists() else None
+        if found and llama_complete(found, backend):      # a half installed one is downloaded again
+            target, bin_dir = d, found
+            break
     verified = None
     if bin_dir:
         progress(100, f"llama.cpp {tag} already installed")
@@ -894,7 +898,10 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
                                "(nor ggml-rpc-server). That prebuilt binary does not "
                                "include RPC: build from source with scripts/build-llamacpp.sh")
         if target.exists():
-            shutil.rmtree(target)
+            try:
+                shutil.rmtree(target)
+            except OSError:       # Windows keeps a loaded DLL locked: the new copy goes to a folder next to it
+                target = target.with_name(f"{target.name}-{int(time.time())}")
         staging.rename(target)
         bin_dir = locate_bin(target, need)
     if os.name != "nt":

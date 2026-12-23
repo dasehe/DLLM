@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.85] - 2026-12-23
+
+### Fixed
+- Repairing a half installed llama.cpp on Windows failed with *access denied* (a loaded DLL cannot be deleted): the whole copy is now installed next to it and used from then on.
+
 ## [0.49.84] - 2026-12-23
 
 ### Fixed
