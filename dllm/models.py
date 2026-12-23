@@ -395,6 +395,8 @@ def _validate_settings(s):
             if not lo <= f <= hi:
                 raise ModelError(f"'{k}' must be between {lo} and {hi}")
             out[k] = f
+        elif k == "mmproj_device" and isinstance(v, str) and v.startswith("node:") and 5 < len(v) <= 80:
+            out[k] = v            # the projector on that computer's GPU, whether or not the model uses it
         elif k in ENUMS:
             if v not in ENUMS[k]:
                 raise ModelError(f"'{k}' must be one of: {', '.join(ENUMS[k])}")

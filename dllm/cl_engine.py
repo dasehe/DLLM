@@ -62,11 +62,16 @@ class EngineMixin:
                     self.mmeta = mm_
                     self._chk(gen)
                     self.plan = plan
+                    self.proj_wait = (plan.get("mmproj") or {}).get("wanted")
                     if not plan["ok"]:
                         raise LoadError(plan["reason"])
                     rsv = plan.get("reserve") or {}
                     self.ledger.reserve(self.slot, rsv.get("vram"), rsv.get("ram"))
                 hosts = list(dict.fromkeys(a["node_id"] for a in plan["assignments"]))  # machines, in order
+                mm_ = plan.get("mmproj") or {}
+                proj = mm_.get("host") if mm_.get("device") == "gpu" and not mm_.get("local") else None
+                if proj and proj not in hosts:      # a computer that only holds the vision projector
+                    hosts.append(proj)
                 used = [self.reg.get(h) for h in hosts]
                 self.direct = self._direct_device(plan, used)
                 if self.direct:
@@ -80,6 +85,8 @@ class EngineMixin:
                 else:
                     for n in used:
                         devs = {a.get("device") for a in plan["assignments"] if a["node_id"] == n.id}
+                        if n.id == proj:
+                            devs.add("gpu")
                         dev = "gpu+cpu" if devs == {"gpu", "cpu"} else next(iter(devs), None)
                         gidx = sorted({a.get("gidx", 0) for a in plan["assignments"]
                                        if a["node_id"] == n.id and a.get("device") == "gpu"})
@@ -310,11 +317,8 @@ class EngineMixin:
                     loc = []
                 if loc:
                     name, where = loc[0]["name"], f"orchestrator GPU ({loc[0]['desc']})"
-            if not name:  # GPU of a node: its RPC device (in the order of the split entries)
-                idx = [i for i, a in enumerate(plan.get("assignments") or []) if a.get("entry") == m.get("entry")]
-                rem = getattr(self, "_rem", None) or []
-                if idx and idx[0] < len(rem):
-                    name, where = rem[idx[0]]["name"], f"GPU of {m.get('node')}"
+            if not name and getattr(self, "_proj_dev", None):     # GPU of a node: its RPC device
+                name, where = self._proj_dev["name"], f"GPU of {m.get('node')}"
         if name:
             self.event(f"multimodal: projector {self.mmproj} on {where} ({name}); {m['bytes'] / hw.GiB:.1f} GiB "
                        "reserved")
@@ -341,10 +345,20 @@ class EngineMixin:
         if not rem:
             self.event("warning: this llama-server version does not list remote devices; launching without --device")
             return []
-        if len(rem) != len(plan["assignments"]):
-            raise LoadError(f"the nodes expose {len(rem)} devices and {len(plan['assignments'])} were expected "
+        assigned = plan["assignments"]
+        mm = plan.get("mmproj") or {}
+        host = mm.get("host") if mm.get("device") == "gpu" and not mm.get("local") else None
+        only_proj = bool(host) and not any(a["node_id"] == host and a.get("device") == "gpu" for a in assigned)
+        self._proj_dev = None
+        if len(rem) != len(assigned) + only_proj:
+            raise LoadError(f"the nodes expose {len(rem)} devices and {len(assigned) + only_proj} were expected "
                             "(one per GPU or RAM in the split): update "
                             "the agents or set each node's device with --device")
+        if only_proj:      # that computer's GPU carries no layers: kept out of --device
+            at = next((k for k, a in enumerate(assigned) if a["node_id"] == host), len(assigned))
+            self._proj_dev = rem.pop(at)
+        elif host:
+            self._proj_dev = next((d for d, a in zip(rem, assigned) if a.get("entry") == mm.get("entry")), None)
         for d, a in zip(rem, plan["assignments"]):
             if a["bytes"] > d["free"]:
                 self.event(f"warning: {a['name']} is assigned {a['bytes'] / hw.GiB:.1f} GiB "
@@ -484,6 +498,11 @@ class EngineMixin:
         back = set(getattr(self, "absent", None) or ()) if not self.reloading else set()
         if back:      # still off, or still being used
             back -= self._missing_targets() | self.limited_by_use()
+        proj = None if self.reloading else getattr(self, "proj_wait", None)      # the projector's computer
+        if proj and not (proj in {n.name for n in self.reg.all() if self.reg.is_up(n)} - self.yielded()):
+            proj = None
+        if proj:
+            back = back | {proj}
         if not back:
             self._join_sig = None
             return
@@ -499,8 +518,14 @@ class EngineMixin:
                 _, p = self.make_plan(self.resolve_model(desired[0]), desired[1])
             on_cpu = lambda pl: sum(a.get("bytes") or 0 for a in pl.get("assignments") or [] if a.get("device") == "cpu")
             cur, new = (self.plan or {}).get("est_tok_s") or 0, p.get("est_tok_s") or 0
+            mm = p.get("mmproj") or {}
+            if p.get("ok") and proj and mm.get("device") == "gpu" and mm.get("node") == proj:
+                (self.parent or self).reload_slot(self.slot, why=f"{proj} is available: the vision projector goes to its GPU")
+                return
             if not p.get("ok"):
                 why = p.get("reason") or "it does not fit"
+            elif proj and back == {proj}:
+                why = mm.get("why") or "the projector cannot go there"
             elif not any(a.get("name") in back for a in p.get("assignments") or []):
                 why = next((f"{e['node']}: {e['reason']}" for e in p.get("excluded") or [] if e.get("node") in back),
                            "the model runs faster without it")

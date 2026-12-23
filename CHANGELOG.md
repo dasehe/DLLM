@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.87] - 2026-12-23
+
+### Added
+- **The vision projector on the GPU of a computer the model does not use** (model setting *Vision projector* → *GPU of …*, also in the model's row in Home). E.g. a small model on the orchestrator's processor with its projector on another computer's GPU. If that computer is off, in use or lacks room, the projector runs on the orchestrator's CPU; when it can take it again, the model is reloaded to move it back.
+
 ## [0.49.86] - 2026-12-23
 
 ### Added

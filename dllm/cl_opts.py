@@ -460,6 +460,12 @@ class OptsMixin:
             allns[name] = allns.pop(old)
             self._node_file().write_text(json.dumps(allns, indent=2))
         self.calib().rename(old, name)  # what self-calibration learned stays valid under the new name
+        try:
+            for model, st in list(self.models.all_settings().items()):
+                if st.get("mmproj_device") == f"node:{old}":
+                    self.models.set_settings(model, dict(st, mmproj_device=f"node:{name}"))
+        except Exception as e:   # noqa: BLE001
+            log("rename: projector setting", e)
         ren = lambda tg: [dict(t, node=name) if isinstance(t, dict) and t.get("node") == old else t for t in tg or []]
         for c in list(self.slots.values()):
             if c.targets:
