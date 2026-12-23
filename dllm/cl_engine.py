@@ -467,6 +467,8 @@ class EngineMixin:
 
 
     JOIN_SETTLE = 8.0      # s after a chosen computer appears before looking at it (its data keeps arriving)
+    JOIN_AGAIN = 30.0      # a computer that has just started may not look useful yet (still busy booting): looked at again
+    JOIN_TRIES = 10
 
     def _missing_targets(self):
         """Computers chosen by hand for this slot that are not connected."""
@@ -478,31 +480,34 @@ class EngineMixin:
         runs better with it (requests wait in the queue while it reloads)."""
         back = set(getattr(self, "absent", None) or ()) - self._missing_targets() if self.targets and not self.reloading else set()
         if not back:
-            self._joined_at = None
+            self._join_sig = None
             return
-        sig = self._nodesig()
-        if sig == getattr(self, "_join_sig", None):
+        sig, now = self._nodesig(), time.time()
+        if sig != getattr(self, "_join_sig", None):
+            self._join_sig, self._join_next, self._join_tries = sig, now + self.JOIN_SETTLE, 0
+        if now < self._join_next or self._join_tries >= self.JOIN_TRIES:
             return
-        now = time.time()
-        if getattr(self, "_joined_at", None) is None:
-            self._joined_at = now
-        if now - self._joined_at < self.JOIN_SETTLE:
-            return
-        self._join_sig, self._joined_at = sig, None
-        with self.ledger.plan_lock:
-            _, p = self.make_plan(self.resolve_model(desired[0]), desired[1])
-        on_cpu = lambda pl: sum(a.get("bytes") or 0 for a in pl.get("assignments") or [] if a.get("device") == "cpu")
-        cur, new = (self.plan or {}).get("est_tok_s") or 0, p.get("est_tok_s") or 0
-        if not p.get("ok") or not any(a.get("name") in back for a in p.get("assignments") or []):
-            return
-        if new < cur * 1.05 and on_cpu(p) >= on_cpu(self.plan or {}):
-            return
+        self._join_tries, self._join_next = self._join_tries + 1, now + self.JOIN_AGAIN
         names = ", ".join(sorted(back))
         try:
-            (self.parent or self).reload_slot(self.slot, why=f"{names} is now on: splitting {desired[0]} again")
-        except (Busy, ValueError) as e:
-            self._join_sig = None
-            self.event(f"redistribution with {names} postponed: {e}", level="warn")
+            with self.ledger.plan_lock:
+                _, p = self.make_plan(self.resolve_model(desired[0]), desired[1])
+            on_cpu = lambda pl: sum(a.get("bytes") or 0 for a in pl.get("assignments") or [] if a.get("device") == "cpu")
+            cur, new = (self.plan or {}).get("est_tok_s") or 0, p.get("est_tok_s") or 0
+            if not p.get("ok"):
+                why = p.get("reason") or "it does not fit"
+            elif not any(a.get("name") in back for a in p.get("assignments") or []):
+                why = next((f"{e['node']}: {e['reason']}" for e in p.get("excluded") or [] if e.get("node") in back),
+                           "the model runs faster without it")
+            elif new < cur * 1.05 and on_cpu(p) >= on_cpu(self.plan or {}):
+                why = f"it would not be faster (about {new:.0f} tok/s against {cur:.0f})"
+            else:
+                (self.parent or self).reload_slot(self.slot, why=f"{names} is now on: splitting {desired[0]} again")
+                return
+        except Exception as e:   # noqa: BLE001 — Busy, or something not ready yet: looked at again
+            why = str(e)[:200]
+        if self._join_tries in (1, self.JOIN_TRIES):
+            self.event(f"{names} is on; {desired[0]} stays as it is for now: {why}", kind="load")
 
 
     def _nodesig(self):

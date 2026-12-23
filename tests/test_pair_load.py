@@ -73,5 +73,30 @@ class Pair(test_restore.Cluster):
         self.assertEqual(job()["state"], "done", job())
 
 
+class Join(test_restore.Cluster):
+    """Two chosen computers, only the slower one on: the model loads there and moves when the faster one appears."""
+
+    def test_split_again_when_the_other_computer_appears(self):
+        cls = type(self)
+
+        def agent(name, bw, port, rpc):
+            return cls._spawn(name, dict(cls.base, DLLM_HOME=os.path.join(cls.tmp, name)),
+                              ["agent", "--secret", test_restore.SECRET, "--name", name, "--port", str(port), "--rpc-port", str(rpc),
+                               "--bin-dir", cls.mock, "--backend", "cpu", "--mem-gb", "8", "--bw-gbps", bw,
+                               "--announce-to", f"127.0.0.1:{cls.bp}", "--beacon-interval", "0.5"])
+        slot = lambda: {x["slot"]: x for x in self.api("GET", "/api/state")[1]["slots"]}[0]
+        on = lambda: sorted({a["name"] for a in slot()["assignments"]})
+        agent("slow", "5", free_port(), free_port())
+        self.wait(lambda: any(n["name"] == "slow" and n["up"] for n in self.api("GET", "/api/state")[1]["nodes"]), 40, "node")
+        code, body = self.api("POST", "/api/load", {"model": "small.gguf", "ctx": 512, "slot": 0,
+                                                   "targets": [{"node": "slow", "device": "auto"}, {"node": "fast", "device": "auto"}]})
+        self.assertEqual(code, 202, body)
+        self.wait(lambda: slot()["state"] == "READY", 60, "loads with the computer that is on")
+        self.assertEqual((on(), slot()["absent"]), (["slow"], ["fast"]))
+        agent("fast", "400", free_port(), free_port())
+        self.wait(lambda: slot()["state"] == "READY" and "fast" in on(), 120, "split again with the computer that appeared")
+        self.assertEqual(slot()["absent"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

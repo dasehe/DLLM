@@ -17,7 +17,7 @@ class Join(unittest.TestCase):
     def setUp(self):
         self.now, self.missing, self.reloads = [1000.0], {"b"}, []
         self.new = plan(50, ("a", "gpu"), ("b", "gpu"))
-        self.c = NS(targets=[{"node": "a"}, {"node": "b"}], reloading=False, absent={"b"}, slot=1, parent=None, JOIN_SETTLE=8.0,
+        self.c = NS(targets=[{"node": "a"}, {"node": "b"}], reloading=False, absent={"b"}, slot=1, parent=None, JOIN_SETTLE=8.0, JOIN_AGAIN=30.0, JOIN_TRIES=10,
                     plan=plan(30, ("a", "gpu"), ("a", "cpu")), _missing_targets=lambda: self.missing, _nodesig=lambda: "sig",
                     ledger=NS(plan_lock=threading.Lock()), resolve_model=lambda m: m, make_plan=lambda *a: (None, self.new),
                     reload_slot=lambda slot, why: self.reloads.append(slot), event=lambda *a, **k: None)
@@ -38,6 +38,16 @@ class Join(unittest.TestCase):
         self.assertEqual(self.reloads, [1])
         self.look(5)
         self.assertEqual(self.reloads, [1])                # once
+
+    def test_looks_again_if_the_newcomer_does_not_help_at_first(self):
+        self.missing, good, self.new = set(), self.new, plan(30, ("a", "gpu"))
+        self.look()
+        self.look(10)
+        self.new = good
+        self.look(10)
+        self.assertEqual(self.reloads, [])                 # not before the next round
+        self.look(25)
+        self.assertEqual(self.reloads, [1])
 
     def test_left_alone_when_the_newcomer_would_not_help(self):
         self.missing, self.new = set(), plan(30, ("a", "gpu"))

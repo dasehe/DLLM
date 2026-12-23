@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.81] - 2026-12-23
+
+### Fixed
+- The new split when a chosen computer appears was looked at only once, a few seconds after it connected; a computer still starting up may not look useful then, and the model stayed as it was. It is now looked at again every 30 s for a few minutes, and the log says why when it is left alone.
+
 ## [0.49.80] - 2026-12-23
 
 ### Changed
