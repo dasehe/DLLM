@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.86] - 2026-12-23
+
+### Added
+- **A computer somebody is using.** Each node reports how much GPU memory programs other than DLLM take. DLLM no longer plans over it, and each node has *When someone is using this computer*: **leave it to them** (default on Windows: after 20 s of more than 2 GiB in use, its models move to other computers, or wait, and come back 90 s after it is free), **use only the free memory** (default elsewhere) or ignore them. Home and Monitor show which computer is in use.
+
 ## [0.49.85] - 2026-12-23
 
 ### Fixed

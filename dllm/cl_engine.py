@@ -29,7 +29,10 @@ class EngineMixin:
             self.progress = None
             self._phase("planning")
             self.last_nodeset = self._nodesig()
-            self.absent, self._join_sig, self._joined_at = self._missing_targets(), None, None
+            limited = self.limited_by_use()
+            if self.targets:     # chosen by hand: only those computers matter
+                limited &= {t["node"] for t in self.canon_targets(self.targets)}
+            self.absent, self._join_sig, self._joined_at = self._missing_targets() | limited, None, None
             try:
                 if not self.cfg.llama_bin:
                     raise LoadError("llama-server not found (--bin-dir / --llama-bin)")
@@ -473,12 +476,14 @@ class EngineMixin:
     def _missing_targets(self):
         """Computers chosen by hand for this slot that are not connected."""
         chosen = {t["node"] for t in self.canon_targets(self.targets) or [] if t.get("node") != HOST}
-        return chosen - {n.name for n in self.reg.all() if self.reg.is_up(n)}
+        return chosen - ({n.name for n in self.reg.all() if self.reg.is_up(n)} - self.yielded())
 
     def _check_joined(self, desired):
         """A model loaded without one of its chosen computers is split again when that computer appears, if it then
         runs better with it (requests wait in the queue while it reloads)."""
-        back = set(getattr(self, "absent", None) or ()) - self._missing_targets() if self.targets and not self.reloading else set()
+        back = set(getattr(self, "absent", None) or ()) if not self.reloading else set()
+        if back:      # still off, or still being used
+            back -= self._missing_targets() | self.limited_by_use()
         if not back:
             self._join_sig = None
             return
@@ -502,16 +507,16 @@ class EngineMixin:
             elif new < cur * 1.05 and on_cpu(p) >= on_cpu(self.plan or {}):
                 why = f"it would not be faster (about {new:.0f} tok/s against {cur:.0f})"
             else:
-                (self.parent or self).reload_slot(self.slot, why=f"{names} is now on: splitting {desired[0]} again")
+                (self.parent or self).reload_slot(self.slot, why=f"{names} is available: splitting {desired[0]} again")
                 return
         except Exception as e:   # noqa: BLE001 — Busy, or something not ready yet: looked at again
             why = str(e)[:200]
         if self._join_tries in (1, self.JOIN_TRIES):
-            self.event(f"{names} is on; {desired[0]} stays as it is for now: {why}", kind="load")
+            self.event(f"{names} is available; {desired[0]} stays as it is for now: {why}", kind="load")
 
 
     def _nodesig(self):
-        return frozenset((n.id, n.info.get("rpc_build")) for n in self.reg.all() if self.reg.is_up(n))
+        return frozenset((n.id, n.info.get("rpc_build"), self.in_use(n)) for n in self.reg.all() if self.reg.is_up(n))
 
 
     def watchdog(self):
@@ -528,6 +533,10 @@ class EngineMixin:
                     log("sync_builds:", e)
             if not self.slot:
                 self._track_nodes()
+                try:
+                    self.track_use()
+                except Exception as e:   # noqa: BLE001
+                    log("use of the computers:", e)
             with self.lock:
                 st, desired = self.state, self.desired
             if st == READY and desired:
@@ -546,6 +555,12 @@ class EngineMixin:
                     self.recoveries += 1
                     self.event(f"{why}: replanning with the available nodes")
                     self._start_worker(desired, True)
+                elif self.squeezed() and not self.reloading and time.time() - getattr(self, "_squeezed_at", 0) > 60:
+                    self._squeezed_at, name = time.time(), self.squeezed()
+                    try:      # requests in progress get a short while: the person at that computer is waiting
+                        (self.parent or self).reload_slot(self.slot, drain_timeout=20.0, why=f"{name} is being used: moving {desired[0]}")
+                    except (Busy, ValueError) as e:
+                        self.event(f"could not move {desired[0]} off {name}: {e}", level="warn")
                 else:
                     try:
                         self._check_joined(desired)

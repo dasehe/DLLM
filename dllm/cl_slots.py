@@ -459,7 +459,7 @@ class SlotsMixin:
         """Computers chosen by hand for a model that could not load and are not connected: it is retried when they appear."""
         if c.state != ERROR or not c.desired or not c.targets:
             return []
-        up = {n.name for n in self.reg.all() if self.reg.is_up(n)}
+        up = {n.name for n in self.reg.all() if self.reg.is_up(n)} - self.yielded()
         return sorted({t["node"] for t in self.canon_targets(c.targets) if t.get("node") != HOST} - up)
 
 

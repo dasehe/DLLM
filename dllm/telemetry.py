@@ -328,7 +328,19 @@ class _Pdh:
         if self.pdh.PdhAddEnglishCounterW(self.query, r"\GPU Adapter Memory(*)\Shared Usage", 0,
                                           ctypes.byref(self.shared)) != 0:
             self.shared = None
+        self.proc_mem = ctypes.c_void_p()   # per process: to tell DLLM's own memory from other programs'
+        if self.pdh.PdhAddEnglishCounterW(self.query, r"\GPU Process Memory(*)\Dedicated Usage", 0,
+                                          ctypes.byref(self.proc_mem)) != 0:
+            self.proc_mem = None
         self.pdh.PdhCollectQueryData(self.query)
+
+    def process_vram(self, pids):
+        """Dedicated GPU memory of those processes (bytes), or None if Windows does not say."""
+        if not self.proc_mem or self.pdh.PdhCollectQueryData(self.query) != 0:
+            return None
+        items = self._array(self.proc_mem)
+        head = tuple(f"pid_{p}_" for p in pids)
+        return int(sum(v for k, v in items.items() if k.startswith(head))) if items else None
 
     def _array(self, counter):
         size, count = self.w.DWORD(0), self.w.DWORD(0)
@@ -352,6 +364,38 @@ class _Pdh:
                               self._array(self.shared) if self.shared else None)
 
 
+
+
+# ============================================================ DLLM's own GPU memory
+def parse_compute_apps(text, pids):
+    """`nvidia-smi --query-compute-apps=pid,used_gpu_memory` (MiB): bytes used by `pids`; None if any is "[N/A]"."""
+    total = 0
+    for line in (text or "").splitlines():
+        a = [x.strip() for x in line.split(",")]
+        if len(a) >= 2 and a[0].isdigit() and int(a[0]) in pids:
+            if not a[1].isdigit():
+                return None
+            total += int(a[1]) << 20
+    return total
+
+
+def fdinfo_vram(pids, root="/proc"):
+    """AMD/Intel on Linux: the driver publishes each client's VRAM in /proc/<pid>/fdinfo."""
+    total, seen = 0, False
+    for pid in pids:
+        clients = {}
+        try:
+            for f in Path(root, str(pid), "fdinfo").iterdir():
+                text = f.read_text()
+                m = re.search(r"^drm-(?:memory|total)-vram\d*:\s*(\d+)\s*(KiB|MiB)?", text, re.M)
+                c = re.search(r"^drm-client-id:\s*(\d+)", text, re.M)
+                if m and c:
+                    clients[c.group(1)] = int(m.group(1)) << {"KiB": 10, "MiB": 20, None: 0}[m.group(2)]
+        except OSError:
+            continue
+        seen = seen or bool(clients)
+        total += sum(clients.values())
+    return total if seen else None
 
 
 # ============================================================ CPU
@@ -480,7 +524,8 @@ def host_gpus():
 
 
 class Sampler:
-    def __init__(self, device_fn, interval=None, lent_fn=None, devices_fn=None):
+    def __init__(self, device_fn, interval=None, lent_fn=None, devices_fn=None, pids_fn=None):
+        self.pids_fn = pids_fn      # DLLM's engine processes on this machine: their GPU memory is not "other programs'"
         self.device_fn = device_fn  # returns the device chosen by the agent (or None)
         self.lent_fn = lent_fn      # all the GPUs it lends (several on a server, 0.45.0)
         self.devices_fn = devices_fn  # accelerators llama.cpp sees: GPU list where the system offers nothing else (Windows)
@@ -577,6 +622,34 @@ class Sampler:
             g.setdefault(k, None)
         return g
 
+    def _own_vram(self, pids):
+        if not pids:
+            return 0
+        if os.name == "nt":
+            if self._pdh_failed:
+                return None
+            try:
+                self._pdh = self._pdh or _Pdh()
+                return self._pdh.process_vram(pids)
+            except (OSError, AttributeError, ValueError):
+                return None
+        exe = _which("nvidia-smi")
+        if exe:
+            try:
+                r = subprocess.run([exe, "--query-compute-apps=pid,used_gpu_memory", "--format=csv,noheader,nounits"],
+                                   capture_output=True, text=True, timeout=10)
+                return parse_compute_apps(r.stdout, set(pids))
+            except (OSError, subprocess.SubprocessError):
+                return None
+        return fdinfo_vram(pids)
+
+    def other_vram(self, g):
+        """Bytes of the lent GPU that programs other than DLLM are using, or None if it cannot be told."""
+        if not self.pids_fn or not g or g.get("unused") or g.get("vram_used") is None or g.get("source") == "llama.cpp":
+            return None
+        own = self._own_vram(list(self.pids_fn() or []))
+        return None if own is None else max(0, int(g["vram_used"]) - own)
+
     def sample(self):
         now = time.time()
         with self.lock:
@@ -590,9 +663,17 @@ class Sampler:
              "cpu_power": self.rapl.watts() if self.rapl else None,
              "rpc_rx_bps": int((rx - rx0) / dt), "rpc_tx_bps": int((tx - tx0) / dt)}
         try:
-            s["gpu"] = self._gpu(self.device_fn())
+            device = self.device_fn()
+            s["gpu"] = self._gpu(device)
         except Exception:
-            s["gpu"] = None
+            device, s["gpu"] = None, None
+        try:
+            if device and not device.get("igpu"):
+                other = self.other_vram(s["gpu"])
+                if other is not None:
+                    s["gpu"]["other_used"] = other
+        except Exception:
+            pass
         try:
             lent = list(self.lent_fn() or []) if self.lent_fn else []
             s["gpus"] = self._all_gpus(s["gpu"], lent[1:])

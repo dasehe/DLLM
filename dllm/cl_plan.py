@@ -392,6 +392,9 @@ class PlanMixin:
                     excluded.append({"node": n.name, "reason": "its integrated GPU is the same as another node's and its agent offers no CPU device"})
                     continue
                 dev = "cpu"
+            if self.in_use(n) and self.when_used(n) == "yield":
+                excluded.append({"node": n.name, "reason": "in use by someone else: left to them"})
+                continue
             seen_devs = i.get("devices") or []
             if gpu_native and dev != "cpu" and i.get("cpu_device") and seen_devs and all(devices.is_cpu(d) for d in seen_devs):
                 dev = "cpu"                  # it has a GPU but its llama.cpp does not offer it: planned as what it is
@@ -428,6 +431,8 @@ class PlanMixin:
                 ns = self.node_settings(n.name)
                 cpu_on_gpu = gpu_native and not gpu  # the node's GPU is free: the model uses its RAM
                 cap0 = int(i.get("ram_total") or 0) if cpu_on_gpu else self.vram_cap(n)
+                if gpu and not igpu:
+                    cap0 = self.cap_for_others(n, cap0)
                 dim = "vram" if gpu and not igpu else "ram"   # the iGPU reserves in RAM, which is its memory
                 cap = self.ledger.available_pool(n.id, cap0, dim, skip)
                 if cpu_on_gpu and i.get("ram_free") is not None:
