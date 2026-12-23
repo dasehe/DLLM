@@ -504,12 +504,14 @@ class PlanMixin:
         mx = 1 if place == "node" else None
         p = None
         mm = self.mmproj_need(mpath, ms)
-        if mm and not MMPROJ_REMOTE and not self._local_gpu():
-            mm["why"] = ("the orchestrator has no GPU and llama.cpp does not support the projector on a node's GPU (RPC)")
+        remote = mmproj_remote_ok(self.llama_build)
+        if mm and not remote and not self._local_gpu():
+            mm["why"] = ("the orchestrator has no GPU and this llama.cpp build cannot run the projector on a node's GPU "
+                         f"(b{MMPROJ_REMOTE_BUILD} or later can)")
         if mm and policy not in ("cpu_only",) and not mm.get("why"):
             # vision projector on GPU: its memory is reserved on a GPU BEFORE splitting the layers (first the orchestrator's,
             # otherwise a node's); if it fits on none together with the model, it goes to the CPU as before
-            for e in mmproj_gpu_candidates(ok_nodes, mm["bytes"]):
+            for e in mmproj_gpu_candidates(ok_nodes, mm["bytes"], remote):
                 trial = [dict(n, cap_bytes=n["cap_bytes"] - mm["bytes"]) if n is e else n for n in ok_nodes]
                 q = scheduler.plan(m, trial, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx,
                                    strategy=self.plan_strategy(ms))
@@ -524,11 +526,14 @@ class PlanMixin:
                                strategy=self.plan_strategy(ms))
             if mm:
                 local_gpu = any(n.get("gpu") and n.get("local") for n in ok_nodes)
-                why = mm.get("why") or ("CPU-only policy" if policy == "cpu_only" else
-                                        "the orchestrator GPU has no room for the projector next to the model"
-                                        if local_gpu or MMPROJ_REMOTE else
-                                        "the orchestrator GPU is not part of this split and "
-                                        "llama.cpp does not support the projector on a node's GPU (RPC)")
+                why = mm.get("why") or (
+                    "CPU-only policy" if policy == "cpu_only" else
+                    "no GPU of the computers used has room for the projector next to the model"
+                    if remote and any(n.get("gpu") for n in ok_nodes) else
+                    "none of the computers used has a GPU" if remote else
+                    "the orchestrator GPU has no room for the projector next to the model" if local_gpu else
+                    "the orchestrator GPU is not part of this split and this llama.cpp build cannot run the projector on a "
+                    f"node's GPU (b{MMPROJ_REMOTE_BUILD} or later can)")
                 p["mmproj"] = {"device": "cpu", "bytes": mm["bytes"], "file": mm["file"], "why": why}
         p["policy"] = policy
         if not p["ok"] and policy == "gpu_with_cpu_fallback":

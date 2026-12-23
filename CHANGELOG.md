@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.82] - 2026-12-23
+
+### Changed
+- **The vision projector can run on a node's GPU** with llama.cpp b13095 or later (before, only on the orchestrator's GPU, or on its CPU when it had none). llama.cpp fixed the crash that forced it; reproduced with gemma4 on the old build and checked on the new one.
+
 ## [0.49.81] - 2026-12-23
 
 ### Fixed
