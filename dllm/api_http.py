@@ -26,7 +26,7 @@ _PERM_PREFIX = (  # (prefix, permission); the first one that matches wins
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
     ("/api/ha", "system"), ("/api/terminal", "system"), ("/api/tool-servers", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
-    ("/api/load", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
+    ("/api/load", "models"), ("/api/slot/", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
@@ -729,7 +729,8 @@ def make_handler(cfg, cl):
                 if path == "/api/load" and self.command == "POST":
                     ctx = req.get("ctx") or mm.settings(req["model"]).get("ctx") or 4096
                     if req.get("auto"):
-                        return self._send(202, cl.start_auto(req["model"], int(ctx), req.get("pinned", True)))
+                        return self._send(202, cl.start_auto(req["model"], int(ctx), req.get("pinned", True), req.get("slot", 0),
+                                                              req.get("targets") or None))
                     slot = cl.load_model(req["model"], int(ctx), req.get("slot", 0), req.get("pinned", True),
                                          req.get("targets") or None)
                     return self._send(202, {"accepted": True, "slot": slot})
@@ -924,6 +925,9 @@ def make_handler(cfg, cl):
                     return self._send(200, cl.set_cluster_opts(req))
                 if path == "/api/reload" and self.command == "POST":
                     return self._send(202, cl.reload_slot(req.get("slot") or 0))
+                if path == "/api/slot/pin" and self.command == "POST":
+                    cl.set_pinned(req.get("slot", 0), req.get("pinned", True))
+                    return self._send(200, {"ok": True})
                 if path == "/api/unload" and self.command == "POST":
                     if req.get("slot") in (None, 0, "0"):
                         cl.unload()

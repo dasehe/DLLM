@@ -123,8 +123,9 @@ body.advanced .smp{display:none!important}
 .hrow:first-child{border-top:0}
 .hrow>div:first-child{flex:1;min-width:200px}
 .hrow select{width:auto;max-width:100%}
-#hm_pair_sec .hrow>div:first-child{flex:0 0 150px;min-width:150px}
-#hm_pair_sec .hrow{justify-content:flex-start}
+#hm_models{max-height:420px;overflow:auto}
+.hm_m{border-top:1px solid var(--bd,#8884)}.hm_m:first-child{border-top:0}.hm_m>summary{cursor:pointer;padding:8px 0;overflow-wrap:anywhere}
+.hm_ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:0 0 10px 18px}.hm_ctl select{width:auto;max-width:100%}.hm_ctl label{font-size:12px;white-space:nowrap}
 #hm_now{font-size:15px}
 .advsw{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);cursor:pointer;user-select:none}.advsw input{padding:0;width:auto}
 footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-align:center}
@@ -183,15 +184,10 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
 <!-- ============================== HOME (simple mode) ============================== -->
 <div id="t-home" class="tab hide">
   <section><h2>In use now</h2><div id="hm_now" class="mut">…</div><div id="hm_pcs" class="mut" style="font-size:12px;margin-top:10px"></div></section>
-  <section><h2>Your models</h2><div id="hm_models" class="mut">…</div></section>
-  <section id="hm_pair_sec"><details class="csec" data-k="pair"><summary><h2>One always ready, a bigger one when more computers are on</h2></summary>
-    <div class="mut" style="font-size:12px;margin-bottom:8px">A small model stays on one computer. A bigger one waits for the computers you tick: it loads by itself when they are switched on and waits again when they are off.</div>
-    <div class="hrow"><div><b>Always available</b></div><select id="pr_m1"></select><label class="mut" style="font-size:12px"><span>Context</span> <select id="pr_c1"></select></label><label class="mut" style="font-size:12px"><span>on</span> <select id="pr_n1"></select></label></div>
-    <div class="hrow"><div><b>Bigger model</b></div><select id="pr_m2"></select><label class="mut" style="font-size:12px"><span>Context</span> <select id="pr_c2"></select></label></div>
-    <div class="hrow"><div><span class="mut" style="font-size:12px">when these computers are on:</span> <span id="pr_n2"></span></div></div>
-    <div class="row" style="margin-top:8px"><button onclick="prStart()" id="pr_go">Turn on</button><span id="pr_msg" class="mut" style="font-size:12px"></span></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">In your chat apps choose the bigger model: while its computers are off, the small one answers.</div>
-  </details></section>
+  <section><details class="csec" data-k="hmm" open><summary><h2>Your models <span id="hm_count" class="notr"></span></h2></summary>
+    <input id="hm_filter" class="hide" placeholder="Filter" oninput="hmFilter()" style="width:100%;margin-bottom:6px">
+    <div id="hm_models" class="mut">…</div></details>
+    <div class="mut" style="font-size:12px;margin-top:8px">Pinned models keep their slot and settings, and come back after a restart; unloading one removes its slot. More options and behaviours (split per computer, priorities, model parameters, redistribution) are in <a href="#" onclick="setAdv(true);show('mod');return false">Advanced mode</a>.</div></section>
   <section><h2>Get a model</h2>
     <div class="row"><input id="hm_q" placeholder="Search, e.g. qwen2.5 7b instruct" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')hmSearch()"><button onclick="hmSearch()">Search</button></div>
     <div class="mut" style="font-size:12px;margin-top:4px">DLLM picks the file version that suits your computers.</div>
@@ -765,20 +761,37 @@ const mbps=b=>b==null?na:(b>=1e6?(b/1e6).toFixed(1)+' MB/s':(b/1e3).toFixed(0)+'
 /* ---------- home (simple mode) ---------- */
 // context choices: fixed sizes below the model's own limit, that limit, and the largest that fits on the computers
 const HCTX=[4096,8192,16384,32768,65536,131072];let HFIT={},HMAX={},HSEL={},HSIG='';
+// what the user chose in each model row (kept while the page redraws)
+let HOPEN=new Set(),HTG={},HSLOT={},HPIN={};
 const kt=c=>(c%1024?(c/1024).toFixed(1):c/1024)+'K';
 function hmOptions(m){const top=m.ctx_train||0,sizes=HCTX.filter(v=>!top||v<top),saved=(m.settings||{}).ctx;
   if(saved&&saved!==top&&!sizes.includes(saved))sizes.push(saved);
   const all=sizes.sort((a,b)=>a-b).concat(top?[top]:[]),def=HSEL[m.name]||String(saved||(all.includes(4096)?4096:all[0]));
   return all.map(v=>`<option value="${v}"${def===String(v)?' selected':''}>${v===top?L('Model maximum')+' ('+kt(v)+')':kt(v)}</option>`).join('')+
     `<option value="max"${def==='max'?' selected':''}>${L('Largest that fits')}</option>`}
-const hmPlan=(name,ctx)=>{const k=name+'|'+ctx;if(!HFIT[k])HFIT[k]=api('POST','/api/plan',{model:name,ctx,slot:0}).catch(e=>{delete HFIT[k];throw e});return HFIT[k]};
+// what each chosen computer lends: its GPU (plus its RAM, where the node can combine them) or its processor
+function hmTarget(name){const n=((S&&S.nodes)||[]).find(x=>x.name===name)||{},r=((R&&R.nodes)||[]).find(x=>x.name===name)||{};
+  return {node:name,device:!(n.gpu&&!n.gpu_old)?'cpu':!n.igpu&&r.cpu_device&&r.multi_device?'both':'gpu'}}
+const hmTargets=name=>[...(HTG[name]||[])].map(hmTarget);
+const hmSlots=()=>((S&&S.slots)||[]).filter(x=>x.model&&x.state!=='IDLE');
+// where Load puts it: a pinned main model is not replaced unless asked to
+function hmSlot(name){const used=hmSlots(),main=used.find(x=>!x.slot),v=HSLOT[name];
+  if(v!==undefined&&(v==='new'?!!main:v===0||used.some(x=>x.slot===v)))return v;
+  return main&&(main.pinned||main.model===name)?'new':0}
+const hmPlan=(name,ctx)=>{const tg=hmTargets(name),slot=hmSlot(name),k=[name,ctx,slot,JSON.stringify(tg)].join('|');
+  if(!HFIT[k])HFIT[k]=api('POST','/api/plan',{model:name,ctx,slot,targets:tg}).catch(e=>{delete HFIT[k];throw e});return HFIT[k]};
 // the planner gives an upper bound for all the memory added up: it is checked, and lowered until it really fits
 async function hmMax(name){let p=await hmPlan(name,4096);if(!p.max_ctx&&!p.ok)p=await hmPlan(name,512);
   let c=Math.floor((p.max_ctx||0)/256)*256;
   for(let i=0;c>=512&&i<12;i++){if((await hmPlan(name,c)).ok)return c;c=Math.floor(c*0.9/256)*256}
   return 0}
-async function hmCtx(i){const m=M[i],v=$('hm_ctx'+i).value;return v==='max'?(HMAX[m.name]||(HMAX[m.name]=hmMax(m.name))):+v}
+async function hmCtx(i){const m=M[i],v=$('hm_ctx'+i).value;if(v!=='max')return +v;const k=m.name+'|'+hmSlot(m.name)+'|'+JSON.stringify(hmTargets(m.name));
+  return HMAX[k]||(HMAX[k]=hmMax(m.name))}
 function hmPickCtx(i){HSEL[M[i].name]=$('hm_ctx'+i).value;hmFit(i)}
+function hmPickSlot(i){const v=$('hm_slot'+i).value;HSLOT[M[i].name]=v==='new'?'new':+v;hmFit(i)}
+function hmPickNode(i,node,on){const n=M[i].name,t=HTG[n]||(HTG[n]=new Set());on?t.add(node):t.delete(node);$('hm_pcl'+i).textContent=t.size?[...t].join(', '):L('Automatic');hmFit(i)}
+async function hmPin(slot,on){try{await api('POST','/api/slot/pin',{slot,pinned:on});await refresh();hmRender()}catch(e){alert(e.message)}}
+function hmFilter(){const q=$('hm_filter').value.toLowerCase();document.querySelectorAll('#hm_models .hm_m').forEach(e=>e.classList.toggle('hide',!e.dataset.n.includes(q)))}
 const hmUp=()=>((S&&S.nodes)||[]).filter(n=>n.up);
 // an old GPU is used as a CPU: it does not count
 const hmVram=()=>hmUp().reduce((a,n)=>a+(n.gpu_old?0:(n.gpu||{}).total||0),0);
@@ -788,57 +801,39 @@ function hmRender(){if(cur!=='home'||!S)return;
   // what DLLM is doing on its own after pressing Load, and the result of its check
   const step=au.state==='calibrating'?`<div class="hrow"><div>⏳ ${L('Finding the fastest way to run it')} <b class="notr">${esc(hmName(au.model))}</b> <span class="notr">${ca.i||0}/${ca.n||'?'}</span><br><span class="mut" style="font-size:12px">${L('Only the first time; it can take several minutes.')}</span></div><button class="sec" onclick="calibCancel()">${L('Skip')}</button></div>`:au.state==='checking'?`<div class="hrow"><div>⏳ ${L('Checking that it answers…')}</div></div>`:au.state==='error'?`<div class="hrow"><div class="err">⚠️ <span class="notr">${esc(hmName(au.model))}</span>: ${esc(au.error)}</div></div>`:'';
   const checked=x=>au.state==='done'&&au.model===x.model&&au.tok_s?` · ${L('it answers correctly')} · <span class="notr">${au.tok_s} tok/s</span>`:'';
-  $('hm_now').innerHTML=step+(au.state==='calibrating'?'':sl.length?sl.map(x=>`<div class="hrow"><div><b class="notr">${esc(hmName(x.model))}</b><br><span class="${x.state==='READY'?'ok':x.state==='ERROR'&&!waits(x)?'err':'mut'}">${x.state==='READY'?'✅ '+L('Ready')+checked(x):waits(x)?waits(x):x.state==='ERROR'?'❌ '+esc(x.error||''):'⏳ '+L('Loading')}</span>${x.state!=='READY'?progHtml(x.progress):''}</div>${x.state==='READY'?`<button onclick="show('chat')">💬 ${L('Chat')}</button>`:''}<button class="sec" onclick="dropSlot(${x.slot})">${L('Unload')}</button></div>`).join(''):step?'':L('No model loaded. Choose one below and press Load.'));
+  $('hm_now').innerHTML=step+(au.state==='calibrating'?'':sl.length?sl.map(x=>`<div class="hrow"><div><span class="pill">Slot ${x.slot}</span> <b class="notr">${esc(hmName(x.model))}</b><br><span class="${x.state==='READY'?'ok':x.state==='ERROR'&&!waits(x)?'err':'mut'}">${x.state==='READY'?'✅ '+L('Ready')+checked(x):waits(x)?waits(x):x.state==='ERROR'?'❌ '+esc(x.error||''):'⏳ '+L('Loading')}</span>${x.state!=='READY'?progHtml(x.progress):''}<div class="mut" style="font-size:12px">${L('Context')} <span class="notr">${x.ctx?kt(x.ctx):'—'}</span> · ${x.targets&&x.targets.length?'<span class="notr">'+esc(x.targets.map(t=>t.node).join(', '))+'</span>':L('Automatic')}</div></div><label class="mut" style="font-size:12px"><input type="checkbox" ${x.pinned?'checked':''} onchange="hmPin(${x.slot},this.checked)"> 📌 <span>${L('Pinned')}</span></label>${x.state==='READY'?`<button onclick="show('chat')">💬 ${L('Chat')}</button>`:''}<button class="sec" onclick="dropSlot(${x.slot})">${L('Unload')}</button></div>`).join(''):step?'':L('No model loaded. Choose one below and press Load.'));
   $('hm_pcs').innerHTML=`🖥️ ${up.length} ${L(up.length===1?'computer connected':'computers connected')} · ${gib(hmVram())} ${L('of GPU memory')} · <a href="#" onclick="setAdv(true);show('nod');return false">${L('Add another computer')}</a>`;
-  const sig=JSON.stringify([M.map(m=>m.name),up.map(n=>n.id),busy,au.state==='calibrating'?[]:sl.map(x=>[x.model,x.state])]);if(sig!==HSIG){HSIG=sig;HFIT={};HMAX={};hmModels()}}
+  const sig=JSON.stringify([M.map(m=>m.name),((S&&S.nodes)||[]).map(n=>[n.id,n.up]),busy,au.state==='calibrating'?[]:sl.map(x=>[x.slot,x.model,x.state,x.pinned])]);if(sig!==HSIG){HSIG=sig;HFIT={};HMAX={};hmModels()}}
 const hmName=m=>shortName(m).split('/').pop();
 const waits=x=>x.waiting&&x.waiting.length?`⏸ ${L('Waiting for')} <span class="notr">${esc(x.waiting.join(', '))}</span>`:'';
 const hmBusy=()=>['calibrating','loading','checking'].includes((((S||{}).jobs||{}).auto||{}).state);
-// "one always ready, a bigger one when more computers are on": two pinned models with their computers chosen
-function prCtx(sel,name){const m=M.find(x=>x.name===name)||{},top=m.ctx_train||0,a=HCTX.filter(v=>!top||v<top).concat(top?[top]:[]),v=sel.value||'4096';
-  sel.innerHTML=a.map(x=>`<option value="${x}">${kt(x)}</option>`).join('');sel.value=a.includes(+v)?v:String(a[0])}
-function prFill(){const ns=(S&&S.nodes)||[];if(!$('pr_m1'))return;
-  if($('hm_pair_sec').contains(document.activeElement))return;
-  const opt=(a,f,cur)=>a.map(x=>{const[v,t]=f(x);return `<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`}).join('');
-  const bySize=[...M].sort((a,b)=>a.size-b.size),models=x=>[x.name,hmName(x.name)+' · '+gib(x.size)];
-  // proposed: the smallest, and the largest that all the computers together could hold
-  const room=ns.reduce((a,n)=>a+(n.ram_total||0)+((n.gpu&&!n.igpu&&n.gpu.total)||0),0)*0.8,fits=bySize.filter(x=>x.size<room);
-  const m1=$('pr_m1').value||(bySize[0]||{}).name,m2=$('pr_m2').value||(fits[fits.length-1]||bySize[bySize.length-1]||{}).name,n1=$('pr_n1').value;
-  $('pr_m1').innerHTML=opt(bySize,models,m1);$('pr_m2').innerHTML=opt(bySize,models,m2);
-  $('pr_n1').innerHTML=opt(ns,n=>[n.name,n.name+(n.up?'':' · '+L('off'))],n1);
-  const on=new Set([...document.querySelectorAll('#pr_n2 input:checked')].map(e=>e.value));
-  $('pr_n2').innerHTML=ns.map(n=>`<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" value="${esc(n.name)}"${on.has(n.name)?' checked':''}> <span class="notr">${esc(n.name)}</span>${n.up?'':` <span class="mut">${L('off')}</span>`}</label>`).join('');
-  prCtx($('pr_c1'),$('pr_m1').value);prCtx($('pr_c2'),$('pr_m2').value);
-  $('pr_go').disabled=M.length<2||!ns.length||hmBusy()}
-// what each computer lends: its GPU (plus its RAM for the big model, where the node can combine them) or its processor
-function prTarget(name,big){const n=((S&&S.nodes)||[]).find(x=>x.name===name)||{},r=((R&&R.nodes)||[]).find(x=>x.name===name)||{};
-  const gpu=n.gpu&&!n.gpu_old;return {node:name,device:!gpu?'cpu':big&&!n.igpu&&r.cpu_device&&r.multi_device?'both':'gpu'}}
-async function prStart(){const a=$('pr_m1').value,b=$('pr_m2').value,n2=[...document.querySelectorAll('#pr_n2 input:checked')].map(e=>e.value),msg=$('pr_msg');
-  msg.className='err';
-  if(a===b){msg.textContent=L('Choose two different models.');return}
-  if(!n2.length){msg.textContent=L('Tick at least one computer for the bigger model.');return}
-  const used=((S&&S.slots)||[]).filter(x=>x.model&&x.state!=='IDLE');
-  if(used.length&&!confirm(L('The models loaded now are replaced by these two. Continue?')))return;
-  try{await loadRes();for(const x of used.filter(x=>x.slot))await api('POST','/api/unload',{slot:x.slot});
-    await api('POST','/api/load',{model:a,ctx:+$('pr_c1').value,slot:0,pinned:true,targets:[prTarget($('pr_n1').value,false)]});
-    await api('POST','/api/load',{model:b,ctx:+$('pr_c2').value,slot:'new',pinned:true,targets:n2.map(n=>prTarget(n,true))});
-    msg.className='ok';msg.textContent=L('Done: see “In use now”.');await refresh();hmRender()}
-  catch(e){msg.textContent=e.message}}
-function hmModels(){prFill();const sl=((S&&S.slots)||[]).filter(x=>x.state!=='IDLE').map(x=>x.model);
-  $('hm_models').innerHTML=M.length?M.map((m,i)=>`<div class="hrow"><div><b class="notr" title="${esc(m.name)}">${esc(hmName(m.name))}</b> <span class="mut notr">${gib(m.size)}</span><br><span id="hm_fit${i}" class="mut" style="font-size:12px"></span></div>
-    <label class="mut" style="font-size:12px">${L('Context')} <select id="hm_ctx${i}" onchange="hmPickCtx(${i})">${hmOptions(m)}</select></label>
-    <button onclick="hmLoad(${i})" id="hm_b${i}"${sl.includes(m.name)||hmBusy()?' disabled':''}>${sl.includes(m.name)?L('Loaded'):L('Load')}</button></div>`).join(''):L('You have no models yet. Search for one below.');
-  M.forEach((m,i)=>hmFit(i))}
-async function hmFit(i){const m=M[i],e=$('hm_fit'+i);if(!m||!e)return;const sel=$('hm_ctx'+i),v=sel.value,stale=()=>$('hm_ctx'+i)!==sel||sel.value!==v;
-  const btn=$('hm_b'+i),loaded=btn.textContent===L('Loaded');
+function hmModels(){const used=hmSlots(),nodes=(S&&S.nodes)||[],main=used.find(x=>!x.slot);
+  let free=1;while(used.some(x=>x.slot===free))free++;
+  $('hm_count').textContent=M.length?'('+M.length+')':'';$('hm_filter').classList.toggle('hide',M.length<9);
+  if(!M.length){$('hm_models').textContent=L('You have no models yet. Search for one below.');return}
+  $('hm_models').innerHTML=M.map((m,i)=>{const at=used.find(x=>x.model===m.name),to=hmSlot(m.name),tg=HTG[m.name]||new Set();
+    const slots=[[0,'Slot 0'+(main?' · '+L('replaces')+' '+hmName(main.model):'')]].concat(used.filter(x=>x.slot).map(x=>[x.slot,'Slot '+x.slot+' · '+L('replaces')+' '+hmName(x.model)])).concat(main?[['new','Slot '+free+' · '+L('new')]]:[]);
+    return `<details class="hm_m" data-n="${esc(m.name.toLowerCase())}"${HOPEN.has(m.name)?' open':''} ontoggle="this.open?HOPEN.add(M[${i}].name):HOPEN.delete(M[${i}].name)">
+    <summary><b class="notr" title="${esc(m.name)}">${esc(hmName(m.name))}</b> <span class="mut notr">${gib(m.size)}</span>${at?` <span class="pill g">Slot ${at.slot}</span>`:''} <span id="hm_fit${i}" class="mut" style="font-size:12px"></span></summary>
+    ${at?`<div class="hm_ctl mut" style="font-size:12px">${L('Loaded in')} Slot ${at.slot}. ${L('To change its settings, unload it first.')}</div>`:`<div class="hm_ctl"><label class="mut">${L('Context')} <select id="hm_ctx${i}" onchange="hmPickCtx(${i})">${hmOptions(m)}</select></label>
+      <details class="hm_pc"><summary class="mut" style="font-size:12px">${L('Computers')}: <span id="hm_pcl${i}" class="notr">${tg.size?esc([...tg].join(', ')):L('Automatic')}</span></summary>${nodes.map(n=>`<label style="display:block"><input type="checkbox"${tg.has(n.name)?' checked':''} value="${esc(n.name)}" onchange="hmPickNode(${i},this.value,this.checked)"> <span class="notr">${esc(n.name)}</span>${n.up?'':` <span class="mut">${L('off')}</span>`}</label>`).join('')}</details>
+      <label class="mut">Slot <select id="hm_slot${i}" onchange="hmPickSlot(${i})">${slots.map(([v,t])=>`<option value="${v}"${v===to?' selected':''}>${esc(t)}</option>`).join('')}</select></label>
+      <label class="mut"><input type="checkbox" id="hm_pin${i}"${HPIN[m.name]===false?'':' checked'} onchange="HPIN[M[${i}].name]=this.checked"> 📌 <span>${L('Pin')}</span></label>
+      <button onclick="hmLoad(${i})" id="hm_b${i}"${hmBusy()?' disabled':''}>${L('Load')}</button></div>`}</details>`}).join('');
+  hmFilter();M.forEach((m,i)=>hmFit(i))}
+async function hmFit(i){const m=M[i],e=$('hm_fit'+i),sel=$('hm_ctx'+i);if(!m||!e||!sel){if(e)e.textContent='';return}const v=sel.value,key=()=>[v,hmSlot(m.name),JSON.stringify(hmTargets(m.name))].join('|'),k0=key(),stale=()=>$('hm_ctx'+i)!==sel||sel.value!==v||key()!==k0;
+  const btn=$('hm_b'+i),off=[...(HTG[m.name]||[])].filter(n=>!((S&&S.nodes)||[]).some(x=>x.name===n&&x.up));
+  // chosen computers that are off: it can be left queued in its slot, waiting for them
+  if(off.length){e.className='mut';e.textContent='⏸ '+L('Will wait for')+' '+off.join(', ');btn.disabled=v==='max'||hmBusy();return}
   try{const ctx=await hmCtx(i);if(stale())return;
     const p=ctx?await hmPlan(m.name,ctx):{ok:false};if(stale())return;
     const cpu=(p.assignments||[]).some(a=>a.device==='cpu');
-    e.className=p.ok?(cpu?'warn':'ok'):'err';e.textContent=(p.ok?(cpu?L('Fits using RAM: it will be slower'):L('Fits on GPU: fast')):L('Does not fit on your computers'))+(v==='max'&&ctx?' · '+kt(ctx)+' '+L('tokens of context'):'');btn.disabled=!p.ok||hmBusy()||loaded}
+    e.className=p.ok?(cpu?'warn':'ok'):'err';e.textContent=(p.ok?(cpu?L('Fits using RAM: it will be slower'):L('Fits on GPU: fast')):L('Does not fit on your computers'))+(v==='max'&&ctx?' · '+kt(ctx)+' '+L('tokens of context'):'');btn.disabled=!p.ok||hmBusy()}
   catch(err){e.textContent=''}}
-async function hmLoad(i){try{const ctx=await hmCtx(i);if(!ctx)return;
-  const sl=((S&&S.slots)||[]).filter(x=>x.model&&x.state!=='IDLE'),main=sl.find(x=>!x.slot);
-  if(main&&sl.length>1&&!confirm(L('This replaces the model that is always available. Continue?')+' ('+hmName(main.model)+')'))return;await api('POST','/api/load',{model:M[i].name,ctx,slot:0,pinned:true,auto:true});await refresh();hmRender()}catch(e){alert(e.message)}}
+async function hmLoad(i){const name=M[i].name;try{if(HTG[name]&&HTG[name].size)await loadRes();
+  const ctx=await hmCtx(i);if(!ctx)return;const slot=hmSlot(name),old=hmSlots().find(x=>x.slot===slot);
+  if(old&&old.pinned&&!confirm(L('This replaces the pinned model')+' '+hmName(old.model)+'. '+L('Continue?')))return;
+  await api('POST','/api/load',{model:name,ctx,slot,pinned:$('hm_pin'+i).checked,targets:hmTargets(name),auto:true});delete HSLOT[name];await refresh();hmRender()}catch(e){alert(e.message)}}
 async function hmSearch(){const q=$('hm_q').value.trim();if(!q)return;$('hm_res').innerHTML='<div class="mut">'+L('searching…')+'</div>';
   try{const r=(await api('GET','/api/hf/search?q='+encodeURIComponent(q))).filter(x=>!x.gated).slice(0,6);
     $('hm_res').innerHTML=r.length?r.map((x,i)=>`<div class="hrow"><div><b class="notr">${esc(x.id)}</b><br><span class="mut" style="font-size:12px" id="hm_s${i}">⬇ ${x.downloads.toLocaleString()} · ♥ ${x.likes}</span></div><button class="sec" onclick="hmGet('${esc(x.id)}',${i},this)">${L('Download')}</button></div>`).join(''):'<div class="mut">'+L('No results')+'</div>'}

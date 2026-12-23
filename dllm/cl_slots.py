@@ -43,20 +43,21 @@ class SlotsMixin:
 
 
     # ---------------------------------------------------------- slots (several models at once)
-    def new_slot(self, pinned=True):
+    def new_slot(self, pinned=True, number=None):
         """Create an empty slot (coordinator only). Each slot has its own llama-server, rpc-servers and tunnel."""
         with self.lock:
             free = [i for i in range(1, auth.MAX_SLOTS) if i not in self.slots]
             if not free:
                 raise Busy(f"maximum of {auth.MAX_SLOTS} concurrent models")
-            c = type(self)(self.cfg, self.reg, slot=free[0], parent=self, pinned=pinned)
-            self.slots[free[0]] = c
+            k = number if number in free else free[0]      # a restored model goes back to its slot if it is free
+            c = type(self)(self.cfg, self.reg, slot=k, parent=self, pinned=pinned)
+            self.slots[k] = c
         for fn in (c.watchdog,):  # the metrics of all the slots are read by the main slot's loop
             threading.Thread(target=fn, daemon=True).start()
         return c
 
 
-    def load_model(self, name, ctx, slot=0, pinned=True, targets=None, layout=None, rank=None):
+    def load_model(self, name, ctx, slot=0, pinned=True, targets=None, layout=None, rank=None, number=None):
         """Load `name` into a slot: 0 (main), an existing number or "new" (new slot).
         targets: [{node, device}] to choose nodes and GPU/CPU by hand (empty = automatic)."""
         if slot in (None, 0, "0"):
@@ -64,7 +65,7 @@ class SlotsMixin:
             self.slots[0].request_load(name, ctx, pinned, targets)
             return 0
         if slot == "new":
-            c = self.new_slot(pinned)
+            c = self.new_slot(pinned, number)
             c.layout_hint, c.restore_rank = layout, rank
             try:
                 c.request_load(name, ctx, pinned, targets)
@@ -77,6 +78,16 @@ class SlotsMixin:
             raise ValueError(f"slot {slot} does not exist")
         c.request_load(name, ctx, pinned, targets)
         return c.slot
+
+
+    def set_pinned(self, slot, pinned):
+        """A pinned model stays in its slot with its settings (context, computers): it is reloaded after a restart and is
+        never evicted to make room."""
+        c = self.slots.get(int(slot))
+        if c is None or not c.desired:
+            raise ValueError("there is no model loaded in that slot")
+        c.pinned = bool(pinned)
+        self.persist_slots()
 
 
     _KEEP = object()
@@ -456,7 +467,7 @@ class SlotsMixin:
         out = []
         for k in sorted(self.slots):
             c = self.slots[k]
-            out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.ctx, "waiting": self._waiting_for(c),
+            out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.desired[1] if c.desired else c.ctx, "waiting": self._waiting_for(c),
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
                         "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "measured": getattr(c, "measured", None), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,
                         "active_requests": c.inflight, "queue": c.gate.stats(), "activity": "BUSY" if c.inflight else "IDLE",

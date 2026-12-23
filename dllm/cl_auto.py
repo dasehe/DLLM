@@ -36,15 +36,16 @@ class AutoLoadMixin:
                      if self.reg.is_up(n) and self.node_settings(n.name).get("enabled") is not False)
         return f"{model}|{ctx}|{','.join(ups)}"
 
-    def start_auto(self, model, ctx, pinned=True):
-        """Loads `model` into the main slot deciding everything. Returns at once; progress is in jobs["auto"]."""
+    def start_auto(self, model, ctx, pinned=True, slot=0, targets=None):
+        """Loads `model` deciding what was not chosen. Returns at once; progress is in jobs["auto"]. Placements are only
+        measured for the main slot, with nothing else loaded and no computers chosen by hand."""
         if (self.jobs.get("auto") or {}).get("state") in ("calibrating", "loading", "checking"):
             raise Busy("an automatic load is already running")
         if (self.jobs.get("calib") or {}).get("state") == "running":
             raise Busy("a calibration is already running")
-        s0 = self.slots[0]
-        s0.resolve_model(model)
-        alone = not any(c.desired for c in self.slots.values())
+        self.slots[0].resolve_model(model)
+        slot = slot if slot == "new" else int(slot or 0)
+        alone = slot == 0 and not targets and not any(c.desired for c in self.slots.values())
         key = self._auto_key(model, ctx)
         known = self._auto_places().get(key) if alone else None
         calibrate = False
@@ -55,34 +56,34 @@ class AutoLoadMixin:
                 pass     # it does not fit (or cannot be simulated): the normal load says why
         job = self.jobs.setdefault("auto", {})
         job.clear()
-        job.update(state="calibrating" if calibrate else "loading", model=model, ctx=ctx, t=time.time(), tok_s=None, error="")
+        job.update(state="calibrating" if calibrate else "loading", model=model, ctx=ctx, slot=None if calibrate else slot,
+                   t=time.time(), tok_s=None, error="")
         try:
             if calibrate:
                 self.start_calibration(model, ctx, True)
-            else:
-                self.load_model(model, ctx, 0, pinned, (known or {}).get("targets") or None)
+            else:      # the remembered placement is only a starting point (`layout`): if a computer goes, it replans freely
+                slot = self.load_model(model, ctx, slot, pinned, targets, (known or {}).get("targets") or None)
+                job["slot"] = slot
         except Exception:
             job.clear()
             raise
         threading.Thread(target=self._auto_worker, args=(model, ctx, pinned, key, calibrate, job), daemon=True).start()
-        return {"accepted": True, "slot": 0, "calibrating": calibrate}
+        return {"accepted": True, "slot": 0 if calibrate else slot, "calibrating": calibrate}
 
-    def _auto_wait_ready(self, model, ctx):
-        """True when the main slot is serving this model; False if it failed; None if someone asked for something else."""
-        s0 = self.slots[0]
+    def _auto_wait_ready(self, c, model, ctx):
+        """True when the slot is serving this model; False if it failed; None if someone asked for something else."""
         end = time.time() + self.cfg.load_timeout + 120
         while time.time() < end:
-            if s0.desired != (model, ctx):
+            if c is None or c.desired != (model, ctx):
                 return None
-            if s0.state == READY:
+            if c.state == READY:
                 return True
-            if s0.state == ERROR:
+            if c.state == ERROR:
                 return False
             time.sleep(0.5)
         return False
 
     def _auto_worker(self, model, ctx, pinned, key, calibrate, job):
-        s0 = self.slots[0]
         try:
             if calibrate:
                 calib = self.jobs.get("calib") or {}
@@ -97,23 +98,27 @@ class AutoLoadMixin:
                     row = calib["results"][best]
                     targets = row.get("targets") or None
                     self._auto_remember(key, {"targets": targets, "tok_s": row.get("tok_s")})
-                job["state"] = "loading"
-                self.load_model(model, ctx, 0, pinned, targets)
-            ok = self._auto_wait_ready(model, ctx)
-            if ok is False and (self._auto_places().get(key) or {}).get("targets"):
+                job.update(state="loading", slot=0)
+                self.load_model(model, ctx, 0, pinned, None, targets)
+            c = self.slots.get(job["slot"])
+            ok = self._auto_wait_ready(c, model, ctx)
+            if ok is False and job["slot"] == 0 and (self._auto_places().get(key) or {}).get("targets"):
                 self._auto_remember(key, None)     # the remembered placement no longer loads: automatic split
                 self.load_model(model, ctx, 0, pinned, None)
-                ok = self._auto_wait_ready(model, ctx)
+                ok = self._auto_wait_ready(c, model, ctx)
             if ok is None:
                 job["state"] = "cancelled"
                 return
             if not ok:
-                job.update(state="error", error=(s0.error or "it did not load")[:200])
+                if self._waiting_for(c):     # its computers are not there: it stays in its slot until they are
+                    job["state"] = "done"
+                else:
+                    job.update(state="error", error=(c.error or "it did not load")[:200])
                 return
             job["state"] = "checking"
             st = self.models.settings(model)
             if not (st.get("embeddings") or st.get("reranking")):     # those do not chat
-                job["tok_s"] = self._calib_measure_one(s0)[0]
+                job["tok_s"] = self._calib_measure_one(c)[0]
                 self.event(f"check of {model}: it answers ({job['tok_s']} tok/s)", kind="load")
             job["state"] = "done"
         except Exception as e:   # noqa: BLE001

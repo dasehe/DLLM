@@ -53,7 +53,7 @@ class PersistMixin:
                             continue
                         self.load_model(e["model"], e["ctx"], 0, True, e["targets"], None, e.get("rank"))
                     else:
-                        self.load_model(e["model"], e["ctx"], "new", True, e["targets"], None, e.get("rank"))
+                        self.load_model(e["model"], e["ctx"], "new", True, e["targets"], None, e.get("rank"), e.get("slot"))
                 except Exception as ex:   # noqa: BLE001
                     self.event(f"could not reload {e['model']}: {ex}", level="warn", kind="load")
             if pending and not ready:
@@ -131,7 +131,7 @@ class PersistMixin:
                         continue
                     slot = self.load_model(e["model"], e["ctx"], 0, True, e.get("targets"), lay, e.get("rank"))
                 else:
-                    slot = self.load_model(e["model"], e["ctx"], "new", True, e.get("targets"), lay, e.get("rank"))
+                    slot = self.load_model(e["model"], e["ctx"], "new", True, e.get("targets"), lay, e.get("rank"), e.get("slot"))
             except Exception as ex:
                 self.event(f"could not reload {e['model']}: {ex}", level="warn", kind="load")
                 continue
