@@ -357,6 +357,19 @@ def locate_bin(root, need=("llama-server", "rpc-server")):
     return None
 
 
+def llama_complete(bin_dir, backend, windows=None):
+    """Is this installed llama.cpp whole for `backend`? An interrupted download used to leave the executables without the
+    GPU library, and the folder was then taken as installed. Static builds (no ggml-base library) are not judged."""
+    files = [f.lower() for f in os.listdir(bin_dir)]
+    lib = _BACKEND_LIB.get(backend)
+    if not lib or not any(f.startswith(("ggml-base.", "libggml-base.")) for f in files):
+        return True
+    if not any(f.startswith((f"ggml-{lib}.", f"libggml-{lib}.")) for f in files):
+        return False
+    windows = os.name == "nt" if windows is None else windows
+    return not (windows and backend == "cuda") or any(f.startswith("cudart") for f in files)
+
+
 def link_runtime_libs(root, bin_dir):
     """Linux: the CUDA runtime (cudart) comes in its own folder next to llama.cpp's and the loader only looks in
     the executables' folder ($ORIGIN): its .so libraries are linked there so that `libggml-cuda.so` finds them."""
@@ -851,6 +864,8 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
     tag = rel["tag"]
     target = Path(dest_root) / f"llama-{tag}-{backend}"
     bin_dir = locate_bin(target, need) if target.exists() else None
+    if bin_dir and not llama_complete(bin_dir, backend):
+        bin_dir = None      # half installed: downloaded again
     verified = None
     if bin_dir:
         progress(100, f"llama.cpp {tag} already installed")
@@ -864,18 +879,24 @@ def install_llama(dest_root, tag, backend, info, progress, need=("llama-server",
                                "must use the same) and that package was not published: update "
                                "DLLM on the orchestrator and run its wizard again so it "
                                "picks a complete version; then use its new join code on this computer")
+        staging = target.with_name(target.name + ".partial")     # the final folder only appears once it is whole
+        shutil.rmtree(staging, ignore_errors=True)
         with tempfile.TemporaryDirectory() as tmp:
             for i, a in enumerate(assets):
                 p = Path(tmp) / a["name"]
                 verified = download(a["url"], p, a["sha256"],
                                     lambda pct, i=i, a=a: progress(pct, f"downloading {a['name']} ({i + 1}/{len(assets)})"))
                 progress(100, f"extracting {a['name']}")
-                safe_extract(p, target)
-        bin_dir = locate_bin(target, need)
+                safe_extract(p, staging)
+        bin_dir = locate_bin(staging, need)
         if not bin_dir:
             raise InstallError(f"the downloaded package does not contain {' y '.join(need)} "
                                "(nor ggml-rpc-server). That prebuilt binary does not "
                                "include RPC: build from source with scripts/build-llamacpp.sh")
+        if target.exists():
+            shutil.rmtree(target)
+        staging.rename(target)
+        bin_dir = locate_bin(target, need)
     if os.name != "nt":
         for f in bin_dir.iterdir():
             if f.is_file() and not f.suffix:

@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.84] - 2026-12-23
+
+### Fixed
+- A llama.cpp download cut halfway (the agent restarting for a DLLM update) left a folder without the GPU library that was then taken as installed: the node ran on its processor while the panel still showed its GPU. It is now installed aside and moved into place only when whole, and an incomplete folder is downloaded again (choose the node's backend again to repair it).
+- A node whose llama.cpp does not offer its GPU is planned as a processor, and the plan says so.
+
 ## [0.49.83] - 2026-12-23
 
 ### Fixed
