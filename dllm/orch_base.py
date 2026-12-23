@@ -120,14 +120,20 @@ def ip_in_networks(ip, nets):
 MMPROJ_COMPUTE = 1 << 30  # projector compute buffers (large images: ~0.5-1 GiB depending on the model)
 
 
-MMPROJ_REMOTE = False  # llama.cpp (b12856) does not support the projector on an RPC device: rpc-server crashes with
-#                        "graph with uid N not found" (tested). If a version fixes it, just enable this.
+# First llama.cpp build in which the vision projector works on an RPC device. Older ones crash with "graph with uid N not
+# found" (ggml-org/llama.cpp#34054); reproduced with gemma4 on b12856 and checked fixed on b13095 and b13418.
+MMPROJ_REMOTE_BUILD = 13095
 
 
-def mmproj_gpu_candidates(entries, need, remote=None):
+def mmproj_remote_ok(build):
+    """Can this llama.cpp build run the projector on a node's GPU? (nodes are kept on the orchestrator's build)."""
+    num = re.match(r"b?(\d+)", build or "")     # "13418 (abc1234)" or "b13418"
+    return bool(num) and int(num.group(1)) >= MMPROJ_REMOTE_BUILD
+
+
+def mmproj_gpu_candidates(entries, need, remote=False):
     """GPUs where the vision projector can go, in order: the one on the orchestrator's machine (the image does not cross the network)
-    and, if llama.cpp supported it (MMPROJ_REMOTE), those of the nodes with the most free memory. Only those with room."""
-    remote = MMPROJ_REMOTE if remote is None else remote
+    and, if llama.cpp supports it (`remote`), those of the nodes with the most free memory. Only those with room."""
     gpus = [e for e in entries if e.get("gpu") and not e.get("gx") and (e.get("local") or remote)
             and e["cap_bytes"] - need > scheduler.OVERHEAD_NODE + (256 << 20)]
     return sorted(gpus, key=lambda e: (not e.get("local"), scheduler.node_tier(e), -e["cap_bytes"]))
