@@ -517,7 +517,22 @@ class PlanMixin:
         if mm and not remote and not self._local_gpu():
             mm["why"] = ("the orchestrator has no GPU and this llama.cpp build cannot run the projector on a node's GPU "
                          f"(b{MMPROJ_REMOTE_BUILD} or later can)")
-        if mm and policy not in ("cpu_only",) and not mm.get("why"):
+        want = str(ms.get("mmproj_device") or "")
+        wanted = want[5:] if want.startswith("node:") else None
+        if mm and wanted and policy != "cpu_only":     # the projector on the GPU of a computer chosen for it
+            host, why = self._projector_host(wanted, mm["bytes"], skip, remote)
+            if host:
+                trial = [dict(n, cap_bytes=n["cap_bytes"] - mm["bytes"])
+                         if n.get("host", n["id"]) == host.id and n.get("gpu") and not n.get("gx") else n for n in ok_nodes]
+                q = scheduler.plan(m, trial, ctx, self.cfg.min_mbps, kt, vt, max_nodes=mx, strategy=self.plan_strategy(ms))
+                if q["ok"]:
+                    p = q
+                    p["mmproj"] = {"device": "gpu", "entry": host.id, "host": host.id, "node": host.name, "local": False,
+                                   "bytes": mm["bytes"], "file": mm["file"]}
+                else:
+                    why = f"{host.name}: no room for the projector next to the model"
+            mm["why"] = why
+        if p is None and mm and policy not in ("cpu_only",) and not mm.get("why"):
             # vision projector on GPU: its memory is reserved on a GPU BEFORE splitting the layers (first the orchestrator's,
             # otherwise a node's); if it fits on none together with the model, it goes to the CPU as before
             for e in mmproj_gpu_candidates(ok_nodes, mm["bytes"], remote):
@@ -544,6 +559,8 @@ class PlanMixin:
                     "the orchestrator GPU is not part of this split and this llama.cpp build cannot run the projector on a "
                     f"node's GPU (b{MMPROJ_REMOTE_BUILD} or later can)")
                 p["mmproj"] = {"device": "cpu", "bytes": mm["bytes"], "file": mm["file"], "why": why}
+                if wanted:
+                    p["mmproj"]["wanted"] = wanted       # it goes back there when that computer can take it
         p["policy"] = policy
         if not p["ok"] and policy == "gpu_with_cpu_fallback":
             p = self._fallback_plan(m, ok_nodes, ctx, kt, vt, mx, skip, p)
@@ -576,6 +593,31 @@ class PlanMixin:
                 vr[h] = vr.get(h, 0) + p["mmproj"]["bytes"]
             p["reserve"] = {"vram": vr, "ram": rr}
         return m, p
+
+
+    def _projector_host(self, name, need, skip, remote):
+        """(node, None) if that computer's GPU can hold the projector now, or (None, why not)."""
+        n = next((x for x in self.compute_nodes() if name in (x.name, x.id)), None)
+        if n is None or not self.reg.is_up(n):
+            return None, f"{name} is not connected"
+        i = n.info or {}
+        if self.node_settings(n.name).get("enabled") is False:
+            return None, f"{n.name} is disabled"
+        if self.in_use(n) and self.when_used(n) == "yield":
+            return None, f"{n.name} is being used by someone else"
+        if i.get("backend", "cpu") == "cpu" or i.get("cooling_only") or \
+                (i.get("devices") and all(devices.is_cpu(d) for d in i["devices"])):
+            return None, f"{n.name} has no GPU to lend"
+        if not remote:
+            return None, f"this llama.cpp build cannot run the projector on a node's GPU (b{MMPROJ_REMOTE_BUILD} or later can)"
+        if not i.get("rpc_bin") or (self.llama_build and i.get("rpc_build") and not same_build(i["rpc_build"], self.llama_build)):
+            return None, f"{n.name}: its llama.cpp is missing or of another build"
+        if self.slot and "rpc_slots" not in i:
+            return None, f"{n.name}: its agent is too old"
+        free = self.ledger.available_pool(n.id, self.cap_for_others(n, self.vram_cap(n)), "vram", skip)
+        if free < need + scheduler.OVERHEAD_NODE:
+            return None, f"{n.name}: not enough free GPU memory for the projector"
+        return n, None
 
 
     def _local_gpu(self):

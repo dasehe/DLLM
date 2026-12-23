@@ -468,6 +468,8 @@ class SlotsMixin:
         for k in sorted(self.slots):
             c = self.slots[k]
             out.append({"slot": k, "model": c.model, "state": c.state, "error": c.error, "ctx": c.desired[1] if c.desired else c.ctx, "waiting": self._waiting_for(c),
+                        "projector": ((c.plan or {}).get("mmproj") or {}).get("node") if ((c.plan or {}).get("mmproj") or {}).get("device") == "gpu"
+                        else ("cpu" if (c.plan or {}).get("mmproj") else None),
                         "absent": sorted(c._missing_targets()) if c.state == READY and c.targets else [],
                         "pinned": c.pinned, "reloading": c.reloading, "multimodal": bool(c.mmproj and c.state == READY), "last_used": c.last_used, "llama_port": c.llama_port,
                         "nodes": list(c.used), "est_tok_s": (c.plan or {}).get("est_tok_s"), "measured": getattr(c, "measured", None), "plan": c.plan if c.state != IDLE else None, "progress": self.progress_view(c.progress), "rebalance": c.rebalance,

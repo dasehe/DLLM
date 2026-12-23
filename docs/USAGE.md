@@ -499,7 +499,8 @@ room — the **orchestrator's** first, otherwise one of the **computers the mode
 memory (projector + compute buffers, ~1 GiB more than the file) before splitting the layers (`--mmproj-device`). On a
 node's GPU it needs llama.cpp **b13095 or later** (older builds crash with *graph with uid N not found*). If there is no
 such GPU or no room, it runs on the **orchestrator's CPU** (`--no-mmproj-offload`) and the plan says why. A model placed
-by hand only on computers without a GPU keeps the projector on the CPU. *CPU* forces the CPU. Measured with
+by hand only on computers without a GPU keeps the projector on the CPU. *CPU* forces the CPU. *GPU of <computer>* puts it there
+even if the model does not use that computer (the model is reloaded when the computer goes or comes back). Measured with
 Qwen3-VL-30B-A3B and a 1280×960 photo (1 261 image tokens): 18.3 s on the CPU, 1.9–8.2 s on an RTX 3060. To use a
 multimodal model as text only, choose *None* as its projector.
 

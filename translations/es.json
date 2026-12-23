@@ -3671,5 +3671,7 @@
  "in use: DLLM leaves room": "en uso: DLLM le deja sitio",
  "In use by someone else": "Lo está usando otra persona",
  "DLLM leaves it to them": "DLLM se lo cede",
- "DLLM uses only the free memory": "DLLM usa solo la memoria libre"
+ "DLLM uses only the free memory": "DLLM usa solo la memoria libre",
+ "With the model": "Con el modelo",
+ "Orchestrator CPU": "CPU del orquestador"
 }
