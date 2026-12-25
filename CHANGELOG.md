@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.49.89] - 2026-12-25
+
+### Changed
+- Roadmap: recorded the parked idea of integrating with PFC for cooling monitoring and control.
+
 ## [0.49.88] - 2026-12-23
 
 ### Fixed
