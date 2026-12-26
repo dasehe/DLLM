@@ -857,6 +857,16 @@ def verify_bins(bin_dir, need):
     return bid
 
 
+def remove_fan_helper(dry_run=False, files=("/etc/sudoers.d/dllm-fan", "/usr/local/libexec/dllm-fan")):
+    """The root helper 0.49.x installed to move fans (the Cooling section, now removed)."""
+    found = [f for f in files if os.path.exists(f)]
+    if not found or dry_run:
+        return []
+    from .firewall import _sudo
+    ok, out = _sudo(["rm", "-f", *found], sys.stdin is not None and sys.stdin.isatty())
+    return ["fan helper removed"] if ok else [f"fan helper NOT removed ({out}): run `sudo rm -f {' '.join(found)}`"]
+
+
 def install_llama(dest_root, tag, backend, info, progress, need=("llama-server", "rpc-server")):
     """Downloads and installs llama.cpp. progress(pct:int, msg:str). Returns {bin_dir, tag, build, verified}."""
     pinned = bool(tag)
@@ -1565,6 +1575,8 @@ def uninstall_all(cfg=None, purge=True, models=False, dry_run=False):
         done.append("firewall rules removed" if ok_fw else
                     f"firewall helper NOT removed ({why}): run `sudo rm -f /etc/sudoers.d/dllm-firewall /etc/sudoers.d/dllm-vip "
                     "/usr/local/libexec/dllm-firewall /usr/local/libexec/dllm-vip`")
+    if platform.system().lower() == "linux":
+        done += remove_fan_helper(dry_run)
     if not purge:
         return done
     idir = Path(cfg["install_dir"]).resolve() if cfg.get("install_dir") else None

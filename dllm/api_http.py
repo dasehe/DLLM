@@ -4,6 +4,7 @@
 from .orch_base import *  # noqa: F401,F403
 from .cl_engine import is_device_lost
 from . import cl_nodes
+from . import pfc
 
 
 # ============================================================ HTTP
@@ -24,13 +25,13 @@ def extract_model(body, ctype=""):
 
 _PERM_PREFIX = (  # (prefix, permission); the first one that matches wins
     ("/api/users", "users"), ("/api/groups", "users"), ("/api/roles", "users"), ("/api/keys", "users"),
-    ("/api/ha", "system"), ("/api/terminal", "system"), ("/api/tool-servers", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
+    ("/api/ha", "system"), ("/api/pfc/", "system"), ("/api/terminal", "system"), ("/api/tool-servers", "system"), ("/api/update", "system"), ("/api/audit", "audit"), ("/api/backup", "system"), ("/api/join-code", "system"),
     ("/api/node", "nodes"), ("/api/pair", "nodes"),
     ("/api/load", "models"), ("/api/slot/", "models"), ("/api/optimize", "models"), ("/api/unload", "models"), ("/api/reload", "models"), ("/api/redistribute", "models"), ("/api/cluster/settings", "models"), ("/api/cluster/tiers", "system"), ("/api/calibration", "models"), ("/api/templates", "models"), ("/api/models/", "models"), ("/api/downloads/", "models"),
     ("/api/hf/token", "models"), ("/api/tools/test", "models"), ("/api/ollama/", "models"),
     ("/v1/", "chat"),
 )
-_VIEW = ("/api/thermal", "/api/state", "/api/telemetry", "/api/events", "/api/resources", "/api/models", "/api/downloads",
+_VIEW = ("/api/pfc", "/api/state", "/api/telemetry", "/api/events", "/api/resources", "/api/models", "/api/downloads",
          "/api/plan", "/api/hf/", "/api/access", "/api/ui/clients", "/api/me", "/metrics", "/api/calibration")
 
 
@@ -660,23 +661,29 @@ def make_handler(cfg, cl):
                             out["url"] = exposure.url_for(out["host"], cfg.port, bool(cl.tls))
                             ha.restart_soon_as(None, cl, delay=1.5)
                         return self._send(st, out)
-                if path == "/api/thermal/host" and self.command == "GET":
-                    from . import hostsetup
-                    return self._send(200, hostsetup.status())
-                if path == "/api/thermal/host/scan" and self.command == "POST":
-                    from . import hostsetup
-                    return self._send(200, {"candidates": hostsetup.candidates()})
-                if path == "/api/thermal/host/install" and self.command == "POST":
-                    from . import hostsetup
-                    st, out = hostsetup.start(cl, str(req.get("ip") or ""), str(req.get("user") or ""), str(req.get("password") or ""), str(req.get("name") or "") or None)
-                    return self._send(st, out)
-                if path in ("/api/thermal/name", "/api/thermal/identify", "/api/thermal/restore", "/api/thermal/profile", "/api/thermal/calibrate", "/api/thermal/lhm") and self.command == "POST":
-                    from . import thermal
-                    st, out = thermal.act(cl, path.rsplit("/", 1)[1], req if isinstance(req, dict) else {})
-                    return self._send(st, out)
-                if path == "/api/thermal" and self.command == "GET":
-                    from . import thermal
-                    return self._send(200, thermal.collect(cl))
+                if path == "/api/pfc/install" and self.command == "GET":
+                    return self._send(200, pfc.INSTALLER.status())
+                if path == "/api/pfc/install" and self.command == "POST":
+                    try:
+                        pfc.INSTALLER.start(req.get("ip"), req.get("user"), req.get("password"),
+                                            lambda m: cl.event(m, kind="system"))
+                    except pfc.PfcError as e:
+                        return self._send(400, {"error": str(e)})
+                    return self._send(202, {"ok": True})
+                if path == "/api/pfc" and self.command == "GET":
+                    return self._send(200, {"servers": pfc.SERVERS.view()})
+                if path in ("/api/pfc/add", "/api/pfc/remove", "/api/pfc/panel") and self.command == "POST":
+                    try:
+                        if path == "/api/pfc/add":
+                            out = pfc.SERVERS.add(req.get("url"), req.get("token"), req.get("name"))
+                        elif path == "/api/pfc/remove":
+                            pfc.SERVERS.remove(str(req.get("id") or ""))
+                            out = {"ok": True}
+                        else:
+                            out = pfc.SERVERS.panel(str(req.get("id") or ""), str(req.get("origin") or ""))
+                    except pfc.PfcError as e:
+                        return self._send(400, {"error": str(e)})
+                    return self._send(200, out)
                 if path == "/api/access":
                     local = self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
                     out = {"local": local, "key_required": False, "apps_key_required": cl.inference_require_key(), "login": True,

@@ -123,11 +123,6 @@ class OptsMixin:
             cur["restore_on_start"] = req["restore_on_start"]
             self.event("reloading the models on restart enabled" if cur["restore_on_start"] else
                        "reloading the models on restart disabled", kind="load")
-        if "cooling" in req:
-            if not isinstance(req["cooling"], bool):
-                raise ValueError("'cooling' must be true or false")
-            cur["cooling"] = req["cooling"]
-            self.event("cooling section enabled (read-only)" if cur["cooling"] else "cooling section disabled", kind="system")
         if "plan_strategy" in req:
             if req["plan_strategy"] not in scheduler.STRATEGIES:
                 raise ValueError("'plan_strategy' must be speed or compact")

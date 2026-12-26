@@ -611,6 +611,18 @@ Threads are a real limit (passed to `rpc-server`). The split respects the memory
 more than it offers. GPU usage can only be limited by memory. If the node is in use, the change applies when the model
 is reloaded (**Unload** → **Load**).
 
+## Cooling with PFC
+
+DLLM does not control fans. [PFC](https://github.com/dasehe/PFC) does, installed on each server, and the **PFC** tab (advanced mode; also the simple view once a server is added) links to it:
+
+- **Add**: the server address and an API token made in PFC (*Config → HTTPS & Integration → API tokens*). Read-only is enough to see mode, behaviour, temperatures, fans and alerts.
+- **Open PFC** opens its panel in a tab (PFC asks for its own login). **Manage here** shows it inside DLLM with the stored token: PFC must list the DLLM address in *May embed this interface*, and both must use the same scheme (HTTP or HTTPS). With an administrator token you can change things there; it is PFC doing it.
+- **Install PFC**: the official command to copy, or let DLLM run it over SSH on a Linux server (password used once, not stored; needs an `ssh` client on the orchestrator).
+
+Adding, opening and installing need the *system* permission.
+
+**Coming from the old Cooling section** (removed in 0.50.0): fans DLLM was driving go back to the firmware by themselves when the agent restarts (on Windows, restart the computer). A computer installed only for cooling (a hypervisor host) does nothing now: uninstall DLLM there (`dllm uninstall`) and install PFC.
+
 ## OpenAI-compatible API
 
 Base: `http://127.0.0.1:8080/v1`. DLLM forwards to `llama-server`, so any OpenAI client works (Open WebUI, LibreChat,

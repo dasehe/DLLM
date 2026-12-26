@@ -23,8 +23,7 @@ class PlanMixin:
 
 
     def compute_nodes(self):
-        """The computers that can take part in a model: a computer installed in cooling-only mode (a hypervisor host, a server) is only in the Cooling tab, so Models, plans and
-        resources do not mention it (not even as «excluded»)."""
+        """The computers that can take part in a model (not the ones installed only for the removed Cooling section)."""
         return [n for n in self.reg.all() if not (n.info or {}).get("cooling_only")]
 
     def suggest_targets(self, c, path, ctx, targets, max_add=4, own=True):

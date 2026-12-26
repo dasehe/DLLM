@@ -80,6 +80,10 @@ knowledge of the cluster secret.
   default.
 - `llama-server` and `rpc-server` are third-party software; keep them up to date.
 
+## PFC link
+
+PFC API tokens are kept on the orchestrator (600) and only sent to the server they were added for (HTTPS certificate pinned at that moment; over plain HTTP the token travels unencrypted, as with PFC itself). *Manage here* hands the stored token to the browser of a user with the *system* permission. Installing PFC over SSH runs its official installer (downloaded from GitHub) as root on the server you name; the password is not stored or logged.
+
 ## Pairing without a code
 
 1. The node without a secret announces itself over UDP broadcast (`DLLMPAIR1`, name and port). Its only active routes are

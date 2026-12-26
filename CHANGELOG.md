@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-26
+
+### Removed
+- **DLLM's own Cooling section**: sensor reading, fan control and calibration, the Windows LibreHardwareMonitor bridge, the cooling-only installation on hosts, `dllm fan` and `dllm cooling-host`. Fans DLLM was driving return to the firmware when the agent restarts (on Windows, restart the computer). Computers installed only for cooling lend nothing and are not shown: uninstall DLLM there. `dllm uninstall` removes the old fan helper.
+
+### Added
+- **PFC tab**: link [PFC](https://github.com/dasehe/PFC) servers with their address and API token to see their data and open or embed their panel. DLLM only reads; it manages nothing. A button launches PFC's official installer on a server over SSH (or copy the command).
+
 ## [0.49.89] - 2026-12-25
 
 ### Changed
