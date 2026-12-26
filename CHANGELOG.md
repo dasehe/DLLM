@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.50.2] - 2026-12-26
+
+### Changed
+- Authorship and copyright notices name the author by the handle **dasehe**. Licence unchanged: AGPL-3.0-or-later.
+
 ## [0.50.1] - 2026-12-26
 
 ### Fixed
