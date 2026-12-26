@@ -302,14 +302,37 @@ def os_gpus(system=None, run=None):
 CONTAINERS = ("lxc", "lxc-libvirt", "docker", "podman", "systemd-nspawn", "openvz")
 
 
+def _read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def virtualization(root="/", run=None, which=shutil.which):
+    """«lxc», «kvm»… when this computer is a container or a virtual machine else None."""
+    env = _read(os.path.join(root, "proc/1/environ")) or ""
+    m = re.search(r"container=([a-z0-9-]+)", env.replace("\0", "\n"))
+    if m:
+        return m.group(1)
+    if which("systemd-detect-virt"):
+        run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout)
+        try:
+            v = run(["systemd-detect-virt"]).strip()
+            return None if v in ("", "none") else v
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return "hypervisor" if "hypervisor" in (_read(os.path.join(root, "proc/cpuinfo")) or "") else None
+
+
 def physical_host_key(sysfs="/sys/block", virt=None):
     """In a Linux container, a fingerprint of the physical computer underneath, "" anywhere else. Two containers of one host see the same physical disks in sysfs
     (boot_id does not work: LXC gives each container its own), so this tells that their integrated GPU is one and the same."""
     if virt is None:
         if not sys.platform.startswith("linux"):
             return ""
-        from . import thermal
-        virt = thermal.virtualization()
+        virt = virtualization()
     if virt not in CONTAINERS:
         return ""
     ids = []

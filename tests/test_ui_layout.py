@@ -17,7 +17,7 @@ def tab(name):
 class Layout(unittest.TestCase):
     def test_main_navigation(self):
         nav = re.search(r'<nav id="nav">(.*?)</nav>', HTML, re.S).group(1)
-        self.assertEqual(re.findall(r'data-t="(\w+)"', nav), ["home", "mon", "man", "clu", "not", "ev", "cool", "sys", "chat", "abt"])
+        self.assertEqual(re.findall(r'data-t="(\w+)"', nav), ["home", "mon", "man", "clu", "not", "ev", "pfc", "sys", "chat", "abt"])
 
     def test_simple_mode_shows_only_home_monitor_chat_and_about(self):
         nav = re.search(r'<nav id="nav">(.*?)</nav>', HTML, re.S).group(1)

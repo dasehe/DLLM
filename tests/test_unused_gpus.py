@@ -91,9 +91,9 @@ class CoolingOnlyNodes(unittest.TestCase):
         fake = NS(a=NS(cooling_only=True), devices=[], probe=NS(backend="cpu"))
         self.assertEqual(agent.Agent.unused_gpus(fake), [])
 
-    def test_it_is_left_out_of_nodes_and_monitor_but_not_out_of_the_cooling_tab(self):
+    def test_a_computer_left_over_from_the_cooling_section_is_not_in_nodes_or_monitor(self):
         from types import SimpleNamespace as NS
-        from dllm import cl_metrics, thermal
+        from dllm import cl_metrics
         real = NS(id="a", name="vAI1", host="h1", info={"backend": "gpu"}, hist=[])
         cool = NS(id="b", name="host-b", host="h2", info={"backend": "cpu", "cooling_only": True}, hist=[])
         fake = NS(reg=NS(all=lambda: [real, cool], is_up=lambda n: True, secret="s"), slots={}, node_settings=lambda n: {}, node_models=lambda n: [], llama_hist=[], state="IDLE", model=None)
@@ -101,7 +101,6 @@ class CoolingOnlyNodes(unittest.TestCase):
         self.assertEqual([n["name"] for n in t["nodes"]], ["vAI1"])
         import inspect
         self.assertEqual(inspect.getsource(cl_metrics.MetricsMixin.snapshot).count('i.get("cooling_only")'), 1)     # the Nodes list too
-        self.assertNotIn("cooling_only", inspect.getsource(thermal.collect))                                          # the Cooling tab asks the registry itself
 
     def test_models_plans_and_resources_do_not_mention_it_at_all(self):
         import inspect

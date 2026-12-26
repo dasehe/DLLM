@@ -1043,7 +1043,7 @@ def make_handler(agent):
                         return self._send(409, {"error": str(e), "lease": e.view})
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
-                solo_lectura = p.path in ("/ping", "/info", "/thermal") or p.path.startswith("/bench/")
+                solo_lectura = p.path in ("/ping", "/info") or p.path.startswith("/bench/")
                 if not solo_lectura and not agent.control_ok(self.headers.get("X-DLLM-Holder"), self.client_address[0]):
                     return self._send(409, {"error": "another orchestrator (or none) has control of this node", "lease": agent.lease_view()})
                 if p.path == "/ping":
@@ -1059,19 +1059,6 @@ def make_handler(agent):
                     self._send(200, agent.release())
                 elif p.path == "/info":
                     self._send(200, agent.info())
-                elif p.path == "/thermal":          # sensors, fans and cooling controllers of this computer (read-only; see docs/COOLING.md)
-                    from . import fanctl, thermal
-                    self._send(200, fanctl.live(thermal.cached()))
-                elif p.path in ("/fan/identify", "/fan/restore", "/fan/profile", "/fan/calibrate", "/fan/lhm") and self.command == "POST":     # one channel at full speed for a few seconds (docs/COOLING.md)
-                    from . import fanctl
-                    try:
-                        req = json.loads(body or b"{}")
-                        path = str(req.get("path") or "")
-                        st, out = (fanctl.identify(path, req.get("seconds") or fanctl.SECONDS) if p.path == "/fan/identify"
-                                   else fanctl.profile(path, req) if p.path == "/fan/profile" else fanctl.calibrate(req) if p.path == "/fan/calibrate" else fanctl.lhm_install(req) if p.path == "/fan/lhm" else fanctl.restore(path))
-                    except (ValueError, TypeError, AttributeError) as e:
-                        st, out = 400, {"error": str(e)}
-                    self._send(st, out)
                 elif p.path == "/rpc/start" and self.command == "POST":
                     try:
                         req = json.loads(body or b"{}")
@@ -1180,10 +1167,6 @@ def run(a):
     if ag.pairing:
         log("unpaired: waiting for an orchestrator to claim it (confirm with `dllm pair`)")
     atexit.register(ag.stop_rpc)  # do not leave an orphaned rpc-server on exit
-    from . import fanctl
-    fanctl.CONTROL.activity = lambda: any(r.proc is not None and r.proc.poll() is None for r in list(ag.rpcs.values()))   # rpc-server running: a model is on this node
-    fanctl.COOLING_ONLY = bool(getattr(a, "cooling_only", False))
-    fanctl.CONTROL.start()        # fan profiles saved on this computer resume by themselves (they never depend on the network)
     # HTTP port first: if another process holds it (e.g. an agent from a previous installation that is still alive)
     # nothing is announced, or the orchestrator would claim that other process and see "already paired"
     try:

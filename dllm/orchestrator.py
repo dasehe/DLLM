@@ -247,9 +247,6 @@ def run(cfg):
         config.home(), lambda pw, logs: backup.build(config.home(), cl.inventory(), __version__, host, logs, pw),
         event=lambda m, lv: cl.event(m, level=lv, kind="backup"), host=host)
     threading.Thread(target=cl.bsched.loop, daemon=True).start()
-    from . import fanctl
-    fanctl.CONTROL.activity = lambda: any(c.state != IDLE for c in list(cl.slots.values()))     # a model is loading or loaded: the heat is coming
-    fanctl.CONTROL.start()                                    # fan profiles of this computer resume by themselves
     cl.updater = updater.Updater(before_restart=lambda: (CLOSING.set(), cl.shutdown()))  # CLOSING: nothing new is launched during the restart
     cl.apply_tiers(cl.cluster_opts().get("tiers"))  # network thresholds chosen in the panel
     if updater.pending_node_update(config.home()):  # updating the nodes too after the restart was requested

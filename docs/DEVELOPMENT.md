@@ -23,7 +23,7 @@ dllm/                 Python package (standard library only)
   models.py telemetry.py devices.py limits.py   models, monitor, devices, limits
   ha.py ha_admin.py ha_models.py ha_proxy.py   high availability: leases, standby, panel actions, model copy, forwarding
   vip.py vip_helper.sh  floating (fixed) IP of the cluster
-  thermal.py fanctl.py fan_helper.py  cooling: sensors/fans/limits (read) and identifying a fan channel (root helper)
+  pfc.py                             link to PFC (separate fan controller): read its data, open its panel, launch its installer
   clock.py            offset of other machines' clocks in signed messages (and the optional strict clock)
   i18n/               translation loader (downloads translations/<lang>.json on request) and runtime.js, the page translator
   ui.html  setup.html  uninstall.html   panel, web wizard and uninstaller

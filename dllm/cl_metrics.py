@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
 """Metrics: live tokens per second, telemetry, state snapshot and /metrics."""
+from . import pfc
 from .orch_base import *  # noqa: F401,F403
 from . import CHANNEL, __version__  # noqa: F401
 
@@ -120,7 +121,7 @@ class MetricsMixin:
         nodes = []
         for n in self.reg.all():
             i = n.info
-            if i.get("cooling_only"):         # shown in the Cooling tab, not in Nodes or Monitor: it lends nothing
+            if i.get("cooling_only"):         # left over from the removed Cooling section: it lends nothing
                 continue
             nodes.append({"id": n.id, "name": n.name, "up": self.reg.is_up(n), "used": any(n.id in c.used for c in list(self.slots.values())),
                           "backend": i.get("backend"), "device_desc": i.get("device_desc"), "gpu_warning": i.get("gpu_warning"), "gpu_note": i.get("gpu_note"), "unused_gpus": i.get("unused_gpus") or [], "cores": i.get("cores"),
@@ -150,7 +151,7 @@ class MetricsMixin:
         nodes = []
         for n in self.reg.all():
             i = n.info
-            if i.get("cooling_only"):         # shown in the Cooling tab, not in Nodes or Monitor: it lends nothing
+            if i.get("cooling_only"):         # left over from the removed Cooling section: it lends nothing
                 continue
             nodes.append({"id": n.id, "name": n.name, "host": n.host, "up": self.reg.is_up(n),
                           "backend": i.get("backend"), "cap_bytes": i.get("cap_bytes"),
@@ -179,13 +180,13 @@ class MetricsMixin:
         nu = self.nodes_upd
         return {"cluster_opts": {"auto_rebalance": bool(self.cluster_opts().get("auto_rebalance")),
                                  "restore_on_start": self.cluster_opts().get("restore_on_start") is not False,
-                                 "cooling": bool(self.cluster_opts().get("cooling")),
                                  "vram_margin": self.cluster_opts().get("vram_margin") or {},
                                  "rebalance_min_gain_pct": self.rebalance_policy()[0],
                                  "rebalance_idle_s": self.rebalance_policy()[1],
                                  "plan_strategy": self.plan_strategy(), "auto_calibrate": self.calib_on()},
                 "calibration": self.calib().view()["entries"], "calibration_splits": self.calib().view()["splits"],
                 "tiers": self.tiers_view(),
+                "pfc_servers": len(pfc.SERVERS.load()),
                 "nodes_update": {"to": nu["to"], "sent": dict(nu["sent"])} if nu else None,
                 "version": __version__, "channel": CHANNEL, "notice": legal_notice(), "multimodal": bool(self.mmproj and self.state == READY),
                 "mmproj": self.mmproj, "state": self.state, "error": self.error, "model": self.model,
