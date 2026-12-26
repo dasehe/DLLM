@@ -274,8 +274,8 @@ class Power:
             try:
                 self._inhibit = subprocess.Popen(
                     ["systemd-inhibit", "--what=sleep:idle:handle-lid-switch", "--who=DLLM", "--why=DLLM node active",
-                     "--mode=block", "sh", "-c", f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 5; done"],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                     "--mode=block", "cat"],      # ends when this end of the pipe closes: agent gone OR restarted (same PID)
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
                 try:
                     self._inhibit.wait(timeout=1.0)   # if systemd refuses it (no interactive session) it ends right away
                     why = (self._inhibit.stderr.read() or "").strip().splitlines()
