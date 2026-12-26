@@ -585,7 +585,9 @@ def cmd_uninstall(a):
             return
         a.purge = yn("Also delete llama.cpp and the configuration?", True)
         a.models = a.purge and cfg["role"] != "node" and yn("Also delete the downloaded models?", False)
-    for line in installer.uninstall_all(purge=a.purge, models=a.models):
+    if a.dry_run:
+        print("Simulation: nothing is changed. It would do:")
+    for line in installer.uninstall_all(purge=a.purge, models=a.models, dry_run=a.dry_run):
         print("·", line)
 
 
@@ -824,7 +826,7 @@ def build_parser():
     s.add_argument("--no-browser", action="store_true", help="with --gui: do not open the browser, only show the URL")
     s.add_argument("--hide-console", action="store_true", help="with --gui (Windows): hides the console")
     s.add_argument("--port", type=int, default=0, help="with --gui: port (0 = random)")
-    s.add_argument("--dry-run", action="store_true", help="with --gui: simulates without deleting anything")
+    s.add_argument("--dry-run", action="store_true", help="simulates without stopping or deleting anything")
     s.set_defaults(fn=cmd_uninstall)
 
     s = sub.add_parser("init", help="creates the cluster secret (manual mode)")

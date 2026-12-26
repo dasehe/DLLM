@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.50.1] - 2026-12-26
+
+### Fixed
+- `dllm uninstall --dry-run` (without `--gui`) really uninstalled. It now only says what it would do.
+- On Linux, every DLLM update of a node left one more `systemd-inhibit` process running (the agent restarts with the same PID, so the old lock never ended). The lock now ends with the agent that took it.
+
 ## [0.50.0] - 2026-12-26
 
 ### Removed

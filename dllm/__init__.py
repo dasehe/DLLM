@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David Serrano Hernando and DLLM contributors
-__version__ = "0.50.0"
+__version__ = "0.50.1"
 
 # Channel: "release" only in the package built by the publishing flow (scripts/build_package.py with DLLM_RELEASE=1 writes _channel.py);
 # the code on main and any other package are development versions (Dev): they may have bugs.
