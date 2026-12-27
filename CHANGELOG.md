@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.50.3] - 2026-12-27
+
+### Fixed
+- Installing again right after uninstalling could move DLLM to other ports (8081, 50052): connections still closing were taken for another program using them.
+
 ## [0.50.2] - 2026-12-26
 
 ### Changed

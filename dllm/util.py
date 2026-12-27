@@ -124,8 +124,8 @@ def port_free(port, udp=False):
     """Can this program listen on `port` (TCP, or UDP with `udp`) on every interface right now?"""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM if udp else socket.SOCK_STREAM)
     try:
-        if udp:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1) if os.name != "nt" else None
+        if os.name != "nt":     # as the servers do: connections still closing (TIME_WAIT) do not make a port busy
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind(("", int(port)))
         return True
     except OSError:
