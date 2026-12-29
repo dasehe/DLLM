@@ -152,6 +152,7 @@ footer{max-width:1240px;margin:0 auto;padding:8px 16px 24px;font-size:12px;text-
   </nav>
 </header>
 <div id="pwwarn" class="slowbox hide" style="max-width:1240px;margin:8px auto">⚠️ <b>You are using admin’s default password.</b> Anyone who knows it can administer DLLM. <button class="sm" onclick="userMenu()">Change password</button></div>
+<div id="pausebar" class="slowbox hide" style="max-width:1240px;margin:8px auto"></div>
 <div id="login" class="hide" style="position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px">
   <form class="card" style="width:min(380px,100%)" onsubmit="doLogin(event)">
     <div class="logo" style="margin-bottom:10px">DLLM <span>·</span> Distributed LLM</div>
@@ -882,7 +883,12 @@ document.querySelectorAll('#subnav button').forEach(b=>b.onclick=()=>show(b.data
 let OFF=0;
 function netState(ok){OFF=ok?0:OFF+1;let b=$('offbar');if(!b){b=document.createElement('div');b.id='offbar';b.className='slowbox';b.classList.add('hide');b.style.cssText='position:sticky;top:0;z-index:50;margin:0';document.body.prepend(b)}
   b.textContent=L('⚠️ No connection to the orchestrator: retrying… (if a model was being redistributed or loaded, it continues on the orchestrator; it will show here when the connection is back)');b.classList.toggle('hide',OFF<2)}
-async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state').catch(e=>{if(e instanceof TypeError)netState(false);throw e});netState(true);S=s;
+// a reminder on every page while some computer is paused, with the way to resume it
+function pauseBar(s){const off=(s.nodes||[]).filter(n=>(n.settings||{}).enabled===false),b=$('pausebar'),can=ME&&ME.perms.includes('nodes');
+  const sig=JSON.stringify([off.map(n=>[n.id,n.name]),can,LANG_NOW()]);if(b.dataset.sig===sig)return;b.dataset.sig=sig;b.classList.toggle('hide',!off.length);
+  b.innerHTML=off.length?`⏸ <b>${L('Paused computers')}:</b> <span>${L('DLLM does not use them until you resume them.')}</span> `+off.map(n=>`<span style="white-space:nowrap;margin-left:8px"><b class="notr">${esc(n.name)}</b>${can?` <button class="sm" onclick="pauseNode('${esc(n.id)}',false)">▶ ${L('Resume')}</button>`:''}</span>`).join(''):''}
+const LANG_NOW=()=>document.documentElement.lang;
+async function refresh(){if(document.hidden)return;try{const s=await api('GET','/api/state').catch(e=>{if(e instanceof TypeError)netState(false);throw e});netState(true);S=s;pauseBar(s);
   if(document.activeElement!==$('autorb'))$('autorb').checked=!!(s.cluster_opts||{}).auto_rebalance;
   const co=s.cluster_opts||{};if(document.activeElement!==$('rb_gain'))$('rb_gain').value=co.rebalance_min_gain_pct;if(document.activeElement!==$('rb_idle'))$('rb_idle').value=Math.round((co.rebalance_idle_s||0)/60);
   if(document.activeElement!==$('restoreon'))$('restoreon').checked=(s.cluster_opts||{}).restore_on_start!==false;
@@ -940,7 +946,7 @@ let MONV='cards';const MOPEN=new Set();try{MONV=localStorage.getItem('dllm_monvi
 function setMonView(v){MONV=v;try{localStorage.setItem('dllm_monview',v)}catch(e){}tele()}
 function monToggle(id,el){if(el.open)MOPEN.add(id);else MOPEN.delete(id);try{localStorage.setItem('dllm_monopen',JSON.stringify([...MOPEN]))}catch(e){}}
 function nrow(n,i){const t=n.now||{},g=t.gpu,down=!n.up,off=(n.settings||{}).enabled===false;
-  const st=down?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
+  const st=down?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">⏸ paused</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   const pct=(v)=>v==null?'—':v.toFixed(0)+' %',rp=t.ram_total?100*(t.ram_used||0)/t.ram_total:null,vp=g&&g.vram_total?100*(g.vram_used||0)/g.vram_total:null;
   const mini=(lb,v,txt)=>`<span class="mi"><span class="mut">${lb}</span> <span class="mbar"><i style="width:${Math.min(100,Math.max(0,v||0))}%"></i></span> <b>${txt}</b></span>`;
   const sum=down?'<span class="nst">Offline</span>':(g?mini('GPU',g.util,pct(g.util))+(n.igpu?'':mini('VRAM',vp,pct(vp))):'<span class="mi mut">No GPU</span>')+mini('CPU',t.cpu,pct(t.cpu))+mini('RAM',rp,pct(rp))+`<span class="mi mut">${nodeSlots(n).length?nodeSlots(n).length+' modelo(s)':'no models'}</span>`;
@@ -952,7 +958,7 @@ const ST={off:'<span class="nst">Offline</span>',nogpu:'<span class="nst">No GPU
 const blk=(title,body,cls)=>`<div class="mblk ${cls||''}"><div class="bt">${title}</div>${body}</div>`;
 const val=(x,txt)=>x==null?ST.nodata:txt;
 function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===false,down=!n.up,terr=t.error||(g&&g.error);
-  const badge=down?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
+  const badge=down?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">⏸ paused</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   let h=`<div class="card ncard ${down?'down':''}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.device_desc||(n.backend==='cpu'?'CPU':'—'))}${n.igpu?' · iGPU':''}${g&&g.source?` · ${esc(g.source)}`:''}</div></div>${badge}</div>`;
   h+=`<div class="mwarn">${down?'':benchAdvBox(n)}${n.gpu_warning?`<div class="slowbox">⚠️ ${esc(n.gpu_warning)}</div>`:''}${n.gpu_old&&!down?`<div class="slowbox">⚠️ ${esc(n.gpu_old)}: <span>it may be slower than the CPU; measure CPU and GPU in Nodes before using it.</span></div>`:''}</div>`;
   if((n.unused_gpus||[]).length&&!down)h+=n.unused_gpus.map(g=>`<div class="mut" style="font-size:12px;margin:4px 0" title="${esc(g.hint)}">⚠️ ${L('Found but not used')}: <b class="notr">${esc(g.name)}</b> — ${esc(g.reason)}. ${esc(g.hint)}</div>`).join('');
@@ -987,7 +993,7 @@ function ncard(n,i){const t=n.now||{},g=t.gpu,off=(n.settings||{}).enabled===fal
   // models
   h+=blk('Models',`<div>${(n.models||[]).length?nodeChips(n):ST.idle}</div>`,'b-mod');
   {const x=((S&&S.nodes)||[]).find(y=>y.id===n.id);if(x&&x.in_use&&x.when_used!=='ignore')h+=`<div class="slowbox" style="font-size:12px">🎮 <span>${L('In use by someone else')}</span> · <span>${L(x.when_used==='yield'?'DLLM leaves it to them':'DLLM uses only the free memory')}</span></div>`}
-  h+=`<div class="facts mut" style="font-size:12px">${(n.settings||{}).layers?`<span>${n.settings.layers} fixed layers</span>`:''}<button class="sec sm adv" style="margin-left:auto" onclick="show('nod');editNode('${esc(n.id)}')">Configure</button></div></div>`;
+  h+=`<div class="facts mut" style="font-size:12px">${(n.settings||{}).layers?`<span>${n.settings.layers} fixed layers</span>`:''}<span style="margin-left:auto;display:flex;gap:6px">${ME&&ME.perms.includes('nodes')?`<button class="sm ${off?'':'sec'}" onclick="pauseNode('${esc(n.id)}',${!off})" title="Frees this computer for something else: its models move elsewhere or wait, and it gets none until you resume it">${off?'▶ Resume':'⏸ Pause'}</button>`:''}<button class="sec sm adv" onclick="show('nod');editNode('${esc(n.id)}')">Configure</button></span></div></div>`;
   return h}
 
 /* ---------- nodes ---------- */
@@ -1011,7 +1017,7 @@ function isSlow(n){return !!(n.net&&!n.net.local&&n.net.mbps<(S.min_mbps||0))}
 function netcell(n){if(!n.net)return '<span class="mut">not measured</span>';const slow=isSlow(n),j=n.net.joint_mbps;
   return `<span class="pill ${slow?'w':'g'}">${n.net.mbps} Mbps</span> <span class="mut">${n.net.rtt_ms} ms${n.net.local?' · local':''}${j!=null?' · combined '+j+' Mbps':''}${n.net.tier!=null?' · T'+n.net.tier:''}</span>`}
 function nodeCard(n){const st=n.settings||{},off=st.enabled===false,slow=isSlow(n),forced=!!st.allow_slow;
-  const badge=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
+  const badge=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">⏸ paused</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   let h=`<div class="card nodec ${n.up?'':'down'}"><div class="hd"><div><h3><span class="dot ${n.up?'up':''}"></span>${esc(n.name)}</h3><div class="mut" style="font-size:12px">${esc(n.host)} · ${esc(n.device_desc||(n.backend==='cpu'?'CPU':n.backend||'—'))}${n.version?` · DLLM <span class="notr${n.up&&n.version!==S.version?' warn':''}" ${n.up&&n.version!==S.version?'title="Different from the orchestrator’s"':''}>${esc(n.version)}</span>${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`:''}`:''}</div></div><div>${badge}</div></div>`;
   h+=`<div class="kv"><span class="k">Contributes</span><span>${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))} · ${n.threads??'?'} threads${n.vram_margin&&n.gpu?`<br><span class="mut">${L('Usable by the cluster')}: ${gib(n.cap_eff)} <button class="sec sm" onclick="resetVramMargin()">${L('Reset')}</button><br>${L('The GPU keeps')} <b>${gib(n.vram_margin)}</b> ${L('free for its own work: the compute buffers and the CUDA / Vulkan context that llama.cpp needs besides the model. DLLM learned this amount because a load once ran out of GPU memory; the model layers that no longer fit go to the RAM. It shrinks by itself, step by step, after several loads that fit; Reset it to try again with all the memory right now.')}</span>`:''}</span><span class="k">Network</span><span>${netcell(n)}</span></div>`;
   h+=`<div>${nodeChips(n)}</div>`;
@@ -1070,7 +1076,7 @@ let NODV='cards';const NOPEN=new Set();try{NODV=localStorage.getItem('dllm_nodvi
 function setNodView(v){NODV=v;try{localStorage.setItem('dllm_nodview',v)}catch(e){}renderNodes()}
 function nodToggle(id,el){if(el.open)NOPEN.add(id);else NOPEN.delete(id);try{localStorage.setItem('dllm_nodopen',JSON.stringify([...NOPEN]))}catch(e){}}
 function nodeRow(n){const off=(n.settings||{}).enabled===false;
-  const st=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">disabled</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
+  const st=!n.up?'<span class="badge b-off">offline</span>':off?'<span class="badge b-off">⏸ paused</span>':n.used?'<span class="badge b-use">in use</span>':'<span class="badge">available</span>';
   const upd=NUPD[n.name]?'<span class="pill w">updating…</span>':n.up&&n.version&&n.version!==S.version?'<span class="pill w">⬆ other version</span>':'';
   return `<details class="nrow card" ${NOPEN.has(n.id)?'open':''} ontoggle="nodToggle('${esc(n.id)}',this)"><summary><span class="nm"><span class="dot ${n.up?'up':''}"></span><b class="notr">${esc(n.name)}</b> <span class="mut notr">${esc(n.host||'')}</span></span>${st}${upd}`+
     `<span class="mut">${n.cap_bytes==null?'—':gib(n.cap_bytes)+((n.igpu?' of RAM (iGPU)':n.gpu?' of VRAM':' of RAM'))}</span><span class="mut notr">DLLM ${esc(n.version||'?')}${n.channel&&n.channel!=='release'?` <span class="pill w" title="${esc(L('Dev version (not a release): it may have bugs.'))}">${L('Dev')}</span>`:''}</span>${n.gpu_warning?'<span title="There is a warning on the card">⚠️</span>':''}</summary>${nodeCard(n)}</details>`}
@@ -1114,6 +1120,10 @@ async function forgetNode(id){const n=S.nodes.find(x=>x.id===id)||{};
   try{const r=await api('POST','/api/nodes/forget',{node:id});if(r.note)alert(r.note);refresh()}catch(e){alert(e.message)}}
 function setAdv(v){document.body.classList.toggle('advanced',!!v);const c=$('advsw');if(c)c.checked=!!v;try{localStorage.setItem('dllm_adv',v?'1':'0')}catch(e){}
   if(v&&cur==='home')show('mon');if(!v&&!SIMPLE.includes(cur))show('home')}
+// pause: DLLM leaves this computer now (its models move or wait) and gives it nothing until it is resumed
+async function pauseNode(id,pause){const n=((T&&T.nodes)||[]).find(x=>x.id===id)||((S&&S.nodes)||[]).find(x=>x.id===id)||{},ms=[...new Set((n.models||[]).map(x=>shortName(x.model).split('/').pop()))];
+  if(pause&&!confirm(L('Pause this computer? DLLM stops using it until you resume it.')+(ms.length?'\n\n'+L('These models move to other computers, or wait if they do not fit (requests in progress are cut off after 20 s):')+' '+ms.join(', '):'')))return;
+  try{await api('POST','/api/node/settings',{node:id,enabled:!pause});toast((pause?'⏸ ':'▶ ')+(n.name||id));await refresh();tele()}catch(e){alert(e.message)}}
 async function renameNode(){const n=S.nodes.find(x=>x.id===editing),v=$('ne_name').value.trim(),m=$('ne_msg0');if(!n||!v||v===n.name)return;
   if(!confirm(L('Rename the node?')+` ${n.name} → ${v}`))return;
   try{await api('POST','/api/node/rename',{node:editing,name:v});m.className='ok';m.textContent=L('Name changed');$('ne_title').textContent=v;refresh()}catch(e){m.className='err';m.textContent=e.message}}

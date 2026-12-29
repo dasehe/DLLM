@@ -1881,7 +1881,6 @@
  "direct mode": "modo directo",
  "disabled": "desactivadas",
  "disabled in Configure": "desactivado en Configurar",
- "disabled in the panel": "desactivado en el panel",
  "disabled in the panel for this node": "desactivado en el panel para este nodo",
  "dissolve: cluster name, to confirm": "dissolve: nombre del clúster, para confirmar",
  "dissolve: id of the orchestrator that keeps the nodes (this one by default)": "dissolve: id del orquestador que se queda con los nodos (por defecto este)",
@@ -3564,5 +3563,15 @@
  "Or let DLLM run it over SSH (the password is used once and not stored):": "O deja que DLLM lo ejecute por SSH (la contraseña se usa una vez y no se guarda):",
  "Server IP": "IP del servidor",
  "Install PFC": "Instalar PFC",
- "DLLM will sign in to this server and run the official PFC installer there, which takes over its fans. Continue?": "DLLM entrará en este servidor y ejecutará allí el instalador oficial de PFC, que pasa a controlar sus ventiladores. ¿Seguir?"
+ "DLLM will sign in to this server and run the official PFC installer there, which takes over its fans. Continue?": "DLLM entrará en este servidor y ejecutará allí el instalador oficial de PFC, que pasa a controlar sus ventiladores. ¿Seguir?",
+ "⏸ paused": "⏸ en pausa",
+ "▶ Resume": "▶ Reanudar",
+ "⏸ Pause": "⏸ Pausar",
+ "Frees this computer for something else: its models move elsewhere or wait, and it gets none until you resume it": "Libera este equipo para otra cosa: sus modelos pasan a otros o esperan, y no recibe ninguno hasta que lo reanudes",
+ "Pause this computer? DLLM stops using it until you resume it.": "¿Pausar este equipo? DLLM deja de usarlo hasta que lo reanudes.",
+ "These models move to other computers, or wait if they do not fit (requests in progress are cut off after 20 s):": "Estos modelos pasan a otros equipos, o esperan si no caben (las peticiones en curso se cortan a los 20 s):",
+ "Paused computers": "Equipos en pausa",
+ "DLLM does not use them until you resume them.": "DLLM no los usa hasta que los reanudes.",
+ "Resume": "Reanudar",
+ "paused in the panel": "en pausa desde el panel"
 }

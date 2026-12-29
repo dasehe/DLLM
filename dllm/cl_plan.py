@@ -361,7 +361,7 @@ class PlanMixin:
             excluded += [{"node": n.name, "reason": "not selected"} for n in up if n.name not in tmap]
             up = [n for n in up if n.name in tmap]
         off = [n for n in up if self.node_settings(n.name).get("enabled") is False]
-        excluded += [{"node": n.name, "reason": "disabled in the panel"} for n in off]
+        excluded += [{"node": n.name, "reason": "paused in the panel"} for n in off]
         up = [n for n in up if n not in off]
         self.bench_all(up, force_bench)
         shared = self.shared_igpus(up)

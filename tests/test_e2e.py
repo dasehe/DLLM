@@ -331,7 +331,7 @@ class E2E(unittest.TestCase):
         self.assertEqual(p["assignments"][0]["name"], "n2")  # the pinned bandwidth puts it first
         self.assertEqual(self.req("POST", "/api/node/settings", {"node": n1["id"], "enabled": False})[0], 200)
         st, p = self.req("POST", "/api/plan", {"model": "mock.gguf", "ctx": 2048})
-        self.assertIn({"node": "n1", "reason": "disabled in the panel"}, p["excluded"])
+        self.assertIn({"node": "n1", "reason": "paused in the panel"}, p["excluded"])
         for n in (n1, n2):
             self.req("POST", "/api/node/settings", {"node": n["id"], "enabled": True, "layers": None, "bw_gbps": None})
         # model load options -> llama-server

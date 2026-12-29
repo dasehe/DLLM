@@ -160,6 +160,32 @@ class Browser(unittest.TestCase):
             b.close()
         self.assertEqual(self.errors, [])
 
+    def test_a_paused_computer_is_announced_on_every_page(self):
+        with sync_playwright() as p:
+            b, pg = self.page(p, advanced=False)
+            node = {"id": "n1", "name": "gpubox", "host": "n1", "up": True, "ram_total": 1 << 30, "cores": 4, "limits": {}, "settings": {"enabled": False}}
+            sent = []
+
+            def state(route):
+                j = route.fetch().json()
+                j["nodes"] = [node]
+                route.fulfill(json=j)
+
+            def settings(route):
+                sent.append(route.request.post_data_json)
+                node["settings"] = {}
+                route.fulfill(json={"ok": True})
+            pg.route("**/api/state", state)
+            pg.route("**/api/node/settings", settings)
+            pg.wait_for_function("document.querySelector('#pausebar').innerText.includes('gpubox')", timeout=15000)
+            pg.click('#nav button[data-t="chat"]')
+            self.assertTrue(pg.locator("#pausebar").is_visible())
+            pg.click("#pausebar button")
+            pg.wait_for_function("document.querySelector('#pausebar').classList.contains('hide')", timeout=15000)
+            self.assertEqual(sent, [{"node": "n1", "enabled": True}])
+            b.close()
+        self.assertEqual(self.errors, [])
+
     def test_every_tab_loads_without_javascript_errors(self):
         with sync_playwright() as p:
             b, pg = self.page(p)

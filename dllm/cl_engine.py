@@ -548,7 +548,7 @@ class EngineMixin:
 
 
     def _nodesig(self):
-        return frozenset((n.id, n.info.get("rpc_build"), self.in_use(n)) for n in self.reg.all() if self.reg.is_up(n))
+        return frozenset((n.id, n.info.get("rpc_build"), self.in_use(n), self.paused(n)) for n in self.reg.all() if self.reg.is_up(n))
 
 
     def watchdog(self):
@@ -590,7 +590,7 @@ class EngineMixin:
                 elif self.squeezed() and not self.reloading and time.time() - getattr(self, "_squeezed_at", 0) > 60:
                     self._squeezed_at, name = time.time(), self.squeezed()
                     try:      # requests in progress get a short while: the person at that computer is waiting
-                        (self.parent or self).reload_slot(self.slot, drain_timeout=20.0, why=f"{name} is being used: moving {desired[0]}")
+                        (self.parent or self).reload_slot(self.slot, drain_timeout=20.0, why=f"{name} is paused or being used: moving {desired[0]}")
                     except (Busy, ValueError) as e:
                         self.event(f"could not move {desired[0]} off {name}: {e}", level="warn")
                 else:

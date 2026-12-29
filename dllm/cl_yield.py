@@ -50,9 +50,13 @@ class YieldMixin:
     def in_use(self, n):
         return bool((getattr(self.parent or self, "_use", {}).get(n.id) or {}).get("busy"))
 
+    def paused(self, n):
+        """Disabled in the panel by its owner, who needs the computer for something else."""
+        return self.node_settings(n.name).get("enabled") is False
+
     def yielded(self):
-        """Names of the computers DLLM is not using now because somebody else is."""
-        return {n.name for n in self.reg.all() if self.in_use(n) and self.when_used(n) == "yield"}
+        """Names of the computers DLLM is not using now: somebody else is, or they are paused."""
+        return {n.name for n in self.reg.all() if self.paused(n) or (self.in_use(n) and self.when_used(n) == "yield")}
 
     def cap_for_others(self, n, cap):
         """VRAM DLLM may take on a node: never what other programs are using (plus some room for them)."""
@@ -64,14 +68,16 @@ class YieldMixin:
 
     def limited_by_use(self):
         """Computers planned with less (or nothing) because somebody is using them."""
-        return {n.name for n in self.reg.all() if self.in_use(n) and self.when_used(n) != "ignore"}
+        return {n.name for n in self.reg.all() if self.paused(n) or (self.in_use(n) and self.when_used(n) != "ignore")}
 
     def squeezed(self):
-        """Node of this slot that somebody started using: its name, if the model has to move (yield) or no longer fits
-        next to the other programs (share)."""
+        """Node of this slot that has to be left: its name, if it was paused, or somebody started using it and the model
+        has to move (yield) or no longer fits next to the other programs (share)."""
         root = self.parent or self
         for nid in list(self.used):
             n = self.reg.get(nid)
+            if n and self.paused(n):
+                return n.name
             if not n or not self.in_use(n):
                 continue
             mode = self.when_used(n)

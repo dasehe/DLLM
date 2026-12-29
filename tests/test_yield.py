@@ -55,6 +55,12 @@ class Yield(unittest.TestCase):
             f.later(25)
             self.assertEqual((f.squeezed(), f.cap_for_others(f.n, 14 * G)), (squeezed, cap), mode)
 
+    def test_a_paused_computer_is_left_at_once(self):
+        """Disabled in the panel: whatever runs on it moves, without waiting and whatever it is being used for."""
+        f = Fake(node("Linux"))
+        f.node_settings = lambda name: {"enabled": False}
+        self.assertEqual((f.squeezed(), f.yielded(), f.limited_by_use()), ("pc", {"pc"}, {"pc"}))
+
     def test_share_stays_while_the_model_still_fits(self):
         f = Fake(node("Linux", other=3 * G))
         f.later(0)

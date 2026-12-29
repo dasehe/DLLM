@@ -46,6 +46,13 @@ class Pair(test_restore.Cluster):
         self.wait(lambda: big().get("state") == "READY", 60, "big loads when its computer is on")
         self.assertEqual(big()["waiting"], [])
         self.assertEqual([t["node"] for t in big()["targets"]], ["big1"])      # shown by its name once it has answered
+        # paused by its owner while still on: the model leaves it at once and comes back when resumed
+        nid = next(n["id"] for n in self.api("GET", "/api/state")[1]["nodes"] if n["name"] == "big1")
+        self.assertEqual(self.api("POST", "/api/node/settings", {"node": nid, "enabled": False})[0], 200)
+        self.wait(lambda: big().get("waiting") == ["big1"], 60, "leaves the paused computer")
+        self.assertEqual(self.slots()[0]["state"], "READY")
+        self.assertEqual(self.api("POST", "/api/node/settings", {"node": nid, "enabled": True})[0], 200)
+        self.wait(lambda: big().get("state") == "READY", 60, "back when resumed")
         self.switch_off(agent)
         self.wait(lambda: big().get("waiting") == ["big1"], 90, "big waits again")
         self.assertEqual(self.slots()[0]["state"], "READY")

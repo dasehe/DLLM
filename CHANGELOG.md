@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ## [Unreleased]
 
+## [0.50.4] - 2026-12-29
+
+### Added
+- **Pause a computer** from its card in Monitor (also in simple mode): DLLM leaves it at once — its models move to other computers or wait, freeing its GPU and RAM — and gives it nothing until **Resume**, when they come back. It is the node's *enabled* setting, which before only affected later loads. While a computer is paused, a notice at the top of every page says so and offers **Resume**.
+
 ## [0.50.3] - 2026-12-27
 
 ### Fixed
